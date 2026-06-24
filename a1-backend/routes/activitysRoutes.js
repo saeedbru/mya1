@@ -2074,7 +2074,7 @@ router.put(
 
 
 
-  requireActivityEditPermissionUpdated,
+  requireActivityEditPermissionUpdated(),
 
 
 
@@ -2496,7 +2496,7 @@ router.post(
 
 
 
-  requireActivityEditPermissionUpdated,
+  requireActivityEditPermissionUpdated(),
 
 
 
@@ -3184,7 +3184,7 @@ router.put(
 
 
 
-  requireActivityEditPermissionUpdated,
+  requireActivityEditPermissionUpdated(),
 
 
 
@@ -3316,7 +3316,7 @@ router.delete(
 
 
 
-  requireActivityEditPermissionUpdated,
+  requireActivityEditPermissionUpdated(),
 
 
 
@@ -3432,7 +3432,7 @@ router.post(
 
 
 
-  requireActivityEditPermissionUpdated,
+  requireActivityEditPermissionUpdated(),
 
 
 
@@ -3658,7 +3658,7 @@ router.put(
 
 
 
-  requireActivityEditPermissionUpdated,
+  requireActivityEditPermissionUpdated(),
 
 
 
@@ -3854,7 +3854,7 @@ router.delete(
 
 
 
-  requireActivityEditPermissionUpdated,
+  requireActivityEditPermissionUpdated(),
 
 
 
@@ -4706,7 +4706,7 @@ router.patch(
 
 
 
-  requireActivityEditPermissionUpdated,
+  requireActivityEditPermissionUpdated(),
 
 
 
@@ -4882,7 +4882,7 @@ router.patch(
 
 
 
-  requireActivityEditPermissionUpdated,
+  requireActivityEditPermissionUpdated(),
 
 
 
@@ -5130,7 +5130,7 @@ router.post(
 
 
 
-  requireActivityEditPermissionUpdated,
+  requireActivityEditPermissionUpdated(),
 
 
 
@@ -5594,7 +5594,7 @@ router.put(
 
 
 
-  requireActivityEditPermissionUpdated,
+  requireActivityEditPermissionUpdated(),
 
 
 
@@ -5862,7 +5862,7 @@ router.delete(
 
 
 
-  requireActivityEditPermissionUpdated,
+  requireActivityEditPermissionUpdated(),
 
 
 
@@ -6134,7 +6134,7 @@ router.put(
 
 
 
-  requireActivityEditPermissionUpdated,
+  requireActivityEditPermissionUpdated(),
 
 
 
