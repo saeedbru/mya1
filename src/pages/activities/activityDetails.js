@@ -13866,7 +13866,7 @@ function ActivityDetails() {
 
 
 
-      const resp = await fetch(`${apiBaseUrl}/users`, {
+      const resp = await fetch(`${getAPIBaseURL()}/users`, {
 
 
 
@@ -15686,7 +15686,7 @@ function ActivityDetails() {
 
 
 
-        const resp = await fetch(`${apiBaseUrl}/users`);
+        const resp = await fetch(`${getAPIBaseURL()}/users`);
 
 
 
