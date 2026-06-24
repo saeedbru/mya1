@@ -1,0 +1,50 @@
+* {
+  font-family: "tahoma";
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: #292929;
+  color: rgb(185, 185, 185);
+  overflow-y: auto;
+  min-height: 100vh;
+  width: 100vw;
+  overflow-x: hidden;
+}
+
+/* Hide scrollbars globally (except body) */
+*:not(body) {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE and Edge */
+}
+
+*:not(body)::-webkit-scrollbar {
+  display: none; /* Chrome, Safari, Opera */
+}
+
+img, table {
+  max-width: 100%;
+  height: auto;
+}
+
+:root {
+  /* Cream clickable color */
+  --clickable-cream: #f5e6c8;
+}
+
+/* Default clickable styles */
+a,
+.clickable {
+  color: var(--clickable-cream);
+  cursor: pointer;
+}
+
+a:hover,
+.clickable:hover {
+  color: #fff2d5;
+}

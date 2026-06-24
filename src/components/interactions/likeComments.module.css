@@ -1,0 +1,751 @@
+.container {
+  margin-top: 18px;
+  background: #2b333a;
+  border: 1px solid #2b333a;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.18);
+  color: #e0e0e0;
+}
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.heading {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+.countPill {
+  background: #2b333a;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+.likeButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #28313a;
+  border: 1px solid #3a444c;
+  color: #fff;
+  border-radius: 6px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.likeIcon {
+  color: #e57373;
+}
+.likePill {
+  background: #2b333a;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+.commentForm {
+  margin: 8px 0 12px;
+}
+.commentInputWrap {
+  display: flex;
+  /* gap: 4px; */
+}
+.commentInputWrap textarea {
+  flex: 1;
+  resize: vertical;
+  min-height: 60px;
+  background: #222d34;
+  border: 1px solid #1976d2;
+  color: #eee;
+  border-radius: 16px 0 0 16px;
+  padding: 8px;
+}
+.sendButton {
+  background: #1976d2;
+  /* border: 1px solid ; */
+  color: #fff;
+  border-radius: 0 16px 16px 0;
+  padding: 0 10px;
+  cursor: pointer;
+}
+.commentList {
+  /* padding: 5px; */
+  display: block;
+}
+.emptyState {
+  opacity: 0.7;
+  font-size: 14px;
+  padding: 8px 0;
+}
+.commentItem {
+  /* border: 1px solid #222D34; */
+  /* box-shadow: 2px 5px rgba(0, 0, 0, 0.18); */
+  /* border-radius: 16px; */
+  display: flex;
+  /* padding: 12px 8px; */
+}
+.commentAvatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #31404b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 600;
+}
+.commentBody {
+  flex: 1;
+}
+.commentMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.commentActions {
+  display: flex;
+  gap: 8px;
+}
+.commentActionBtn {
+  background: #28313a;
+  border: 1px solid #3a444c;
+  color: #fff;
+  border-radius: 6px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.commentActionBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.replyBtn {
+  background: #1976d2;
+}
+.miniPill {
+  background: #2b333a;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  margin-left: 4px;
+}
+.commentText {
+  margin-top: 4px;
+  white-space: pre-wrap;
+}
+.replyForm {
+  margin-top: 8px;
+}
+.replyInputWrap {
+  display: flex;
+  gap: 8px;
+}
+.replyInputWrap textarea {
+  flex: 1;
+  min-height: 48px;
+  background: #222d34;
+  border: 1px solid #384146;
+  color: #eee;
+  border-radius: 6px;
+  padding: 6px;
+}
+.replySendButton {
+  background: #385a8c;
+  border: 1px solid #44679a;
+  color: #fff;
+  border-radius: 6px;
+  padding: 0 10px;
+  cursor: pointer;
+}
+.seeRepliesLine {
+  margin-top: 4px;
+}
+.seeRepliesBtn {
+  background: transparent;
+  border: none;
+  color: #9db4c9;
+  cursor: pointer;
+}
+.time {
+  margin-left: 8px;
+  opacity: 0.7;
+  font-size: 12px;
+}
+.toggleCommentsWrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 6px;
+}
+.toggleComments {
+  background: transparent;
+  color: #9db4c9;
+  border: none;
+  cursor: pointer;
+}
+.rejectedBadge {
+  margin-left: 8px;
+  color: #e53935;
+  border: 1px solid #e53935;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.dropdown {
+  background: #222d34;
+  border: 1px solid #384146;
+  border-radius: 6px;
+  margin-top: 4px;
+}
+.dropdownItem {
+  padding: 4px 6px;
+  cursor: pointer;
+}
+@media (max-width: 600px) {
+  .container {
+    padding: 16px;
+  }
+  .time {
+    display: block;
+  }
+  .likebtn {
+    padding: 2px;
+  }
+  .miniPill {
+    display: block;
+  }
+}
+
+/* Compact Mode Styles - Material-UI like buttons */
+.compactWrapper {
+  width: 100%;
+}
+
+.compactContainer {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+
+.compactButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  color: #666;
+  font-size: 14px;
+  padding: 6px 8px;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: all 0.2s;
+  font-weight: 500;
+}
+
+.compactButton:hover {
+  background: rgba(0, 0, 0, 0.04);
+  color: #333;
+}
+
+.compactButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.compactLiked {
+  color: #f44336;
+}
+
+.compactCommentDialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+  z-index: 9999;
+  width: 90vw;
+  max-width: 500px;
+  max-height: 80vh;
+  overflow: auto;
+}
+
+.compactDialogOverlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 9998;
+}
+
+.compactDialogContent {
+  padding: 20px;
+  background: #2b333a;
+  color: #e0e0e0;
+  border-radius: 8px;
+}
+
+.inlineCommentsContainer {
+  margin-top: 12px;
+  background: #2b333a;
+  border: 1px solid #2b333a;
+  border-radius: 16px;
+  padding: 16px;
+  color: #e0e0e0;
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 10;
+  left: 0;
+  right: 0;
+}
+
+.inlineCommentsContainer .commentForm {
+  margin-bottom: 16px;
+}
+
+.inlineCommentsContainer .commentInputWrap textarea {
+  background: #222d34;
+  border: 1px solid #1976d2;
+  color: #eee;
+  border-radius: 16px 0 0 16px;
+  min-height: 60px;
+  padding: 8px;
+}
+
+.inlineCommentsContainer .sendButton {
+  background: #1976d2;
+  border: none;
+  color: #fff;
+  border-radius: 0 16px 16px 0;
+  padding: 0 10px;
+}
+
+.inlineCommentsContainer .commentItem {
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  padding: 12px 8px;
+  margin-bottom: 8px;
+}
+
+.inlineCommentsContainer .commentText {
+  color: #e0e0e0;
+}
+
+.inlineCommentsContainer .emptyState {
+  text-align: center;
+  color: #e0e0e0;
+  opacity: 0.7;
+  font-style: italic;
+}
+
+.inlineCommentsContainer .commentAvatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #31404b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 600;
+}
+
+.inlineCommentsContainer .commentActionBtn {
+  background: #28313a;
+  border: 1px solid #3a444c;
+  color: #fff;
+  border-radius: 6px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.inlineCommentsContainer .replyBtn {
+  background: #1976d2;
+}
+
+.inlineCommentsContainer .miniPill {
+  background: #2b333a;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  margin-left: 4px;
+}
+
+.inlineCommentsContainer .replyForm {
+  margin-top: 8px;
+}
+
+.inlineCommentsContainer .replyInputWrap {
+  display: flex;
+  gap: 8px;
+}
+
+.inlineCommentsContainer .replyInputWrap textarea {
+  flex: 1;
+  min-height: 48px;
+  background: #222d34;
+  border: 1px solid #384146;
+  color: #eee;
+  border-radius: 6px;
+  padding: 6px;
+}
+
+.inlineCommentsContainer .replySendButton {
+  background: #385a8c;
+  border: 1px solid #44679a;
+  color: #fff;
+  border-radius: 6px;
+  padding: 0 10px;
+  cursor: pointer;
+}
+
+.inlineCommentsContainer .toggleComments {
+  background: transparent;
+  color: #9db4c9;
+  border: none;
+  cursor: pointer;
+}
+
+.inlineCommentsContainer .time {
+  margin-left: 8px;
+  opacity: 0.7;
+  font-size: 12px;
+  color: #9db4c9;
+}
+
+.inlineCommentsContainer .commentMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #9db4c9;
+}
+
+.inlineCommentsContainer .commentActions {
+  display: flex;
+  gap: 8px;
+}
+
+.inlineCommentsContainer .seeRepliesBtn {
+  background: transparent;
+  border: none;
+  color: #9db4c9;
+  cursor: pointer;
+}
+
+.inlineCommentsContainer .commentBody {
+  flex: 1;
+}
+
+.inlineCommentsContainer .rejectedBadge {
+  margin-left: 8px;
+  color: #e53935;
+  border: 1px solid #e53935;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.inlineCommentsContainer .dropdown {
+  background: #222d34;
+  border: 1px solid #384146;
+  border-radius: 6px;
+  margin-top: 4px;
+}
+
+.inlineCommentsContainer .dropdownItem {
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.inlineCommentsContainer .commentReplies {
+  margin-left: 20px;
+  margin-top: 8px;
+}
+
+/* Share Dialog Styles */
+.shareOverlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  backdrop-filter: blur(2px);
+}
+
+.shareDialog {
+  background: #1e2328;
+  border-radius: 16px;
+  padding: 0;
+  width: 90%;
+  max-width: 600px;
+  max-height: 80vh;
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  border: 1px solid #415564;
+}
+
+.shareHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 24px;
+  border-bottom: 1px solid #415564;
+  background: #2b333a;
+}
+
+.shareHeader h3 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: #e0e0e0;
+}
+
+.closeButton {
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  cursor: pointer;
+  color: #9ca3af;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: all 0.2s ease;
+}
+
+.closeButton:hover {
+  background-color: #415564;
+  color: #e0e0e0;
+}
+
+.shareContent {
+  padding: 24px;
+  max-height: 60vh;
+  overflow-y: auto;
+  background: #1e2328;
+}
+
+.shareSection {
+  margin-bottom: 24px;
+}
+
+.shareSection:last-child {
+  margin-bottom: 0;
+}
+
+.shareSection h4 {
+  margin: 0 0 12px 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #e0e0e0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Internal Sharing Styles */
+.usersSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.userSelect {
+  background: #2b333a;
+  border: 1px solid #415564;
+  border-radius: 8px;
+  color: #e0e0e0;
+  padding: 8px;
+  min-height: 80px;
+}
+
+.userSelect option {
+  background: #2b333a;
+  color: #e0e0e0;
+  padding: 4px;
+}
+
+.messageInput {
+  background: #2b333a;
+  border: 1px solid #415564;
+  border-radius: 8px;
+  color: #e0e0e0;
+  padding: 8px;
+  resize: vertical;
+  font-family: inherit;
+}
+
+.messageInput::placeholder {
+  color: #9ca3af;
+}
+
+.sendButton {
+  background: #1976d2;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.sendButton:hover:not(:disabled) {
+  background: #1565c0;
+}
+
+.sendButton:disabled {
+  background: #424242;
+  cursor: not-allowed;
+}
+
+/* Bookmark Styles */
+.bookmarkButton {
+  background: #2e7d32;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.bookmarkButton:hover {
+  background: #1b5e20;
+}
+
+.bookmarkButton.bookmarked {
+  background: #4caf50;
+}
+
+/* Copy Link Styles */
+.copySection {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.urlInput {
+  flex: 1;
+  padding: 10px 12px;
+  border: 1px solid #415564;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  color: #9ca3af;
+  background-color: #2b333a;
+}
+
+.urlInput:focus {
+  outline: none;
+  border-color: #1976d2;
+  color: #e0e0e0;
+}
+
+.copyButton {
+  padding: 10px 16px;
+  background-color: #1976d2;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.copyButton:hover {
+  background-color: #1565c0;
+}
+
+.copyButton.copied {
+  background-color: #4caf50;
+}
+
+/* Social Media Buttons */
+.socialButtons {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.socialButton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  background-color: #2b333a;
+  border: 1px solid #415564;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-weight: 500;
+  color: #e0e0e0;
+}
+
+.socialButton:hover {
+  background-color: #415564;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.socialButton span:first-child {
+  font-size: 1.2rem;
+}
+
+.socialButton.telegram:hover {
+  background-color: #0088cc;
+  border-color: #0088cc;
+}
+
+.socialButton.whatsapp:hover {
+  background-color: #25d366;
+  border-color: #25d366;
+}
+
+.socialButton.linkedin:hover {
+  background-color: #0077b5;
+  border-color: #0077b5;
+}
+
+.socialButton.email:hover {
+  background-color: #ea4335;
+  border-color: #ea4335;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .shareDialog {
+    width: 95%;
+    margin: 20px;
+  }
+
+  .socialButtons {
+    grid-template-columns: 1fr;
+  }
+
+  .copySection {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .copyButton {
+    margin-top: 8px;
+  }
+}

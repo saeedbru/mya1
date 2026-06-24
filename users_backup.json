@@ -1,0 +1,535 @@
+﻿[
+  {
+    "id": "ccfe1ca0-c9c5-4a55-8875-7e758184d03f",
+    "username": "behrad",
+    "email": "behrad.bru.far@gmail.com",
+    "role": "admin",
+    "permissions": {
+      "canRead": true,
+      "canDelete": true,
+      "canEdit": true
+    },
+    "avatar": "/uploads/users/ccfe1ca0-c9c5-4a55-8875-7e758184d03f/userAvatar_ccfe1ca0-c9c5-4a55-8875-7e758184d03f_1766778269563.jpg",
+    "avatarUpdatedAt": "2025-12-26T19:44:30.433Z",
+    "updatedAt": "2026-01-04T10:19:15.746Z",
+    "bio": "I am good boy.",
+    "address": {
+      "country": "Iran",
+      "city": "Kerman",
+      "addressLine": "Ù…Ø·Ù‡Ø±ÛŒ Û´Û´, 76616-55841"
+    },
+    "socials": {
+      "website": "https://mya1.com",
+      "linkedin": "Ø¨Ù„Ø¨",
+      "github": "",
+      "twitter": "",
+      "instagram": "",
+      "telegram": ""
+    },
+    "location": {
+      "lat": 30.279806,
+      "lng": 57.0726446
+    },
+    "name": "Ø¨Ù‡Ø±Ø§Ø¯ Ø¨Ø±ÙˆÙ…Ù†Ø¯ÙØ±",
+    "activities": [
+      "35c28f7d-436b-4eb0-b937-6830aca18a18",
+      "edbfb7ae-0ceb-4d5a-a3fc-2bd03650cfd6",
+      "2f94d235-7c10-4b33-a10d-365299f201e0",
+      "25e04b2f-6946-4bed-b87a-a4097eaa344a",
+      "d45ff8d0-a3f0-42f5-a1ae-1fcea42ba60c"
+    ],
+    "followers": [
+      "9cb29f59-557a-403d-839e-56d145c28ee9",
+      "1763922395821",
+      "f3973aaa-6663-4ead-92d1-aded3dd33b49"
+    ],
+    "following": [
+      "f04693de-66df-441b-85ed-8110b04c204a",
+      "9cb29f59-557a-403d-839e-56d145c28ee9",
+      "1763922395821",
+      "dbd19b32-6c97-4697-a9d9-aa7c918e0761",
+      "2ff5a91e-0558-4daf-9c40-123aa38368e3",
+      "e14de08d-69e6-49fa-8367-9b198a97f3d2",
+      "57a19c7d-a167-4ae0-ab51-ee3db5f9b8fd",
+      "7a6320be-fa50-4773-81ce-8a1e126a9c67",
+      "21ae0837-456d-4bca-86e4-e1dcffb4d4c2"
+    ],
+    "passwordHash": "$2b$10$6knd6aB9pvld7jmltkUBIOzjb1hwv4XUKE3Qw4xBYMDy2Ngp5QgWW",
+    "otpLastSentAt": "2025-11-25T14:01:54.052Z",
+    "forcePasswordReset": false,
+    "lastLogin": "2026-01-03T05:49:11.066Z",
+    "otp": {
+      "codeHash": "23074f38a5c064d8896c324cddae94bc816bea0a911225cecd1f911e3f7f3baa",
+      "expiresAt": "2025-11-25T14:11:54.051Z",
+      "attempts": 0
+    },
+    "hideEmail": false,
+    "hideMobile": false,
+    "mobile": "+989334965219",
+    "bookmarks": [
+      {
+        "key": "post:6e3b79ef-3f37-44bf-9fdb-57f6f84c89a3",
+        "entityType": "post",
+        "entityId": "6e3b79ef-3f37-44bf-9fdb-57f6f84c89a3",
+        "createdAt": "2025-11-30T17:28:08.625Z"
+      }
+    ],
+    "hideAddress": false,
+    "hideLocation": false,
+    "type": "legal",
+    "linkedUsers": [
+      {
+        "id": "f3973aaa-6663-4ead-92d1-aded3dd33b49",
+        "name": "Ø³Ø¹ÛŒØ¯ Ø¨Ø±ÙˆÙ…Ù†Ø¯ÙØ±",
+        "email": "brumandfar@gmail.com",
+        "role": "123",
+        "masking": "pending",
+        "inboxId": "176752194806590so8lmnk",
+        "addedAt": "2026-01-04T10:19:08.065Z"
+      }
+    ],
+    "orgId": "ccfe1ca0-c9c5-4a55-8875-7e758184d03f"
+  },
+  {
+    "id": "2ff5a91e-0558-4daf-9c40-123aa38368e3",
+    "username": "ashkan",
+    "email": "ashkan@gmil.com",
+    "role": "user",
+    "createdAt": "2025-11-24T09:48:59.006Z",
+    "followers": [
+      "f3973aaa-6663-4ead-92d1-aded3dd33b49",
+      "ccfe1ca0-c9c5-4a55-8875-7e758184d03f"
+    ],
+    "following": [],
+    "isPlaceholder": true,
+    "address": {
+      "country": "",
+      "city": "",
+      "addressLine": ""
+    },
+    "socials": {
+      "website": "",
+      "linkedin": "",
+      "github": "",
+      "twitter": "",
+      "instagram": "",
+      "telegram": ""
+    },
+    "location": {
+      "lat": null,
+      "lng": null
+    },
+    "bio": "",
+    "orgId": "ccfe1ca0-c9c5-4a55-8875-7e758184d03f",
+    "updatedAt": "2026-01-03T05:53:25.668Z"
+  },
+  {
+    "id": "51c88617-27e6-44dd-95df-5210512d8284",
+    "username": "sina",
+    "email": "sina@gmail.com",
+    "role": "user",
+    "createdAt": "2025-11-24T09:51:44.892Z",
+    "followers": [
+      "f3973aaa-6663-4ead-92d1-aded3dd33b49"
+    ],
+    "following": [],
+    "isPlaceholder": true,
+    "address": {
+      "country": "",
+      "city": "",
+      "addressLine": ""
+    },
+    "socials": {
+      "website": "",
+      "linkedin": "",
+      "github": "",
+      "twitter": "",
+      "instagram": "",
+      "telegram": ""
+    },
+    "location": {
+      "lat": null,
+      "lng": null
+    },
+    "bio": ""
+  },
+  {
+    "id": "e14de08d-69e6-49fa-8367-9b198a97f3d2",
+    "username": "sinaa",
+    "email": "sinaa@gmail.com",
+    "role": "user",
+    "createdAt": "2025-11-24T09:52:33.866Z",
+    "followers": [
+      "f3973aaa-6663-4ead-92d1-aded3dd33b49",
+      "ccfe1ca0-c9c5-4a55-8875-7e758184d03f"
+    ],
+    "following": [],
+    "isPlaceholder": true,
+    "address": {
+      "country": "",
+      "city": "",
+      "addressLine": ""
+    },
+    "socials": {
+      "website": "",
+      "linkedin": "",
+      "github": "",
+      "twitter": "",
+      "instagram": "",
+      "telegram": ""
+    },
+    "location": {
+      "lat": null,
+      "lng": null
+    },
+    "bio": ""
+  },
+  {
+    "id": "1d20c69b-a026-4f30-87b0-ee82bf1377c6",
+    "username": "majid",
+    "email": "majid@gmail.com",
+    "role": "user",
+    "createdAt": "2025-11-24T09:53:30.436Z",
+    "followers": [
+      "f3973aaa-6663-4ead-92d1-aded3dd33b49"
+    ],
+    "following": [],
+    "isPlaceholder": true,
+    "address": {
+      "country": "",
+      "city": "",
+      "addressLine": ""
+    },
+    "socials": {
+      "website": "",
+      "linkedin": "",
+      "github": "",
+      "twitter": "",
+      "instagram": "",
+      "telegram": ""
+    },
+    "location": {
+      "lat": null,
+      "lng": null
+    },
+    "bio": ""
+  },
+  {
+    "id": "57a19c7d-a167-4ae0-ab51-ee3db5f9b8fd",
+    "username": "mana",
+    "email": "mana@gmail.com",
+    "role": "user",
+    "createdAt": "2025-11-24T09:56:03.503Z",
+    "followers": [
+      "f3973aaa-6663-4ead-92d1-aded3dd33b49",
+      "ccfe1ca0-c9c5-4a55-8875-7e758184d03f"
+    ],
+    "following": [],
+    "isPlaceholder": true,
+    "address": {
+      "country": "",
+      "city": "",
+      "addressLine": ""
+    },
+    "socials": {
+      "website": "",
+      "linkedin": "",
+      "github": "",
+      "twitter": "",
+      "instagram": "",
+      "telegram": ""
+    },
+    "location": {
+      "lat": null,
+      "lng": null
+    },
+    "bio": ""
+  },
+  {
+    "id": "f3973aaa-6663-4ead-92d1-aded3dd33b49",
+    "username": "saeedbru",
+    "email": "brumandfar@gmail.com",
+    "role": "admin",
+    "bio": "",
+    "passwordHash": "$2b$10$IplwdaXe.nfrlYH2fWKcMOus2hSBzWj9eOaigE5A6cnVca9QGEf4W",
+    "activities": [
+      "d45ff8d0-a3f0-42f5-a1ae-1fcea42ba60c"
+    ],
+    "updatedAt": "2026-01-03T06:16:33.995Z",
+    "avatar": "/uploads/users/f3973aaa-6663-4ead-92d1-aded3dd33b49/userAvatar_f3973aaa-6663-4ead-92d1-aded3dd33b49_1764313152598_main.webp",
+    "avatarThumb": "/uploads/users/f3973aaa-6663-4ead-92d1-aded3dd33b49/userAvatar_f3973aaa-6663-4ead-92d1-aded3dd33b49_1764313152598_thumb_128.webp",
+    "avatarUpdatedAt": "2025-11-28T06:59:12.628Z",
+    "followers": [
+      "ccfe1ca0-c9c5-4a55-8875-7e758184d03f"
+    ],
+    "following": [
+      "ccfe1ca0-c9c5-4a55-8875-7e758184d03f",
+      "1822d033-9d63-424c-859b-20c3aa80a385",
+      "51c88617-27e6-44dd-95df-5210512d8284",
+      "1d20c69b-a026-4f30-87b0-ee82bf1377c6",
+      "7b84611c-c402-4d4a-9138-40277d08938b",
+      "e14de08d-69e6-49fa-8367-9b198a97f3d2"
+    ],
+    "lastLogin": "2026-01-04T08:35:01.097Z",
+    "address": {
+      "country": "",
+      "city": "",
+      "addressLine": ""
+    },
+    "socials": {
+      "website": "",
+      "linkedin": "",
+      "github": "",
+      "twitter": "",
+      "instagram": "",
+      "telegram": ""
+    },
+    "location": {
+      "lat": null,
+      "lng": null
+    },
+    "name": "Ø³Ø¹ÛŒØ¯ Ø¨Ø±ÙˆÙ…Ù†Ø¯ÙØ±",
+    "hideEmail": false,
+    "hideMobile": false,
+    "orgId": null,
+    "roleStart": "",
+    "roleEnd": ""
+  },
+  {
+    "id": "21ae0837-456d-4bca-86e4-e1dcffb4d4c2",
+    "username": "mashalah",
+    "email": "mashalah@gmail.com",
+    "role": "user",
+    "createdAt": "2025-11-24T13:38:41.885Z",
+    "followers": [
+      "ccfe1ca0-c9c5-4a55-8875-7e758184d03f"
+    ],
+    "following": [],
+    "isPlaceholder": true,
+    "address": {
+      "country": "",
+      "city": "",
+      "addressLine": ""
+    },
+    "socials": {
+      "website": "",
+      "linkedin": "",
+      "github": "",
+      "twitter": "",
+      "instagram": "",
+      "telegram": ""
+    },
+    "location": {
+      "lat": null,
+      "lng": null
+    },
+    "bio": ""
+  },
+  {
+    "id": "7a6320be-fa50-4773-81ce-8a1e126a9c67",
+    "username": "laleh",
+    "email": "laleh@gmail.com",
+    "role": "user",
+    "createdAt": "2025-11-24T14:01:16.587Z",
+    "followers": [
+      "ccfe1ca0-c9c5-4a55-8875-7e758184d03f"
+    ],
+    "following": [],
+    "isPlaceholder": true,
+    "address": {
+      "country": "",
+      "city": "",
+      "addressLine": ""
+    },
+    "socials": {
+      "website": "",
+      "linkedin": "",
+      "github": "",
+      "twitter": "",
+      "instagram": "",
+      "telegram": ""
+    },
+    "location": {
+      "lat": null,
+      "lng": null
+    },
+    "bio": "",
+    "orgId": null
+  },
+  {
+    "id": "1822d033-9d63-424c-859b-20c3aa80a385",
+    "username": "Ù…Ø§Ù†Ø§",
+    "email": "manaa@gmail.com",
+    "role": "user",
+    "createdAt": "2025-11-24T14:07:15.441Z",
+    "followers": [
+      "f3973aaa-6663-4ead-92d1-aded3dd33b49"
+    ],
+    "following": [],
+    "isPlaceholder": true,
+    "address": {
+      "country": "",
+      "city": "",
+      "addressLine": ""
+    },
+    "socials": {
+      "website": "",
+      "linkedin": "",
+      "github": "",
+      "twitter": "",
+      "instagram": "",
+      "telegram": ""
+    },
+    "location": {
+      "lat": null,
+      "lng": null
+    },
+    "bio": "",
+    "orgId": null
+  },
+  {
+    "id": "7b84611c-c402-4d4a-9138-40277d08938b",
+    "username": "Ø³Ù‡Ù†Ø¯",
+    "email": "shand@gmail.com",
+    "role": "user",
+    "createdAt": "2025-11-24T14:09:19.159Z",
+    "followers": [
+      "f3973aaa-6663-4ead-92d1-aded3dd33b49"
+    ],
+    "following": [],
+    "isPlaceholder": true,
+    "address": {
+      "country": "",
+      "city": "",
+      "addressLine": ""
+    },
+    "socials": {
+      "website": "",
+      "linkedin": "",
+      "github": "",
+      "twitter": "",
+      "instagram": "",
+      "telegram": ""
+    },
+    "location": {
+      "lat": null,
+      "lng": null
+    },
+    "bio": "",
+    "orgId": "ccfe1ca0-c9c5-4a55-8875-7e758184d03f",
+    "updatedAt": "2026-01-03T06:15:09.075Z"
+  },
+  {
+    "id": "07585965-8a47-4f25-911f-507332790d65",
+    "username": "sobhan",
+    "email": "sobhan@gmail.com",
+    "role": "user",
+    "createdAt": "2025-11-24T14:09:46.516Z",
+    "followers": [],
+    "following": [],
+    "isPlaceholder": true,
+    "address": {
+      "country": "",
+      "city": "",
+      "addressLine": ""
+    },
+    "socials": {
+      "website": "",
+      "linkedin": "",
+      "github": "",
+      "twitter": "",
+      "instagram": "",
+      "telegram": ""
+    },
+    "location": {
+      "lat": null,
+      "lng": null
+    },
+    "bio": ""
+  },
+  {
+    "id": "b804b1e7-7078-4016-a67e-661a4e828988",
+    "name": "saeed",
+    "username": "saeed",
+    "email": "saeed+909b@a1.local",
+    "role": "user",
+    "bio": "",
+    "createdAt": "2025-11-28T09:33:43.506Z",
+    "updatedAt": "2025-11-28T09:33:43.506Z",
+    "address": {
+      "country": "",
+      "city": "",
+      "addressLine": ""
+    },
+    "socials": {
+      "website": "",
+      "linkedin": "",
+      "github": "",
+      "twitter": "",
+      "instagram": "",
+      "telegram": ""
+    },
+    "location": {
+      "lat": null,
+      "lng": null
+    }
+  },
+  {
+    "id": "a60f9076-e7b8-45c1-978e-ebc90db032a5",
+    "name": "Ø³Ø¹ÛŒØ¯ Ø§Ø³Ø¯ÛŒ",
+    "username": "Ø³Ø¹ÛŒØ¯ Ø§Ø³Ø¯ÛŒ",
+    "email": "user+pda4@a1.local",
+    "role": "user",
+    "type": "real",
+    "isLegalRepresentative": false,
+    "bio": "",
+    "createdAt": "2025-12-29T07:35:01.841Z",
+    "updatedAt": "2026-01-03T06:31:28.864Z",
+    "address": {
+      "country": "",
+      "city": "",
+      "addressLine": ""
+    },
+    "socials": {
+      "website": "",
+      "linkedin": "",
+      "github": "",
+      "twitter": "",
+      "instagram": "",
+      "telegram": ""
+    },
+    "location": {
+      "lat": null,
+      "lng": null
+    },
+    "orgId": null
+  },
+  {
+    "id": "49da0e61-1c61-4e56-b6d2-0bc1f009e028",
+    "username": "sasan",
+    "email": "sassan@gmail.com",
+    "role": "user",
+    "createdAt": "2025-12-29T16:32:19.263Z",
+    "followers": [],
+    "following": [],
+    "isPlaceholder": true,
+    "address": {
+      "country": "",
+      "city": "",
+      "addressLine": ""
+    },
+    "socials": {
+      "website": "",
+      "linkedin": "",
+      "github": "",
+      "twitter": "",
+      "instagram": "",
+      "telegram": ""
+    },
+    "location": {
+      "lat": null,
+      "lng": null
+    },
+    "bio": ""
+  }
+]

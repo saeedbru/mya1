@@ -1,0 +1,160 @@
+.loginContainer {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #2c353d;
+  padding: 20px;
+}
+
+.loginPaper {
+  padding: 40px;
+  border-radius: 16px !important;
+  background: #384146 !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3) !important;
+  max-width: 480px;
+  width: 100%;
+}
+
+.loginHeader {
+  text-align: center;
+  margin-bottom: 32px;
+}
+
+.loginIcon {
+  font-size: 64px !important;
+  color: #7496c7;
+  margin-bottom: 16px;
+}
+
+.loginTitle {
+  color: #7496c7 !important;
+  font-weight: 700 !important;
+  margin: 0 !important;
+}
+
+.loginTabs {
+  margin-bottom: 24px;
+  border-bottom: 2px solid #2f3b45;
+}
+
+.loginTabs .MuiTab-root {
+  font-weight: 600;
+  font-size: 16px;
+  text-transform: none;
+  color: #9db2c7;
+}
+
+.loginTabs .MuiTab-root.Mui-selected {
+  color: #7496c7;
+}
+
+.loginTabs .MuiTabs-indicator {
+  background-color: #7496c7;
+}
+
+.loginFormContainer {
+  margin-top: 24px;
+}
+
+/* TextField customization to match site theme */
+.loginFormContainer .MuiTextField-root .MuiOutlinedInput-root {
+  border-radius: 8px;
+  background-color: #2b333a;
+  color: #e0e0e0;
+}
+
+.loginFormContainer .MuiTextField-root .MuiOutlinedInput-root fieldset {
+  border-color: #2f3b45;
+}
+
+.loginFormContainer .MuiTextField-root .MuiOutlinedInput-root:hover fieldset {
+  border-color: #3a99f8;
+}
+
+.loginFormContainer .MuiTextField-root .MuiOutlinedInput-root.Mui-focused fieldset {
+  border-color: #a5c8f7;
+}
+
+.loginFormContainer .MuiTextField-root .MuiInputLabel-root {
+  font-weight: 500;
+  color: #9db2c7;
+}
+
+.loginFormContainer .MuiTextField-root .MuiInputLabel-root.Mui-focused {
+  color: #a5c8f7;
+}
+
+.loginFormContainer .MuiTextField-root .MuiOutlinedInput-input {
+  color: #e0e0e0;
+}
+
+.loginFormContainer .MuiSvgIcon-root {
+  color: #9db2c7;
+}
+
+.loginFormContainer .MuiIconButton-root:hover {
+  background-color: rgba(157, 178, 199, 0.08);
+}
+
+.submitButton {
+  margin-top: 24px !important;
+  padding: 12px !important;
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  text-transform: none !important;
+  background: #7496c7 !important;
+  box-shadow: 0 4px 12px rgba(116, 150, 199, 0.3) !important;
+  transition: all 0.3s ease !important;
+}
+
+.submitButton:hover {
+  background: #5a7ba8 !important;
+  box-shadow: 0 6px 16px rgba(116, 150, 199, 0.4) !important;
+  transform: translateY(-2px);
+}
+
+.submitButton:disabled {
+  background: #4b5560 !important;
+  color: #6b7580 !important;
+  box-shadow: none !important;
+  transform: none;
+}
+
+.alert {
+  margin: 16px 0 !important;
+}
+
+.loggedInBox {
+  text-align: center;
+  padding: 20px 0;
+  color: #e0e0e0;
+}
+
+.loggedInBox button {
+  margin-top: 16px !important;
+  padding: 12px !important;
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  text-transform: none !important;
+  background: #e53935 !important;
+}
+
+.loggedInBox button:hover {
+  background: #c62828 !important;
+}
+
+/* Responsive */
+@media (max-width: 600px) {
+  .loginPaper {
+    padding: 24px;
+  }
+
+  .loginIcon {
+    font-size: 48px !important;
+  }
+
+  .loginTitle {
+    font-size: 1.75rem !important;
+  }
+}

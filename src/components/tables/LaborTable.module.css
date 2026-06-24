@@ -1,0 +1,91 @@
+.activity_table,
+.material_table,
+.tool_table {
+  background: #232b33;
+  border-radius: 14px;
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.18);
+  padding: 24px 20px 18px 20px;
+  margin: 32px 0;
+  color: #e0e0e0;
+}
+.activity_table h3,
+.material_table h3,
+.tool_table h3 {
+  color: #a5c8f7;
+  margin-bottom: 12px;
+}
+.labor_table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #384146;
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 18px;
+}
+.labor_table th,
+.labor_table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid #232b33;
+  color: #e0e0e0;
+}
+.labor_table th {
+  background: #232b33;
+  color: #a5c8f7;
+  font-weight: 600;
+}
+.labor_table tr:last-child td {
+  border-bottom: none;
+}
+.labor_table input {
+  background: #232b33;
+  color: #e0e0e0;
+  border-radius: 6px;
+  border: 1px solid #384146;
+  padding: 4px 8px;
+  font-size: 1rem;
+}
+.labor_table button {
+  background: #1976d2;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 4px 12px;
+  font-size: 0.95em;
+  margin-left: 6px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.labor_table button:hover {
+  background: #125ea2;
+}
+.labor_table .delete {
+  background: #e53935;
+}
+.labor_table .delete:hover {
+  background: #b71c1c;
+}
+.popup_overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+.popup_content {
+  background: #232b33;
+  border-radius: 14px;
+  padding: 32px 24px 24px 24px;
+  max-width: 700px;
+  width: 90vw;
+  max-height: 80vh;
+  overflow-y: auto;
+  position: relative;
+  box-shadow: 0 2px 24px rgba(0, 0, 0, 0.18);
+  color: #e0e0e0;
+}

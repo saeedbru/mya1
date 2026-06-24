@@ -1,0 +1,400 @@
+.container {
+  min-height: calc(100vh - 160px);
+  padding: 40px 24px;
+  background: linear-gradient(135deg, #1b232a 0%, #2f3b45 100%);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.content {
+  max-width: 1000px;
+  margin: 0 auto;
+  background: #1f2830;
+  border-radius: 16px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+  border: 1px solid #2f3b45;
+  backdrop-filter: blur(10px);
+  overflow: hidden;
+}
+
+.header {
+  background: linear-gradient(135deg, #3a99f8 0%, #1976d2 100%);
+  color: #ffffff;
+  padding: 48px 40px;
+  text-align: center;
+}
+
+.title {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin: 0 0 16px 0;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+}
+
+.lastUpdated {
+  font-size: 1rem;
+  opacity: 0.9;
+  margin: 0;
+  font-weight: 400;
+  color: #ffffff;
+}
+
+.sections {
+  padding: 48px 40px;
+}
+
+.section {
+  margin-bottom: 40px;
+}
+
+.section:last-child {
+  margin-bottom: 0;
+}
+
+.sectionTitle {
+  font-size: 1.6rem;
+  font-weight: 600;
+  color: #e0e0e0;
+  margin: 0 0 20px 0;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #3a99f8;
+  display: inline-block;
+}
+
+.subsection {
+  margin: 28px 0;
+  padding: 24px;
+  background: rgba(47, 59, 69, 0.4);
+  border-radius: 12px;
+  border-left: 4px solid #3a99f8;
+}
+
+.subsectionTitle {
+  font-size: 1.25rem;
+  font-weight: 500;
+  color: #9db2c7;
+  margin: 0 0 16px 0;
+}
+
+.text {
+  font-size: 1rem;
+  line-height: 1.8;
+  color: #9db2c7;
+  margin: 0 0 20px 0;
+  text-align: justify;
+}
+
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 20px 0;
+}
+
+.list li {
+  font-size: 1rem;
+  line-height: 1.7;
+  color: #9db2c7;
+  margin: 16px 0;
+  padding-left: 28px;
+  position: relative;
+}
+
+.list li:before {
+  content: "▪";
+  color: #3a99f8;
+  font-weight: bold;
+  position: absolute;
+  left: 0;
+  font-size: 1.3rem;
+}
+
+.contactInfo {
+  background: rgba(58, 153, 248, 0.12);
+  border-radius: 12px;
+  padding: 24px;
+  margin-top: 20px;
+  border: 1px solid rgba(58, 153, 248, 0.25);
+}
+
+.contactItem {
+  font-size: 1rem;
+  color: #9db2c7;
+  margin: 12px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.contactItem strong {
+  color: #e0e0e0;
+  min-width: 120px;
+}
+
+/* RTL Support */
+.rtl {
+  direction: rtl;
+  text-align: right;
+}
+
+.rtl .header {
+  text-align: center;
+}
+
+.rtl .sectionTitle {
+  text-align: right;
+}
+
+.rtl .text {
+  text-align: justify;
+}
+
+.rtl .list li {
+  padding-right: 28px;
+  padding-left: 0;
+}
+
+.rtl .list li:before {
+  right: 0;
+  left: auto;
+}
+
+.rtl .subsection {
+  border-right: 4px solid #3a99f8;
+  border-left: none;
+}
+
+.rtl .contactItem {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+
+/* Code Block Styling */
+.codeBlock {
+  background: #1a1f26;
+  border: 1px solid #2f3b45;
+  border-radius: 8px;
+  padding: 16px;
+  font-family: "Monaco", "Menlo", "Ubuntu Mono", monospace;
+  font-size: 0.9rem;
+  color: #9db2c7;
+  overflow-x: auto;
+  margin: 16px 0;
+}
+
+.inlineCode {
+  background: rgba(58, 153, 248, 0.1);
+  color: #3a99f8;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: "Monaco", "Menlo", "Ubuntu Mono", monospace;
+  font-size: 0.9rem;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .container {
+    padding: 24px 16px;
+  }
+
+  .header {
+    padding: 32px 24px;
+  }
+
+  .title {
+    font-size: 2rem;
+  }
+
+  .sections {
+    padding: 32px 24px;
+  }
+
+  .sectionTitle {
+    font-size: 1.4rem;
+  }
+
+  .subsectionTitle {
+    font-size: 1.15rem;
+  }
+
+  .text {
+    font-size: 0.95rem;
+  }
+
+  .subsection {
+    padding: 20px;
+  }
+
+  .contactInfo {
+    padding: 20px;
+  }
+
+  .contactItem {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .rtl .contactItem {
+    align-items: flex-end;
+  }
+
+  .list li {
+    padding-left: 24px;
+  }
+
+  .rtl .list li {
+    padding-right: 24px;
+    padding-left: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .container {
+    padding: 16px 12px;
+  }
+
+  .header {
+    padding: 24px 16px;
+  }
+
+  .title {
+    font-size: 1.8rem;
+  }
+
+  .sections {
+    padding: 24px 16px;
+  }
+
+  .sectionTitle {
+    font-size: 1.3rem;
+  }
+
+  .text {
+    font-size: 0.9rem;
+  }
+
+  .list li {
+    font-size: 0.9rem;
+    padding-left: 20px;
+  }
+
+  .rtl .list li {
+    padding-right: 20px;
+    padding-left: 0;
+  }
+
+  .subsection {
+    padding: 16px;
+  }
+}
+
+/* Smooth transitions and animations */
+.section {
+  opacity: 0;
+  transform: translateY(20px);
+  animation: fadeInUp 0.6s ease forwards;
+}
+
+.section:nth-child(1) {
+  animation-delay: 0.1s;
+}
+.section:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.section:nth-child(3) {
+  animation-delay: 0.3s;
+}
+.section:nth-child(4) {
+  animation-delay: 0.4s;
+}
+.section:nth-child(5) {
+  animation-delay: 0.5s;
+}
+.section:nth-child(6) {
+  animation-delay: 0.6s;
+}
+.section:nth-child(7) {
+  animation-delay: 0.7s;
+}
+.section:nth-child(8) {
+  animation-delay: 0.8s;
+}
+.section:nth-child(9) {
+  animation-delay: 0.9s;
+}
+.section:nth-child(10) {
+  animation-delay: 1s;
+}
+
+@keyframes fadeInUp {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.content {
+  transition: all 0.3s ease;
+}
+
+.content:hover {
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+}
+
+.sectionTitle {
+  transition: color 0.3s ease;
+}
+
+.sectionTitle:hover {
+  color: #3a99f8;
+}
+
+.subsection {
+  transition: all 0.3s ease;
+}
+
+.subsection:hover {
+  background: rgba(47, 59, 69, 0.6);
+  transform: translateX(8px);
+}
+
+.rtl .subsection:hover {
+  transform: translateX(-8px);
+}
+
+/* Special styling for documentation-specific elements */
+.stepNumber {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  background: #3a99f8;
+  color: #ffffff;
+  border-radius: 50%;
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-right: 8px;
+}
+
+.rtl .stepNumber {
+  margin-right: 0;
+  margin-left: 8px;
+}
+
+.highlightBox {
+  background: rgba(58, 153, 248, 0.08);
+  border: 1px solid rgba(58, 153, 248, 0.3);
+  border-radius: 8px;
+  padding: 16px;
+  margin: 16px 0;
+}
+
+.warningBox {
+  background: rgba(255, 152, 0, 0.08);
+  border: 1px solid rgba(255, 152, 0, 0.3);
+  border-radius: 8px;
+  padding: 16px;
+  margin: 16px 0;
+  color: #ffb74d;
+}

@@ -1,0 +1,293 @@
+.footer {
+  background: linear-gradient(135deg, #1a2332 0%, #0f1419 100%);
+  border-top: 2px solid #2a3847;
+  margin-top: auto;
+  width: 100%;
+}
+
+.container {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 48px 24px 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 40px;
+  margin-bottom: 40px;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.title {
+  color: #ffffff;
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 0 0 8px 0;
+  letter-spacing: 0.5px;
+}
+
+.description {
+  color: #9fb3c8;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.social {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.socialLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  background: rgba(25, 118, 210, 0.1);
+  border: 1px solid rgba(25, 118, 210, 0.3);
+  border-radius: 50%;
+  color: #1976d2;
+  transition: all 0.3s ease;
+}
+
+.socialLink:hover {
+  background: #1976d2;
+  color: #ffffff;
+  transform: translateY(-3px);
+  box-shadow: 0 4px 12px rgba(25, 118, 210, 0.4);
+}
+
+.links {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.link {
+  color: #cbd8e6;
+  text-decoration: none;
+  font-size: 0.95rem;
+  transition: all 0.2s ease;
+  display: inline-block;
+}
+
+.link:hover {
+  color: #1976d2;
+  padding-left: 8px;
+}
+
+.contact {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.contactItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #cbd8e6;
+  font-size: 0.95rem;
+}
+
+.contactIcon {
+  color: #1976d2;
+  font-size: 20px !important;
+}
+
+.contactText {
+  color: #cbd8e6;
+}
+
+.bottom {
+  border-top: 1px solid #2a3847;
+  padding: 24px 0;
+}
+
+.bottomContent {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.copyright {
+  color: #9fb3c8;
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.bottomLinks {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bottomLink {
+  color: #9fb3c8;
+  text-decoration: none;
+  font-size: 0.9rem;
+  transition: color 0.2s ease;
+}
+
+.bottomLink:hover {
+  color: #1976d2;
+}
+
+.separator {
+  color: #4a5a68;
+}
+
+/* Hide sections on mobile */
+.hideOnMobile {
+  display: flex;
+}
+
+.mobileContact {
+  display: flex;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .container {
+    padding: 20px 16px 0;
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    margin-bottom: 20px;
+  }
+
+  .hideOnMobile {
+    display: none;
+  }
+
+  .mobileContact {
+    text-align: center;
+  }
+
+  .mobileContact .contact {
+    align-items: center;
+    gap: 8px;
+  }
+
+  .mobileContact .contactItem {
+    justify-content: center;
+    font-size: 0.85rem;
+  }
+
+  .bottomContent {
+    flex-direction: column;
+    text-align: center;
+    gap: 8px;
+  }
+
+  .bottomLinks {
+    justify-content: center;
+  }
+
+  .bottom {
+    padding: 16px 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .container {
+    padding: 16px 12px 0;
+  }
+
+  .grid {
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  .title {
+    font-size: 0.95rem;
+    margin-bottom: 4px;
+  }
+
+  .description {
+    font-size: 0.85rem;
+    line-height: 1.4;
+  }
+
+  .social {
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .socialLink {
+    width: 36px;
+    height: 36px;
+  }
+
+  .mobileContact .contactItem {
+    font-size: 0.8rem;
+  }
+
+  .bottom {
+    padding: 12px 0;
+  }
+
+  .copyright,
+  .bottomLink {
+    font-size: 0.8rem;
+  }
+
+  .bottomLinks {
+    gap: 8px;
+  }
+}
+
+/* RTL Support */
+.rtl {
+  direction: rtl;
+}
+
+.rtl .title,
+.rtl .description,
+.rtl .link,
+.rtl .contactItem,
+.rtl .copyright,
+.rtl .bottomLink {
+  text-align: right;
+}
+
+.rtl .social {
+  justify-content: flex-end;
+}
+
+.rtl .bottomContent {
+  direction: rtl;
+}
+
+.rtl .bottomLinks {
+  direction: rtl;
+}
+
+@media (max-width: 768px) {
+  .rtl .bottomContent {
+    text-align: center;
+  }
+
+  .rtl .bottomLinks {
+    justify-content: center;
+  }
+}

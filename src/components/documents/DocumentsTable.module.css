@@ -1,0 +1,30 @@
+/* .iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 6px;
+  border-radius: 4px;
+  border: 1px solid #3a434a;
+  background: #232b33;
+  color: #e0e0e0;
+  cursor: pointer;
+}
+.iconBtn:hover {
+  background: #2b333b;
+}
+.iconBtn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.iconBtn.success {
+  border-color: #2e7d32;
+}
+.iconBtn.success:hover {
+  background: #1b5e20;
+}
+.iconBtn.danger {
+  border-color: #b71c1c;
+}
+.iconBtn.danger:hover {
+  background: #7f0000;
+} */

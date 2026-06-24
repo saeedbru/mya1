@@ -1,0 +1,347 @@
+.addProjectContainer {
+  background: linear-gradient(135deg, #1a2332 0%, #232b33 100%);
+  border-radius: 16px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  padding: 32px;
+  max-width: 900px;
+  margin: 24px auto;
+  color: #e0e0e0;
+  border: 1px solid #384146;
+}
+
+.headerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 28px;
+  padding-bottom: 16px;
+  border-bottom: 2px solid #384146;
+}
+
+.headerContent {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.headerIcon {
+  color: #1976d2;
+  font-size: 32px !important;
+}
+
+.title {
+  margin: 0;
+  color: #ffffff;
+  font-size: 1.8rem;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+}
+
+.successBadge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #2e7d32 0%, #388e3c 100%);
+  color: #ffffff;
+  padding: 8px 16px;
+  border-radius: 20px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  box-shadow: 0 4px 12px rgba(46, 125, 50, 0.3);
+  animation: slideIn 0.3s ease-out;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.layout {
+  display: flex;
+  flex-direction: column;
+}
+
+.addProjectForm {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.sectionCard {
+  background: #2f3b45;
+  border-radius: 12px;
+  padding: 24px;
+  border: 1px solid #3a4854;
+  transition: all 0.3s ease;
+}
+
+.sectionCard:hover {
+  border-color: #4a5864;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #3a4854;
+}
+
+.sectionIcon {
+  color: #1976d2;
+  font-size: 24px !important;
+}
+
+.sectionHeader h3 {
+  margin: 0;
+  color: #cfe1ff;
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.formSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.formSection:last-child {
+  margin-bottom: 0;
+}
+
+.twoCol {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #cbd8e6;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.labelText {
+  flex: 1;
+}
+
+.required {
+  color: #f44336;
+  font-weight: bold;
+}
+
+.inputIcon {
+  color: #7a9cc6;
+  font-size: 20px !important;
+}
+
+.inputField,
+.selectField,
+.textareaField {
+  padding: 12px 14px;
+  border: 2px solid #384146;
+  border-radius: 8px;
+  font-size: 1rem;
+  background: #1f2830;
+  color: #e0e0e0;
+  transition: all 0.3s ease;
+  font-family: inherit;
+}
+
+.inputField:focus,
+.selectField:focus,
+.textareaField:focus {
+  border-color: #1976d2;
+  background: #253342;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(25, 118, 210, 0.1);
+}
+
+.inputField:hover,
+.selectField:hover,
+.textareaField:hover {
+  border-color: #4a5864;
+}
+
+.textareaField {
+  resize: vertical;
+  min-height: 100px;
+  line-height: 1.6;
+}
+
+.selectField {
+  cursor: pointer;
+}
+
+.fileInputWrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fileInputLabel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  background: linear-gradient(135deg, #1f2830 0%, #2a3844 100%);
+  border: 2px dashed #384146;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  color: #cbd8e6;
+  font-size: 0.95rem;
+}
+
+.fileInputLabel:hover {
+  border-color: #1976d2;
+  background: linear-gradient(135deg, #253342 0%, #2f3f52 100%);
+  transform: translateY(-2px);
+}
+
+.uploadIcon {
+  color: #1976d2;
+  font-size: 24px !important;
+}
+
+.fileInputHidden {
+  display: none;
+}
+
+.previewContainer {
+  margin-top: 12px;
+}
+
+.coverPreview {
+  width: 100%;
+  max-width: 400px;
+  height: 225px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 2px solid #384146;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.errorBox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: linear-gradient(135deg, #5c2a2a 0%, #6b3030 100%);
+  color: #ffdede;
+  border: 2px solid #7a3b3b;
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  animation: shake 0.4s ease;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-10px); }
+  75% { transform: translateX(10px); }
+}
+
+.errorIcon {
+  font-size: 1.2rem;
+}
+
+.actionsRow {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+  padding-top: 20px;
+}
+
+.buttonAdd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #1976d2 0%, #1565c0 100%);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 14px 28px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 16px rgba(25, 118, 210, 0.3);
+}
+
+.buttonAdd:hover:not(:disabled) {
+  background: linear-gradient(135deg, #1565c0 0%, #0d47a1 100%);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(25, 118, 210, 0.4);
+}
+
+.buttonAdd:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.buttonAdd:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.buttonIcon {
+  font-size: 20px !important;
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #ffffff;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 768px) {
+  .addProjectContainer {
+    padding: 20px;
+    margin: 12px;
+  }
+
+  .title {
+    font-size: 1.4rem;
+  }
+
+  .twoCol {
+    grid-template-columns: 1fr;
+  }
+
+  .sectionCard {
+    padding: 16px;
+  }
+
+  .headerContent {
+    gap: 8px;
+  }
+
+  .headerIcon {
+    font-size: 24px !important;
+  }
+
+  .successBadge {
+    font-size: 0.8rem;
+    padding: 6px 12px;
+  }
+}

@@ -1,0 +1,52 @@
+.wrapper {
+  position: relative;
+  z-index: 150;
+}
+.input {
+  width: 100%;
+  background: #232b33;
+  border: 1px solid #384146;
+  border-radius: 4px;
+  padding: 4px 6px;
+  color: #e0e0e0;
+  font-size: 0.9rem;
+}
+.suggestPopover {
+  position: absolute;
+  z-index: 160;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  background: #1f262d;
+  border: 1px solid #384146;
+  border-top: none;
+  border-radius: 0 0 6px 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  overflow: auto;
+}
+
+/* Portal popover rendered to body with fixed positioning */
+.portalPopover {
+  z-index: 1000;
+  background: #1f262d;
+  border: 1px solid #384146;
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  overflow: auto;
+}
+.suggestItem {
+  padding: 6px 10px;
+  cursor: pointer;
+  color: #e0e0e0;
+}
+.suggestItem:hover,
+.suggestItemActive {
+  background: #2a323a;
+}
+.createBox {
+  margin-top: 8px;
+  background: #2b333a;
+  border: 1px solid #384146;
+  padding: 8px;
+  border-radius: 6px;
+}

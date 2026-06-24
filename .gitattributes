@@ -1,0 +1,16 @@
+* text eol=crlf
+
+a1-backend/uploads/**/* binary
+*.zip binary
+
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.zip binary
+*.pdf binary
+*.mp3 binary
+*.mp4 binary
+*.aac binary
+*.opus binary

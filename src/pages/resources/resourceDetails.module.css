@@ -1,0 +1,1290 @@
+:global(body.pd-no-scroll) {
+  overflow: hidden;
+  /* If you have fixed header and are sensitive to layout stability: */
+  /* scrollbar-gutter: stable;  ← Modern browser support */
+}
+.pageLayout {
+  padding: 6px 12px;
+  display: flex;
+  flex-direction: row;
+  gap: 24px;
+  width: 100%;
+  position: relative;
+  min-height: 100vh;
+  box-sizing: border-box;
+  align-items: flex-start;
+}
+
+/* Left sidebar */
+.sidebarLeft {
+  position: sticky;
+  left: 18px;
+  top: 70px;
+  width: 22%;
+  max-width: 25%;
+  height: calc(100vh - 70px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: hsl(206, 21%, 32%) #1b242b;
+  padding-bottom: 12px;
+  z-index: 10;
+  align-self: flex-start;
+}
+
+/* Main column */
+.mainColumn {
+  flex: 1;
+  width: 50%;
+  background: transparent;
+  color: white;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 100px;
+  position: relative;
+}
+
+/* Main column - deprecated, use mainColumn instead */
+.main {
+  flex: 2 1 56%;
+  max-width: 50%;
+  background: transparent;
+  color: white;
+  gap: 18px; /* Make left column independently scrollable */
+  /* overflow-y: auto;
+  min-height: 0;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #415564 #1b242b; */
+  padding-bottom: 12px;
+}
+
+/* Activity-style header classes */
+.pageHeader {
+  margin-bottom: 24px;
+}
+
+.pageHeader.editMode {
+  padding: 8px 0;
+}
+
+.breadcrumbRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  min-height: 32px;
+}
+
+.breadcrumbInline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: #8694a5;
+}
+
+.labelRow {
+  margin-bottom: 4px;
+}
+
+.headerLabel {
+  font-size: 12px;
+  color: #8694a5;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.pageTitle {
+  font-size: 32px;
+  font-weight: 600;
+  margin: 0;
+  color: white;
+}
+
+.titleInline {
+  flex: 1;
+}
+
+.headerEditActions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.headerButtonsGroup {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.smallPrimaryBtn {
+  background: #0066cc;
+  border: none;
+  color: white;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 0.2s ease;
+}
+
+.smallPrimaryBtn:hover {
+  background: #0052a3;
+}
+
+.smallPrimaryBtn:disabled {
+  background: #4a5568;
+  cursor: not-allowed;
+}
+
+.editHeaderBadge {
+  background: #38a169 !important;
+  pointer-events: none;
+}
+
+.lineHeight1 {
+  line-height: 1;
+}
+
+.deleteDocButton {
+  background: #e53e3e;
+  border: none;
+  color: white;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.deleteDocButton:hover {
+  background: #c53030;
+}
+
+.titleInput {
+  background: #2d3748;
+  border: 2px solid #4a5568;
+  color: white;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 32px;
+  font-weight: 600;
+  width: 100%;
+  min-width: 300px;
+}
+
+.titleInput:focus {
+  outline: none;
+  border-color: #0066cc;
+}
+
+.coverImageSection {
+  margin: 16px 0;
+}
+
+.adminActionsSection {
+  margin-top: 16px;
+}
+
+.editActionsSection {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid #384146;
+  display: flex;
+  gap: 12px;
+  justify-content: flex-start;
+}
+
+.adminBtn {
+  background: #e53e3e;
+  border: none;
+  color: white;
+  padding: 8px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.adminBtn:hover {
+  background: #c53030;
+}
+
+.dangerBtn {
+  background: #e53e3e;
+}
+
+.statusContainer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 6px;
+}
+
+.visibilityContainer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 4px;
+}
+
+.visibility {
+  font-size: 0.9em;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.visibility.public {
+  color: #4ade80;
+}
+
+.visibility.private {
+  color: #fbbf24;
+}
+
+.visibility.hidden {
+  color: #f87171;
+}
+
+.visibilityControls {
+  margin-bottom: 16px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 8px;
+}
+
+.visibilityControls h4 {
+  margin: 0 0 8px 0;
+  font-size: 0.9em;
+  color: #d1d5db;
+}
+
+.visibilitySelect {
+  width: 100%;
+  padding: 6px 8px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  color: white;
+  font-size: 0.85em;
+}
+
+.visibilitySelect:focus {
+  outline: none;
+  border-color: #3b82f6;
+}
+
+/* Right suggestions sidebar */
+.sidebarRight {
+  position: sticky;
+  right: 18px;
+  top: 70px;
+  width: 22%;
+  max-width: 25%;
+  height: calc(100vh - 70px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #415564 #1b242b;
+  padding-bottom: 12px;
+  z-index: 10;
+  align-self: flex-start;
+}
+
+.part {
+  background: #2b333a;
+  border-radius: 16px;
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.18);
+  margin-top: 20px;
+  padding: 24px;
+  color: #e0e0e0;
+}
+
+.title {
+  display: inline;
+  align-self: flex-start;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9bb7db;
+  background: #1f2830;
+  border: 1px solid #2f3b45;
+  border-radius: 999px;
+  padding: 2px 10px;
+  margin: 10px 5px 0 0;
+}
+
+/* Resource Name Style (similar to toolName) */
+.resourceName {
+  margin: 16px 0 20px 0;
+}
+
+.resourceName h1 {
+  font-size: 2rem;
+  font-weight: 700;
+  margin: 0;
+  color: #e0e0e0;
+  letter-spacing: 0.025em;
+  line-height: 1.2;
+}
+
+/* Title Input for Editing */
+.titleInput {
+  background: #1d252b;
+  border: 1px solid #384146;
+  color: #e0e0e0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 2rem;
+  font-weight: 700;
+  min-width: 300px;
+  width: 100%;
+  max-width: 500px;
+  letter-spacing: 0.025em;
+  line-height: 1.2;
+}
+
+.titleInput:focus {
+  outline: none;
+  border-color: #5a6c7a;
+  background: #232b33;
+}
+
+/* Image Section Style (similar to tools) */
+.imageSection {
+  margin: 16px 0;
+}
+
+.toolName {
+  color: white;
+  margin-top: 12px;
+}
+
+.meta {
+  color: #b5c0d0;
+  margin: 6px 0;
+}
+
+.likeBar {
+  margin: 16px 0;
+}
+
+.commentForm {
+  margin: 16px 0;
+}
+
+.commentTextarea {
+  width: 100%;
+  min-height: 40px;
+  background: #384146;
+  color: #e0e0e0;
+  border: 1px solid #4e616b;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.comments {
+  margin-top: 8px;
+}
+
+.commentItem {
+  margin-bottom: 8px;
+}
+
+.imageSection {
+  margin: 16px 0;
+}
+
+.imageUpload {
+  margin-bottom: 12px;
+}
+
+.thumbWrap {
+  position: relative;
+  display: inline-block;
+  margin-right: 8px;
+}
+
+.thumbImg {
+  max-width: 100px;
+  border-radius: 8px;
+}
+
+.deleteThumbBtn {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  background-color: #e53935;
+  color: #fff;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  width: 22px;
+  height: 22px;
+  line-height: 22px;
+  text-align: center;
+}
+
+.moreBtn {
+  margin-left: 8px;
+}
+
+.popupBackdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 999;
+}
+
+.popupContent {
+  background: #232b33;
+  color: #e0e0e0;
+  padding: 20px;
+  margin: 5vh auto;
+  max-width: 680px;
+  border-radius: 12px;
+  position: relative;
+  border: 1px solid #384146;
+}
+
+.close {
+  position: absolute;
+  top: 10px;
+  right: 20px;
+  cursor: pointer;
+  font-size: 24px;
+}
+
+.primaryBtn {
+  background: #3a99f8;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 16px;
+  cursor: pointer;
+}
+
+.primaryBtn:disabled {
+  background: #607d8b;
+  cursor: not-allowed;
+}
+
+.selectRow {
+  margin-top: 32px;
+}
+
+/* User List sidebar card & shared small tables */
+.userListCard {
+  background: #2b333a;
+  border-radius: 16px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.22);
+  color: #e0e0e0;
+  padding: 16px;
+}
+
+.userListCard h3 {
+  margin: 0 0 12px 0;
+  font-size: 1.1rem;
+  color: #a5c8f7;
+}
+
+.userListTitle h3 {
+  margin: 0 0 10px 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #a5c8f7;
+  letter-spacing: 0.5px;
+}
+.userListTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  table-layout: fixed; /* match Project stakeholders table constraints */
+}
+.userListTable th {
+  text-align: left;
+  padding: 6px 4px;
+  font-weight: 600;
+  color: #d0d7de;
+  border-bottom: 1px solid #3a434a;
+  white-space: nowrap; /* avoid multi-line headers */
+  overflow: hidden;
+  text-overflow: ellipsis; /* truncate safely if too narrow */
+}
+.userListTable td {
+  padding: 6px 4px;
+  border-bottom: 1px solid #323b42;
+  word-break: break-word; /* allow breaking long tokens */
+  overflow-wrap: anywhere; /* break long URLs/emails */
+  white-space: normal; /* avoid nowrap overflow */
+}
+
+.userListTable th:nth-child(2),
+.userListTable td:nth-child(2) {
+  max-width: 40%;
+  width: 40%;
+}
+/* Make controls inside Role column fit within the capped width */
+.userListTable td:nth-child(2) select,
+.userListTable td:nth-child(2) input[type="text"],
+.userListTable td:nth-child(2) input[type="email"],
+.userListTable td:nth-child(2) input[type="date"] {
+  max-width: 100%;
+  width: 100%;
+}
+/* Flex selects nicely beside buttons within inputWithButtonRow */
+.inputWithButtonRow select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* .userListTable td:last-child {
+  white-space: nowrap;
+} */
+.userListTable tr:last-child td {
+  border-bottom: none;
+}
+.userListTable input {
+  width: 100%;
+  background: #232b33;
+  border: 1px solid #384146;
+  border-radius: 4px;
+  padding: 4px 6px;
+  color: #e0e0e0;
+  font-size: 0.85rem;
+}
+.userListTable a {
+  color: var(--clickable-cream);
+  text-decoration: underline;
+}
+
+.actionsCol {
+  text-align: left;
+  white-space: nowrap;
+  /* unify width with Project tables */
+  width: 84px;
+  min-width: 72px;
+  max-width: 120px;
+}
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* width: 26px; */
+  /* height: 26px; */
+  padding: 4px 6px; /* align with Project iconBtn */
+  /* margin-right: 6px; */
+  border-radius: 4px;
+  border: 1px solid #3a434a;
+  background: #232b33;
+  color: #e0e0e0;
+  cursor: pointer;
+}
+.iconBtn:last-child {
+  margin-right: 0;
+}
+.iconBtn:hover {
+  background: #2b333b;
+}
+.iconBtn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.iconBtn.success {
+  border-color: #2e7d32;
+}
+.iconBtn.success:hover {
+  background: #1b5e20;
+}
+.iconBtn.danger {
+  border-color: #b71c1c;
+}
+.iconBtn.danger:hover {
+  background: #7f0000;
+}
+.iconBtn.muted {
+  opacity: 0.85;
+}
+
+/* Role input in add user row */
+.roleInput {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid #384146;
+  border-radius: 4px;
+  background: #232b33;
+  color: #e0e0e0;
+  font-size: 0.9rem;
+  box-sizing: border-box;
+}
+.roleInput:focus {
+  outline: none;
+  border-color: #5a6c7a;
+  background: #2b333b;
+}
+
+/* Status icons (pending/masked/rejected) */
+.statusIcon {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  margin-left: 6px;
+  flex-shrink: 0; /* match project for stable layout */
+}
+.statusPending {
+  color: #ffcc00;
+}
+.statusMasked {
+  color: #6cb7ff;
+}
+.statusRejected {
+  color: #e53935;
+}
+.compactTable input {
+  width: 100%;
+  background: #232b33;
+  border: 1px solid #384146;
+  border-radius: 4px;
+  padding: 4px 6px;
+  color: #e0e0e0;
+  font-size: 0.85rem;
+}
+
+/* Mobile compact layout to mirror Project tables */
+@media (max-width: 768px) {
+  :global(body.pd-no-scroll) {
+    overflow: auto;
+  }
+  .pageLayout {
+    padding: 0 12px;
+    margin-bottom: 10px;
+    overflow: visible;
+    flex-direction: column;
+    gap: 16px;
+    height: auto;
+  }
+  .mainColumn {
+    width: 100%;
+    order: 1;
+    padding-bottom: 10px;
+  }
+  .sidebarLeft {
+    display: flex;
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    left: auto;
+    top: auto;
+    order: 2;
+    flex-direction: column;
+    overflow: visible;
+    gap: 2px;
+    padding: 0;
+  }
+  .sidebarRight {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    right: auto;
+    top: auto;
+    order: 3;
+    overflow: visible; /* avoid independent scrolling on mobile */
+  }
+  /* Mobile user list: single-line rows with horizontal scroll */
+  .userListCard {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .userListTable {
+    width: max-content; /* expand to fit single-line content */
+    table-layout: auto;
+    border-collapse: collapse;
+    min-width: unset;
+  }
+  .userListTable thead {
+    display: table-header-group; /* keep headers visible */
+  }
+  .userListTable th,
+  .userListTable td {
+    padding: 8px 12px;
+    font-size: 14px;
+    white-space: nowrap; /* keep each row on one line */
+    word-break: normal;
+    overflow-wrap: normal;
+  }
+  /* Override desktop column caps for mobile */
+  .userListTable th:nth-child(2),
+  .userListTable td:nth-child(2) {
+    max-width: none;
+    width: auto;
+  }
+  .userListCard {
+    padding: 16px 2px 2px 2px;
+  }
+}
+
+.deleteDocButton {
+  background: #e53935;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  padding: 6px 9px;
+  cursor: pointer;
+}
+
+.smallPrimaryBtn {
+  border: none;
+  border-radius: 4px;
+  padding: 4px 8px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  line-height: 1;
+  background: #1976d2;
+  color: #fff;
+}
+.smallPrimaryBtn:disabled {
+  background: #607d8b;
+  cursor: not-allowed;
+}
+.smallPrimaryBtn:hover:not(:disabled) {
+  background: #125ea2;
+}
+.relatedTitle {
+  margin: 0 0 12px 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #a5c8f7;
+  letter-spacing: 0.5px;
+}
+.countBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 8px;
+  padding: 0px 8px;
+  height: 18px;
+  min-width: 18px;
+  border-radius: 999px;
+  background: #394552;
+  border: 1px solid #4a5864;
+  color: #d2e7ff;
+  font-size: 0.72rem;
+  line-height: 1;
+  font-weight: 700;
+}
+.relatedRow {
+  display: flex;
+  gap: 8px;
+  font-size: 0.85rem;
+  padding: 4px 0;
+  border-bottom: 1px solid #323b42;
+}
+.relatedRow:last-of-type {
+  border-bottom: none;
+}
+.relatedLabel {
+  min-width: 92px;
+  color: #b5c0d0;
+  font-weight: 500;
+}
+.relatedValue {
+  flex: 1;
+  font-weight: 600;
+  color: #d7e4ef;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Grid of project boxes for related activities */
+.relatedProjectsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+.projectBox {
+  background: #232b33;
+  border: 1px solid #384146;
+  border-radius: 10px;
+  padding: 10px 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+.projectBoxHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.projectTitle {
+  font-weight: 600;
+  color: #cfe4ff;
+}
+.activitiesList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.activityItem {
+  font-size: 0.9rem;
+  color: #d7e4ef;
+  border-top: 1px dashed #35414a;
+  padding-top: 6px;
+}
+.activityItem:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+@media (max-width: 1199px) {
+  .relatedProjectsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .usedInGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .relatedProjectsGrid {
+    grid-template-columns: 1fr;
+  }
+  .usedInGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Used In Section - Separate Container */
+.usedInContainer {
+  flex: 2 1 56%;
+  max-width: 50%;
+  background: transparent;
+  color: white;
+  gap: 18px;
+  overflow-y: auto;
+  min-height: 0;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #415564 #1b242b;
+  padding: 12px 0;
+  scroll-behavior: smooth;
+  margin-top: 24px;
+}
+
+/* Used In Section - Grid Container */
+.usedInGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+
+/* Used In Section - Project Boxes */
+.projectBox {
+  background: #232b33;
+  border: 1px solid #384146;
+  border-radius: 10px;
+  padding: 10px 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+
+.projectBoxHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.projectTitle {
+  font-weight: 600;
+  color: #cfe4ff;
+}
+
+.activitiesList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.activityItem {
+  font-size: 0.9rem;
+  color: #d7e4ef;
+  border-top: 1px dashed #35414a;
+  padding-top: 6px;
+}
+
+.activityItem:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+/* Inline link */
+.inlineLink {
+  color: #6cb7ff;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+.inlineLink:hover {
+  color: #a5d4ff;
+  text-decoration: underline;
+}
+
+@media (max-width: 1280px) {
+  .mainColumn {
+    width: 60%;
+  }
+  .sidebarLeft {
+    width: 28%;
+    max-width: 30%;
+  }
+  .sidebarRight {
+    width: 28%;
+    max-width: 30%;
+  }
+}
+
+@media (max-width: 1023px) {
+  /* Stack to single column on small tablets and mobile */
+  .pageLayout {
+    flex-direction: column;
+    gap: 16px;
+  }
+  .mainColumn {
+    width: 100%;
+    order: 1;
+  }
+  .sidebarLeft {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    order: 2;
+  }
+  .sidebarRight {
+    position: relative;
+    right: auto;
+    top: auto;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    overflow: visible; /* ensure it scrolls with page on small tablets */
+    order: 3;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1399px) {
+  /* Hide left sidebar only on medium desktops; keep it visible on mobile/tablet where layout stacks */
+  .sidebarLeft {
+    display: none;
+  }
+  .pageLayout {
+    max-width: 1550px;
+  }
+  .main {
+    max-width: 65%;
+  }
+  .sidebarRight {
+    max-width: 35%;
+  }
+}
+
+@media (max-width: 1199px) {
+  .pageLayout {
+    flex-direction: column;
+    padding: 12px;
+    height: auto;
+    overflow: visible;
+  }
+  .main,
+  .sidebarRight {
+    max-width: 100%;
+    width: 100%;
+    flex: none;
+    overflow-y: visible;
+  }
+  .sidebarRight {
+    order: 3;
+    position: static;
+  }
+  .relatedProjectsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .usedInGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .pageLayout {
+    padding: 8px;
+    gap: 16px;
+  }
+  .part {
+    padding: 16px;
+    margin-top: 12px;
+  }
+  .title {
+    font-size: 0.75rem;
+  }
+  .resourceName {
+    font-size: 1.4rem;
+    margin-top: 8px;
+  }
+  .meta {
+    font-size: 0.9rem;
+  }
+  .editBtn {
+    position: static;
+    margin-bottom: 12px;
+    width: 100%;
+    justify-content: center;
+    padding: 10px 14px;
+    font-size: 0.9rem;
+  }
+  .detailsCardEditing {
+    padding-bottom: 80px;
+  }
+  .editActionsBottom {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    flex-direction: column;
+  }
+  .editActionsBottom button {
+    width: 100%;
+    padding: 12px 16px;
+    font-size: 0.9rem;
+  }
+  .infoGrid {
+    grid-template-columns: 1fr !important;
+  }
+  .twoCol {
+    grid-template-columns: 1fr !important;
+  }
+  .relatedProjectsGrid,
+  .usedInGrid {
+    grid-template-columns: 1fr;
+  }
+  .primaryBtn,
+  .secondaryBtn {
+    padding: 10px 16px;
+    font-size: 0.9rem;
+    min-height: 44px;
+  }
+  .commentTextarea {
+    font-size: 1rem;
+    padding: 12px;
+  }
+  input[type="text"],
+  input[type="email"],
+  select,
+  textarea {
+    font-size: 16px !important;
+    padding: 12px;
+  }
+}
+
+/* Pending badge for user names */
+.badgePending {
+  display: inline;
+  margin-left: 6px;
+  color: #c8a200; /* yellow text */
+  font-size: 0.85rem;
+  line-height: 1.2;
+  vertical-align: baseline;
+}
+
+/* Resource Provider Info Styling */
+.providerInfo {
+  padding: 12px 0;
+}
+
+.providerName {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: #cfe4ff;
+  margin-bottom: 4px;
+}
+
+.providerEmail {
+  font-size: 0.9rem;
+  color: #9fb3c6;
+  margin-bottom: 6px;
+}
+
+.providerRole {
+  font-size: 0.85rem;
+  color: #8ca4b9;
+  background: #1f2830;
+  padding: 4px 8px;
+  border-radius: 4px;
+  display: inline-block;
+}
+
+/* Project Info Styling */
+.projectInfo {
+  padding: 12px 0;
+}
+
+.projectLink {
+  font-size: 1rem;
+  font-weight: 500;
+  color: #667eea;
+  text-decoration: none;
+  display: block;
+  margin-bottom: 6px;
+}
+
+.projectLink:hover {
+  color: #5a67d8;
+  text-decoration: underline;
+}
+
+.projectMeta {
+  font-size: 0.85rem;
+  color: #8ca4b9;
+}
+
+/* Activities List Styling */
+.activitiesList {
+  padding: 8px 0;
+}
+
+.activityItem {
+  margin-bottom: 8px;
+}
+
+.activityLink {
+  font-size: 0.9rem;
+  color: #667eea;
+  text-decoration: none;
+  display: block;
+  padding: 6px 0;
+  border-bottom: 1px solid #2f3b45;
+}
+
+.activityLink:hover {
+  color: #5a67d8;
+  text-decoration: underline;
+}
+
+.moreActivities {
+  font-size: 0.85rem;
+  color: #8ca4b9;
+  font-style: italic;
+  margin-top: 8px;
+  padding: 6px 0;
+}
+
+/* User List Sidebar */
+.userListCard {
+  background: #2b333a;
+  border-radius: 16px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.22);
+  color: #e0e0e0;
+  padding: 16px;
+}
+
+.userListCard h3 {
+  margin: 0 0 12px 0;
+  font-size: 1.1rem;
+  color: #a5c8f7;
+}
+
+.userListTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  table-layout: fixed;
+}
+
+.userListTable th {
+  text-align: left;
+  padding: 6px 4px;
+  font-weight: 600;
+  color: #d0d7de;
+  border-bottom: 1px solid #3a434a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.userListTable td {
+  padding: 6px 4px;
+  border-bottom: 1px solid #323b42;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.userListTable tr:last-child td {
+  border-bottom: none;
+}
+
+.userCell {
+  max-width: 60%;
+  width: 60%;
+}
+
+.roleCell {
+  max-width: 40%;
+  width: 40%;
+  color: #9fb3c6;
+  font-size: 0.85rem;
+}
+
+.userName {
+  color: #cfe4ff;
+  font-weight: 500;
+}
+
+.emptyUserList {
+  text-align: center;
+  color: #8ca4b9;
+  font-style: italic;
+  padding: 12px 8px;
+}
+
+/* Tool Interactions Styling */
+:global(.toolInteractions) {
+  margin-top: 20px;
+  padding: 16px;
+  background-color: #2b333a;
+  border-radius: 12px;
+  border: 1px solid #415564;
+  scroll-margin-top: 20px;
+}

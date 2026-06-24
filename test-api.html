@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>API Test</title>
+    <meta charset="UTF-8" />
+  </head>
+  <body>
+    <h1>API Connection Test</h1>
+    <div id="status">Testing...</div>
+    <div id="results"></div>
+
+    <script>
+      async function testAPI() {
+        const statusDiv = document.getElementById("status");
+        const resultsDiv = document.getElementById("results");
+
+        try {
+          // Test 1: Health check
+          statusDiv.innerHTML = "Testing health endpoint...";
+          const healthResponse = await fetch(
+            "http://45.84.156.110:5000/health"
+          );
+          const healthData = await healthResponse.json();
+          resultsDiv.innerHTML +=
+            "<p><strong>Health Check:</strong> " +
+            JSON.stringify(healthData) +
+            "</p>";
+
+          // Test 2: Public activities
+          statusDiv.innerHTML = "Testing public activities...";
+          const activitiesResponse = await fetch(
+            "http://45.84.156.110:5000/public/activitys"
+          );
+          const activitiesData = await activitiesResponse.json();
+          resultsDiv.innerHTML +=
+            "<p><strong>Public Activities:</strong> " +
+            (activitiesData.length || 0) +
+            " items</p>";
+
+          // Test 3: Projects
+          statusDiv.innerHTML = "Testing projects...";
+          const projectsResponse = await fetch(
+            "http://45.84.156.110:5000/projects"
+          );
+          const projectsData = await projectsResponse.json();
+          resultsDiv.innerHTML +=
+            "<p><strong>Projects:</strong> " +
+            JSON.stringify(projectsData).substring(0, 200) +
+            "...</p>";
+
+          statusDiv.innerHTML =
+            '<strong style="color: green;">All tests completed successfully!</strong>';
+        } catch (error) {
+          statusDiv.innerHTML =
+            '<strong style="color: red;">Error: ' + error.message + "</strong>";
+          resultsDiv.innerHTML +=
+            "<p><strong>Error Details:</strong> " + error.stack + "</p>";
+        }
+      }
+
+      // Start test when page loads
+      window.onload = testAPI;
+    </script>
+  </body>
+</html>

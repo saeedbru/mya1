@@ -1,0 +1,159 @@
+.addToolContainer {
+  background: #232b33;
+  border-radius: 12px;
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.18);
+  padding: 24px;
+  max-width: 1100px;
+  margin: 24px auto;
+  color: #e0e0e0;
+  border: 1px solid #384146;
+}
+.headerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #cfe4ff;
+  margin: 0;
+}
+.smallNote {
+  color: #8ca4b9;
+  font-size: 0.85rem;
+}
+.formPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: #2f3b45;
+  border-radius: 10px;
+  padding: 16px;
+}
+.twoCol {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.formRow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.label {
+  font-weight: 600;
+  color: #d0d7de;
+  font-size: 0.9rem;
+}
+.formPanel input[type="text"],
+.formPanel input[type="email"],
+.formPanel select,
+.formPanel textarea {
+  width: 100%;
+  background: #1f2830;
+  color: #e0e0e0;
+  border: 1px solid #384146;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 0.98rem;
+}
+.formPanel input[type="text"]:focus,
+.formPanel input[type="email"]:focus,
+.formPanel select:focus,
+.formPanel textarea:focus {
+  border: 1.5px solid #1976d2;
+  background: #293544;
+  outline: none;
+}
+.hint {
+  color: #8ca4b9;
+  font-size: 0.8rem;
+}
+.errorText {
+  color: #ff7777;
+  font-size: 0.8rem;
+}
+.tokenRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.token {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  background: #1f2830;
+  border: 1px solid #31414c;
+  color: #cfe4ff;
+  border-radius: 999px;
+  font-size: 0.8rem;
+}
+.clearBtn {
+  background: #43363a;
+  color: #ffd6d6;
+  border: 1px solid #523e43;
+  border-radius: 6px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+.clearBtn:hover {
+  background: #523e43;
+}
+
+.actionsRow {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+  gap: 10px;
+}
+.buttonAdd {
+  background: #1976d2;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 10px 16px;
+  font-size: 1.05em;
+  cursor: pointer;
+  transition: background 0.2s;
+  box-shadow: 0 2px 8px rgba(25, 118, 210, 0.08);
+}
+.buttonAdd:hover {
+  background: #1565c0;
+}
+.buttonAdd:disabled {
+  background: #607d8b;
+  cursor: not-allowed;
+}
+.secondaryBtn {
+  background: #2c3e4e;
+  color: #d3ecff;
+  border: 1px solid #385066;
+  border-radius: 6px;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+
+.inlineRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.readonlyBadge {
+  background: #1f2830;
+  border: 1px solid #31414c;
+  border-radius: 6px;
+  padding: 6px 8px;
+  color: #9db2c7;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 768px) {
+  .twoCol {
+    grid-template-columns: 1fr;
+  }
+}

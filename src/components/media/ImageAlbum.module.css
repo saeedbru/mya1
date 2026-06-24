@@ -1,0 +1,355 @@
+.albumWrapper {
+  width: 100%;
+  display: flex;
+  justify-content: center; /* center the images row */
+  /* optional vertical spacing tweak */
+  margin: 0 auto;
+}
+.albumBar {
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: #222D34;
+  padding: 10px 14px;
+  border-radius: 12px;
+  backdrop-filter: blur(3px);
+  border: 1px solid #2f3d46;
+  box-shadow: 0 2px 8px -4px rgba(0, 0, 0, 0.45);
+}
+
+.imagesRow {
+  display: flex;
+  flex-wrap: wrap; /* fallback when no scrollRow modifier */
+  gap: 12px;
+  margin-bottom: 12px;
+}
+/* Horizontal scroll modifier replacing previous popup/more button approach */
+.scrollRow {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-bottom: 6px;
+  scroll-snap-type: x mandatory; /* enable snap */
+  scroll-padding-left: 0;
+}
+.scrollRow::-webkit-scrollbar {
+  height: 10px;
+}
+.scrollRow::-webkit-scrollbar-track {
+  background: #1f262c;
+  border-radius: 8px;
+}
+.scrollRow::-webkit-scrollbar-thumb {
+  background: #3a4852;
+  border-radius: 8px;
+}
+.scrollRow::-webkit-scrollbar-thumb:hover {
+  background: #4a5a65;
+}
+.thumb {
+  position: relative;
+  width: 110px;
+  height: 80px;
+  flex: 0 0 110px; /* fixed width for horizontal scroll layout */
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18);
+  background: #2b333a;
+  scroll-snap-align: start; /* snap each thumb */
+}
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #232b33;
+}
+.addTile {
+  width: 110px;
+  height: 80px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #2b333a;
+  border: 2px dashed #46525a;
+  color: #b5c0d0;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+.addTileFixed {
+  width: 110px;
+  height: 80px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #2b333a;
+  border: 2px dashed #5c6a74;
+  color: #b5c0d0;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+.addTileFixed:hover {
+  background: #323b42;
+  border-color: #6c7a84;
+  color: #e0e0e0;
+}
+.addTile:hover {
+  background: #323b42;
+  border-color: #5b6a74;
+  color: #e0e0e0;
+}
+.plusIcon {
+  font-size: 1.6rem;
+  line-height: 1;
+}
+.deleteBtn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  background: #e53935;
+  color: #fff;
+  border: none;
+  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  font-size: 1.1rem;
+  cursor: pointer;
+  z-index: 2;
+  transition: background 0.2s;
+}
+.setCoverBtn {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  background: rgba(255, 215, 0, 0.85);
+  color: #000;
+  border: none;
+  border-radius: 4px;
+  width: 26px;
+  height: 26px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+.setCoverBtn:hover {
+  background: rgba(255, 230, 80, 0.95);
+}
+.coverBadge {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  background: linear-gradient(45deg, #f5c518, #ffd700);
+  color: #111;
+  padding: 2px 4px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+.deleteBtn:hover {
+  background: #b71c1c;
+}
+/* Scroll buttons */
+.scrollBtn {
+  width: 38px;
+  height: 70px;
+  border: none;
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  font-size: 1.6rem;
+  backdrop-filter: blur(2px);
+  transition: background 0.2s, transform 0.15s;
+}
+
+.scrollBtn:hover {
+  background: rgba(0, 0, 0, 0.5);
+}
+.scrollBtn:active {
+  transform: scale(0.92);
+}
+.scrollBtn:disabled {
+  /* opacity: 0.25; */
+  cursor: default;
+}
+.scrollBtnLeft {
+  order: -1;
+}
+
+/* Drag & drop */
+.albumBar.dragActive {
+  outline: 2px dashed #81b4ff;
+  outline-offset: 4px;
+  background: rgba(34, 42, 48, 0.55);
+}
+
+@media (pointer: coarse) {
+  .scrollBtn {
+    height: 60px;
+  }
+}
+/* Deprecated styles (popup/more) removed after horizontal scroll migration */
+
+/* Single Image Viewer */
+.viewerOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+}
+.viewerBackdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(2px);
+}
+.viewerContent {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(15, 20, 25, 0.92);
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+}
+.viewerImgWrap {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.viewerImgWrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+  border-radius: 0;
+}
+.viewerClose,
+.viewerDelete {
+  position: absolute;
+  top: 8px;
+  background: #26323a;
+  color: #fff;
+  border: 1px solid #3a4750;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 1.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s, transform 0.15s;
+}
+.viewerClose:hover,
+.viewerDelete:hover {
+  background: #34424c;
+}
+.viewerClose:active,
+.viewerDelete:active {
+  transform: scale(0.92);
+}
+.viewerClose {
+  right: 8px;
+}
+.viewerDelete {
+  right: 56px;
+  font-size: 1.1rem;
+}
+.viewerMeta {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.75rem;
+  color: #e0e6e9;
+  letter-spacing: 0.5px;
+  background: rgba(0, 0, 0, 0.5);
+  padding: 4px 12px;
+  border-radius: 18px;
+  backdrop-filter: blur(2px);
+}
+.navBtn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  border: none;
+  width: 54px;
+  height: 70px;
+  font-size: 2.4rem;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(1px);
+  transition: background 0.2s, transform 0.15s;
+}
+.navBtn:hover {
+  background: rgba(0, 0, 0, 0.6);
+}
+.navBtn:active {
+  transform: translateY(-50%) scale(0.92);
+}
+.navBtn.prev {
+  left: 18px;
+}
+.navBtn.next {
+  right: 18px;
+}
+
+@media (max-width: 800px) {
+  .navBtn {
+    width: 46px;
+    height: 60px;
+    font-size: 2rem;
+  }
+  .viewerClose,
+  .viewerDelete {
+    width: 34px;
+    height: 34px;
+  }
+  .viewerDelete {
+    right: 60px;
+  }
+  .viewerMeta {
+    bottom: 10px;
+    font-size: 0.7rem;
+  }
+}
+@media (max-width: 600px) {
+  .albumBar {
+    gap: 5px;
+    padding: 6px;
+  }
+  .scrollBtn {
+    display: none;
+  }
+}
