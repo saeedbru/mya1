@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>سیستم سطح‌بندی کاربران</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            text-align: center;
+            color: white;
+            margin-bottom: 10px;
+            font-size: 32px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: rgba(255, 255, 255, 0.7);
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .levels-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .level-card {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .level-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 100%;
+            height: 4px;
+        }
+
+        .level-card.level-1::before {
+            background: #3498db;
+        }
+
+        .level-card.level-2::before {
+            background: #f39c12;
+        }
+
+        .level-card.level-3::before {
+            background: #27ae60;
+        }
+
+        .level-header {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+
+        .level-stars {
+            font-size: 32px;
+        }
+
+        .level-info h2 {
+            color: #333;
+            font-size: 20px;
+            margin-bottom: 5px;
+        }
+
+        .level-info .level-subtitle {
+            color: #666;
+            font-size: 12px;
+        }
+
+        .level-features {
+            list-style: none;
+            margin-bottom: 15px;
+        }
+
+        .level-features li {
+            padding: 8px 0;
+            color: #555;
+            border-bottom: 1px solid #f0f0f0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+        }
+
+        .level-features li:last-child {
+            border-bottom: none;
+        }
+
+        .feature-icon {
+            font-size: 16px;
+        }
+
+        .price-tag {
+            background: #f8f9fa;
+            border: 2px solid #e0e0e0;
+            color: #333;
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+            font-weight: bold;
+            font-size: 14px;
+            margin-top: 10px;
+        }
+
+        .price-tag.free {
+            background: #d4edda;
+            border-color: #28a745;
+            color: #155724;
+        }
+
+        .stats-bar {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        .stat-item {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .stat-value {
+            font-size: 28px;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            opacity: 0.9;
+        }
+
+        .admin-section {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            margin-bottom: 30px;
+        }
+
+        .admin-section h2 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 22px;
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .form-group {
+            margin-bottom: 0;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 500;
+            font-size: 14px;
+        }
+
+        input[type="text"],
+        input[type="email"],
+        select,
+        input[type="number"] {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+            font-family: inherit;
+        }
+
+        input:focus,
+        select:focus {
+            outline: none;
+            border-color: #2c5364;
+        }
+
+        .btn {
+            padding: 12px 30px;
+            background: linear-gradient(135deg, #2c5364 0%, #203a43 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+            padding: 6px 15px;
+            font-size: 13px;
+        }
+
+        .btn-warning {
+            background: linear-gradient(135deg, #f39c12 0%, #e67e22 100%);
+            padding: 6px 15px;
+            font-size: 13px;
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #27ae60 0%, #229954 100%);
+            padding: 6px 15px;
+            font-size: 13px;
+        }
+
+        .users-section {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .users-section h2 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 22px;
+        }
+
+        .users-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+
+        .users-table th {
+            background: #f8f9fa;
+            padding: 12px;
+            text-align: right;
+            color: #333;
+            font-weight: 600;
+            border-bottom: 2px solid #e0e0e0;
+        }
+
+        .users-table td {
+            padding: 12px;
+            border-bottom: 1px solid #f0f0f0;
+            color: #555;
+        }
+
+        .users-table tr:hover {
+            background: #f8f9fa;
+        }
+
+        .rating-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 500;
+            color: white;
+        }
+
+        .rating-1 {
+            background: #3498db;
+        }
+
+        .rating-2 {
+            background: #f39c12;
+        }
+
+        .rating-3 {
+            background: #27ae60;
+        }
+
+        .no-users {
+            text-align: center;
+            color: #999;
+            padding: 40px;
+            font-size: 14px;
+        }
+
+        .extra-storage {
+            background: #fff3cd;
+            border: 1px solid #ffc107;
+            color: #856404;
+            padding: 10px;
+            border-radius: 8px;
+            margin-top: 10px;
+            font-size: 13px;
+        }
+
+        .price-note {
+            background: #f8f9fa;
+            border-right: 3px solid #2c5364;
+            padding: 10px 15px;
+            margin-top: 15px;
+            border-radius: 5px;
+            font-size: 13px;
+            color: #555;
+        }
+
+        .price-note strong {
+            color: #2c5364;
+        }
+
+        .upgrade-section {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            margin-bottom: 30px;
+        }
+
+        .upgrade-section h2 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 22px;
+        }
+
+        .upgrade-card {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            border: 2px solid #e0e0e0;
+        }
+
+        .upgrade-card h3 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 18px;
+        }
+
+        .upgrade-features {
+            list-style: none;
+            margin-bottom: 15px;
+        }
+
+        .upgrade-features li {
+            padding: 5px 0;
+            color: #555;
+            font-size: 14px;
+        }
+
+        .upgrade-price {
+            background: #27ae60;
+            color: white;
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>⭐ سیستم سطح‌بندی کاربران</h1>
+        <p class="subtitle">مدیریت سطح دسترسی، انتیتی‌ها و حجم آپلود</p>
+
+        <div class="stats-bar">
+            <div class="stat-item">
+                <div class="stat-value" id="totalUsers">0</div>
+                <div class="stat-label">کل کاربران</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="level1Count">0</div>
+                <div class="stat-label">Basic Plan</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="level2Count">0</div>
+                <div class="stat-label">Professional Plan</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="level3Count">0</div>
+                <div class="stat-label">Unlimited Plan</div>
+            </div>
+        </div>
+
+        <div class="levels-grid">
+            <div class="level-card level-1">
+                <div class="level-header">
+                    <div class="level-stars">⭐</div>
+                    <div class="level-info">
+                        <h2>Basic Plan</h2>
+                        <p class="level-subtitle">پلان پایه</p>
+                    </div>
+                </div>
+                <ul class="level-features">
+                    <li>
+                        <span class="feature-icon">📁</span>
+                        <span>حداکثر <strong>۱</strong> پروژه</span>
+                    </li>
+                    <li>
+                        <span class="feature-icon">📋</span>
+                        <span>حداکثر <strong>۵</strong> فعالیت</span>
+                    </li>
+                    <li>
+                        <span class="feature-icon">📎</span>
+                        <span>حداکثر <strong>۵</strong> منبع</span>
+                    </li>
+                    <li>
+                        <span class="feature-icon">💾</span>
+                        <span>حجم آپلود: <strong>۱۰۰ مگابایت</strong></span>
+                    </li>
+                </ul>
+                <div class="price-tag free">رایگان</div>
+            </div>
+
+            <div class="level-card level-2">
+                <div class="level-header">
+                    <div class="level-stars">⭐⭐</div>
+                    <div class="level-info">
+                        <h2>Professional Plan</h2>
+                        <p class="level-subtitle">پلان حرفه‌ای</p>
+                    </div>
+                </div>
+                <ul class="level-features">
+                    <li>
+                        <span class="feature-icon">📁</span>
+                        <span>حداکثر <strong>۵</strong> پروژه</span>
+                    </li>
+                    <li>
+                        <span class="feature-icon">📋</span>
+                        <span>حداکثر <strong>۵۰</strong> فعالیت</span>
+                    </li>
+                    <li>
+                        <span class="feature-icon">📎</span>
+                        <span>حداکثر <strong>۵۰</strong> منبع</span>
+                    </li>
+                    <li>
+                        <span class="feature-icon">💾</span>
+                        <span>حجم آپلود: <strong>۵۰۰ مگابایت</strong></span>
+                    </li>
+                </ul>
+                <div class="price-tag">۵۰۰,۰۰۰ تومان / ماه</div>
+            </div>
+
+            <div class="level-card level-3">
+                <div class="level-header">
+                    <div class="level-stars">⭐⭐⭐</div>
+                    <div class="level-info">
+                        <h2>Unlimited Plan</h2>
+                        <p class="level-subtitle">پلان نامحدود</p>
+                    </div>
+                </div>
+                <ul class="level-features">
+                    <li>
+                        <span class="feature-icon">📁</span>
+                        <span>پروژه: <strong>نامحدود</strong></span>
+                    </li>
+                    <li>
+                        <span class="feature-icon">📋</span>
+                        <span>فعالیت: <strong>نامحدود</strong></span>
+                    </li>
+                    <li>
+                        <span class="feature-icon">📎</span>
+                        <span>منبع: <strong>نامحدود</strong></span>
+                    </li>
+                    <li>
+                        <span class="feature-icon">💾</span>
+                        <span>حجم آپلود: <strong>۲ گیگابایت</strong></span>
+                    </li>
+                </ul>
+                <div class="price-tag">۱,۲۰۰,۰۰۰ تومان / ماه</div>
+            </div>
+        </div>
+
+        <div class="upgrade-section">
+            <h2>💳 ارتقای حساب کاربری</h2>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="upgradeUser">انتخاب کاربر:</label>
+                    <select id="upgradeUser" required>
+                        <option value="">انتخاب کنید</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="upgradeLevel">ارتقا به:</label>
+                    <select id="upgradeLevel" required>
+                        <option value="">انتخاب کنید</option>
+                        <option value="2">⭐⭐ Professional Plan (۵۰۰,۰۰۰ تومان/ماه)</option>
+                        <option value="3">⭐⭐⭐ Unlimited Plan (۱,۲۰۰,۰۰۰ تومان/ماه)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="price-note" id="upgradePriceInfo" style="display: none;">
+                <strong>💵 هزینه ارتقا:</strong> <span id="upgradePrice">۰</span> تومان / ماه
+            </div>
+            <button class="btn btn-success" onclick="upgradeUser()" style="margin-top: 15px;">تایید پرداخت و ارتقا</button>
+        </div>
+
+        <div class="admin-section">
+            <h2>➕ افزودن کاربر جدید (Basic Plan - رایگان)</h2>
+            <form id="userForm">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="userName">نام کاربر:</label>
+                        <input type="text" id="userName" placeholder="نام کاربر" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="userEmail">ایمیل:</label>
+                        <input type="email" id="userEmail" placeholder="email@example.com" required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="extraStorage">حجم اضافی (گیگابایت):</label>
+                        <input type="number" id="extraStorage" min="0" step="1" placeholder="۰" value="0">
+                    </div>
+                </div>
+                <div id="priceInfo" class="price-note" style="display: none;">
+                    <strong>💵 هزینه حجم اضافی:</strong> <span id="priceAmount">۰</span> تومان 
+                    (<span id="pricePerGB">۵۰,۰۰۰</span> تومان برای هر گیگابایت)
+                </div>
+                <button type="submit" class="btn" style="margin-top: 20px;">افزودن کاربر (رایگان)</button>
+            </form>
+        </div>
+
+        <div class="users-section">
+            <h2>لیست کاربران</h2>
+            <table class="users-table">
+                <thead>
+                    <tr>
+                        <th>نام کاربر</th>
+                        <th>ایمیل</th>
+                        <th>سطح</th>
+                        <th>پروژه</th>
+                        <th>فعالیت</th>
+                        <th>منبع</th>
+                        <th>حجم استاندارد</th>
+                        <th>حجم اضافی</th>
+                        <th>هزینه اضافی</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody id="usersTableBody">
+                    <tr>
+                        <td colspan="10" class="no-users">هنوز کاربری اضافه نشده است</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        const levelConfig = {
+            1: {
+                name: 'Basic Plan',
+                stars: '⭐',
+                maxProjects: 1,
+                maxActivities: 5,
+                maxResources: 5,
+                storage: '100 MB',
+                storageMB: 100,
+                class: 'rating-1',
+                price: 0
+            },
+            2: {
+                name: 'Professional Plan',
+                stars: '⭐⭐',
+                maxProjects: 5,
+                maxActivities: 50,
+                maxResources: 50,
+                storage: '500 MB',
+                storageMB: 500,
+                class: 'rating-2',
+                price: 500000
+            },
+            3: {
+                name: 'Unlimited Plan',
+                stars: '⭐⭐⭐',
+                maxProjects: 'نامحدود',
+                maxActivities: 'نامحدود',
+                maxResources: 'نامحدود',
+                storage: '2 GB',
+                storageMB: 2048,
+                class: 'rating-3',
+                price: 1200000
+            }
+        };
+
+        const PRICE_PER_GB = 50000;
+
+        let users = JSON.parse(localStorage.getItem('tieredUsers')) || [];
+
+        function updateUpgradeUserList() {
+            const select = document.getElementById('upgradeUser');
+            select.innerHTML = '<option value="">انتخاب کنید</option>' +
+                users.filter(u => u.level < 3).map(u =>
+                    `<option value="${u.id}">${u.name} (${levelConfig[u.level].name})</option>`
+                ).join('');
+        }
+
+        document.getElementById('upgradeLevel').addEventListener('change', function() {
+            const level = this.value;
+            const priceInfo = document.getElementById('upgradePriceInfo');
+            if (level) {
+                const config = levelConfig[parseInt(level)];
+                document.getElementById('upgradePrice').textContent = config.price.toLocaleString('fa-IR');
+                priceInfo.style.display = 'block';
+            } else {
+                priceInfo.style.display = 'none';
+            }
+        });
+
+        function upgradeUser() {
+            const userId = parseInt(document.getElementById('upgradeUser').value);
+            const newLevel = parseInt(document.getElementById('upgradeLevel').value);
+
+            if (!userId || !newLevel) {
+                alert('لطفاً کاربر و سطح جدید را انتخاب کنید');
+                return;
+            }
+
+            if (!confirm(`آیا از پرداخت ${levelConfig[newLevel].price.toLocaleString('fa-IR')} تومان برای ارتقا اطمینان دارید؟`)) {
+                return;
+            }
+
+            const userIndex = users.findIndex(u => u.id === userId);
+            if (userIndex !== -1) {
+                users[userIndex].level = newLevel;
+                localStorage.setItem('tieredUsers', JSON.stringify(users));
+                renderUsers();
+                updateStats();
+                updateUpgradeUserList();
+                document.getElementById('upgradeLevel').value = '';
+                document.getElementById('upgradePriceInfo').style.display = 'none';
+                alert('حساب کاربری با موفقیت ارتقا یافت!');
+            }
+        }
+
+        document.getElementById('extraStorage').addEventListener('input', function() {
+            const extraGB = parseInt(this.value) || 0;
+            const priceInfo = document.getElementById('priceInfo');
+            if (extraGB > 0) {
+                const price = extraGB * PRICE_PER_GB;
+                document.getElementById('priceAmount').textContent = price.toLocaleString('fa-IR');
+                priceInfo.style.display = 'block';
+            } else {
+                priceInfo.style.display = 'none';
+            }
+        });
+
+        document.getElementById('userForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            const userName = document.getElementById('userName').value.trim();
+            const userEmail = document.getElementById('userEmail').value.trim();
+            const extraStorage = parseInt(document.getElementById('extraStorage').value) || 0;
+
+            if (!userName || !userEmail) {
+                alert('لطفاً تمام فیلدها را پر کنید');
+                return;
+            }
+
+            const extraCost = extraStorage * PRICE_PER_GB;
+
+            const user = {
+                id: Date.now(),
+                name: userName,
+                email: userEmail,
+                level: 1,
+                extraStorageGB: extraStorage,
+                extraCost: extraCost,
+                createdAt: new Date().toLocaleDateString('fa-IR')
+            };
+
+            users.push(user);
+            localStorage.setItem('tieredUsers', JSON.stringify(users));
+
+            this.reset();
+            document.getElementById('extraStorage').value = 0;
+            document.getElementById('priceInfo').style.display = 'none';
+            renderUsers();
+            updateStats();
+            updateUpgradeUserList();
+        });
+
+        function deleteUser(id) {
+            if (confirm('آیا از حذف این کاربر اطمینان دارید؟')) {
+                users = users.filter(u => u.id !== id);
+                localStorage.setItem('tieredUsers', JSON.stringify(users));
+                renderUsers();
+                updateStats();
+                updateUpgradeUserList();
+            }
+        }
+
+        function renderUsers() {
+            const tbody = document.getElementById('usersTableBody');
+
+            if (users.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="10" class="no-users">هنوز کاربری اضافه نشده است</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = users.map(user => {
+                const config = levelConfig[user.level];
+                return `
+                    <tr>
+                        <td><strong>${user.name}</strong></td>
+                        <td>${user.email}</td>
+                        <td>
+                            <span class="rating-badge ${config.class}">
+                                ${config.stars} ${config.name}
+                            </span>
+                        </td>
+                        <td>${config.maxProjects}${user.level === 3 ? '' : ' عدد'}</td>
+                        <td>${config.maxActivities}${user.level === 3 ? '' : ' عدد'}</td>
+                        <td>${config.maxResources}${user.level === 3 ? '' : ' عدد'}</td>
+                        <td>${config.storage}</td>
+                        <td>${user.extraStorageGB > 0 ? user.extraStorageGB + ' GB' : '۰'}</td>
+                        <td>${user.extraCost > 0 ? user.extraCost.toLocaleString('fa-IR') + ' تومان' : '۰'}</td>
+                        <td>
+                            ${user.level < 3 ? 
+                                `<button class="btn btn-warning" onclick="showUpgrade(${user.id})">ارتقا</button>` : 
+                                '<span style="color: #27ae60; font-weight: bold;">✓ نامحدود</span>'}
+                            <button class="btn btn-danger" onclick="deleteUser(${user.id})" style="margin-right: 5px;">حذف</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function showUpgrade(userId) {
+            document.getElementById('upgradeUser').value = userId;
+            document.getElementById('upgradeLevel').value = '';
+            document.getElementById('upgradePriceInfo').style.display = 'none';
+            document.querySelector('.upgrade-section').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function updateStats() {
+            document.getElementById('totalUsers').textContent = users.length;
+            document.getElementById('level1Count').textContent = users.filter(u => u.level === 1).length;
+            document.getElementById('level2Count').textContent = users.filter(u => u.level === 2).length;
+            document.getElementById('level3Count').textContent = users.filter(u => u.level === 3).length;
+        }
+
+        renderUsers();
+        updateStats();
+        updateUpgradeUserList();
+    </script>
+</body>
+</html>

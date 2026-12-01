@@ -1,0 +1,47 @@
+﻿                                </Typography>
+                                <Typography variant="caption" color="text.secondary">
+                                  {t('marketplace_available_count') || 'Available'}: {Math.max(1, resource.available_count ?? 1)}
+                                </Typography>
+                              </Box>
+                            </CardContent>
+                          </Card>
+
+                          {resource.listing_status === 'sold' && transactions.length > 0 && (
+                            <Card variant="outlined">
+                              <CardContent>
+                                <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>
+                                  {t('marketplace_buyer') || 'Buyer'}
+                                </Typography>
+                                <TableContainer sx={{ overflowX: 'auto' }}>
+                                  <Table size="small">
+                                    <TableHead>
+                                      <TableRow>
+                                        <TableCell>{t('marketplace_buyer') || 'Buyer'}</TableCell>
+                                        <TableCell>{t('marketplace_price') || 'Price'}</TableCell>
+                                        <TableCell>{t('marketplace_currency') || 'Currency'}</TableCell>
+                                        <TableCell>{t('marketplace_notes') || 'Notes'}</TableCell>
+                                        <TableCell>{t('marketplace_status_label') || 'Status'}</TableCell>
+                                      </TableRow>
+                                    </TableHead>
+                                    <TableBody>
+                                      {transactions.map((tx: any) => {
+                                        const buyerUser = userLookup.get(String(tx.buyer_id));
+                                        const buyerName = buyerUser?.name || buyerUser?.username || buyerUser?.email || tx.buyer_id;
+                                        return (
+                                          <TableRow key={tx.id}>
+                                            <TableCell>{buyerName}</TableCell>
+                                            <TableCell>{Number(tx.price).toLocaleString()}</TableCell>
+                                            <TableCell>{tx.currency || resource.listing_currency || 'USD'}</TableCell>
+                                            <TableCell>{tx.notes || '-'}</TableCell>
+                                            <TableCell>{tx.status || ''}</TableCell>
+                                          </TableRow>
+                                        );
+                                      })}
+                                    </TableBody>
+                                  </Table>
+                                </TableContainer>
+                              </CardContent>
+                            </Card>
+                          )}
+                        </Box>
+                      )}

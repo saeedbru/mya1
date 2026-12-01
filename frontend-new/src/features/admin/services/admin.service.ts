@@ -1,0 +1,148 @@
+import { apiClient } from '@/utils/api';
+
+export interface DashboardStats {
+  totalUsers: number;
+  totalProjects: number;
+  totalPosts: number;
+  activeAds: number;
+  totalActivities: number;
+  totalResources: number;
+}
+
+export interface AdminAd {
+  id: string;
+  title?: string;
+  description?: string;
+  imageUrl: string;
+  linkUrl?: string;
+  startDate?: string;
+  endDate?: string;
+  views: number;
+  clicks: number;
+  position: number;
+  isActive: boolean;
+}
+
+export interface AdminSlide {
+  id: string;
+  title: string;
+  image_url: string;
+  link_url?: string;
+  order: number;
+  isActive: boolean;
+  createdAt: string;
+}
+
+class AdminService {
+  async getDashboardStats(): Promise<DashboardStats> {
+    const response = await apiClient.get('/api/v1/admin/stats');
+    return response.data;
+  }
+
+  async getUsers(): Promise<any[]> {
+    const response = await apiClient.get('/api/v1/admin/users');
+    return response.data;
+  }
+
+  async updateUserRole(userId: string, role: string): Promise<any> {
+    const response = await apiClient.patch(`/api/v1/admin/users/${userId}/role`, { role });
+    return response.data;
+  }
+
+  async createUser(data: { email: string; password?: string; name?: string; username?: string; role?: string }): Promise<any> {
+    const response = await apiClient.post('/auth/users', data);
+    return response.data;
+  }
+
+  async deleteUser(userId: string): Promise<any> {
+    const response = await apiClient.delete(`/api/v1/admin/users/${userId}`);
+    return response.data;
+  }
+
+  async resetUserPassword(userId: string, newPassword: string): Promise<any> {
+    const response = await apiClient.post(`/api/v1/admin/users/${userId}/password`, { newPassword });
+    return response.data;
+  }
+
+  async getAds(): Promise<AdminAd[]> {
+    const response = await apiClient.get('/api/v1/admin/ads');
+    return response.data;
+  }
+
+  async createAd(data: Partial<AdminAd>): Promise<any> {
+    const response = await apiClient.post('/api/v1/admin/ads', data);
+    return response.data;
+  }
+
+  async updateAd(id: string, data: Partial<AdminAd>): Promise<any> {
+    const response = await apiClient.put(`/api/v1/admin/ads/${id}`, data);
+    return response.data;
+  }
+
+  async deleteAd(id: string): Promise<any> {
+    const response = await apiClient.delete(`/api/v1/admin/ads/${id}`);
+    return response.data;
+  }
+
+  async reorderAds(ads: { id: string; position: number }[]): Promise<any> {
+    const response = await apiClient.post('/api/v1/admin/ads/reorder', { ads });
+    return response.data;
+  }
+
+  async getSlideshow(): Promise<AdminSlide[]> {
+    const response = await apiClient.get('/api/v1/admin/slideshow');
+    return response.data;
+  }
+
+  async createSlide(data: Partial<AdminSlide>): Promise<any> {
+    const response = await apiClient.post('/api/v1/admin/slideshow', data);
+    return response.data;
+  }
+
+  async updateSlide(id: string, data: Partial<AdminSlide>): Promise<any> {
+    const response = await apiClient.put(`/api/v1/admin/slideshow/${id}`, data);
+    return response.data;
+  }
+
+  async deleteSlide(id: string): Promise<any> {
+    const response = await apiClient.delete(`/api/v1/admin/slideshow/${id}`);
+    return response.data;
+  }
+
+  async reorderSlides(slides: { id: string; order: number }[]): Promise<any> {
+    const response = await apiClient.post('/api/v1/admin/slideshow/reorder', { slides });
+    return response.data;
+  }
+
+  async sendSms(data: { to: string; text: string }): Promise<any> {
+    const response = await apiClient.post('/api/v1/admin/sms/send', data);
+    return response.data;
+  }
+
+  async getSmsConfig(): Promise<{ provider: string; api_key: string; api_secret: string; from_number: string; sender_id: string; pattern_code: string; enabled: boolean }> {
+    const response = await apiClient.get('/api/v1/admin/sms/config');
+    return response.data;
+  }
+
+  async setSmsConfig(data: { provider: string; api_key: string; api_secret: string; from_number: string; sender_id: string; pattern_code: string; enabled: boolean }): Promise<any> {
+    const response = await apiClient.post('/api/v1/admin/sms/config', data);
+    return response.data;
+  }
+
+  async sendEmail(data: { to: string; subject: string; text?: string; html?: string }): Promise<any> {
+    const response = await apiClient.post('/api/v1/admin/email/send', data);
+    return response.data;
+  }
+
+  async getSmtpConfig(): Promise<{ host: string; port: number; user: string; pass: string; from: string }> {
+    const response = await apiClient.get('/api/v1/admin/email/smtp');
+    return response.data;
+  }
+
+  async setSmtpConfig(data: { host: string; port: number; user: string; pass: string; from: string }): Promise<any> {
+    const response = await apiClient.post('/api/v1/admin/email/smtp', data);
+    return response.data;
+  }
+}
+
+export default new AdminService();

@@ -1,0 +1,42 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "commonjs",
+    "lib": ["ES2022"],
+    "outDir": "./dist",
+    "rootDir": "./",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "moduleResolution": "node",
+    "allowSyntheticDefaultImports": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "baseUrl": ".",
+    "paths": {
+      "@shared/*": ["./shared/*"],
+      "@auth/*": ["./services/auth-service/src/*"],
+      "@core/*": ["./services/core-api/src/*"],
+      "@media/*": ["./services/media-service/src/*"]
+    },
+    "types": ["node"]
+  },
+  "include": [
+    "services/*/src/**/*",
+    "api-gateway/**/*",
+    "shared/src/**/*",
+    "shared/services/**/*",
+    "shared/middleware/**/*"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
+  ]
+}

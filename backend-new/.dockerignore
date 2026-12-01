@@ -1,0 +1,17 @@
+.git
+.gitignore
+build
+coverage
+.env
+.env.*
+*.log
+.DS_Store
+.vscode
+.idea
+*.md
+!README.md
+docker-compose*.yml
+docker-compose*.yaml
+.kilo
+.agent-manager.json
+**/node_modules/

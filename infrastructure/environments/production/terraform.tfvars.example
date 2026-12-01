@@ -1,0 +1,20 @@
+environment  = "production"
+aws_region   = "us-east-1"
+vpc_cidr     = "10.0.0.0/16"
+
+availability_zones = ["us-east-1a", "us-east-1b", "us-east-1c"]
+
+db_instance_class        = "db.t3.small"
+db_allocated_storage     = 100
+db_max_allocated_storage = 500
+
+redis_node_type    = "cache.t3.medium"
+redis_cluster_size = 2
+
+ecr_repository_url = "123456789012.dkr.ecr.us-east-1.amazonaws.com/a1-platform"
+
+certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+
+alert_email = "alerts@a1platform.com"
+
+cors_origin = "https://a1platform.com"

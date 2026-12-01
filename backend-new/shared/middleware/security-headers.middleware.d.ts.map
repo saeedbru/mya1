@@ -1,0 +1,1 @@
+{"version":3,"file":"security-headers.middleware.d.ts","sourceRoot":"","sources":["security-headers.middleware.ts"],"names":[],"mappings":"AAAA,OAAO,EAAE,OAAO,EAAE,QAAQ,EAAE,YAAY,EAAE,MAAM,SAAS,CAAC;AAE1D,QAAA,MAAM,yBAAyB,GAAI,MAAM,OAAO,EAAE,KAAK,QAAQ,EAAE,MAAM,YAAY,KAAG,IAarF,CAAC;AAEF,eAAe,yBAAyB,CAAC"}

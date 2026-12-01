@@ -1,0 +1,1 @@
+{"version":3,"file":"locale.middleware.d.ts","sourceRoot":"","sources":["locale.middleware.ts"],"names":[],"mappings":"AAAA,OAAO,EAAE,OAAO,EAAE,QAAQ,EAAE,YAAY,EAAE,MAAM,SAAS,CAAC;AAC1D,OAAO,EAAe,MAAM,EAAE,MAAM,sBAAsB,CAAC;AAE3D,eAAO,MAAM,gBAAgB,GAAI,KAAK,OAAO,EAAE,MAAM,QAAQ,EAAE,MAAM,YAAY,KAAG,IASnF,CAAC;AAEF,eAAO,MAAM,gBAAgB,GAAI,KAAK,OAAO,KAAG,MAE/C,CAAC"}

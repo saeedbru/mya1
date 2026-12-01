@@ -1,0 +1,732 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import ReactDOM from 'react-dom';
+import {
+  TextField,
+  CircularProgress, Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Button,
+  InputAdornment,
+  Box,
+  Typography,
+  Chip,
+  Avatar,
+  List,
+  ListItem,
+  ListItemAvatar,
+  ListItemText,
+  Card } from '@mui/material';
+import { ManageSearchRounded,
+  PersonAdd, CheckCircle } from '@mui/icons-material';
+import { useTranslation } from 'react-i18next';
+import { normalizeAvatarUrl } from '../../utils/api';
+
+/* ------------------------------------------------------------------ */
+/*  Types                                                              */
+/* ------------------------------------------------------------------ */
+
+export type EntityKind = 'user' | 'project' | 'activity' | 'resource';
+
+export interface EntityItem {
+  id: string;
+  name?: string;
+  title?: string;
+  username?: string;
+  email?: string;
+  phone?: string;
+  firstName?: string;
+  lastName?: string;
+  displayName?: string;
+  privacy?: {
+    showEmail?: boolean;
+    showPhone?: boolean;
+    showLocation?: boolean;
+    showOnlineStatus?: boolean;
+  };
+  showEmail?: boolean;
+  showPhone?: boolean;
+  projectname?: string;
+  resourcename?: string;
+  avatar?: string;
+  avatar_url?: string;
+  avatarUrl?: string;
+  avatarThumb?: string;
+  role?: string;
+  status?: string;
+}
+
+export interface EntityAutocompleteProps<T extends EntityItem = EntityItem> {
+  /** Type of entity to search/select */
+  entityType: EntityKind;
+  /** Called with selected entity */
+  onSelect: (item: T | null) => void;
+  /** Called with display string whenever input value changes */
+  onValueChange?: (value: string) => void;
+  /** Pre-filled display value */
+  initialValue?: string;
+  /** Pre-selected item id (used for controlled mode) */
+  selectedItemId?: string;
+  /** All items to search against (optional – component will fetch if omitted) */
+  items?: T[];
+  /** Fetch items from this endpoint when `items` is not provided */
+  fetchEndpoint?: string;
+  /** Create-new endpoint (POST) – only used when `allowCreate` is true */
+  createEndpoint?: string;
+  /** Extra payload sent to `createEndpoint` */
+  createPayload?: Record<string, unknown>;
+  /** Whether user can create a new entity when not found */
+  allowCreate?: boolean;
+  /** Label shown above the input */
+  label?: string;
+  /** Placeholder text */
+  placeholder?: string;
+  /** Input name (for autocomplete off) */
+  inputName?: string;
+  /** Disable the input */
+  disabled?: boolean;
+  /** Show a loading spinner */
+  loading?: boolean;
+  /** Compact mode – smaller font / padding */
+  size?: 'small' | 'medium';
+  /** Which field to use as the main display in the input */
+  displayField?: keyof T | ((item: T) => string);
+  /** Which field(s) to show as secondary text in dropdown */
+  secondaryFields?: (keyof T)[];
+  /** Which field to use as the unique identifier */
+  valueField?: keyof T;
+  /** Debounce ms for search (default 150) */
+  debounceMs?: number;
+  /** Max dropdown height in px */
+  maxDropdownHeight?: number;
+  /** Max visible items */
+  maxVisibleItems?: number;
+  /** Show all items on focus when empty */
+  showAllOnFocus?: boolean;
+  /** Match by name only (ignore email/username) */
+  matchByNameOnly?: boolean;
+  /** Prefer name-only matching/search */
+  preferNameOnly?: boolean;
+  /** Show secondary text in dropdown options (email/username for users) */
+  showSecondaryText?: boolean;
+  /** All users list (legacy compatibility) */
+  allUsers?: T[];
+  /** Role / context label for creation dialog */
+  roleLabel?: string;
+  /** Custom class name for root */
+  className?: string;
+  /** Custom style for root */
+  style?: React.CSSProperties;
+  /** TextField variant */
+  variant?: 'standard' | 'outlined' | 'filled';
+  /** Additional content rendered inside the root Box */
+  children?: React.ReactNode;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Helpers                                                             */
+/* ------------------------------------------------------------------ */
+
+const DEFAULT_DISPLAY: Record<EntityKind, (item: EntityItem) => string> = {
+  user: (u) => {
+    const first = String(u.firstName || '').trim();
+    const last = String(u.lastName || '').trim();
+    const fullName = [first, last].filter(Boolean).join(' ').trim();
+    if (fullName) return fullName;
+
+    const nm = String(u.name || '').trim();
+    if (nm && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(nm)) return nm;
+
+    const displayName = String(u.displayName || '').trim();
+    if (displayName) return displayName;
+
+    const un = String(u.username || '').trim();
+    if (un && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(un)) return un;
+
+    const em = String(u.email || '').trim();
+    if (em && em.includes('@')) {
+      const local = em.split('@')[0] || '';
+      const human = local
+        .replace(/[._-]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .split(' ')
+        .filter(Boolean)
+        .map((p: string) => p.charAt(0).toUpperCase() + p.slice(1))
+        .join(' ');
+      if (human) return human;
+    }
+
+    if (u.id) return `User ${String(u.id).slice(0, 8)}`;
+    return 'User';
+  },
+  project: (p) => p.projectname || p.name || p.title || '',
+  activity: (a) => a.name || a.title || '',
+  resource: (r) => r.resourcename || r.name || r.title || '',
+};
+
+const SECONDARY_DEFAULT: Record<EntityKind, (item: EntityItem) => string> = {
+  user: (u) => {
+    const parts: string[] = [];
+    const privacy = (u as any).privacy || {};
+    const showEmail = !!privacy.showEmail;
+    const showPhone = !!privacy.showPhone;
+    if (showEmail && u.email) parts.push(u.email);
+    if (showPhone && u.phone) parts.push(u.phone);
+    return parts.join(' • ') || '';
+  },
+  project: (p) => p.id || '',
+  activity: (a) => a.id || '',
+  resource: (r) => r.id || '',
+};
+
+function resolveDisplay<T extends EntityItem>(item: T, field?: keyof T | ((item: T) => string), entityType: EntityKind = 'user'): string {
+  if (!field) return DEFAULT_DISPLAY[entityType](item);
+  if (typeof field === 'function') return field(item);
+  return String((item as any)[field] ?? '');
+}
+
+function resolveSecondary<T extends EntityItem>(item: T, fields: (keyof T)[] = [], entityType: EntityKind = 'user'): string {
+  if (fields.length === 0) return SECONDARY_DEFAULT[entityType](item);
+  return fields.map((f) => String((item as any)[f] ?? '')).filter(Boolean).join(' • ') || '';
+}
+
+function resolveAvatar(item: EntityItem): string | undefined {
+  const raw = (item as any).avatar || (item as any).avatar_url || (item as any).avatarUrl || (item as any).avatarThumb || undefined;
+  return normalizeAvatarUrl(raw, (item as any).id);
+}
+
+function scoreMatch(item: EntityItem, term: string, matchByNameOnly: boolean): number {
+  const s = term.toLowerCase().trim();
+  if (!s) return -1;
+  const uname = String(item.username || '').toLowerCase();
+  const name = String(item.name || '').toLowerCase();
+  const first = String(item.firstName || '').toLowerCase();
+  const last = String(item.lastName || '').toLowerCase();
+  const fullName = `${first} ${last}`.trim().toLowerCase();
+  const mail = String(item.email || '').toLowerCase();
+  const phone = String((item as any).phone || '').toLowerCase();
+  const title = String(
+    item.projectname || item.resourcename || item.title || item.name || ''
+  ).toLowerCase();
+
+  let score = -1;
+  if (matchByNameOnly) {
+    if (name.startsWith(s)) score = Math.max(score, 3);
+    else if (name.includes(s)) score = Math.max(score, 1);
+    if (uname.startsWith(s)) score = Math.max(score, 2);
+    else if (uname.includes(s)) score = Math.max(score, 0.5);
+    if (fullName.startsWith(s)) score = Math.max(score, 2);
+    else if (fullName.includes(s)) score = Math.max(score, 0.5);
+  } else {
+    if (uname.startsWith(s)) score = Math.max(score, 3);
+    else if (uname.includes(s)) score = Math.max(score, 1);
+    if (name.startsWith(s)) score = Math.max(score, 2);
+    else if (name.includes(s)) score = Math.max(score, 0.5);
+    if (first.startsWith(s)) score = Math.max(score, 2);
+    else if (first.includes(s)) score = Math.max(score, 0.5);
+    if (last.startsWith(s)) score = Math.max(score, 2);
+    else if (last.includes(s)) score = Math.max(score, 0.5);
+    if (fullName.startsWith(s)) score = Math.max(score, 2);
+    else if (fullName.includes(s)) score = Math.max(score, 0.5);
+    if (mail.startsWith(s)) score = Math.max(score, 1);
+    else if (mail.includes(s)) score = Math.max(score, 0.5);
+    if (phone.startsWith(s)) score = Math.max(score, 1);
+    else if (phone.includes(s)) score = Math.max(score, 0.5);
+    if (title.startsWith(s)) score = Math.max(score, 1);
+    else if (title.includes(s)) score = Math.max(score, 0.5);
+  }
+  return score;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Component                                                          */
+/* ------------------------------------------------------------------ */
+
+function EntityAutocomplete<T extends EntityItem = EntityItem>({
+  entityType = 'user',
+  onSelect,
+  onValueChange,
+  initialValue = '',
+  selectedItemId,
+  items: itemsProp,
+  fetchEndpoint,
+  createEndpoint,
+  createPayload = {},
+  allowCreate = false,
+  label,
+  placeholder,
+  inputName = `entity-autocomplete-${entityType}`,
+  disabled = false,
+  loading: loadingProp = false,
+  size = 'medium',
+  displayField,
+  secondaryFields,
+  valueField = 'id',
+  _debounceMs = 150,
+  _maxDropdownHeight = 280,
+  maxVisibleItems = 6,
+  showAllOnFocus = false,
+  matchByNameOnly = false,
+  preferNameOnly = false,
+  showSecondaryText = true,
+  roleLabel = '',
+  className,
+  style,
+  allUsers,
+  variant = 'standard',
+  children,
+}: EntityAutocompleteProps<T>) {
+  const { t } = useTranslation();
+
+  const [value, setValue] = useState(initialValue);
+  const [open, setOpen] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(-1);
+  const [items, setItems] = useState<T[]>(Array.isArray(itemsProp) ? itemsProp : (Array.isArray(allUsers) ? allUsers : []));
+  const [loading, setLoading] = useState(false);
+  const [_creating, setCreating] = useState(false);
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [createName, setCreateName] = useState(initialValue);
+  const [createEmail, setCreateEmail] = useState('');
+  const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+
+  const inputRef = useRef<HTMLInputElement>(null);
+  const closeTimer = useRef<number | null>(null);
+  const instanceId = useRef(`ea-${Math.random().toString(36).slice(2)}`);
+  const listboxId = `${instanceId.current}-listbox`;
+  const antiFillName = `${inputName}-${instanceId.current}`;
+
+  /* ---- controlled initial value ---- */
+  useEffect(() => {
+    setValue(initialValue);
+  }, [initialValue]);
+
+  /* ---- sync external items ---- */
+  useEffect(() => {
+    if (Array.isArray(itemsProp) && itemsProp.length > 0) {
+      setItems(itemsProp);
+    } else if (Array.isArray(allUsers) && allUsers.length > 0) {
+      setItems(allUsers);
+    }
+  }, [itemsProp, allUsers]);
+
+  /* ---- prefill from selectedItemId ---- */
+  useEffect(() => {
+    if (!selectedItemId || !items.length) return;
+    const found = items.find((it) => String((it as any)[valueField] ?? it.id) === String(selectedItemId));
+    if (found) {
+      const display = resolveDisplay(found, displayField, entityType);
+      setValue(display);
+    }
+  }, [selectedItemId, items, valueField, displayField]);
+
+  const prevShowCreateDialog = useRef(showCreateDialog);
+
+  useEffect(() => {
+    if (showCreateDialog && !prevShowCreateDialog.current) {
+      setCreateName(value);
+      setCreateEmail('');
+      setLocalErrors({});
+      setSaving(false);
+    }
+    prevShowCreateDialog.current = showCreateDialog;
+  }, [showCreateDialog, value]);
+
+  /* ---- fetch items ---- */
+  useEffect(() => {
+    if (Array.isArray(itemsProp) && itemsProp.length > 0) return;
+    if (!fetchEndpoint) return;
+    let cancelled = false;
+    const load = async () => {
+      setLoading(true);
+      try {
+        const token = localStorage.getItem('access_token') || localStorage.getItem('token');
+        const res = await fetch(fetchEndpoint, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) throw new Error(`Failed to fetch ${entityType}s`);
+        const data = await res.json().catch(() => ({}));
+        const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+        if (!cancelled) setItems(list as T[]);
+      } catch {
+        if (!cancelled) setItems([]);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchEndpoint, entityType, itemsProp]);
+
+  const effectiveMatchByNameOnly = preferNameOnly || matchByNameOnly;
+
+  /* ---- search logic ---- */
+  const suggestions = useMemo(() => {
+    const term = value.toLowerCase().trim();
+    if (!term) return [];
+    const scored = (items || [])
+      .map((item) => ({ item, score: scoreMatch(item, term, effectiveMatchByNameOnly) }))
+      .filter((x) => x.score >= 0)
+      .sort((a, b) => b.score - a.score);
+    return scored.slice(0, 50).map((x) => x.item);
+  }, [value, items, effectiveMatchByNameOnly]);
+
+  /* ---- keyboard nav ---- */
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!open) return;
+    const list = suggestions;
+    const maxIdx = list.length - 1;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIdx((p) => (p < maxIdx ? p + 1 : 0));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIdx((p) => (p > 0 ? p - 1 : maxIdx));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (list.length > 0 && activeIdx >= 0) {
+        const item = list[activeIdx];
+        selectItem(item);
+      } else if (allowCreate && value.trim()) {
+        setShowCreateDialog(true);
+      }
+    } else if (e.key === 'Escape') {
+      setOpen(false);
+      setActiveIdx(-1);
+    }
+  };
+
+  /* ---- blur ---- */
+  const handleBlur = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => {
+      setOpen(false);
+      setActiveIdx(-1);
+      resolveAndSelect(value);
+    }, 150);
+  };
+
+  /* ---- focus ---- */
+  const handleFocus = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    setOpen(true);
+    setActiveIdx(0);
+    if (showAllOnFocus && !value.trim() && items.length > 0) {
+      /* dropdown will show all items via `showAllOnFocus` render logic */
+    }
+  };
+
+  /* ---- select item ---- */
+  const selectItem = (item: T) => {
+    const display = resolveDisplay(item, displayField, entityType);
+    setValue(display);
+    onValueChange?.(display);
+    onSelect(item);
+    setOpen(false);
+    setActiveIdx(-1);
+    setShowCreateDialog(false);
+    inputRef.current?.blur();
+  };
+
+  /* ---- resolve typed value to an existing item ---- */
+  const resolveAndSelect = (raw: string) => {
+    if (!raw) {
+      onSelect(null);
+      return;
+    }
+    const term = raw.toLowerCase().trim();
+    const exact = items.find(
+      (it) => resolveDisplay(it, displayField, entityType).toLowerCase() === term
+    );
+    if (exact) {
+      selectItem(exact);
+    } else if (allowCreate && createEndpoint) {
+      /* if create-on-blur is desired, enable here */
+    }
+  };
+
+  /* ---- create new entity ---- */
+  const handleCreate = async (payload?: Record<string, unknown>) => {
+    if (!createEndpoint) return;
+    setCreating(true);
+    setErrors({});
+    try {
+      const token = localStorage.getItem('access_token') || localStorage.getItem('token');
+      const body = {
+        ...createPayload,
+        ...(payload || {}),
+      };
+      const res = await fetch(createEndpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const errMsg = data?.error || data?.message || `Failed to create ${entityType}`;
+        setErrors({ general: String(errMsg) });
+        return;
+      }
+      const raw = data.data ?? data.item ?? data.user ?? data;
+      const created = (raw as any)?.user ? (raw as any).user : raw;
+      if (!created || !created.id) {
+        setErrors({ general: t('failedToCreateUser') || 'Failed to create user' });
+        return;
+      }
+      setItems((prev) => {
+        const exists = prev.some((it) => String((it as any)[valueField] ?? it.id) === String((created as any)[valueField] ?? created.id));
+        return exists ? prev : [...prev, created];
+      });
+      selectItem(created);
+    } catch (e) {
+      setErrors({ general: e instanceof Error ? e.message : `Failed to create ${entityType}` });
+    } finally {
+      setCreating(false);
+      setShowCreateDialog(false);
+    }
+  };
+
+  /* ---- dropdown list ---- */
+  const renderList = () => {
+    let list: T[] = suggestions;
+    if (showAllOnFocus && open && !value.trim()) {
+      list = items.slice(0, maxVisibleItems * 2);
+    }
+    const showCreateOption = allowCreate && value.trim() && list.length === 0;
+    if (list.length === 0 && !showCreateOption) return null;
+    const visibleCount = showCreateOption ? 1 : Math.min(list.length, maxVisibleItems);
+    const dynamicHeight = visibleCount * 36;
+    const rect = inputRef.current?.getBoundingClientRect();
+    const content = (
+      <Card
+        role="listbox"
+        id={listboxId}
+        onMouseDown={(e) => e.preventDefault()}
+        sx={{
+          position: 'fixed',
+          top: rect ? rect.top + rect.height : 0,
+          left: rect ? rect.left : 0,
+          width: rect ? rect.width : 'auto',
+          maxHeight: `${dynamicHeight}px`,
+          minHeight: `${visibleCount * 36}px`,
+          zIndex: 1500,
+          overflowY: 'auto',
+          boxShadow: 3,
+        }}
+      >
+        <List dense disablePadding>
+          {showCreateOption && (
+            <ListItem
+              button
+              role="option"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                setShowCreateDialog(true);
+              }}
+              sx={{
+                bgcolor: 'transparent',
+                '&:hover': { bgcolor: 'action.hover' },
+              }}
+            >
+              <ListItemAvatar>
+                <Avatar sx={{ width: 32, height: 32, bgcolor: 'primary.main' }}>
+                  <PersonAdd fontSize="small" />
+                </Avatar>
+              </ListItemAvatar>
+              <ListItemText
+                primary={`${t('createNew') || 'Create New'} "${value.trim()}"`}
+                secondary={t('createNewUser') || 'Create new user'}
+                primaryTypographyProps={{ noWrap: true }}
+                secondaryTypographyProps={{ noWrap: true }}
+              />
+            </ListItem>
+          )}
+          {list.map((item, idx) => {
+            const isActive = idx === activeIdx;
+            const display = resolveDisplay(item, displayField, entityType);
+             const secondary = resolveSecondary(item, secondaryFields, entityType);
+            return (
+              <ListItem
+                button
+                key={String((item as any)[valueField] ?? item.id ?? idx)}
+                role="option"
+                id={`${listboxId}-opt-${idx}`}
+                aria-selected={isActive}
+                selected={isActive}
+                onMouseEnter={() => setActiveIdx(idx)}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  selectItem(item);
+                }}
+                sx={{
+                  bgcolor: isActive ? 'action.selected' : 'transparent',
+                  '&:hover': { bgcolor: 'action.hover' },
+                }}
+              >
+                 {entityType === 'user' ? (
+                   <ListItemAvatar>
+                     <Avatar src={resolveAvatar(item)} sx={{ width: 24, height: 24, fontSize: '0.75rem' }}>
+                       {display?.[0]?.toUpperCase() || ''}
+                     </Avatar>
+                   </ListItemAvatar>
+                 ) : null}
+                 <ListItemText
+                   primary={display}
+                   secondary={showSecondaryText ? secondary : undefined}
+                   primaryTypographyProps={{ noWrap: true }}
+                   secondaryTypographyProps={{ noWrap: true }}
+                 />
+              </ListItem>
+            );
+          })}
+        </List>
+      </Card>
+    );
+    return ReactDOM.createPortal(content, document.body);
+  };
+
+  /* ---- create dialog ---- */
+  const renderCreateDialog = () => {
+    const isEmail = (val: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val.trim());
+    const isPhone = (val: string) => /^[+]?[\d\s\-()]{7,15}$/.test(val.trim());
+
+    const submit = async () => {
+      const next: Record<string, string> = {};
+      if (!createName.trim()) next.name = t('nameRequired') || 'Name is required';
+      if (entityType === 'user') {
+        const val = createEmail.trim();
+        if (!val) {
+          next.email = t('emailOrMobileRequired') || 'Email or mobile is required';
+        } else if (!isEmail(val) && !isPhone(val)) {
+          next.email = t('invalidEmailOrMobile') || 'Invalid email or mobile number';
+        }
+      }
+      if (Object.keys(next).length > 0) {
+        setLocalErrors(next);
+        return;
+      }
+      setSaving(true);
+      const val = createEmail.trim();
+      await handleCreate({
+        username: createName.trim(),
+        ...(isEmail(val) ? { email: val } : {}),
+        ...(isPhone(val) ? { phone: val } : {}),
+        ...createPayload,
+      });
+      setSaving(false);
+    };
+
+    return (
+      <Dialog open={showCreateDialog} onClose={() => setShowCreateDialog(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>
+          {t('createNew') || 'Create New'} {t(entityType) || entityType}
+          {roleLabel ? ` - ${roleLabel}` : ''}
+        </DialogTitle>
+        <DialogContent>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
+            {(errors.general || localErrors.general) && (
+              <Typography color="error" variant="body2">{errors.general || localErrors.general}</Typography>
+            )}
+            <TextField
+              label={t('name') || 'Name'}
+              value={createName}
+              onChange={(e) => { setCreateName(e.target.value); if (localErrors.name) setLocalErrors((p) => { const n = { ...p }; delete n.name; return n; }); }}
+              error={!!localErrors.name}
+              helperText={localErrors.name}
+              autoFocus
+              fullWidth
+            />
+            {entityType === 'user' && (
+              <TextField
+                label={t('emailOrMobile') || 'Email or Mobile'}
+                value={createEmail}
+                onChange={(e) => { setCreateEmail(e.target.value); if (localErrors.email) setLocalErrors((p) => { const n = { ...p }; delete n.email; return n; }); }}
+                error={!!localErrors.email}
+                helperText={localErrors.email || (t('emailOrMobileHelperText') || 'Enter email or mobile number')}
+                fullWidth
+              />
+            )}
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setShowCreateDialog(false)} disabled={saving}>
+            {t('cancel') || 'Cancel'}
+          </Button>
+          <Button onClick={submit} variant="contained" disabled={saving} startIcon={saving ? <CircularProgress size={16} /> : <CheckCircle />}>
+            {saving ? (t('creating') || 'Creating...') : (t('createAndAdd') || 'Create & AddRounded')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    );
+  };
+
+  const isLoading = loadingProp || loading;
+
+  return (
+    <Box className={className} style={style} sx={{ position: 'relative', width: '100%' }}>
+      {children ?? null}
+      <TextField
+        ref={inputRef}
+        inputProps={{
+          name: antiFillName,
+          autoComplete: 'new-password',
+          autoCorrect: 'off',
+          autoCapitalize: 'off',
+          spellCheck: false,
+          inputMode: 'text',
+          role: 'combobox',
+          'aria-autocomplete': 'list',
+          'aria-expanded': open,
+          'aria-haspopup': 'listbox',
+          'aria-controls': open ? listboxId : undefined,
+          'aria-activedescendant': open && activeIdx >= 0 ? `${listboxId}-opt-${activeIdx}` : undefined,
+          'aria-label': label || entityType,
+        }}
+        fullWidth
+        size={size}
+        value={value}
+        onChange={(e) => {
+          const v = e.target.value;
+          setValue(v);
+          onValueChange?.(v);
+          setActiveIdx(0);
+          if (!open) setOpen(true);
+        }}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        onKeyDown={handleKeyDown}
+        disabled={disabled || isLoading}
+        placeholder={placeholder || t(`search${entityType.charAt(0).toUpperCase() + entityType.slice(1)}Placeholder`) || `ManageSearchRounded ${entityType}...`}
+        label={label}
+        variant={variant}
+        InputProps={{
+          startAdornment: (
+            <InputAdornment position="start">
+              <ManageSearchRounded fontSize="small" />
+            </InputAdornment>
+          ),
+          endAdornment: (
+            <InputAdornment position="end">
+              {isLoading ? (
+                <CircularProgress size={18} />
+              ) : null}
+            </InputAdornment>
+          ),
+        }}
+      />
+      {open && (suggestions.length > 0 || (showAllOnFocus && !value.trim() && items.length > 0) || (allowCreate && value.trim() && suggestions.length === 0)) ? renderList() : null}
+      {renderCreateDialog()}
+    </Box>
+  );
+}
+
+export default EntityAutocomplete;
+
+

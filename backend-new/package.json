@@ -1,0 +1,48 @@
+{
+  "name": "a1-platform-backend",
+  "version": "2.0.0",
+  "description": "A1 Platform Backend - Microservices Architecture",
+  "private": true,
+  "workspaces": [
+    "services/*",
+    "api-gateway",
+    "shared"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev:gateway\" \"npm run dev:services\"",
+    "dev:gateway": "cd api-gateway && npm run dev",
+    "dev:services": "concurrently \"npm run dev:auth\" \"npm run dev:core\" \"npm run dev:media\" \"npm run dev:messaging\" \"npm run dev:search\" \"npm run dev:notifications\" \"npm run dev:network\"",
+    "dev:auth": "cd services/auth-service && npm run dev",
+    "dev:core": "cd services/core-api && npm run dev",
+    "dev:media": "cd services/media-service && npm run dev",
+    "dev:messaging": "cd services/messaging-service && npm run dev",
+    "dev:search": "cd services/search-service && npm run dev",
+    "dev:notifications": "cd services/notifications-service && npm run dev",
+    "dev:network": "cd services/network-service && npm run dev",
+    "start:auth": "cd services/auth-service && npm run dev:stable",
+    "start:core": "cd services/core-api && npm run dev:stable",
+    "start:media": "cd services/media-service && npm run dev:stable",
+    "start:messaging": "cd services/messaging-service && npm run dev:stable",
+    "start:search": "cd services/search-service && npm run dev:stable",
+    "start:notifications": "cd services/notifications-service && npm run dev:stable",
+    "start:network": "cd services/network-service && npm run dev:stable",
+    "start:gateway": "cd api-gateway && npm run dev:stable",
+    "build": "npm run build --workspaces",
+    "db:migrate": "cd shared/database && npm run migrate",
+    "db:seed": "cd shared/database && npm run seed"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "eslint": "^8.56.0",
+    "prettier": "^3.1.1",
+    "typescript": "^5.3.3"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  },
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "tsconfig-paths": "^4.2.0"
+  }
+}

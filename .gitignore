@@ -128,7 +128,8 @@ txt
 # Package lock files (optional - some teams prefer to include these)
 package-lock.json
 
-# Log files
+# Log filescd F:\mya1\backend-new\media-service
+
 *.log
 
 # Backup files
@@ -153,9 +154,6 @@ token.txt
 *.swp
 *.swo
 *~
-
-a1-backend/data/
-a1-backend/data/*.json
 
 
 

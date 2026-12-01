@@ -1,0 +1,4544 @@
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { useForm, useFieldArray, Controller } from 'react-hook-form';
+import { yupResolver } from '@hookform/resolvers/yup';
+import * as yup from 'yup';
+import {
+  Box,
+  Container,
+  Paper,
+  Typography,
+  Avatar,
+  Button,
+  TextField,
+  Grid,
+  Divider,
+  CircularProgress,
+  Alert,
+  MenuItem,
+  Tabs,
+  Tab,
+  Card,
+  Chip,
+  Link,
+  IconButton,
+  Menu,
+  Switch,
+  FormControlLabel,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  FormControl,
+  FormHelperText,
+  Select,
+  InputLabel,
+} from '@mui/material';
+import {
+  WorkspacesRounded as ProjectIcon,
+  TaskAltRounded as ActivityIcon,
+  LinkedIn as LinkedInIcon,
+  Twitter as TwitterIcon,
+  Instagram as InstagramIcon,
+  Facebook as FacebookIcon,
+  YouTube as YouTubeIcon,
+  GitHub as GitHubIcon,
+  Telegram as TelegramIcon,
+  AddRounded as AddRoundedIcon,
+  EditRounded as EditRoundedIcon,
+  DeleteRounded as DeleteRoundedIcon,
+  VisibilityRounded as VisibilityRoundedIcon,
+  OpenInNew as ViewIcon,
+  Download as DownloadIcon,
+  Link as LinkIcon,
+  Public as PublicIcon,
+} from '@mui/icons-material';
+import userService from '../services/user.service';
+import projectService from '../../projects/services/project.service';
+import activityService from '../../activities/services/activity.service';
+import resourceService from '../../resources/services/resource.service';
+import { useUserStore } from '../store/user.store';
+import { UpdateProfileData } from '../types/user.types';
+import { useTranslation } from 'react-i18next';
+import i18n from '../../../i18n';
+import DateInputL10n from '../../projects/components/DateInputL10n';
+import LegalEntityTeamTab from '../components/LegalEntityTeamTab';
+import CoverUploadDialog from '../components/CoverUploadDialog';
+import ProfileHeader from '../components/ProfileHeader';
+import DocumentsTable from '../../../components/common/DocumentsTable';
+import SampleTextField from '../../../components/common/SampleTextField';
+import { DocumentRow } from '../../../components/common/DocumentsTable';
+import documentService from '../../../features/documents/services/document.service';
+import { Document } from '../../../features/documents/types/document.types';
+import { toDisplayDate } from '../../../utils/date';
+import { getCurrentLanguage } from '../../../constants/projectDomainTranslations';
+import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog';
+import { useAuth } from '../../../features/auth/context/AuthContext';
+import { apiFetch } from '../../../utils/api';
+import { generateResumePdf, type ResumeData } from '../../../utils/resumePdf';
+import { generateResumeWord as generateDocx, type ResumeData as ResumeDataWord } from '../../../utils/resumeWord';
+import planService from '../services/plan.service';
+
+const profileSchema = yup.object().shape({
+  firstName: yup.string().optional(),
+  lastName: yup.string().optional(),
+  companyName: yup.string().optional(),
+  phone: yup.string().matches(/^[\d\s\-()]+$/, 'Invalid phone number').optional(),
+  email: yup.string().email('Invalid email').optional(),
+  username: yup.string().min(2, 'Username must be at least 2 characters').optional(),
+  website: yup.string().url('Invalid website URL').optional(),
+  linkedIn: yup.string().url('Invalid LinkedIn URL').optional(),
+  twitter: yup.string().url('Invalid Twitter URL').optional(),
+  instagram: yup.string().url('Invalid Instagram URL').optional(),
+  facebook: yup.string().url('Invalid Facebook URL').optional(),
+  youtube: yup.string().url('Invalid YouTube URL').optional(),
+  github: yup.string().url('Invalid GitHub URL').optional(),
+  telegram: yup.string().url('Invalid Telegram URL').optional(),
+  links: yup.array().of(
+    yup.object().shape({
+      id: yup.string().optional(),
+      platform: yup.string().optional(),
+      url: yup.string().url('Invalid URL').optional(),
+    })
+  ).optional(),
+  socialLinks: yup.array().of(
+    yup.object().shape({
+      id: yup.string().optional(),
+      platform: yup.string().optional(),
+      url: yup.string().url('Invalid URL').optional(),
+    })
+  ).optional(),
+  bio: yup.string().max(500, 'Bio must not exceed 500 characters'),
+  dateOfBirth: yup.string().optional(),
+  address: yup.string().optional(),
+  city: yup.string().optional(),
+  country: yup.string().optional(),
+  postalCode: yup.string().optional(),
+  gender: yup.string().oneOf(['male', 'female', 'other', 'prefer_not_to_say'], 'Invalid gender').optional(),
+  type: yup.string().oneOf(['individual', 'legal'], 'Invalid type').optional(),
+  legalName: yup.string().optional(),
+  registrationNumber: yup.string().optional(),
+  taxId: yup.string().optional(),
+  nationalId: yup.string().optional(),
+  organizationId: yup.string().optional(),
+  isLegalRepresentative: yup.boolean().optional(),
+  legalRepresentativeId: yup.string().optional(),
+  displayName: yup.string().optional(),
+  avatar: yup.string().optional(),
+  avatarThumb: yup.string().optional(),
+  avatarUrl: yup.string().url('Invalid avatar URL').optional(),
+  workExperiences: yup.array().optional(),
+  education: yup.array().optional(),
+  courses: yup.array().optional(),
+  certifications: yup.array().optional(),
+});
+
+const toIsoDate = (displayDate: string) => {
+  if (!displayDate) return undefined;
+  const parts = displayDate.split(/[/-]/);
+  if (parts.length === 3) {
+    const [y, m, d] = parts;
+    const normalized = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+    return `${normalized}T00:00:00.000Z`;
+  }
+  return undefined;
+};
+
+const TabPanel = (props: { children?: React.ReactNode; index: number; value: number }) => {
+  const { children, value, index } = props;
+  return (
+    <div role="tabpanel" hidden={value !== index} id={`profile-tabpanel-${index}`} aria-labelledby={`profile-tab-${index}`}>
+      <Box sx={{ py: { xs: 2, sm: 3 }, display: value === index ? 'block' : 'none' }}>{children}</Box>
+    </div>
+  );
+};
+
+const UserProfilePage: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
+  const { user: currentUser, isLoading: authLoading, setUser } = useAuth();
+  const { profile, setProfile, settings, plan, setPlan } = useUserStore();
+  const navigate = useNavigate();
+  const { t } = useTranslation();
+
+  const isOwnProfile = !id || (!authLoading && currentUser?.id && id === currentUser.id);
+  const isAdmin = String(currentUser?.role || '').toLowerCase() === 'admin';
+
+  const prevAvatarRef = React.useRef<string | undefined>(currentUser?.avatar);
+  const prevAvatarThumbRef = React.useRef<string | undefined>(currentUser?.avatarThumb);
+
+  useEffect(() => {
+    if (isOwnProfile && profile && currentUser) {
+      const newAvatar = profile.avatar;
+      const newAvatarThumb = profile.avatarThumb;
+      if (newAvatar !== prevAvatarRef.current || newAvatarThumb !== prevAvatarThumbRef.current) {
+        const updatedUser = {
+          ...currentUser,
+          avatar: newAvatar,
+          avatarThumb: newAvatarThumb,
+        };
+        prevAvatarRef.current = newAvatar;
+        prevAvatarThumbRef.current = newAvatarThumb;
+        setUser(updatedUser);
+        localStorage.setItem('user', JSON.stringify(updatedUser));
+      }
+    }
+  }, [isOwnProfile, profile, currentUser, setUser]);
+
+  const [editingTab, setEditingTab] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string>('');
+  const [success, setSuccess] = useState(false);
+  const [avatarDialogOpen, setAvatarDialogOpen] = useState(false);
+  const [coverDialogOpen, setCoverDialogOpen] = useState(false);
+  const [tabValue, setTabValue] = useState<number>(() => {
+    const stored = sessionStorage.getItem('user-profile-tab');
+    if (stored !== null) {
+      const parsed = parseInt(stored, 10);
+      if (!isNaN(parsed)) return parsed;
+    }
+    return 0;
+  });
+  const [makingCv, setMakingCv] = useState(false);
+  const [showCvDialog, setShowCvDialog] = useState(false);
+  const [cvFormat, setCvFormat] = useState<'pdf' | 'word'>('pdf');
+  const [phoneCountryCode, setPhoneCountryCode] = useState('+98');
+  const [userProjects, setUserProjects] = useState<any[]>([]);
+  const [userActivities, setUserActivities] = useState<any[]>([]);
+  const [userResources, setUserResources] = useState<any[]>([]);
+  const [userTasks, setUserTasks] = useState<any[]>([]);
+  const [loadingContent, setLoadingContent] = useState(false);
+  const [_following, setFollowing] = useState<any[]>([]);
+  const [_followers, setFollowers] = useState<any[]>([]);
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
+  const [documents, setDocuments] = useState<Document[]>([]);
+  const [_documentsLoading, setDocumentsLoading] = useState(false);
+  const [showAddDocument, setShowAddDocument] = useState(false);
+  const [editingDocumentId, setEditingDocumentId] = useState<string | null>(null);
+  const [documentTitle, setDocumentTitle] = useState('');
+  const [documentDescription, setDocumentDescription] = useState('');
+  const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [documentFileName, setDocumentFileName] = useState('');
+  const [documentVisibility, setDocumentVisibility] = useState('private');
+  const [savingDocument, setSavingDocument] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [documentToDelete, setDocumentToDelete] = useState<DocumentRow | null>(null);
+  const [resourceDialogOpen, setResourceDialogOpen] = useState(false);
+  const [editingResource, setEditingResource] = useState<any>(null);
+  const [resourceForm, setResourceForm] = useState({ title: '', description: '', type: '', status: '' });
+  const [savingResource, setSavingResource] = useState(false);
+  const [resourceToDelete, setResourceToDelete] = useState<any>(null);
+  const [resourceDeleteConfirmOpen, setResourceDeleteConfirmOpen] = useState(false);
+  const [taskDialogOpen, setTaskDialogOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<any>(null);
+  const [taskForm, setTaskForm] = useState({ title: '', status: '', notes: '' });
+  const [savingTask, setSavingTask] = useState(false);
+  const [taskToDelete, setTaskToDelete] = useState<any>(null);
+  const [taskDeleteConfirmOpen, setTaskDeleteConfirmOpen] = useState(false);
+  const [allUsers, setAllUsers] = useState<any[]>([]);
+  const userLookup = useMemo(() => {
+    const map = new Map<string, any>();
+    (allUsers || []).forEach((user: any) => {
+      const id = user?.id || user?._id;
+      if (id) {
+        map.set(String(id), user);
+      }
+      if (user?.username) {
+        map.set(String(user.username), user);
+      }
+      if (user?.email) {
+        map.set(String(user.email), user);
+      }
+    });
+    return map;
+  }, [allUsers]);
+  const [experienceEditId, setExperienceEditId] = useState<string | null>(null);
+  const [experienceEditText, setExperienceEditText] = useState('');
+  const [experienceEditStartDate, setExperienceEditStartDate] = useState('');
+  const [experienceEditEndDate, setExperienceEditEndDate] = useState('');
+  const [experienceSaving, setExperienceSaving] = useState(false);
+  const experienceEditTextRef = useRef(experienceEditText);
+  experienceEditTextRef.current = experienceEditText;
+  const experienceInputRef = useRef<HTMLInputElement>(null);
+
+  const [educationTabValue, setEducationTabValue] = useState(0);
+  const [showEducationDialog, setShowEducationDialog] = useState(false);
+  const [editingEducationItem, setEditingEducationItem] = useState<any>(null);
+  const [editingEducationType, setEditingEducationType] = useState<'education' | 'course' | 'certification'>('education');
+  const [educationForm, setEducationForm] = useState({
+    degree: '',
+    fieldOfStudy: '',
+    institution: '',
+    startDate: '',
+    endDate: '',
+    current: false,
+    description: '',
+    name: '',
+    completionDate: '',
+    issuer: '',
+    issueDate: '',
+    expiryDate: '',
+    credentialId: '',
+    credentialUrl: '',
+    visibility: 'private',
+  });
+  const [savingEducation, setSavingEducation] = useState(false);
+  const [educationDeleteItem, setEducationDeleteItem] = useState<any>(null);
+  const [educationDeleteConfirmOpen, setEducationDeleteConfirmOpen] = useState(false);
+  const [educationFile, setEducationFile] = useState<File | null>(null);
+  const [educationFileName, setEducationFileName] = useState('');
+  const [educationFileUrl, setEducationFileUrl] = useState('');
+  const [educationVisibilityAnchor, setEducationVisibilityAnchor] = useState<null | HTMLElement>(null);
+  const [educationVisibilityItem, setEducationVisibilityItem] = useState<any>(null);
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+    watch,
+    setValue,
+    getValues,
+    trigger,
+    control,
+  } = useForm<UpdateProfileData>({
+    resolver: yupResolver(profileSchema as any),
+    defaultValues: {},
+  });
+
+  const { fields: linkFields, append: appendLink, remove: removeLink } = useFieldArray({
+    control,
+    name: 'links',
+  });
+
+  const { fields: socialLinksFields, append: appendSocialLink, remove: removeSocialLink } = useFieldArray({
+    control,
+    name: 'socialLinks',
+  });
+
+  const stableT = useCallback((key: string, options?: any) => t(key, options), [t]);
+
+  const SOCIAL_FIELDS = ['website', 'linkedIn', 'twitter', 'instagram', 'facebook', 'youtube', 'github', 'telegram'] as const;
+  const SOCIAL_FIELDS_LOWER = new Set(SOCIAL_FIELDS.map(f => f.toLowerCase()));
+
+  const normalizeSocials = (socials: any): Array<{ id?: string; platform: string; url: string }> => {
+    if (!socials) return [];
+    if (Array.isArray(socials)) {
+      return socials
+        .map((item: any, index: number) => ({
+          id: item.id || item.key || String(index),
+          platform: item.platform || item.key || item.name || '',
+          url: item.url || item.value || '',
+        }))
+        .filter(link => link.platform && link.url);
+    }
+    if (typeof socials === 'object') {
+      return Object.entries(socials)
+        .map(([platform, url], index) => ({
+          id: String(index),
+          platform,
+          url: typeof url === 'string' ? url : '',
+        }))
+        .filter(link => link.platform && link.url);
+    }
+    return [];
+  };
+
+  const serializeSocials = (links: Array<{ id?: string; platform: string; url: string }> | undefined) => {
+    if (!links || !Array.isArray(links)) return undefined;
+    return links
+      .filter(link => link.platform && link.url)
+      .map(link => ({
+        platform: link.platform,
+        url: link.url,
+      }));
+  };
+
+  const getProfileLinks = () => {
+    const socials = (profile as any)?.socials;
+    const links = (profile as any)?.links;
+    const source = Array.isArray(socials) ? socials : Array.isArray(links) ? links : [];
+    return source.map((item: any, index: number) => ({
+      id: item.id || item.key || String(index),
+      platform: item.platform || item.key || item.name || '',
+      url: item.url || item.value || '',
+    }));
+  };
+
+  const getFamousFieldValue = (key: string) => {
+    const directValue = (profile as any)?.[key];
+    if (directValue) return directValue;
+    const socialsArray = Array.isArray((profile as any)?.socials) ? (profile as any).socials : [];
+    const socialItem = socialsArray.find((item: any) => {
+      const platform = (item.platform || item.key || item.name || '').toLowerCase();
+      return platform === key.toLowerCase();
+    });
+    return socialItem?.url || socialItem?.value || '';
+  };
+
+  const getCustomLinks = () => {
+    return getProfileLinks().filter(link => {
+      const platform = (link.platform || '').toLowerCase();
+      return link.url && !SOCIAL_FIELDS_LOWER.has(platform);
+    });
+  };
+
+  const extractCountryCode = (phone?: string): string => {
+    if (!phone) return '+98';
+    const match = phone.match(/^(\+\d{1,3})/);
+    if (match) {
+      const code = match[1];
+      if (code === '+989') return '+98';
+      return code;
+    }
+    return '+98';
+  };
+
+  const getNationalPhoneNumber = (phone?: string): string => {
+    if (!phone) return '';
+    if (phone.startsWith('+989')) {
+      let national = phone.slice(3);
+      if (national.startsWith('0')) national = national.slice(1);
+      return national;
+    }
+    const match = phone.match(/^\+\d{1,3}(.+)$/);
+    if (match) {
+      let national = match[1];
+      if (national.startsWith('0')) national = national.slice(1);
+      return national;
+    }
+    if (phone.startsWith('0')) return phone.slice(1);
+    return phone;
+  };
+
+  const formatPhoneForDisplay = (phone?: string): string => {
+    if (!phone) return '';
+    const countryCode = extractCountryCode(phone);
+    const national = getNationalPhoneNumber(phone);
+    if (!national) return '';
+    const cleaned = national.replace(/\D/g, '');
+    const grouped =
+      cleaned.length > 6
+        ? `${cleaned.slice(0, 3)} ${cleaned.slice(3, 6)} ${cleaned.slice(6)}`
+        : cleaned.length > 3
+          ? `${cleaned.slice(0, 3)} ${cleaned.slice(3)}`
+          : cleaned;
+    return `${countryCode} ${grouped}`;
+  };
+
+  const bilingualSelectFile = useCallback((key: string, fallback?: string) => {
+    const activeText = t(key);
+    const otherLang = i18n.language?.toLowerCase().startsWith('fa') ? 'en' : 'fa';
+    const otherText = i18n.getFixedT(otherLang)(key);
+    const active = activeText || fallback || key;
+    const other = otherText || fallback || key;
+    if (active !== key || other !== key) {
+      return `${active} | ${other}`;
+    }
+    return key;
+  }, [t]);
+
+  useEffect(() => {
+    if (isOwnProfile) {
+      loadOwnProfile();
+    } else if (id) {
+      loadUserProfile(id);
+    }
+  }, [id, isOwnProfile]);
+
+  useEffect(() => {
+    if (profile?.id || (isOwnProfile && profile)) {
+      loadUserContent();
+      loadDocuments();
+    }
+  }, [profile?.id, isOwnProfile]);
+
+  useEffect(() => {
+    const loadPlan = async () => {
+      try {
+        const data = await planService.getMyPlan();
+        setPlan(data);
+      } catch {
+        // ignore plan load failure
+      }
+    };
+    if (isOwnProfile && profile?.id) {
+      loadPlan();
+    }
+  }, [isOwnProfile, profile?.id, setPlan]);
+
+  useEffect(() => {
+    sessionStorage.setItem('user-profile-tab', String(tabValue));
+  }, [tabValue]);
+  useEffect(() => {
+    const fetchUsers = async () => {
+      try {
+        const users = await userService.getAllUsers();
+        setAllUsers(Array.isArray(users) ? users : []);
+      } catch (error) {
+        console.error('Failed to fetch users:', error);
+        setAllUsers([]);
+      }
+    };
+    fetchUsers();
+  }, []);
+
+  const loadOwnProfile = async () => {
+    setIsLoading(true);
+    try {
+      const data = await userService.getProfile();
+      const mappedData = data?.type === 'legal' && !data.companyName
+        ? { ...data, companyName: data.name }
+        : data;
+      setProfile(mappedData);
+      setPhoneCountryCode(extractCountryCode(mappedData.phone));
+      reset({ ...mappedData, gender: mappedData.gender || '', socialLinks: normalizeSocials(mappedData.socials), links: normalizeSocials(mappedData.links).filter((l) => !SOCIAL_FIELDS_LOWER.has(l.platform.toLowerCase())) });
+    } catch (err: any) {
+      setError(err.message || 'Failed to load profile');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const loadUserProfile = async (userId: string) => {
+    setIsLoading(true);
+    try {
+      const data = await userService.getUserById(userId);
+      const mappedData = data?.type === 'legal' && !data.companyName
+        ? { ...data, companyName: data.name }
+        : data;
+      setProfile(mappedData);
+      setPhoneCountryCode(extractCountryCode(mappedData.phone));
+      reset({ ...mappedData, gender: mappedData.gender || '', socialLinks: normalizeSocials(mappedData.socials), links: normalizeSocials(mappedData.links).filter((l) => !SOCIAL_FIELDS_LOWER.has(l.platform.toLowerCase())) });
+      if (mappedData.id) {
+        const [followingData, followersData] = await Promise.all([
+          userService.getFollowing(mappedData.id),
+          userService.getFollowers(mappedData.id)
+        ]);
+        setFollowing(followingData || []);
+        setFollowers(followersData || []);
+        try {
+          const followStatus = await userService.isFollowing(mappedData.id);
+          setIsFollowing(!!followStatus);
+        } catch {
+          setIsFollowing(false);
+        }
+      }
+    } catch (err: any) {
+      setError(err.message || 'Failed to load user profile');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const loadUserContent = async () => {
+    setLoadingContent(true);
+    try {
+      const userId = profile?.id;
+      const userEmail = profile?.email;
+      const projectsData = await projectService.getProjects();
+      const projects = projectsData?.data || projectsData || [];
+      const userProjectsFiltered = projects.filter((p: any) => {
+        if (p.creator_id === userId) return true;
+        if (p.assignments?.some((a: any) => a.targetUserId === userId || a.targetEmail === userEmail)) return true;
+        return false;
+      });
+      setUserProjects(userProjectsFiltered);
+      const resourcesData = await resourceService.getResources();
+      const resources = resourcesData?.data || resourcesData || [];
+      const userResourcesFiltered = resources.filter((r: any) => {
+        if (r.assignments?.some((a: any) => a.targetUserId === userId || a.targetEmail === userEmail)) return true;
+        if (r.users?.some((u: any) => u.userId === userId || u.email === userEmail)) return true;
+        return false;
+      });
+      setUserResources(userResourcesFiltered);
+      const activitiesData = await activityService.getActivities();
+      const activities = Array.isArray(activitiesData?.data) ? activitiesData.data : Array.isArray(activitiesData) ? activitiesData : [];
+      const userActivitiesFiltered = activities.filter((a: any) => {
+        if (a.creator_id === userId) return true;
+        if (a.assignments?.some((a2: any) => a2.targetUserId === userId || a2.targetEmail === userEmail)) return true;
+        return false;
+      });
+      setUserActivities(userActivitiesFiltered);
+      const projectTasks = projects.flatMap((p: any) =>
+        (Array.isArray(p.schedule?.tasks) ? p.schedule.tasks : []).map((t: any) => ({ ...t, project_id: p.id }))
+      );
+      const activityTasks = userActivitiesFiltered.flatMap((a: any) =>
+        (Array.isArray(a.schedule?.tasks) ? a.schedule.tasks : []).map((t: any) => ({ ...t, project_id: a.projectID || a.project_id || undefined }))
+      );
+      const allTasks = [...projectTasks, ...activityTasks];
+      const userTasksFiltered = allTasks.filter((t: any) => {
+        const assignees = Array.isArray(t.assignees) ? t.assignees : [];
+        if (assignees.includes(userId) || assignees.includes(userEmail)) return true;
+        return false;
+      });
+      setUserTasks(userTasksFiltered);
+      if (userId && !isOwnProfile) {
+        try {
+          const [followingData, followersData] = await Promise.all([
+            userService.getFollowing(userId),
+            userService.getFollowers(userId)
+          ]);
+          setFollowing(followingData || []);
+          setFollowers(followersData || []);
+        } catch (err) {
+          console.error('Failed to load following/followers:', err);
+          setFollowing([]);
+          setFollowers([]);
+        }
+      }
+    } catch (err: any) {
+      console.error('Failed to load user content:', err);
+    } finally {
+      setLoadingContent(false);
+    }
+  };
+
+  const loadDocuments = async () => {
+    if (!profile?.id) return;
+    setDocumentsLoading(true);
+    try {
+      const docs = await documentService.getDocuments('user', profile.id);
+      setDocuments(Array.isArray(docs) ? docs : []);
+    } catch (err) {
+      console.error('Failed to load documents:', err);
+    } finally {
+      setDocumentsLoading(false);
+    }
+  };
+
+  const onSubmit = async (data: UpdateProfileData, _tab: string) => {
+    setError('');
+    setSuccess(false);
+    setIsLoading(true);
+    try {
+      const payload = { ...data };
+      if (payload.phone !== undefined && payload.phone !== null && payload.phone !== '') {
+        const digits = String(payload.phone).replace(/[^\d]/g, '');
+        payload.phone = `${phoneCountryCode}${digits}`;
+      }
+      const socialLinks = serializeSocials(payload.socialLinks) || [];
+      const customLinks = serializeSocials(payload.links) || [];
+      const socials = [...socialLinks, ...customLinks];
+      if (socials.length > 0) {
+        payload.socials = socials;
+      }
+      delete payload.links;
+      delete payload.socialLinks;
+      SOCIAL_FIELDS.forEach((key) => delete (payload as any)[key]);
+      const updated = await userService.updateProfile(payload);
+      setProfile(updated);
+      setSuccess(true);
+      setEditingTab(null);
+      setTimeout(() => setSuccess(false), 3000);
+    } catch (err: any) {
+      setError(err.message || 'Failed to update profile');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const getPersonalInfoFormValues = useCallback(() => {
+    if (!profile) return {};
+    const socials = normalizeSocials((profile as any)?.socials);
+    const links = normalizeSocials((profile as any)?.links);
+    const socialLinks = socials.filter((l: any) => SOCIAL_FIELDS_LOWER.has(l.platform.toLowerCase()));
+    const customLinks = links.filter((l: any) => !SOCIAL_FIELDS_LOWER.has(l.platform.toLowerCase()));
+    return {
+      username: profile.username || '',
+      type: profile.type || 'individual',
+      firstName: profile.firstName || '',
+      lastName: profile.lastName || '',
+      companyName: profile.companyName || '',
+      legalName: (profile as any)?.legalName || '',
+      registrationNumber: (profile as any)?.registrationNumber || '',
+      taxId: (profile as any)?.taxId || '',
+      nationalId: (profile as any)?.nationalId || '',
+      dateOfBirth: profile.dateOfBirth || '',
+      gender: profile.gender || '',
+      displayName: (profile as any)?.displayName || '',
+      email: profile.email || '',
+      phone: getNationalPhoneNumber(profile.phone || ''),
+      socialLinks,
+      links: customLinks,
+    };
+  }, [profile]);
+
+  const getLinksFormValues = useCallback(() => {
+    if (!profile) return {};
+    const socials = normalizeSocials((profile as any)?.socials);
+    const links = normalizeSocials((profile as any)?.links);
+    const socialLinks = socials.filter((l: any) => SOCIAL_FIELDS_LOWER.has(l.platform.toLowerCase()));
+    const customLinks = links.filter((l: any) => !SOCIAL_FIELDS_LOWER.has(l.platform.toLowerCase()));
+    return {
+      socialLinks,
+      links: customLinks,
+    };
+  }, [profile]);
+
+  const getLocationFormValues = useCallback(() => {
+    if (!profile) return {};
+    return {
+      address: profile.address || '',
+      city: profile.city || '',
+      country: profile.country || '',
+      postalCode: profile.postalCode || '',
+    };
+  }, [profile]);
+
+  const handleCancel = (_tab: string) => {
+    if (_tab === 'personal') {
+      reset(getPersonalInfoFormValues());
+    } else {
+      reset({});
+    }
+    setEditingTab(null);
+    setError('');
+  };
+
+  const submitAbout = async () => {
+    const isValid = await trigger('bio');
+    if (!isValid) return;
+    const currentBio = getValues('bio');
+    if (currentBio === (profile as any)?.bio) return;
+    await onSubmit({ bio: currentBio } as any, 'experience-about');
+  };
+
+  const startEditExperience = useCallback((exp: any) => {
+    const isFa = String(getCurrentLanguage() || 'en').toLowerCase().startsWith('fa');
+    const text = (exp.description || '')
+      .split(/[.\n]+/)
+      .map((s: string) => s.trim())
+      .filter((s: string) => s.length > 0 && s !== '{}')
+      .slice(0, 3)
+      .join(isFa ? '، ' : ', ');
+    setExperienceEditId(exp.id);
+    setExperienceEditText(text);
+    setExperienceEditStartDate(exp.startDateRaw || '');
+    setExperienceEditEndDate(exp.endDateRaw || '');
+  }, []);
+
+  const cancelEditExperience = useCallback(() => {
+    setExperienceEditId(null);
+    setExperienceEditText('');
+    setExperienceEditStartDate('');
+    setExperienceEditEndDate('');
+  }, []);
+
+  const saveExperienceText = useCallback(async (exp: any) => {
+    setExperienceSaving(true);
+    try {
+      const raw = (exp.description || '').trim();
+      const parts = raw
+        .split(/[.\n]+/)
+        .map((s: string) => s.trim())
+        .filter((s: string) => s.length > 0);
+      const newText = experienceEditTextRef.current.trim();
+      const restParts = parts.length > 3 ? parts.slice(3) : [];
+      const isFa = String(getCurrentLanguage() || 'en').toLowerCase().startsWith('fa');
+      const finalRaw = [newText, ...restParts].join(isFa ? '. ' : '. ');
+      const updatedDescription = typeof exp.entity.description === 'object' && exp.entity.description !== null
+        ? { ...exp.entity.description, Objectives: finalRaw }
+        : finalRaw;
+      const updateData: any = { description: updatedDescription };
+      if (exp.type === 'project') {
+        if (experienceEditStartDate) {
+          updateData.actual_start_date = toIsoDate(experienceEditStartDate);
+        }
+        if (experienceEditEndDate) {
+          updateData.actual_finish_date = toIsoDate(experienceEditEndDate);
+        }
+        await projectService.updateProject(exp.entity.id, updateData);
+        setUserProjects((prev) => prev.map((p: any) => {
+          if (p.id !== exp.entity.id) return p;
+          const next = { ...p, description: updatedDescription };
+          if (experienceEditStartDate) next.actual_start_date = updateData.actual_start_date;
+          if (experienceEditEndDate) next.actual_finish_date = updateData.actual_finish_date;
+          return next;
+        }));
+      } else {
+        if (experienceEditStartDate) {
+          updateData.actual_start_date = toIsoDate(experienceEditStartDate);
+        }
+        if (experienceEditEndDate) {
+          updateData.actual_finish_date = toIsoDate(experienceEditEndDate);
+        }
+        await activityService.updateActivity(exp.entity.id, updateData);
+        setUserActivities((prev) => prev.map((a: any) => {
+          if (a.id !== exp.entity.id) return a;
+          const next = { ...a, description: updatedDescription };
+          if (experienceEditStartDate) next.actual_start_date = updateData.actual_start_date;
+          if (experienceEditEndDate) next.actual_finish_date = updateData.actual_finish_date;
+          return next;
+        }));
+      }
+      setExperienceEditId(null);
+      setExperienceEditText('');
+      setExperienceEditStartDate('');
+      setExperienceEditEndDate('');
+    } catch (err) {
+      console.error('Failed to update experience:', err);
+    } finally {
+      setExperienceSaving(false);
+    }
+  }, [experienceEditStartDate, experienceEditEndDate, projectService, activityService]);
+
+  const handleFollow = async () => {
+    if (!profile?.id) return;
+    try {
+      if (isFollowing) {
+        await userService.unfollowUser(profile.id);
+        setIsFollowing(false);
+      } else {
+        await userService.followUser(profile.id);
+        setIsFollowing(true);
+      }
+      loadUserContent();
+    } catch (err: any) {
+      console.error('Follow action failed:', err);
+      setError(err?.message || 'Failed to update follow status');
+    }
+  };
+
+  const handleMenuClick = (event: React.MouseEvent<HTMLElement>) => {
+    setAnchorEl(event.currentElement);
+  };
+
+  const handleMenuClose = () => {
+    setAnchorEl(null);
+  };
+
+  const handleCoverUpload = async (file: File) => {
+    if (!profile?.id) return;
+    const updated = await userService.uploadCover(file, profile.id);
+    setProfile(updated);
+  };
+
+  const handleCoverDelete = async () => {
+    if (!profile?.id) return;
+    await userService.deleteCover(profile.id);
+    setProfile({ ...(profile || {}), coverImageUrl: undefined } as any);
+  };
+
+  const handleEditDocument = (doc: DocumentRow) => {
+    if (!isOwnProfile || !doc?.id) return;
+    setEditingDocumentId(doc.id);
+    setDocumentTitle(doc.name || '');
+    setDocumentDescription(doc.description || '');
+    setDocumentFileName(doc.name || '');
+    setDocumentFile(null);
+    setDocumentVisibility(doc.visibility || doc.status || 'private');
+    setShowAddDocument(true);
+  };
+
+  const handleAddDocument = async () => {
+    if (!isOwnProfile || !profile?.id) return;
+    const title = documentTitle.trim();
+    if (!title) {
+      setError(t('enterDocumentTitle') || 'Please enter a document title.');
+      return;
+    }
+    try {
+      setSavingDocument(true);
+      let fileName = documentFile ? documentFile.name : title;
+      let fileType = documentFile?.type || 'application/octet-stream';
+      let fileSize = documentFile?.size || 0;
+      if (documentFile) {
+        const formData = new FormData();
+        formData.append('file', documentFile);
+        formData.append('title', title);
+        formData.append('visibility', documentVisibility);
+        if (documentDescription.trim()) {
+          formData.append('description', documentDescription.trim());
+        }
+        const uploadResp = await apiFetch(`/api/v1/users/${profile?.id}/documents`, {
+          method: 'POST',
+          body: formData,
+        });
+        if (!uploadResp.ok) {
+          const text = await uploadResp.text().catch(() => '');
+          let err: Record<string, unknown> = {};
+          try { err = JSON.parse(text); } catch { /* ignore */ }
+          setError((t('saveFailed') || 'Failed to upload file.') + (err.message ? ': ' + (err.message as string) : ''));
+          return;
+        }
+        const uploadData = await uploadResp.json().catch(() => ({}));
+        fileName = uploadData.file_name || uploadData.original_name || fileName;
+        fileType = uploadData.mime_type || fileType;
+        fileSize = uploadData.file_size || fileSize;
+        const uploadedFileUrl = uploadData.file_url || '';
+        if (!uploadedFileUrl) {
+          setError(t('saveFailed') || 'Failed to get file URL from upload.');
+          return;
+        }
+      }
+      if (editingDocumentId) {
+        await documentService.updateDocument(editingDocumentId, {
+          title,
+          description: documentDescription,
+          visibility: documentVisibility,
+          file_name: fileName || undefined,
+          mime_type: fileType || undefined,
+          file_size: fileSize || undefined,
+        });
+      } else {
+        if (!documentFile) {
+          setError(t('saveFailed') || 'Please select a file.');
+          return;
+        }
+      }
+      await loadDocuments();
+      setShowAddDocument(false);
+      setEditingDocumentId(null);
+      setDocumentTitle('');
+      setDocumentDescription('');
+      setDocumentFile(null);
+      setDocumentFileName('');
+    } catch (err) {
+      console.error('Failed to save document:', err);
+      setError(err?.message || 'Failed to save document');
+    } finally {
+      setSavingDocument(false);
+    }
+  };
+
+  const handleDeleteDocument = async (doc: DocumentRow) => {
+    setDocumentToDelete(doc as any);
+    setDeleteConfirmOpen(true);
+  };
+
+  const handleDocumentVisibilityChange = async (doc: DocumentRow, newVisibility: string) => {
+    if (!isOwnProfile || !doc?.id) return;
+    try {
+      await documentService.updateDocument(doc.id, { visibility: newVisibility });
+      await loadDocuments();
+    } catch (err) {
+      console.error('Failed to update document visibility:', err);
+      setError(err instanceof Error ? err.message : 'Failed to update document visibility');
+    }
+  };
+
+  const handleDeleteDocumentConfirm = async () => {
+    if (!documentToDelete) return;
+    setDeleteLoading(true);
+    try {
+      await documentService.deleteDocument(documentToDelete.id);
+      setDocuments((prev) => prev.filter((doc) => doc.id !== documentToDelete.id));
+    } catch (err) {
+      console.error('Failed to delete document:', err);
+    } finally {
+      setDeleteLoading(false);
+      setDeleteConfirmOpen(false);
+      setDocumentToDelete(null);
+    }
+  };
+
+  const handleEditResource = (resource: any) => {
+    if (!isOwnProfile) return;
+    setEditingResource(resource);
+    setResourceForm({
+      title: resource.title || resource.resourcename || resource.name || '',
+      description: resource.description || '',
+      type: resource.type || '',
+      status: resource.status || '',
+    });
+    setResourceDialogOpen(true);
+  };
+
+  const handleSaveResource = async () => {
+    if (!editingResource || !isOwnProfile) return;
+    setSavingResource(true);
+    try {
+      const updated = await resourceService.updateResource(editingResource.id, {
+        title: resourceForm.title,
+        description: resourceForm.description,
+        type: resourceForm.type,
+        status: resourceForm.status,
+      });
+      setUserResources((prev) => prev.map((r: any) => r.id === editingResource.id ? { ...r, ...updated } : r));
+      setResourceDialogOpen(false);
+      setEditingResource(null);
+    } catch (err: any) {
+      setError(err.message || 'Failed to update resource');
+    } finally {
+      setSavingResource(false);
+    }
+  };
+
+  const handleDeleteResource = (resource: any) => {
+    if (!isOwnProfile) return;
+    setResourceToDelete(resource);
+    setResourceDeleteConfirmOpen(true);
+  };
+
+  const handleDeleteResourceConfirm = async () => {
+    if (!resourceToDelete) return;
+    setSavingResource(true);
+    try {
+      await resourceService.deleteResource(resourceToDelete.id);
+      setUserResources((prev) => prev.filter((r: any) => r.id !== resourceToDelete.id));
+      setResourceDeleteConfirmOpen(false);
+      setResourceToDelete(null);
+    } catch (err: any) {
+      setError(err.message || 'Failed to delete resource');
+    } finally {
+      setSavingResource(false);
+    }
+  };
+
+  const handleEditTask = (task: any) => {
+    if (!isOwnProfile) return;
+    setEditingTask(task);
+    setTaskForm({
+      title: task.title || task.name || '',
+      status: task.status || '',
+      notes: task.notes || '',
+    });
+    setTaskDialogOpen(true);
+  };
+
+  const handleSaveTask = async () => {
+    if (!editingTask || !isOwnProfile) return;
+    setSavingTask(true);
+    try {
+      const updatedTask = { ...editingTask, title: taskForm.title, status: taskForm.status, notes: taskForm.notes };
+      if (editingTask.project_id) {
+        const project = userProjects.find((p: any) => p.id === editingTask.project_id);
+        if (project) {
+          const schedule = { ...(project.schedule || {}) };
+          const tasks = Array.isArray(schedule.tasks) ? schedule.tasks.map((t: any) => t.id === editingTask.id ? updatedTask : t) : [updatedTask];
+          schedule.tasks = tasks;
+          await projectService.updateProject(editingTask.project_id, { schedule });
+          setUserProjects((prev) => prev.map((p: any) => p.id === editingTask.project_id ? { ...p, schedule } : p));
+        }
+      } else {
+        const activity = userActivities.find((a: any) => {
+          const tasks = Array.isArray(a.schedule?.tasks) ? a.schedule.tasks : [];
+          return tasks.some((t: any) => t.id === editingTask.id);
+        });
+        if (activity) {
+          const schedule = { ...(activity.schedule || {}) };
+          const tasks = Array.isArray(schedule.tasks) ? schedule.tasks.map((t: any) => t.id === editingTask.id ? updatedTask : t) : [updatedTask];
+          schedule.tasks = tasks;
+          await activityService.updateActivity(activity.id, { schedule });
+          setUserActivities((prev) => prev.map((a: any) => a.id === activity.id ? { ...a, schedule } : a));
+        }
+      }
+      setTaskDialogOpen(false);
+      setEditingTask(null);
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 3000);
+    } catch (err: any) {
+      setError(err.message || 'Failed to update task');
+    } finally {
+      setSavingTask(false);
+    }
+  };
+
+  const handleDeleteTask = (task: any) => {
+    if (!isOwnProfile) return;
+    setTaskToDelete(task);
+    setTaskDeleteConfirmOpen(true);
+  };
+
+  const handleDeleteTaskConfirm = async () => {
+    if (!taskToDelete) return;
+    setSavingTask(true);
+    try {
+      if (taskToDelete.project_id) {
+        const project = userProjects.find((p: any) => p.id === taskToDelete.project_id);
+        if (project) {
+          const schedule = { ...(project.schedule || {}) };
+          const tasks = Array.isArray(schedule.tasks) ? schedule.tasks.filter((t: any) => t.id !== taskToDelete.id) : [];
+          schedule.tasks = tasks;
+          await projectService.updateProject(taskToDelete.project_id, { schedule });
+          setUserProjects((prev) => prev.map((p: any) => p.id === taskToDelete.project_id ? { ...p, schedule } : p));
+        }
+      } else {
+        const activity = userActivities.find((a: any) => {
+          const tasks = Array.isArray(a.schedule?.tasks) ? a.schedule.tasks : [];
+          return tasks.some((t: any) => t.id === taskToDelete.id);
+        });
+        if (activity) {
+          const schedule = { ...(activity.schedule || {}) };
+          const tasks = Array.isArray(schedule.tasks) ? schedule.tasks.filter((t: any) => t.id !== taskToDelete.id) : [];
+          schedule.tasks = tasks;
+          await activityService.updateActivity(activity.id, { schedule });
+          setUserActivities((prev) => prev.map((a: any) => a.id === activity.id ? { ...a, schedule } : a));
+        }
+      }
+      setUserTasks((prev) => prev.filter((t: any) => t.id !== taskToDelete.id));
+      setTaskDeleteConfirmOpen(false);
+      setTaskToDelete(null);
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 3000);
+    } catch (err: any) {
+      setError(err.message || 'Failed to delete task');
+    } finally {
+      setSavingTask(false);
+    }
+  };
+
+  const canDisplayExperienceRole = (assignment: any, entity: any): boolean => {
+    const role = assignment?.displayRole || assignment?.role;
+    if (!role) return false;
+    if (isOwnProfile || isAdmin) return true;
+
+    const masking = String(assignment?.assignment?.masking || assignment?.masking || 'private').toLowerCase();
+    if (masking === 'public' || masking === 'visible') return true;
+    if (masking === 'rejected') return false;
+
+    const viewerId = String(currentUser?.id || '');
+    const viewerEmail = String(currentUser?.email || '').toLowerCase();
+    if (!viewerId && !viewerEmail) return false;
+
+    const isOwner = String(entity?.creator_id || entity?.creatorId || entity?.coordinator_id || '') === viewerId ||
+      (Array.isArray(entity?.team) && entity.team.some((member: any) =>
+        String(member?.userId || '') === viewerId && String(member?.role || member?.displayRole || '').toLowerCase() === 'project owner'
+      ));
+    const acl = entity?.acl || {};
+    const hasAcl = ['view', 'edit', 'delete'].some((permission) =>
+      Array.isArray(acl[permission]) && acl[permission].some((entry: string) => {
+        const normalized = String(entry).toLowerCase();
+        return normalized === viewerId.toLowerCase() || normalized === viewerEmail;
+      })
+    );
+
+    return isOwner || hasAcl;
+  };
+
+  const experiences = useMemo(() => {
+    const items: any[] = [];
+    userProjects.forEach((project: any) => {
+      const userTeamMember = (project.team || []).find(
+        (m: any) => m.userId === profile?.id
+      );
+      const userRole = canDisplayExperienceRole(userTeamMember, project)
+        ? userTeamMember?.displayRole || userTeamMember?.role || ''
+        : '';
+      const visibleRole = userTeamMember
+        ? userRole
+        : project.creator_id === profile?.id ? 'Creator' : '';
+      if (!visibleRole) return;
+      const description = (() => {
+        if (typeof project.description === 'object' && project.description !== null) {
+          return (
+            project.description.Objectives ||
+            project.description.Scope ||
+            project.description.Deliverables ||
+            project.description.SuccessCriteria ||
+            project.description.RisksAssumptions ||
+            project.description.OtherInformation ||
+            ''
+          );
+        }
+        return project.description || '';
+      })();
+      const start = project.actual_start_date || project.schedule?.actualStartDate || project.schedule?.plannedStartDate || project.createdAt;
+      const end = project.actual_finish_date || project.schedule?.actualFinishDate || project.schedule?.plannedFinishDate || project.updatedAt;
+      items.push({
+        id: `project-${project.id}`,
+        type: 'project',
+        title: project.projectname || project.name,
+        userRole: visibleRole,
+        startDate: start ? toDisplayDate(start, settings?.dateFormat) : '',
+        endDate: end ? toDisplayDate(end, settings?.dateFormat) : '',
+        startDateRaw: start || '',
+        endDateRaw: end || '',
+        description,
+        status: project.status,
+        entity: project,
+        sortDate: start || project.createdAt || project.updatedAt || '',
+      });
+    });
+    userActivities.forEach((activity: any) => {
+      const activityAssignment = activity.assignments?.find(
+        (a: any) => a.targetUserId === profile?.id || a.targetEmail === profile?.email
+      );
+      const userRole = activityAssignment
+        ? canDisplayExperienceRole(activityAssignment, activity)
+          ? activityAssignment.displayRole || activityAssignment.role || ''
+          : ''
+        : activity.creator_id === profile?.id ? 'Creator' : '';
+      if (!userRole) return;
+      const description = (typeof activity.description === 'object' && activity.description !== null)
+        ? (activity.description.Objectives || activity.description.DescriptionRounded || activity.description.Notes || (JSON.stringify(activity.description) === '{}' ? '' : JSON.stringify(activity.description)))
+        : (activity.description || '');
+      const start = activity.actual_start_date || activity.schedule?.actualStartDate || activity.schedule?.plannedStartDate || activity.start_date || activity.createdAt;
+      const end = activity.actual_finish_date || activity.schedule?.actualFinishDate || activity.schedule?.plannedFinishDate || activity.finish_date || activity.end_date || activity.dueDate || activity.updatedAt;
+      items.push({
+        id: `activity-${activity.id}`,
+        type: 'activity',
+        title: activity.title || activity.name || '',
+        userRole,
+        startDate: start ? toDisplayDate(start, settings?.dateFormat) : '',
+        endDate: end ? toDisplayDate(end, settings?.dateFormat) : '',
+        startDateRaw: start || '',
+        endDateRaw: end || '',
+        description,
+        status: activity.status,
+        entity: activity,
+        sortDate: start || end || activity.createdAt || '',
+      });
+    });
+    items.sort((a, b) => {
+      const da = new Date(a.sortDate || 0).getTime();
+      const db = new Date(b.sortDate || 0).getTime();
+      return db - da;
+    });
+    return items;
+  }, [userProjects, userActivities, profile?.id, profile?.email, settings?.dateFormat, isOwnProfile, isAdmin, currentUser?.id, currentUser?.email]);
+
+  const groupedExperiences = useMemo(() => {
+    const groups: any[] = [];
+    const activitiesByProject = new Map<string, any[]>();
+
+    userActivities.forEach((activity: any) => {
+      const projectId = activity.projectID || activity.project_id;
+      if (projectId) {
+        if (!activitiesByProject.has(projectId)) {
+          activitiesByProject.set(projectId, []);
+        }
+        activitiesByProject.get(projectId)!.push(activity);
+      }
+    });
+
+    const processedProjectIds = new Set<string>();
+
+    userProjects.forEach((project: any) => {
+      const userTeamMember = (project.team || []).find(
+        (m: any) => m.userId === profile?.id
+      );
+      const userRole = canDisplayExperienceRole(userTeamMember, project)
+        ? userTeamMember?.displayRole || userTeamMember?.role || ''
+        : '';
+      const projectRole = userTeamMember
+        ? userRole
+        : project.creator_id === profile?.id ? 'Creator' : '';
+      const hasProjectRole = !!projectRole;
+      const projectActivities = activitiesByProject.get(project.id) || [];
+      const userProjectActivities = projectActivities.filter((a: any) => {
+        const assignment = a.assignments?.find(
+          (a2: any) => a2.targetUserId === profile?.id || a2.targetEmail === profile?.email
+        );
+        return assignment
+          ? canDisplayExperienceRole(assignment, a)
+          : a.creator_id === profile?.id;
+      });
+
+      if (hasProjectRole || userProjectActivities.length > 0) {
+        groups.push({
+          type: 'project',
+          project,
+          projectRole,
+          activities: userProjectActivities,
+        });
+        processedProjectIds.add(project.id);
+      }
+    });
+
+    activitiesByProject.forEach((activities: any[], projectId: string) => {
+      if (processedProjectIds.has(projectId)) return;
+      const project = userProjects.find((p: any) => p.id === projectId);
+      if (!project) return;
+
+      const userProjectActivities = activities.filter((a: any) => {
+        const assignment = a.assignments?.find(
+          (a2: any) => a2.targetUserId === profile?.id || a2.targetEmail === profile?.email
+        );
+        return assignment
+          ? canDisplayExperienceRole(assignment, a)
+          : a.creator_id === profile?.id;
+      });
+
+      if (userProjectActivities.length > 0) {
+        groups.push({
+          type: 'project',
+          project,
+          projectRole: '',
+          activities: userProjectActivities,
+        });
+      }
+    });
+
+    const standaloneActivities = userActivities.filter((a: any) => !a.projectID && !a.project_id);
+    standaloneActivities.forEach((activity: any) => {
+      const activityAssignment = activity.assignments?.find(
+        (a: any) => a.targetUserId === profile?.id || a.targetEmail === profile?.email
+      );
+      const userRole = activityAssignment
+        ? canDisplayExperienceRole(activityAssignment, activity)
+          ? activityAssignment.displayRole || activityAssignment.role || ''
+          : ''
+        : activity.creator_id === profile?.id ? 'Creator' : '';
+      if (userRole) {
+        groups.push({
+          type: 'standalone-activity',
+          activity,
+          userRole,
+        });
+      }
+    });
+
+    return groups;
+  }, [userProjects, userActivities, profile?.id, profile?.email, isOwnProfile, isAdmin, currentUser?.id, currentUser?.email]);
+
+  const handleMakeCv = useCallback(() => {
+    if (!profile) return;
+    setShowCvDialog(true);
+  }, [profile]);
+
+  const handleGenerateCv = useCallback(async () => {
+    if (!profile) return;
+    setMakingCv(true);
+    setShowCvDialog(false);
+    try {
+      const data: ResumeData = {
+        profile,
+        experiences,
+        dateFormat: settings?.dateFormat,
+      };
+      if (cvFormat === 'word') {
+        await generateDocx(data as ResumeDataWord);
+      } else {
+        await generateResumePdf(data);
+      }
+    } catch (err) {
+      console.error('Failed to generate CV:', err);
+      setError(err instanceof Error ? err.message : 'Failed to generate CV');
+    } finally {
+      setMakingCv(false);
+    }
+  }, [profile, experiences, cvFormat]);
+
+  const renderPersonalInfoTab = () => {
+    const isEditing = isOwnProfile && editingTab === 'personal';
+    const isLoadingThis = isLoading && editingTab === 'personal';
+    const privacy = profile?.privacy || {
+      showEmail: true,
+      showPhone: true,
+      showLocation: false,
+      showOnlineStatus: true,
+    };
+    const showEmail = isEditing || privacy.showEmail;
+    const showPhone = isEditing || privacy.showPhone;
+
+    const famousFields = [
+      { key: 'website', label: t('profile_website') || 'Website' },
+      { key: 'linkedIn', label: t('profile_linkedin') || 'LinkedIn' },
+      { key: 'twitter', label: t('profile_twitter') || 'Twitter' },
+      { key: 'instagram', label: t('profile_instagram') || 'Instagram' },
+      { key: 'facebook', label: t('profile_facebook') || 'Facebook' },
+      { key: 'youtube', label: t('profile_youtube') || 'YouTube' },
+      { key: 'github', label: t('profile_github') || 'GitHub' },
+      { key: 'telegram', label: t('profile_telegram') || 'Telegram' },
+    ];
+
+    if (isEditing) {
+      return (
+        <Box component="form" onSubmit={handleSubmit((data) => onSubmit(data, 'personal'))}>
+          <Paper sx={{ mb: 3, p: { xs: 2, sm: 3 } }}>
+            <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+              {t('profile_personal_info') || 'Personal Information'}
+            </Typography>
+            <Grid container spacing={3}>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label={t('profile_username') || 'Username'}
+                  InputLabelProps={{ shrink: true }}
+                  {...register('username')}
+                  error={!!errors.username}
+                  helperText={errors.username?.message}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label={t('profile_type') || 'Type'}
+                  InputLabelProps={{ shrink: true }}
+                  select
+                  value={watch('type') || ''}
+                  onChange={(e) => setValue('type', e.target.value as 'individual' | 'legal')}
+                >
+                  <MenuItem value="individual">{t('profile_type_individual') || 'Individual'}</MenuItem>
+                  <MenuItem value="legal">{t('profile_type_legal') || 'Legal'}</MenuItem>
+                </TextField>
+              </Grid>
+              {watch('type') === 'legal' ? (
+                <>
+                  <Grid item xs={12}>
+                    <TextField
+                      size="small"
+                      fullWidth
+                      label={t('profile_company_name') || 'Company Name'}
+                      InputLabelProps={{ shrink: true }}
+                      {...register('companyName')}
+                      error={!!errors.companyName}
+                      helperText={errors.companyName?.message}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField
+                      size="small"
+                      fullWidth
+                      label={t('profile_legal_name') || 'Legal Name'}
+                      InputLabelProps={{ shrink: true }}
+                      {...register('legalName')}
+                      error={!!errors.legalName}
+                      helperText={errors.legalName?.message}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField
+                      size="small"
+                      fullWidth
+                      label={t('profile_registration_number') || 'Registration Number'}
+                      InputLabelProps={{ shrink: true }}
+                      {...register('registrationNumber')}
+                      error={!!errors.registrationNumber}
+                      helperText={errors.registrationNumber?.message}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField
+                      size="small"
+                      fullWidth
+                      label={t('profile_tax_id') || 'Tax ID'}
+                      InputLabelProps={{ shrink: true }}
+                      {...register('taxId')}
+                      error={!!errors.taxId}
+                      helperText={errors.taxId?.message}
+                    />
+                  </Grid>
+                </>
+              ) : (
+                <>
+                  <Grid item xs={12} sm={6}>
+                    <TextField
+                      size="small"
+                      fullWidth
+                      label={t('profile_first_name') || 'First Name'}
+                      InputLabelProps={{ shrink: true }}
+                      {...register('firstName')}
+                      error={!!errors.firstName}
+                      helperText={errors.firstName?.message}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField
+                      size="small"
+                      fullWidth
+                      label={t('profile_last_name') || 'Last Name'}
+                      InputLabelProps={{ shrink: true }}
+                      {...register('lastName')}
+                      error={!!errors.lastName}
+                      helperText={errors.lastName?.message}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField
+                      size="small"
+                      fullWidth
+                      label={t('profile_national_id') || 'National ID'}
+                      InputLabelProps={{ shrink: true }}
+                      {...register('nationalId')}
+                      error={!!errors.nationalId}
+                      helperText={errors.nationalId?.message}
+                    />
+                  </Grid>
+                </>
+              )}
+              <Grid item xs={12} sm={6}>
+                <DateInputL10n
+                  label={t('profile_date_of_birth') || 'Date of Birth'}
+                  value={watch('dateOfBirth') || ''}
+                  onChange={(val) => setValue('dateOfBirth', val || undefined)}
+                  showTopLabel={false}
+                  sx={{ width: '100%' }}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label={t('profile_gender') || 'Gender'}
+                  InputLabelProps={{ shrink: true }}
+                  select
+                  value={watch('gender') || ''}
+                  onChange={(e) => setValue('gender', e.target.value as 'prefer_not_to_say' | 'male' | 'female' | 'other')}
+                >
+                  <MenuItem value="prefer_not_to_say">{t('profile_gender_prefer_not_to_say') || 'Prefer not to say'}</MenuItem>
+                  <MenuItem value="male">{t('profile_gender_male') || 'Male'}</MenuItem>
+                  <MenuItem value="female">{t('profile_gender_female') || 'Female'}</MenuItem>
+                  <MenuItem value="other">{t('profile_gender_other') || 'Other'}</MenuItem>
+                </TextField>
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label={t('profile_display_name') || 'Display Name'}
+                  InputLabelProps={{ shrink: true }}
+                  {...register('displayName')}
+                  error={!!errors.displayName}
+                  helperText={errors.displayName?.message}
+                />
+              </Grid>
+            </Grid>
+
+          </Paper>
+          <Paper sx={{ mb: 3, p: { xs: 2, sm: 3 } }}>
+            <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+              {t('profile_contact_info') || 'Contact Information'}
+            </Typography>
+            <Grid container spacing={3}>
+              <Grid item xs={12}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label={t('profile_email') || 'Email'}
+                  InputLabelProps={{ shrink: true }}
+                  {...register('email')}
+                  error={!!errors.email}
+                  helperText={errors.email?.message || t('profile_email_editable') || 'Email can be changed'}
+                />
+              </Grid>
+<Grid item xs={12} sm={12} md={6}>
+                <Box sx={{ display: 'flex', gap: { xs: 0.5, sm: 1 }, flexDirection: { xs: 'column', sm: 'row' } }}>
+                  <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 120 }, width: { xs: '100%', sm: 'auto' }, flex: '0 0 auto' }}>
+                     <InputLabel id="profile-country-code-label">{t('country_code')}</InputLabel>
+                    <Select
+                      labelId="profile-country-code-label"
+                      id="profile-country-code"
+                      value={phoneCountryCode}
+                       label={t('country_code')}
+                      onChange={(e) => setPhoneCountryCode(e.target.value)}
+                    >
+                      <MenuItem value="+98">+98 (IR)</MenuItem>
+                      <MenuItem value="+1">+1 (US)</MenuItem>
+                      <MenuItem value="+44">+44 (UK)</MenuItem>
+                      <MenuItem value="+90">+90 (TR)</MenuItem>
+                      <MenuItem value="+964">+964 (IQ)</MenuItem>
+                      <MenuItem value="+93">+93 (AF)</MenuItem>
+                      <MenuItem value="+355">+355 (AL)</MenuItem>
+                      <MenuItem value="+213">+213 (DZ)</MenuItem>
+                      <MenuItem value="+684">+684 (AS)</MenuItem>
+                      <MenuItem value="+376">+376 (AD)</MenuItem>
+                      <MenuItem value="+244">+244 (AO)</MenuItem>
+                      <MenuItem value="+1264">+1264 (AI)</MenuItem>
+                      <MenuItem value="+672">+672 (AQ)</MenuItem>
+                      <MenuItem value="+54">+54 (AR)</MenuItem>
+                      <MenuItem value="+374">+374 (AM)</MenuItem>
+                      <MenuItem value="+297">+297 (AW)</MenuItem>
+                      <MenuItem value="+61">+61 (AU)</MenuItem>
+                      <MenuItem value="+43">+43 (AT)</MenuItem>
+                      <MenuItem value="+994">+994 (AZ)</MenuItem>
+                      <MenuItem value="+1242">+1242 (BS)</MenuItem>
+                      <MenuItem value="+973">+973 (BH)</MenuItem>
+                      <MenuItem value="+880">+880 (BD)</MenuItem>
+                      <MenuItem value="+1246">+1246 (BB)</MenuItem>
+                      <MenuItem value="+375">+375 (BY)</MenuItem>
+                      <MenuItem value="+32">+32 (BE)</MenuItem>
+                      <MenuItem value="+501">+501 (BZ)</MenuItem>
+                      <MenuItem value="+229">+229 (BJ)</MenuItem>
+                      <MenuItem value="+1441">+1441 (BM)</MenuItem>
+                      <MenuItem value="+975">+975 (BT)</MenuItem>
+                      <MenuItem value="+591">+591 (BO)</MenuItem>
+                      <MenuItem value="+387">+387 (BA)</MenuItem>
+                      <MenuItem value="+267">+267 (BW)</MenuItem>
+                      <MenuItem value="+55">+55 (BR)</MenuItem>
+                      <MenuItem value="+246">+246 (IO)</MenuItem>
+                      <MenuItem value="+673">+673 (BN)</MenuItem>
+                      <MenuItem value="+359">+359 (BG)</MenuItem>
+                      <MenuItem value="+226">+226 (BF)</MenuItem>
+                      <MenuItem value="+257">+257 (BI)</MenuItem>
+                      <MenuItem value="+855">+855 (KH)</MenuItem>
+                      <MenuItem value="+237">+237 (CM)</MenuItem>
+                      <MenuItem value="+238">+238 (CV)</MenuItem>
+                      <MenuItem value="+1345">+1345 (KY)</MenuItem>
+                      <MenuItem value="+236">+236 (CF)</MenuItem>
+                      <MenuItem value="+235">+235 (TD)</MenuItem>
+                      <MenuItem value="+56">+56 (CL)</MenuItem>
+                      <MenuItem value="+86">+86 (CN)</MenuItem>
+                      <MenuItem value="+57">+57 (CO)</MenuItem>
+                      <MenuItem value="+269">+269 (KM)</MenuItem>
+                      <MenuItem value="+242">+242 (CG)</MenuItem>
+                      <MenuItem value="+243">+243 (CD)</MenuItem>
+                      <MenuItem value="+682">+682 (CK)</MenuItem>
+                      <MenuItem value="+506">+506 (CR)</MenuItem>
+                      <MenuItem value="+385">+385 (HR)</MenuItem>
+                      <MenuItem value="+53">+53 (CU)</MenuItem>
+                      <MenuItem value="+357">+357 (CY)</MenuItem>
+                      <MenuItem value="+420">+420 (CZ)</MenuItem>
+                      <MenuItem value="+45">+45 (DK)</MenuItem>
+                      <MenuItem value="+253">+253 (DJ)</MenuItem>
+                      <MenuItem value="+1767">+1767 (DM)</MenuItem>
+                      <MenuItem value="+1809">+1809 (DO)</MenuItem>
+                      <MenuItem value="+593">+593 (EC)</MenuItem>
+                      <MenuItem value="+20">+20 (EG)</MenuItem>
+                      <MenuItem value="+503">+503 (SV)</MenuItem>
+                      <MenuItem value="+240">+240 (GQ)</MenuItem>
+                      <MenuItem value="+291">+291 (ER)</MenuItem>
+                      <MenuItem value="+372">+372 (EE)</MenuItem>
+                      <MenuItem value="+251">+251 (ET)</MenuItem>
+                      <MenuItem value="+500">+500 (FK)</MenuItem>
+                      <MenuItem value="+298">+298 (FO)</MenuItem>
+                      <MenuItem value="+679">+679 (FJ)</MenuItem>
+                      <MenuItem value="+358">+358 (FI)</MenuItem>
+                      <MenuItem value="+33">+33 (FR)</MenuItem>
+                      <MenuItem value="+594">+594 (GF)</MenuItem>
+                      <MenuItem value="+689">+689 (PF)</MenuItem>
+                      <MenuItem value="+262">+262 (RE)</MenuItem>
+                      <MenuItem value="+241">+241 (GA)</MenuItem>
+                      <MenuItem value="+220">+220 (GM)</MenuItem>
+                      <MenuItem value="+995">+995 (GE)</MenuItem>
+                      <MenuItem value="+49">+49 (DE)</MenuItem>
+                      <MenuItem value="+233">+233 (GH)</MenuItem>
+                      <MenuItem value="+350">+350 (GI)</MenuItem>
+                      <MenuItem value="+30">+30 (GR)</MenuItem>
+                      <MenuItem value="+299">+299 (GL)</MenuItem>
+                      <MenuItem value="+1473">+1473 (GD)</MenuItem>
+                      <MenuItem value="+590">+590 (GP)</MenuItem>
+                      <MenuItem value="+1671">+1671 (GU)</MenuItem>
+                      <MenuItem value="+502">+502 (GT)</MenuItem>
+                      <MenuItem value="+224">+224 (GN)</MenuItem>
+                      <MenuItem value="+245">+245 (GW)</MenuItem>
+                      <MenuItem value="+592">+592 (GY)</MenuItem>
+                      <MenuItem value="+509">+509 (HT)</MenuItem>
+                      <MenuItem value="+504">+504 (HN)</MenuItem>
+                      <MenuItem value="+852">+852 (HK)</MenuItem>
+                      <MenuItem value="+36">+36 (HU)</MenuItem>
+                      <MenuItem value="+354">+354 (IS)</MenuItem>
+                      <MenuItem value="+91">+91 (IN)</MenuItem>
+                      <MenuItem value="+62">+62 (ID)</MenuItem>
+                      <MenuItem value="+98">+98 (IR)</MenuItem>
+                      <MenuItem value="+964">+964 (IQ)</MenuItem>
+                      <MenuItem value="+353">+353 (IE)</MenuItem>
+                      <MenuItem value="+972">+972 (IL)</MenuItem>
+                      <MenuItem value="+39">+39 (IT)</MenuItem>
+                      <MenuItem value="+1876">+1876 (JM)</MenuItem>
+                      <MenuItem value="+81">+81 (JP)</MenuItem>
+                      <MenuItem value="+962">+962 (JO)</MenuItem>
+                      <MenuItem value="+7">+7 (KZ)</MenuItem>
+                      <MenuItem value="+254">+254 (KE)</MenuItem>
+                      <MenuItem value="+686">+686 (KI)</MenuItem>
+                      <MenuItem value="+965">+965 (KW)</MenuItem>
+                      <MenuItem value="+996">+996 (KG)</MenuItem>
+                      <MenuItem value="+856">+856 (LA)</MenuItem>
+                      <MenuItem value="+371">+371 (LV)</MenuItem>
+                      <MenuItem value="+961">+961 (LB)</MenuItem>
+                      <MenuItem value="+266">+266 (LS)</MenuItem>
+                      <MenuItem value="+231">+231 (LR)</MenuItem>
+                      <MenuItem value="+218">+218 (LY)</MenuItem>
+                      <MenuItem value="+423">+423 (LI)</MenuItem>
+                      <MenuItem value="+370">+370 (LT)</MenuItem>
+                      <MenuItem value="+352">+352 (LU)</MenuItem>
+                      <MenuItem value="+261">+261 (MG)</MenuItem>
+                      <MenuItem value="+265">+265 (MW)</MenuItem>
+                      <MenuItem value="+60">+60 (MY)</MenuItem>
+                      <MenuItem value="+960">+960 (MV)</MenuItem>
+                      <MenuItem value="+223">+223 (ML)</MenuItem>
+                      <MenuItem value="+356">+356 (MT)</MenuItem>
+                      <MenuItem value="+692">+692 (MH)</MenuItem>
+                      <MenuItem value="+596">+596 (MQ)</MenuItem>
+                      <MenuItem value="+222">+222 (MR)</MenuItem>
+                      <MenuItem value="+230">+230 (MU)</MenuItem>
+                      <MenuItem value="+262">+262 (YT)</MenuItem>
+                      <MenuItem value="+52">+52 (MX)</MenuItem>
+                      <MenuItem value="+377">+377 (MC)</MenuItem>
+                      <MenuItem value="+976">+976 (MN)</MenuItem>
+                      <MenuItem value="+382">+382 (ME)</MenuItem>
+                      <MenuItem value="+1664">+1664 (MS)</MenuItem>
+                      <MenuItem value="+212">+212 (MA)</MenuItem>
+                      <MenuItem value="+258">+258 (MZ)</MenuItem>
+                      <MenuItem value="+95">+95 (MM)</MenuItem>
+                      <MenuItem value="+264">+264 (NA)</MenuItem>
+                      <MenuItem value="+674">+674 (NR)</MenuItem>
+                      <MenuItem value="+977">+977 (NP)</MenuItem>
+                      <MenuItem value="+31">+31 (NL)</MenuItem>
+                      <MenuItem value="+687">+687 (NC)</MenuItem>
+                      <MenuItem value="+64">+64 (NZ)</MenuItem>
+                      <MenuItem value="+505">+505 (NI)</MenuItem>
+                      <MenuItem value="+227">+227 (NE)</MenuItem>
+                      <MenuItem value="+234">+234 (NG)</MenuItem>
+                      <MenuItem value="+683">+683 (NU)</MenuItem>
+                      <MenuItem value="+850">+850 (KP)</MenuItem>
+                      <MenuItem value="+389">+389 (MK)</MenuItem>
+                      <MenuItem value="+1670">+1670 (MP)</MenuItem>
+                      <MenuItem value="+47">+47 (NO)</MenuItem>
+                      <MenuItem value="+968">+968 (OM)</MenuItem>
+                      <MenuItem value="+92">+92 (PK)</MenuItem>
+                      <MenuItem value="+680">+680 (PW)</MenuItem>
+                      <MenuItem value="+970">+970 (PS)</MenuItem>
+                      <MenuItem value="+507">+507 (PA)</MenuItem>
+                      <MenuItem value="+675">+675 (PG)</MenuItem>
+                      <MenuItem value="+595">+595 (PY)</MenuItem>
+                      <MenuItem value="+51">+51 (PE)</MenuItem>
+                      <MenuItem value="+63">+63 (PH)</MenuItem>
+                      <MenuItem value="+48">+48 (PL)</MenuItem>
+                      <MenuItem value="+351">+351 (PT)</MenuItem>
+                      <MenuItem value="+1787">+1787 (PR)</MenuItem>
+                      <MenuItem value="+974">+974 (QA)</MenuItem>
+                      <MenuItem value="+40">+40 (RO)</MenuItem>
+                      <MenuItem value="+7">+7 (RU)</MenuItem>
+                      <MenuItem value="+250">+250 (RW)</MenuItem>
+                      <MenuItem value="+290">+290 (SH)</MenuItem>
+                      <MenuItem value="+1869">+1869 (KN)</MenuItem>
+                      <MenuItem value="+1758">+1758 (LC)</MenuItem>
+                      <MenuItem value="+590">+590 (BL)</MenuItem>
+                      <MenuItem value="+590">+590 (MF)</MenuItem>
+                      <MenuItem value="+508">+508 (PM)</MenuItem>
+                      <MenuItem value="+1784">+1784 (VC)</MenuItem>
+                      <MenuItem value="+685">+685 (WS)</MenuItem>
+                      <MenuItem value="+378">+378 (SM)</MenuItem>
+                      <MenuItem value="+239">+239 (ST)</MenuItem>
+                      <MenuItem value="+966">+966 (SA)</MenuItem>
+                      <MenuItem value="+221">+221 (SN)</MenuItem>
+                      <MenuItem value="+381">+381 (RS)</MenuItem>
+                      <MenuItem value="+248">+248 (SC)</MenuItem>
+                      <MenuItem value="+232">+232 (SL)</MenuItem>
+                      <MenuItem value="+65">+65 (SG)</MenuItem>
+                      <MenuItem value="+421">+421 (SK)</MenuItem>
+                      <MenuItem value="+386">+386 (SI)</MenuItem>
+                      <MenuItem value="+677">+677 (SB)</MenuItem>
+                      <MenuItem value="+252">+252 (SO)</MenuItem>
+                      <MenuItem value="+27">+27 (ZA)</MenuItem>
+                      <MenuItem value="+82">+82 (KR)</MenuItem>
+                      <MenuItem value="+211">+211 (SS)</MenuItem>
+                      <MenuItem value="+34">+34 (ES)</MenuItem>
+                      <MenuItem value="+94">+94 (LK)</MenuItem>
+                      <MenuItem value="+249">+249 (SD)</MenuItem>
+                      <MenuItem value="+597">+597 (SR)</MenuItem>
+                      <MenuItem value="+268">+268 (SZ)</MenuItem>
+                      <MenuItem value="+46">+46 (SE)</MenuItem>
+                      <MenuItem value="+41">+41 (CH)</MenuItem>
+                      <MenuItem value="+963">+963 (SY)</MenuItem>
+                      <MenuItem value="+886">+886 (TW)</MenuItem>
+                      <MenuItem value="+992">+992 (TJ)</MenuItem>
+                      <MenuItem value="+255">+255 (TZ)</MenuItem>
+                      <MenuItem value="+66">+66 (TH)</MenuItem>
+                      <MenuItem value="+228">+228 (TG)</MenuItem>
+                      <MenuItem value="+690">+690 (TK)</MenuItem>
+                      <MenuItem value="+676">+676 (TO)</MenuItem>
+                      <MenuItem value="+216">+216 (TN)</MenuItem>
+                      <MenuItem value="+90">+90 (TR)</MenuItem>
+                      <MenuItem value="+993">+993 (TM)</MenuItem>
+                      <MenuItem value="+1649">+1649 (TC)</MenuItem>
+                      <MenuItem value="+688">+688 (TV)</MenuItem>
+                      <MenuItem value="+256">+256 (UG)</MenuItem>
+                      <MenuItem value="+380">+380 (UA)</MenuItem>
+                      <MenuItem value="+971">+971 (AE)</MenuItem>
+                      <MenuItem value="+44">+44 (GB)</MenuItem>
+                      <MenuItem value="+1">+1 (US)</MenuItem>
+                      <MenuItem value="+598">+598 (UY)</MenuItem>
+                      <MenuItem value="+998">+998 (UZ)</MenuItem>
+                      <MenuItem value="+678">+678 (VU)</MenuItem>
+                      <MenuItem value="+58">+58 (VE)</MenuItem>
+                      <MenuItem value="+84">+84 (VN)</MenuItem>
+                      <MenuItem value="+1284">+1284 (VG)</MenuItem>
+                      <MenuItem value="+1340">+1340 (VI)</MenuItem>
+                      <MenuItem value="+681">+681 (WF)</MenuItem>
+                      <MenuItem value="+967">+967 (YE)</MenuItem>
+                      <MenuItem value="+260">+260 (ZM)</MenuItem>
+                      <MenuItem value="+263">+263 (ZW)</MenuItem>
+                    </Select>
+                  </FormControl>
+                  <SampleTextField
+                    size="small"
+                    fullWidth
+                    sx={{ flex: 1, minWidth: 0 }}
+                    label={t('profile_phone') || 'Phone'}
+                    InputLabelProps={{ shrink: true }}
+                    sample="+98 912 345 6789"
+                    {...register('phone')}
+                    error={!!errors.phone}
+                    helperText={errors.phone?.message}
+                  />
+                </Box>
+              </Grid>
+              </Grid>
+            </Paper>
+          <Paper sx={{ mb: 3, p: { xs: 2, sm: 3 } }}>
+            <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+              {t('profile_location') || 'Location'}
+            </Typography>
+            <Grid container spacing={3}>
+              <Grid item xs={12}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label={t('profile_address') || 'Address'}
+                  InputLabelProps={{ shrink: true }}
+                  {...register('address')}
+                  error={!!errors.address}
+                  helperText={errors.address?.message}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label={t('profile_city') || 'City'}
+                  InputLabelProps={{ shrink: true }}
+                  {...register('city')}
+                  error={!!errors.city}
+                  helperText={errors.city?.message}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label={t('profile_country') || 'Country'}
+                  InputLabelProps={{ shrink: true }}
+                  {...register('country')}
+                  error={!!errors.country}
+                  helperText={errors.country?.message}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label={t('profile_postal_code') || 'Postal Code'}
+                  InputLabelProps={{ shrink: true }}
+                  {...register('postalCode')}
+                  error={!!errors.postalCode}
+                  helperText={errors.postalCode?.message}
+                />
+              </Grid>
+            </Grid>
+          </Paper>
+          <Paper sx={{ mb: 3, p: { xs: 2, sm: 3 } }}>
+            <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+              {t('profile_social_links') || 'Social Links'}
+            </Typography>
+            <Grid container spacing={3}>
+              {socialLinksFields.map((field, index) => {
+                const platformOptions = famousFields.map((f) => ({
+                  value: f.key,
+                  label: f.label,
+                }));
+                return (
+                  <Grid item xs={12} sm={6} key={field.id}>
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                      <Controller
+                        name={`socialLinks.${index}.platform`}
+                        control={control}
+                        render={({ field: selectField }) => (
+                          <FormControl fullWidth error={!!errors.socialLinks?.[index]?.platform}>
+                            <InputLabel shrink>{t('profile_link_platform') || 'Platform'}</InputLabel>
+                            <Select<string>
+                              size="small"
+                              {...selectField}
+                              displayEmpty
+                            >
+                              <MenuItem value="">
+                                {t('profile_select_platform') || 'Select Platform'}
+                              </MenuItem>
+                              {platformOptions.map((opt) => (
+                                <MenuItem key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </MenuItem>
+                              ))}
+                            </Select>
+                            <FormHelperText>{errors.socialLinks?.[index]?.platform?.message as string}</FormHelperText>
+                          </FormControl>
+                        )}
+                      />
+                      <Controller
+                        name={`socialLinks.${index}.url`}
+                        control={control}
+                        render={({ field: urlField }) => (
+                          <TextField
+                            size="small"
+                            fullWidth
+                            label={t('profile_link_url') || 'URL'}
+                            InputLabelProps={{ shrink: true }}
+                            {...urlField}
+                            error={!!errors.socialLinks?.[index]?.url}
+                            helperText={errors.socialLinks?.[index]?.url?.message as string}
+                          />
+                        )}
+                      />
+                      <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 0.5 }}>
+                        <IconButton color="error" onClick={() => removeSocialLink(index)} size="small">
+                          <DeleteRoundedIcon />
+                        </IconButton>
+                      </Box>
+                    </Box>
+                  </Grid>
+                );
+              })}
+            </Grid>
+            <Box sx={{ mt: 2 }}>
+              <Button
+                variant="outlined"
+                startIcon={<AddRoundedIcon />}
+                onClick={() => appendSocialLink({ platform: '', url: '' })}
+                size="small"
+              >
+                {t('profile_add_social_link') || 'Add Social Link'}
+              </Button>
+            </Box>
+
+            <Box sx={{ mt: 4, mb: 2 }}>
+              <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+                {t('profile_custom_links') || 'Other Links'}
+              </Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                {linkFields.map((field, index) => (
+                  <Paper key={field.id} sx={{ p: { xs: 1.5, sm: 2 }, border: '1px solid', borderColor: 'divider' }}>
+                    <Grid container spacing={2} alignItems="flex-end">
+                      <Grid item xs={12} sm={5}>
+                        <Controller
+                          name={`links.${index}.platform`}
+                          control={control}
+                          render={({ field: platformField }) => (
+                            <TextField
+                              size="small"
+                              fullWidth
+                              label={t('profile_link_platform') || 'Platform'}
+                              InputLabelProps={{ shrink: true }}
+                              {...platformField}
+                              error={!!errors.links?.[index]?.platform}
+                              helperText={errors.links?.[index]?.platform?.message as string}
+                            />
+                          )}
+                        />
+                      </Grid>
+                      <Grid item xs={12} sm={5}>
+                        <Controller
+                          name={`links.${index}.url`}
+                          control={control}
+                          render={({ field: urlField }) => (
+                            <TextField
+                              size="small"
+                              fullWidth
+                              label={t('profile_link_url') || 'URL'}
+                              InputLabelProps={{ shrink: true }}
+                              {...urlField}
+                              error={!!errors.links?.[index]?.url}
+                              helperText={errors.links?.[index]?.url?.message as string}
+                            />
+                          )}
+                        />
+                      </Grid>
+                      <Grid item xs={12} sm={2}>
+                        <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                          <IconButton color="error" onClick={() => removeLink(index)} size="small">
+                            <DeleteRoundedIcon />
+                          </IconButton>
+                        </Box>
+                      </Grid>
+                    </Grid>
+                  </Paper>
+                ))}
+                <Button
+                  variant="outlined"
+                  startIcon={<AddRoundedIcon />}
+                  onClick={() => appendLink({ platform: '', url: '' })}
+                  size="small"
+                >
+                  {t('profile_add_link') || 'Add Link'}
+                </Button>
+              </Box>
+            </Box>
+          </Paper>
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 2 }}>
+            <Button type="submit" variant="contained" disabled={isLoadingThis} size="small">
+              {isLoadingThis ? <CircularProgress size={18} /> : t('profile_save_changes') || 'Save'}
+            </Button>
+            <Button variant="outlined" onClick={() => handleCancel('personal')} disabled={isLoadingThis} size="small">
+              {t('profile_cancel') || 'Cancel'}
+            </Button>
+          </Box>
+        </Box>
+      );
+    }
+
+    return (
+      <Box>
+        {isOwnProfile && (
+          <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
+              <Button
+                variant="contained"
+                onClick={() => {
+                  reset(getPersonalInfoFormValues());
+                  setEditingTab('personal');
+                }}
+                size="small"
+              >
+              {t('profile_edit_profile') || 'EditRounded Profile'}
+            </Button>
+          </Box>
+        )}
+        <Paper sx={{ mb: 2, borderTop: 3, borderTopColor: 'primary.main', p: { xs: 2, sm: 3 } }}>
+          <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+            {t('profile_personal_info') || 'Personal Information'}
+          </Typography>
+          <Grid container spacing={3}>
+            {profile?.username && (
+              <Grid item xs={12} sm={6}>
+                <Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                    {t('profile_username') || 'Username'}
+                  </Typography>
+                  <Typography variant="body2" sx={{ mt: 0.5 }}>
+                    {profile?.username}
+                  </Typography>
+                </Box>
+              </Grid>
+            )}
+            <Grid item xs={12} sm={6}>
+              <Box>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                  {t('profile_type') || 'Type'}
+                </Typography>
+                <Typography variant="body2" sx={{ mt: 0.5 }}>
+                  {profile?.type === 'legal' ? (t('profile_type_legal') || 'Legal') : (t('profile_type_individual') || 'Individual')}
+                </Typography>
+              </Box>
+            </Grid>
+            {profile?.type === 'legal' ? (
+              <>
+                {(profile?.companyName || profile?.name) && (
+                  <Grid item xs={12} sm={6}>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                        {t('profile_company_name') || 'Company Name'}
+                      </Typography>
+                      <Typography variant="body2" sx={{ mt: 0.5 }}>
+                        {profile?.companyName || profile?.name}
+                      </Typography>
+                    </Box>
+                  </Grid>
+                )}
+                {(profile as any)?.legal_name && (
+                  <Grid item xs={12} sm={6}>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                        {t('profile_legal_name') || 'Legal Name'}
+                      </Typography>
+                      <Typography variant="body2" sx={{ mt: 0.5 }}>
+                        {(profile as any)?.legal_name}
+                      </Typography>
+                    </Box>
+                  </Grid>
+                )}
+                {(profile as any)?.registration_number && (
+                  <Grid item xs={12} sm={6}>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                        {t('profile_registration_number') || 'Registration Number'}
+                      </Typography>
+                      <Typography variant="body2" sx={{ mt: 0.5 }}>
+                        {(profile as any)?.registration_number}
+                      </Typography>
+                    </Box>
+                  </Grid>
+                )}
+                {(profile as any)?.tax_id && (
+                  <Grid item xs={12} sm={6}>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                        {t('profile_tax_id') || 'Tax ID'}
+                      </Typography>
+                      <Typography variant="body2" sx={{ mt: 0.5 }}>
+                        {(profile as any)?.tax_id}
+                      </Typography>
+                    </Box>
+                  </Grid>
+                )}
+              </>
+            ) : (
+              <>
+                {profile?.firstName && (
+                  <Grid item xs={12} sm={6}>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                        {t('profile_first_name') || 'First Name'}
+                      </Typography>
+                      <Typography variant="body2" sx={{ mt: 0.5 }}>
+                        {profile?.firstName}
+                      </Typography>
+                    </Box>
+                  </Grid>
+                )}
+                {profile?.lastName && (
+                  <Grid item xs={12} sm={6}>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                        {t('profile_last_name') || 'Last Name'}
+                      </Typography>
+                      <Typography variant="body2" sx={{ mt: 0.5 }}>
+                        {profile?.lastName}
+                      </Typography>
+                    </Box>
+                  </Grid>
+                )}
+                {(profile as any)?.national_id && (
+                  <Grid item xs={12} sm={6}>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                        {t('profile_national_id') || 'National ID'}
+                      </Typography>
+                      <Typography variant="body2" sx={{ mt: 0.5 }}>
+                        {(profile as any)?.national_id}
+                      </Typography>
+                    </Box>
+                  </Grid>
+                )}
+              </>
+            )}
+            {profile?.dateOfBirth && (
+              <Grid item xs={12} sm={6}>
+                <Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                    {t('profile_date_of_birth') || 'Date of Birth'}
+                  </Typography>
+                  <Typography variant="body2" sx={{ mt: 0.5 }}>
+                    {toDisplayDate(profile.dateOfBirth, settings?.dateFormat)}
+                  </Typography>
+                </Box>
+              </Grid>
+            )}
+            <Grid item xs={12} sm={6}>
+              <Box>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                  {t('profile_gender') || 'Gender'}
+                </Typography>
+                <Typography variant="body2" sx={{ mt: 0.5 }}>
+                  {profile?.gender ? t(`profile_gender_${profile.gender}`) || profile.gender : '-'}
+                </Typography>
+              </Box>
+            </Grid>
+            {(profile as any)?.display_name && (
+              <Grid item xs={12} sm={6}>
+                <Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                    {t('profile_display_name') || 'Display Name'}
+                  </Typography>
+                  <Typography variant="body2" sx={{ mt: 0.5 }}>
+                    {(profile as any)?.display_name}
+                  </Typography>
+                </Box>
+              </Grid>
+            )}
+          </Grid>
+        </Paper>
+        <Paper sx={{ mb: 2, borderTop: 3, borderTopColor: 'secondary.main', p: { xs: 2, sm: 3 } }}>
+          <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+            {t('profile_contact_info') || 'Contact Information'}
+          </Typography>
+          <Grid container spacing={3}>
+            {showEmail && profile?.email && (
+              <Grid item xs={12}>
+                <Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                    {t('profile_email') || 'Email'}
+                  </Typography>
+                  <Typography variant="body2" sx={{ mt: 0.5 }}>
+                    {profile?.email}
+                  </Typography>
+                </Box>
+              </Grid>
+            )}
+            {showPhone && profile?.phone && (
+              <Grid item xs={12} sm={6}>
+                <Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                    {t('profile_phone') || 'Phone'}
+                  </Typography>
+                  <Typography variant="body2" sx={{ mt: 0.5 }}>
+                    {formatPhoneForDisplay(profile?.phone)}
+                  </Typography>
+                </Box>
+              </Grid>
+            )}
+          </Grid>
+        </Paper>
+        {(() => {
+          const privacy = profile?.privacy || { showLocation: false };
+          const showLocation = privacy.showLocation;
+          const hasLocation = showLocation && (profile?.address || profile?.city || profile?.country || profile?.postalCode);
+          if (!hasLocation) return null;
+          return (
+            <Paper sx={{ mb: 2, borderTop: 3, borderTopColor: 'info.main', p: { xs: 2, sm: 3 } }}>
+              <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+                {t('profile_location') || 'Location'}
+              </Typography>
+              <Grid container spacing={3}>
+                {profile?.address && showLocation && (
+                  <Grid item xs={12}>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                        {t('profile_address') || 'Address'}
+                      </Typography>
+                      <Typography variant="body2" sx={{ mt: 0.5 }}>
+                        {profile.address}
+                      </Typography>
+                    </Box>
+                  </Grid>
+                )}
+                {(profile?.city || profile?.country) && showLocation && (
+                  <Grid item xs={12} sm={6}>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                        {t('profile_city') || 'City'}
+                      </Typography>
+                      <Typography variant="body2" sx={{ mt: 0.5 }}>
+                        {profile.city}{profile.city && profile.country ? ', ' : ''}{profile.country}
+                      </Typography>
+                    </Box>
+                  </Grid>
+                )}
+                {profile?.postalCode && showLocation && (
+                  <Grid item xs={12} sm={6}>
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                        {t('profile_postal_code') || 'Postal Code'}
+                      </Typography>
+                      <Typography variant="body2" sx={{ mt: 0.5 }}>
+                        {profile.postalCode}
+                      </Typography>
+                    </Box>
+                  </Grid>
+                )}
+              </Grid>
+            </Paper>
+          );
+        })()}
+        {(() => {
+          const famousFields = [
+            { key: 'website', label: t('profile_website') || 'Website', icon: <LinkIcon /> },
+            { key: 'linkedIn', label: t('profile_linkedin') || 'LinkedIn', icon: <LinkedInIcon /> },
+            { key: 'twitter', label: t('profile_twitter') || 'Twitter', icon: <TwitterIcon /> },
+            { key: 'instagram', label: t('profile_instagram') || 'Instagram', icon: <InstagramIcon /> },
+            { key: 'facebook', label: t('profile_facebook') || 'Facebook', icon: <FacebookIcon /> },
+            { key: 'youtube', label: t('profile_youtube') || 'YouTube', icon: <YouTubeIcon /> },
+            { key: 'github', label: t('profile_github') || 'GitHub', icon: <GitHubIcon /> },
+            { key: 'telegram', label: t('profile_telegram') || 'Telegram', icon: <TelegramIcon /> },
+          ];
+          const viewLinks = [
+            ...famousFields
+              .filter(f => getFamousFieldValue(f.key))
+              .map(f => ({
+                key: f.key,
+                label: f.label,
+                value: getFamousFieldValue(f.key),
+                icon: f.icon,
+              })),
+            ...getCustomLinks().map(link => ({
+              key: link.id || link.platform,
+              label: link.platform,
+              value: link.url,
+              icon: <PublicIcon />,
+            })),
+          ];
+          if (viewLinks.length === 0 && !isOwnProfile) return null;
+          return (
+            <Paper sx={{ mb: 2, borderTop: 3, borderTopColor: 'purple.main', p: { xs: 2, sm: 3 } }}>
+              <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+                {t('profile_social_links') || 'Social Links'}
+              </Typography>
+              {viewLinks.length === 0 ? (
+                <Typography variant="body2" color="text.secondary">
+                  {t('project_detail_no_social_links') || 'No social links provided'}
+                </Typography>
+              ) : (
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  {viewLinks.map((link) => (
+                    <Paper key={String(link.key)} sx={{ borderTop: 3, borderTopColor: 'info.main', p: { xs: 2, sm: 3 } }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, borderRadius: 1, bgcolor: 'action.hover' }}>
+                          {link.icon}
+                        </Box>
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                          <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>
+                            {link.label}
+                          </Typography>
+                          <Link href={link.value as string} target="_blank" rel="noopener noreferrer" sx={{ textDecoration: 'none', color: 'text.primary', wordBreak: 'break-all' }}>
+                            {link.value}
+                          </Link>
+                        </Box>
+                      </Box>
+                    </Paper>
+                  ))}
+                </Box>
+              )}
+            </Paper>
+          );
+        })()}
+      </Box>
+    );
+  };
+
+  const renderLinksTab = () => {
+    const isEditing = isOwnProfile && editingTab === 'links';
+    const isLoadingThis = isLoading && editingTab === 'links';
+
+    const famousFields = [
+      { key: 'website', label: t('profile_website') || 'Website', icon: <LinkIcon /> },
+      { key: 'linkedIn', label: t('profile_linkedin') || 'LinkedIn', icon: <LinkedInIcon /> },
+      { key: 'twitter', label: t('profile_twitter') || 'Twitter', icon: <TwitterIcon /> },
+      { key: 'instagram', label: t('profile_instagram') || 'Instagram', icon: <InstagramIcon /> },
+      { key: 'facebook', label: t('profile_facebook') || 'Facebook', icon: <FacebookIcon /> },
+      { key: 'youtube', label: t('profile_youtube') || 'YouTube', icon: <YouTubeIcon /> },
+      { key: 'github', label: t('profile_github') || 'GitHub', icon: <GitHubIcon /> },
+      { key: 'telegram', label: t('profile_telegram') || 'Telegram', icon: <TelegramIcon /> },
+    ];
+
+    const viewLinks = [
+      ...famousFields
+        .filter(f => getFamousFieldValue(f.key))
+        .map(f => ({
+          key: f.key,
+          label: f.label,
+          value: getFamousFieldValue(f.key),
+          icon: f.icon,
+        })),
+      ...getCustomLinks().map(link => ({
+        key: link.id || link.platform,
+        label: link.platform,
+        value: link.url,
+        icon: <PublicIcon />,
+      })),
+    ];
+
+    if (isEditing) {
+      return (
+        <Box component="form" onSubmit={handleSubmit((data) => onSubmit(data, 'links'))}>
+          <Paper sx={{ mb: 3, p: { xs: 2, sm: 3 } }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+              <Typography variant="subtitle1" fontWeight={600}>
+                {t('profile_social_links') || 'Social Links'}
+              </Typography>
+              <Box sx={{ display: 'flex', gap: 1 }}>
+                <Button type="submit" variant="contained" disabled={isLoadingThis} size="small">
+                  {isLoadingThis ? <CircularProgress size={18} /> : t('profile_save_changes') || 'Save Changes'}
+                </Button>
+                <Button variant="outlined" onClick={() => handleCancel('links')} disabled={isLoadingThis} size="small">
+                  {t('profile_cancel') || 'Cancel'}
+                </Button>
+              </Box>
+            </Box>
+            <Grid container spacing={3}>
+              {socialLinksFields.map((field, index) => {
+                const platformOptions = famousFields.map((f) => ({
+                  value: f.key,
+                  label: f.label,
+                }));
+                return (
+                  <Grid item xs={12} sm={6} key={field.id}>
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                      <Controller
+                        name={`socialLinks.${index}.platform`}
+                        control={control}
+                        render={({ field: selectField }) => (
+                          <FormControl fullWidth error={!!errors.socialLinks?.[index]?.platform}>
+                            <InputLabel shrink>{t('profile_link_platform') || 'Platform'}</InputLabel>
+                            <Select<string>
+                              size="small"
+                              {...selectField}
+                              displayEmpty
+                            >
+                              <MenuItem value="">
+                                {t('profile_select_platform') || 'Select Platform'}
+                              </MenuItem>
+                              {platformOptions.map((opt) => (
+                                <MenuItem key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </MenuItem>
+                              ))}
+                            </Select>
+                            <FormHelperText>{errors.socialLinks?.[index]?.platform?.message as string}</FormHelperText>
+                          </FormControl>
+                        )}
+                      />
+                      <Controller
+                        name={`socialLinks.${index}.url`}
+                        control={control}
+                        render={({ field: urlField }) => (
+                          <TextField
+                            size="small"
+                            fullWidth
+                            label={t('profile_link_url') || 'URL'}
+                            InputLabelProps={{ shrink: true }}
+                            {...urlField}
+                            error={!!errors.socialLinks?.[index]?.url}
+                            helperText={errors.socialLinks?.[index]?.url?.message as string}
+                          />
+                        )}
+                      />
+                      <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 0.5 }}>
+                        <IconButton color="error" onClick={() => removeSocialLink(index)} size="small">
+                          <DeleteRoundedIcon />
+                        </IconButton>
+                      </Box>
+                    </Box>
+                  </Grid>
+                );
+              })}
+            </Grid>
+            <Box sx={{ mt: 2 }}>
+              <Button
+                variant="outlined"
+                startIcon={<AddRoundedIcon />}
+                onClick={() => appendSocialLink({ platform: '', url: '' })}
+                size="small"
+              >
+                {t('profile_add_social_link') || 'Add Social Link'}
+              </Button>
+            </Box>
+
+            <Box sx={{ mt: 4, mb: 2 }}>
+              <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+                {t('profile_custom_links') || 'Other Links'}
+              </Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                {linkFields.map((field, index) => (
+                  <Paper key={field.id} sx={{ p: { xs: 1.5, sm: 2 }, border: '1px solid', borderColor: 'divider' }}>
+                    <Grid container spacing={2} alignItems="flex-end">
+                      <Grid item xs={12} sm={5}>
+                        <TextField
+                          size="small"
+                          fullWidth
+                          label={t('profile_link_platform') || 'Platform'}
+                          InputLabelProps={{ shrink: true }}
+                          value={field.platform ?? ''}
+                          onChange={(e) => setValue(`links.${index}.platform`, e.target.value)}
+                          error={!!errors.links?.[index]?.platform}
+                          helperText={errors.links?.[index]?.platform?.message as string}
+                        />
+                      </Grid>
+                      <Grid item xs={12} sm={5}>
+                        <TextField
+                          size="small"
+                          fullWidth
+                          label={t('profile_link_url') || 'URL'}
+                          InputLabelProps={{ shrink: true }}
+                          value={field.url ?? ''}
+                          onChange={(e) => setValue(`links.${index}.url`, e.target.value)}
+                          error={!!errors.links?.[index]?.url}
+                          helperText={errors.links?.[index]?.url?.message as string}
+                        />
+                      </Grid>
+                      <Grid item xs={12} sm={2}>
+                        <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                          <IconButton color="error" onClick={() => removeLink(index)} size="small">
+                            <DeleteRoundedIcon />
+                          </IconButton>
+                        </Box>
+                      </Grid>
+                    </Grid>
+                  </Paper>
+                ))}
+                <Button
+                  variant="outlined"
+                  startIcon={<AddRoundedIcon />}
+                  onClick={() => appendLink({ platform: '', url: '' })}
+                  size="small"
+                >
+                  {t('profile_add_link') || 'AddRounded Link'}
+                </Button>
+</Box>
+              </Box>
+            </Paper>
+        </Box>
+      );
+    }
+
+    if (viewLinks.length === 0 && !isOwnProfile) {
+      return (
+        <Typography variant="body2" color="text.secondary">
+          {t('project_detail_no_social_links') || 'No social links provided'}
+        </Typography>
+      );
+    }
+
+    return (
+      <Box>
+        {isOwnProfile && (
+          <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
+            <Button variant="contained" onClick={() => { reset(getPersonalInfoFormValues()); setEditingTab('personal'); }} size="small">
+              {t('profile_edit_profile') || 'EditRounded Profile'}
+            </Button>
+          </Box>
+        )}
+        {viewLinks.length === 0 ? (
+          <Typography variant="body2" color="text.secondary">
+            {t('project_detail_no_social_links') || 'No social links provided'}
+          </Typography>
+        ) : (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {viewLinks.map((link) => (
+              <Paper key={String(link.key)} sx={{ borderTop: 3, borderTopColor: 'info.main', p: { xs: 2, sm: 3 } }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, borderRadius: 1, bgcolor: 'action.hover' }}>
+                    {link.icon}
+                  </Box>
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>
+                      {link.label}
+                    </Typography>
+                    <Link href={link.value as string} target="_blank" rel="noopener noreferrer" sx={{ textDecoration: 'none', color: 'text.primary', wordBreak: 'break-all' }}>
+                      {link.value}
+                    </Link>
+                  </Box>
+                </Box>
+              </Paper>
+            ))}
+          </Box>
+        )}
+      </Box>
+    );
+  };
+
+  const renderLocationTab = () => {
+    const isEditing = isOwnProfile && editingTab === 'location';
+    const isLoadingThis = isLoading && editingTab === 'location';
+    const privacy = profile?.privacy || {
+      showEmail: true,
+      showPhone: true,
+      showLocation: false,
+      showOnlineStatus: true,
+    };
+    const showLocation = isEditing || privacy.showLocation;
+
+    if (isEditing) {
+      return (
+        <Box component="form" onSubmit={handleSubmit((data) => onSubmit(data, 'location'))}>
+          <Paper sx={{ mb: 3, p: { xs: 2, sm: 3 } }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+              <Typography variant="subtitle1" fontWeight={600}>
+                {t('profile_location') || 'Location'}
+              </Typography>
+              <Box sx={{ display: 'flex', gap: 1 }}>
+                <Button type="submit" variant="contained" disabled={isLoadingThis} size="small">
+                  {isLoadingThis ? <CircularProgress size={18} /> : t('profile_save_changes') || 'Save Changes'}
+                </Button>
+                <Button variant="outlined" onClick={() => handleCancel('location')} disabled={isLoadingThis} size="small">
+                  {t('profile_cancel') || 'Cancel'}
+                </Button>
+              </Box>
+            </Box>
+            <Grid container spacing={3}>
+              <Grid item xs={12}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label={t('profile_address') || 'Address'}
+                  InputLabelProps={{ shrink: true }}
+                  {...register('address')}
+                  error={!!errors.address}
+                  helperText={errors.address?.message}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label={t('profile_city') || 'City'}
+                  InputLabelProps={{ shrink: true }}
+                  {...register('city')}
+                  error={!!errors.city}
+                  helperText={errors.city?.message}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label={t('profile_country') || 'Country'}
+                  InputLabelProps={{ shrink: true }}
+                  {...register('country')}
+                  error={!!errors.country}
+                  helperText={errors.country?.message}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label={t('profile_postal_code') || 'Postal Code'}
+                  InputLabelProps={{ shrink: true }}
+                  {...register('postalCode')}
+                  error={!!errors.postalCode}
+                  helperText={errors.postalCode?.message}
+                />
+              </Grid>
+              </Grid>
+
+          </Paper>
+        </Box>
+      );
+    }
+
+    const hasLocation = showLocation && (profile?.address || profile?.city || profile?.country || profile?.postalCode);
+    if (!hasLocation) {
+return (
+      <Box>
+{isOwnProfile && (
+            <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
+              <Button variant="contained" onClick={() => { reset(getPersonalInfoFormValues()); setEditingTab('personal'); }} size="small">
+                {t('profile_edit_profile') || 'EditRounded Profile'}
+              </Button>
+            </Box>
+          )}
+          <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
+            {t('no_location_provided') || 'No location information provided'}
+          </Typography>
+        </Box>
+      );
+    }
+
+    return (
+      <Box>
+        {isOwnProfile && (
+          <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
+            <Button variant="contained" onClick={() => { reset(getPersonalInfoFormValues()); setEditingTab('personal'); }} size="small">
+              {t('profile_edit_profile') || 'EditRounded Profile'}
+            </Button>
+          </Box>
+        )}
+        <Paper sx={{ borderTop: 3, borderTopColor: 'info.main', p: { xs: 2, sm: 3 } }}>
+        <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+          {t('profile_location') || 'Location'}
+        </Typography>
+        <Grid container spacing={3}>
+          {profile?.address && showLocation && (
+            <Grid item xs={12}>
+              <Box>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                  {t('profile_address') || 'Address'}
+                </Typography>
+                <Typography variant="body2" sx={{ mt: 0.5 }}>
+                  {profile.address}
+                </Typography>
+              </Box>
+            </Grid>
+          )}
+          {(profile?.city || profile?.country) && showLocation && (
+            <Grid item xs={12} sm={6}>
+              <Box>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                  {t('profile_city') || 'City'}
+                </Typography>
+                <Typography variant="body2" sx={{ mt: 0.5 }}>
+                  {profile.city}{profile.city && profile.country ? ', ' : ''}{profile.country}
+                </Typography>
+              </Box>
+            </Grid>
+          )}
+          {profile?.postalCode && showLocation && (
+            <Grid item xs={12} sm={6}>
+              <Box>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                  {t('profile_postal_code') || 'Postal Code'}
+                </Typography>
+                <Typography variant="body2" sx={{ mt: 0.5 }}>
+                  {profile.postalCode}
+                </Typography>
+              </Box>
+            </Grid>
+          )}
+        </Grid>
+      </Paper>
+      </Box>
+    );
+  };
+
+  const renderExperienceTab = () => {
+    const isAboutEditing = isOwnProfile && editingTab === 'experience-about';
+    const aboutLoading = isLoading && editingTab === 'experience-about';
+
+    if (loadingContent) {
+      return (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: { xs: 4, sm: 6 } }}>
+          <CircularProgress />
+        </Box>
+      );
+    }
+
+    if (experiences.length === 0 && !isAboutEditing && !(profile?.bio || (profile as any)?.bio)) {
+      return (
+        <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
+          {t('no_experience') || 'No experience yet'}
+        </Typography>
+      );
+    }
+
+    return (
+      <Box>
+        {isAboutEditing ? (
+          <Box component="form" onSubmit={handleSubmit((data) => onSubmit(data, 'experience-about'))}>
+            <Paper sx={{ mb: 3, p: { xs: 2, sm: 3 } }}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+                <Typography variant="subtitle1" fontWeight={600}>
+                  {t('profile_about') || 'About'}
+                </Typography>
+              </Box>
+              <TextField
+                size="small"
+                fullWidth
+                label={t('profile_bio') || 'Bio / Summary'}
+                multiline
+                rows={4}
+                InputLabelProps={{ shrink: true }}
+                {...register('bio')}
+                error={!!errors.bio}
+                helperText={errors.bio?.message}
+                onBlur={() => {
+                  if (!aboutLoading) {
+                    submitAbout().catch(() => {});
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !aboutLoading) {
+                    e.preventDefault();
+                    submitAbout().catch(() => {});
+                  }
+                }}
+              />
+            </Paper>
+          </Box>
+        ) : (
+          (profile?.bio || (profile as any)?.bio) && (
+            <Paper sx={{ mb: 3, borderTop: 3, borderTopColor: 'warning.main', p: { xs: 2, sm: 3 } }}>
+              <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 1 }}>
+                {t('profile_about') || 'About'}
+              </Typography>
+                {isOwnProfile ? (
+                  <Box component="form" onSubmit={handleSubmit((data) => onSubmit(data, 'experience-about'))}>
+                    <TextField
+                      size="small"
+                      fullWidth
+                      label={t('profile_bio') || 'Bio / Summary'}
+                      multiline
+                      rows={4}
+                      InputLabelProps={{ shrink: true }}
+                      {...register('bio')}
+                      error={!!errors.bio}
+                      helperText={errors.bio?.message}
+                       onBlur={() => {
+                         if (!aboutLoading) {
+                           submitAbout().catch(() => {});
+                         }
+                       }}
+                       onKeyDown={(e) => {
+                         if (e.key === 'Enter' && !e.shiftKey && !aboutLoading) {
+                           e.preventDefault();
+                           submitAbout().catch(() => {});
+                         }
+                       }}
+                    />
+                 </Box>
+              ) : (
+                <Typography
+                  variant="body2"
+                  sx={{ whiteSpace: 'pre-wrap', cursor: 'pointer' }}
+                  onClick={() => setEditingTab('experience-about')}
+                >
+                  {profile?.bio || (profile as any)?.bio}
+                </Typography>
+              )}
+            </Paper>
+          )
+        )}
+
+        {(profile as any)?.organizationId || (profile as any)?.legalRepresentativeId || (profile as any)?.isLegalRepresentative ? (
+          <Paper sx={{ mb: 3, borderTop: 3, borderTopColor: 'success.main', p: { xs: 2, sm: 3 } }}>
+            <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+              {t('profile_organization') || 'Organization'}
+            </Typography>
+            <Grid container spacing={3}>
+              <Grid item xs={12} sm={6}>
+                <Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                    {t('profile_organization_id') || 'Organization ID'}
+                  </Typography>
+                  <Typography variant="body2" sx={{ mt: 0.5 }}>
+                    {(profile as any)?.organizationId || '-'}
+                  </Typography>
+                </Box>
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                    {t('profile_legal_representative_id') || 'Legal Representative ID'}
+                  </Typography>
+                  <Typography variant="body2" sx={{ mt: 0.5 }}>
+                    {(profile as any)?.legalRepresentativeId || '-'}
+                  </Typography>
+                </Box>
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                    {t('profile_is_legal_representative') || 'Is Legal Representative'}
+                  </Typography>
+                  <Typography variant="body2" sx={{ mt: 0.5 }}>
+                    {(profile as any)?.isLegalRepresentative ? (t('profile_yes') || 'Yes') : (t('profile_no') || 'No')}
+                  </Typography>
+                </Box>
+              </Grid>
+            </Grid>
+          </Paper>
+        ) : null}
+
+        {experiences.length === 0 && !(profile?.bio || (profile as any)?.bio) ? (
+          <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
+            {t('no_experience') || 'No experience yet'}
+          </Typography>
+        ) : (
+          <Box>
+            {groupedExperiences.map((group) => {
+              if (group.type === 'project') {
+                const project = group.project;
+                const description = (() => {
+                  if (typeof project.description === 'object' && project.description !== null) {
+                    return (
+                      project.description.Objectives ||
+                      project.description.Scope ||
+                      project.description.Deliverables ||
+                      project.description.SuccessCriteria ||
+                      project.description.RisksAssumptions ||
+                      project.description.OtherInformation ||
+                      ''
+                    );
+                  }
+                  return project.description || '';
+                })();
+                const start = project.actual_start_date || project.schedule?.actualStartDate || project.schedule?.plannedStartDate || project.createdAt;
+                const end = project.actual_finish_date || project.schedule?.actualFinishDate || project.schedule?.plannedFinishDate || project.updatedAt;
+                const projectExp = {
+                  id: `project-${project.id}`,
+                  type: 'project',
+                  title: project.projectname || project.name,
+                  userRole: group.projectRole,
+                  startDate: start ? toDisplayDate(start, settings?.dateFormat) : '',
+                  endDate: end ? toDisplayDate(end, settings?.dateFormat) : '',
+                  startDateRaw: start || '',
+                  endDateRaw: end || '',
+                  description,
+                  status: project.status,
+                  entity: project,
+                  sortDate: start || project.createdAt || project.updatedAt || '',
+                };
+
+                return (
+                  <Box key={`project-${project.id}`} sx={{ mb: 3 }}>
+                    {group.projectRole && (
+                      <Box sx={{ ml: 0 }}>
+                        <ExperienceItem
+                          exp={projectExp}
+                          editing={experienceEditId === projectExp.id}
+                          editText={experienceEditText}
+                          startDate={experienceEditStartDate}
+                          endDate={experienceEditEndDate}
+                          saving={experienceSaving}
+                          onStartEdit={startEditExperience}
+                          onChangeText={setExperienceEditText}
+                          onStartDateChange={setExperienceEditStartDate}
+                          onEndDateChange={setExperienceEditEndDate}
+                          onSave={saveExperienceText}
+                          onCancel={cancelEditExperience}
+                          t={stableT}
+                          inputRef={experienceInputRef}
+                          isOwnProfile={isOwnProfile}
+                        />
+                      </Box>
+                    )}
+                    <Box sx={{ ml: group.projectRole ? 4 : 0 }}>
+                      {group.activities.map((activity: any) => {
+                        const activityAssignment = activity.assignments?.find(
+                          (a: any) => a.targetUserId === profile?.id || a.targetEmail === profile?.email
+                        );
+                        const userRole = activityAssignment
+                          ? canDisplayExperienceRole(activityAssignment, activity)
+                            ? activityAssignment.displayRole || activityAssignment.role || ''
+                            : ''
+                          : activity.creator_id === profile?.id ? 'Creator' : '';
+                        const activityDescription = (typeof activity.description === 'object' && activity.description !== null)
+                          ? (activity.description.Objectives || activity.description.DescriptionRounded || activity.description.Notes || (JSON.stringify(activity.description) === '{}' ? '' : JSON.stringify(activity.description)))
+                          : (activity.description || '');
+                        const start = activity.actual_start_date || activity.schedule?.actualStartDate || activity.schedule?.plannedStartDate || activity.start_date || activity.createdAt;
+                        const end = activity.actual_finish_date || activity.schedule?.actualFinishDate || activity.schedule?.plannedFinishDate || activity.finish_date || activity.end_date || activity.dueDate || activity.updatedAt;
+                        const activityExp = {
+                          id: `activity-${activity.id}`,
+                          type: 'activity',
+                          title: activity.title || activity.name || '',
+                          userRole,
+                          startDate: start ? toDisplayDate(start, settings?.dateFormat) : '',
+                          endDate: end ? toDisplayDate(end, settings?.dateFormat) : '',
+                          startDateRaw: start || '',
+                          endDateRaw: end || '',
+                          description: activityDescription,
+                          status: activity.status,
+                          entity: activity,
+                          sortDate: start || end || activity.createdAt || '',
+                        };
+
+                        return (
+                            <ExperienceItem
+                              key={activity.id}
+                              exp={activityExp}
+                              editing={experienceEditId === activityExp.id}
+                              editText={experienceEditText}
+                              startDate={experienceEditStartDate}
+                              endDate={experienceEditEndDate}
+                              saving={experienceSaving}
+                              onStartEdit={startEditExperience}
+                              onChangeText={setExperienceEditText}
+                              onStartDateChange={setExperienceEditStartDate}
+                              onEndDateChange={setExperienceEditEndDate}
+                              onSave={saveExperienceText}
+                              onCancel={cancelEditExperience}
+                              t={stableT}
+                              inputRef={experienceInputRef}
+                              isOwnProfile={isOwnProfile}
+                            />
+                        );
+                      })}
+                    </Box>
+                  </Box>
+                );
+              } else {
+                const activity = group.activity;
+                const userRole = group.userRole;
+                const activityDescription = (typeof activity.description === 'object' && activity.description !== null)
+                  ? (activity.description.Objectives || activity.description.DescriptionRounded || activity.description.Notes || (JSON.stringify(activity.description) === '{}' ? '' : JSON.stringify(activity.description)))
+                  : (activity.description || '');
+                const start = activity.actual_start_date || activity.schedule?.actualStartDate || activity.schedule?.plannedStartDate || activity.start_date || activity.createdAt;
+                const end = activity.actual_finish_date || activity.schedule?.actualFinishDate || activity.schedule?.plannedFinishDate || activity.finish_date || activity.end_date || activity.dueDate || activity.updatedAt;
+                const activityExp = {
+                  id: `activity-${activity.id}`,
+                  type: 'activity',
+                  title: activity.title || activity.name || '',
+                  userRole,
+                  startDate: start ? toDisplayDate(start, settings?.dateFormat) : '',
+                  endDate: end ? toDisplayDate(end, settings?.dateFormat) : '',
+                  startDateRaw: start || '',
+                  endDateRaw: end || '',
+                  description: activityDescription,
+                  status: activity.status,
+                  entity: activity,
+                  sortDate: start || end || activity.createdAt || '',
+                };
+
+                return (
+                  <Box key={`standalone-${activity.id}`}>
+                    <ExperienceItem
+                      exp={activityExp}
+                      editing={experienceEditId === activityExp.id}
+                      editText={experienceEditText}
+                      startDate={experienceEditStartDate}
+                      endDate={experienceEditEndDate}
+                      saving={experienceSaving}
+                      onStartEdit={startEditExperience}
+                      onChangeText={setExperienceEditText}
+                      onStartDateChange={setExperienceEditStartDate}
+                      onEndDateChange={setExperienceEditEndDate}
+                      onSave={saveExperienceText}
+                      onCancel={cancelEditExperience}
+                      t={stableT}
+                      inputRef={experienceInputRef}
+                      isOwnProfile={isOwnProfile}
+                    />
+                  </Box>
+                );
+              }
+            })}
+          </Box>
+        )}
+    </Box>
+  );
+  };
+
+  const renderResourcesTab = () => {
+    if (loadingContent) {
+      return (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      );
+    }
+
+    if (userResources.length === 0) {
+      return (
+        <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
+          {t('user_details_user_resources_placeholder') || 'User resources will be displayed here'}
+        </Typography>
+      );
+    }
+
+    const getStatusColor = (status?: string) => {
+      switch (status) {
+        case 'active': return 'success';
+        case 'completed': return 'info';
+        case 'archived': return 'default';
+        case 'draft':
+        default: return 'warning';
+      }
+    };
+
+    const getStatusLabel = (status?: string) => {
+      if (!status) return '';
+      return t(`resources_status_${status}`) || status;
+    };
+
+    return (
+      <TableContainer component={Paper} variant="outlined" sx={{ overflowX: 'auto' }}>
+        <Table size="small">
+          <TableHead>
+            <TableRow sx={{ bgcolor: 'action.hover' }}>
+              <TableCell sx={{ fontWeight: 700 }}>{(t('resources_title') || 'Resource')}</TableCell>
+              <TableCell sx={{ fontWeight: 700, minWidth: 120 }}>{(t('resources_type') || 'Type')}</TableCell>
+              <TableCell sx={{ fontWeight: 700, minWidth: 120 }}>{(t('resources_status') || 'Status')}</TableCell>
+              <TableCell sx={{ fontWeight: 700, minWidth: 180 }}>{(t('profile_related_to') || 'Related to')}</TableCell>
+              <TableCell sx={{ fontWeight: 700, minWidth: 140 }}>{(t('resources_role') || 'Role')}</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {userResources.map((resource) => {
+              const userRole = (() => {
+                if (!profile?.id) return '';
+                const userEntry = resource.users?.find(
+                  (u: any) => u.userId === profile.id || u.email === profile.email
+                );
+                if (userEntry?.role) return userEntry.role;
+                const assignment = resource.assignments?.find(
+                  (a: any) => a.targetUserId === profile.id || a.targetEmail === profile.email
+                );
+                if (assignment?.role) return assignment.role;
+                return '';
+              })();
+              const relatedProject = userProjects.find((p: any) => p.id === resource.project_id);
+              const relatedActivity = userActivities.find((a: any) => a.id === resource.activity_id);
+              return (
+                <TableRow
+                  key={resource.id}
+                  hover
+                  sx={{ cursor: 'pointer' }}
+                  onClick={() => navigate(`/resources/${resource.id}`)}
+                >
+                  <TableCell>
+                    <Box>
+                      <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.4 }}>
+                        {resource.title || resource.resourcename || resource.name || (t('resources_untitled') || 'Untitled')}
+                      </Typography>
+                      {resource.description && (
+                        <Typography variant="caption" color="text.secondary" noWrap>
+                          {resource.description}
+                        </Typography>
+                      )}
+                    </Box>
+                  </TableCell>
+                  <TableCell>
+                    <Chip label={resource.type || (t('resources_type') || 'Type')} size="small" color="default" />
+                  </TableCell>
+                  <TableCell>
+                    <Chip label={getStatusLabel(resource.status)} size="small" color={getStatusColor(resource.status) as any} />
+                  </TableCell>
+                  <TableCell>
+                    {(() => {
+                      const projectName = relatedProject ? (relatedProject.projectname || relatedProject.name) : '';
+                      const activityName = relatedActivity ? (relatedActivity.title || relatedActivity.name) : '';
+                      if (projectName && activityName) return `${projectName} - ${activityName}`;
+                      if (projectName) return projectName;
+                      if (activityName) return activityName;
+                      return t('user_details_unknown') || '—';
+                    })()}
+                  </TableCell>
+              <TableCell>
+                {userRole || (t('user_details_unknown') || '—')}
+              </TableCell>
+              {isOwnProfile && (
+                <TableCell align="right">
+                  <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
+                    <IconButton size="small" aria-label={t('edit') || 'EditRounded'} onClick={(e) => { e.stopPropagation(); handleEditResource(resource); }}>
+                      <EditRoundedIcon fontSize="small" />
+                    </IconButton>
+                    <IconButton size="small" color="error" aria-label={t('delete') || 'DeleteRounded'} onClick={(e) => { e.stopPropagation(); handleDeleteResource(resource); }}>
+                      <DeleteRoundedIcon fontSize="small" />
+                    </IconButton>
+                  </Box>
+                </TableCell>
+              )}
+            </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    );
+  };
+
+  const taskActivityMap = useMemo(() => {
+    const map = new Map<string, any>();
+    userActivities.forEach((activity: any) => {
+      const tasks = Array.isArray(activity.schedule?.tasks) ? activity.schedule.tasks : [];
+      tasks.forEach((task: any) => {
+        if (task.id) {
+          map.set(String(task.id), activity);
+        }
+      });
+    });
+    return map;
+  }, [userActivities]);
+
+  const renderTasksTab = () => {
+    if (loadingContent) {
+      return (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      );
+    }
+
+    if (userTasks.length === 0) {
+      return (
+        <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
+          {t('user_details_user_tasks_placeholder') || 'User tasks will be displayed here'}
+        </Typography>
+      );
+    }
+
+    return (
+      <TableContainer component={Paper} variant="outlined" sx={{ overflowX: 'auto' }}>
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>{t('task_table_header')}</TableCell>
+              <TableCell>{t('project_table_header')}</TableCell>
+              <TableCell>{t('activity_table_header')}</TableCell>
+              <TableCell>{t('start_date')}</TableCell>
+              <TableCell>{t('end_date')}</TableCell>
+              <TableCell>{t('table_status')}</TableCell>
+              <TableCell>{t('notes')}</TableCell>
+              {isOwnProfile && <TableCell align="right">{(t('documents_table_actions') || 'Actions')}</TableCell>}
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {userTasks.map((task: any) => {
+              const relatedProject = userProjects.find((p: any) => p.id === task.project_id);
+              const relatedActivity = taskActivityMap.get(String(task.id));
+              return (
+                <TableRow key={task.id}>
+                  <TableCell sx={{ fontWeight: 500, minWidth: 180 }}>
+                    {task.title || task.name || '—'}
+                  </TableCell>
+                  <TableCell sx={{ minWidth: 180 }}>
+                    {relatedProject ? (relatedProject.projectname || relatedProject.name) : '—'}
+                  </TableCell>
+                  <TableCell sx={{ minWidth: 180 }}>
+                    {relatedActivity ? (
+                      <Typography
+                        component="span"
+                        sx={{
+                          color: 'primary.main',
+                          cursor: 'pointer',
+                          textDecoration: 'underline',
+                          '&:hover': { color: 'primary.dark' }
+                        }}
+                        onClick={() => navigate(`/activities/${relatedActivity.id}`)}
+                      >
+                        {relatedActivity.title || relatedActivity.name || '—'}
+                      </Typography>
+                    ) : (
+                      '—'
+                    )}
+                  </TableCell>
+                  <TableCell sx={{ minWidth: 120 }}>
+                    {task.startDate ? toDisplayDate(task.startDate, settings?.dateFormat) : '—'}
+                  </TableCell>
+                  <TableCell sx={{ minWidth: 120 }}>
+                    {task.endDate ? toDisplayDate(task.endDate, settings?.dateFormat) : '—'}
+                  </TableCell>
+                  <TableCell sx={{ minWidth: 120 }}>
+                    {task.status && <Chip label={t('status_' + task.status) || task.status} size="small" variant="outlined" />}
+                  </TableCell>
+                  <TableCell sx={{ minWidth: 200 }}>
+                    {task.notes ? (
+                      <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {String(task.notes)}
+                      </Typography>
+                    ) : (
+                      <span style={{ color: '#999' }}>—</span>
+                    )}
+                  </TableCell>
+                  {isOwnProfile && (
+                    <TableCell align="right">
+                      <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
+                        <IconButton size="small" aria-label={t('edit') || 'EditRounded'} onClick={() => handleEditTask(task)}>
+                          <EditRoundedIcon fontSize="small" />
+                        </IconButton>
+                        <IconButton size="small" color="error" aria-label={t('delete') || 'DeleteRounded'} onClick={() => handleDeleteTask(task)}>
+                          <DeleteRoundedIcon fontSize="small" />
+                        </IconButton>
+                      </Box>
+                    </TableCell>
+                  )}
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    );
+  };
+
+  const normalizedDocuments = useMemo(() => {
+    const resolveUploadedBy = (raw: unknown): string => {
+      if (!raw) return '';
+      const str = typeof raw === 'object' ? String((raw as any)?.id || (raw as any)?._id || '') : String(raw);
+      if (!str) return '';
+      const byId = userLookup.get(str);
+      if (byId) return byId.name || byId.username || byId.email || str;
+      const match = (allUsers || []).find((u: any) => u.id === str || u._id === str || u.username === str || u.email === str);
+      if (match) return match.name || match.username || match.email || str;
+      return str;
+    };
+    return documents.map((doc) => ({
+      id: doc.id,
+      name: doc.title || doc.file_name || 'Document',
+      description: doc.description,
+      size: doc.file_size || 0,
+      url: doc.file_url,
+      uploadedBy: resolveUploadedBy(doc.uploaded_by),
+      uploadedAt: doc.created_at,
+      visibility: doc.visibility || 'private',
+      status: doc.visibility || 'private',
+    }));
+  }, [documents, userLookup, allUsers]);
+
+  if (isLoading && !profile) {
+    return (
+      <Container maxWidth="lg" sx={{ px: { xs: 1, sm: 2, md: 3 } }}>
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: { xs: 4, sm: 6 } }}>
+          <CircularProgress />
+        </Box>
+      </Container>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <Container maxWidth="lg" sx={{ px: { xs: 1, sm: 2, md: 3 } }}>
+        <Alert severity="error" sx={{ mt: { xs: 2, sm: 4 } }}>
+          {t('user_details_not_found') || 'User not found'}
+        </Alert>
+      </Container>
+    );
+  }
+
+  const renderDocumentsTab = () => {
+    return (
+      <Box sx={{ mt: 2 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+          <Typography variant="subtitle1" fontWeight={600}>
+            {t('documents') || 'Documents'}
+          </Typography>
+          {isOwnProfile && (
+            <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => { setShowAddDocument(true); setEditingDocumentId(null); }} size="small">
+              {t('project_detail_add_document') || 'AddRounded Document'}
+            </Button>
+          )}
+        </Box>
+        <DocumentsTable
+          documents={normalizedDocuments}
+          showActions={!!isOwnProfile}
+          canEdit={!!isOwnProfile}
+          onVisibilityChange={handleDocumentVisibilityChange}
+          onEdit={handleEditDocument}
+          onDelete={handleDeleteDocument}
+          onView={(doc) => { if (doc.url) window.open(doc.url, '_blank'); }}
+          onDownload={(doc) => {
+            if (doc.url) {
+              const a = document.createElement('a');
+              a.href = doc.url;
+              a.download = doc.name || 'download';
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+            }
+          }}
+        />
+      </Box>
+    );
+  };
+
+  const renderTeamTab = () => {
+    if (!profile?.id) {
+      return (
+        <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
+          {t('no_team_projects') || 'No team projects found'}
+        </Typography>
+      );
+    }
+
+    const isOwner = isOwnProfile;
+
+    return (
+      <LegalEntityTeamTab
+        userId={profile.id}
+        canEdit={isOwner}
+      />
+    );
+  };
+
+  const openAddEducation = (type: 'education' | 'course' | 'certification') => {
+    setEditingEducationType(type);
+    setEditingEducationItem(null);
+    setEducationFile(null);
+    setEducationFileName('');
+    setEducationFileUrl('');
+    setEducationForm({
+      degree: '',
+      fieldOfStudy: '',
+      institution: '',
+      startDate: '',
+      endDate: '',
+      current: false,
+      description: '',
+      name: '',
+      completionDate: '',
+      issuer: '',
+      issueDate: '',
+      expiryDate: '',
+      credentialId: '',
+      credentialUrl: '',
+      visibility: 'private',
+    });
+    setShowEducationDialog(true);
+  };
+
+  const openEditEducation = (type: 'education' | 'course' | 'certification', item: any) => {
+    setEditingEducationType(type);
+    setEditingEducationItem(item);
+    setEducationFile(null);
+    setEducationFileName(item.fileName || '');
+    setEducationFileUrl(item.fileUrl || '');
+    if (type === 'education') {
+      setEducationForm({
+        degree: item.degree || '',
+        fieldOfStudy: item.fieldOfStudy || '',
+        institution: item.institution || '',
+        startDate: item.startDate || '',
+        endDate: item.endDate || '',
+        current: item.current || false,
+        description: item.description || '',
+        name: '',
+        completionDate: '',
+        issuer: '',
+        issueDate: '',
+        expiryDate: '',
+        credentialId: '',
+        credentialUrl: '',
+        visibility: item.visibility || 'private',
+      });
+    } else if (type === 'course') {
+      setEducationForm({
+        degree: '',
+        fieldOfStudy: '',
+        institution: item.institution || '',
+        startDate: '',
+        endDate: '',
+        current: false,
+        description: item.description || '',
+        name: item.name || '',
+        completionDate: item.completionDate || '',
+        issuer: '',
+        issueDate: '',
+        expiryDate: '',
+        credentialId: '',
+        credentialUrl: '',
+        visibility: item.visibility || 'private',
+      });
+    } else {
+      setEducationForm({
+        degree: '',
+        fieldOfStudy: '',
+        institution: '',
+        startDate: '',
+        endDate: '',
+        current: false,
+        description: item.description || '',
+        name: item.name || '',
+        completionDate: '',
+        issuer: item.issuer || '',
+        issueDate: item.issueDate || '',
+        expiryDate: item.expiryDate || '',
+        credentialId: '',
+        credentialUrl: '',
+        visibility: item.visibility || 'private',
+      });
+    }
+    setShowEducationDialog(true);
+  };
+
+  const handleSaveEducation = async () => {
+    if (!isOwnProfile || !profile?.id) return;
+    setSavingEducation(true);
+    try {
+      let fileUrl = educationFileUrl;
+      if (educationFile) {
+        const formData = new FormData();
+        formData.append('file', educationFile);
+        if (profile?.id) {
+          const folderType = editingEducationType === 'course'
+            ? 'Courses'
+            : editingEducationType === 'certification'
+              ? 'Certifications'
+              : 'Education';
+          formData.append('folder', `users/${profile.id}/documents/${folderType}`);
+        }
+        const uploadResp = await apiFetch(`/users/${profile?.id}/documents`, {
+          method: 'POST',
+          body: formData,
+        });
+        if (!uploadResp.ok) {
+          const text = await uploadResp.text().catch(() => '');
+          let err: Record<string, unknown> = {};
+          try { err = JSON.parse(text); } catch { /* ignore */ }
+          setError((t('saveFailed') || 'Failed to upload file.') + (err.message ? ': ' + String(err.message) : ''));
+          setSavingEducation(false);
+          return;
+        }
+        const uploadData = await uploadResp.json().catch(() => ({}));
+        fileUrl = uploadData.file_url || '';
+      }
+
+      const education = Array.isArray(profile.education) ? profile.education.map((e: any) => ({ ...e })) : [];
+      const courses = Array.isArray(profile.courses) ? profile.courses.map((c: any) => ({ ...c })) : [];
+      const certifications = Array.isArray(profile.certifications) ? profile.certifications.map((c: any) => ({ ...c })) : [];
+
+      if (editingEducationType === 'education') {
+        const entry = {
+          degree: educationForm.degree,
+          fieldOfStudy: educationForm.fieldOfStudy,
+          institution: educationForm.institution,
+          startDate: educationForm.startDate,
+          endDate: educationForm.endDate,
+          current: educationForm.current,
+          description: educationForm.description,
+          visibility: educationForm.visibility,
+          ...(fileUrl ? { fileUrl, fileName: educationFileName || educationFile?.name || '' } : {}),
+        };
+        if (editingEducationItem) {
+          const idx = education.findIndex((e: any) => e.id === editingEducationItem.id);
+          if (idx >= 0) education[idx] = { ...education[idx], ...entry };
+        } else {
+          education.push({ ...entry, id: `edu-${Date.now()}` } as any);
+        }
+      } else if (editingEducationType === 'course') {
+        const entry = {
+          name: educationForm.name,
+          institution: educationForm.institution,
+          completionDate: educationForm.completionDate,
+          description: educationForm.description,
+          visibility: educationForm.visibility,
+          ...(fileUrl ? { fileUrl, fileName: educationFileName || educationFile?.name || '' } : {}),
+        };
+        if (editingEducationItem) {
+          const idx = courses.findIndex((c: any) => c.id === editingEducationItem.id);
+          if (idx >= 0) courses[idx] = { ...courses[idx], ...entry };
+        } else {
+          courses.push({ ...entry, id: `course-${Date.now()}` } as any);
+        }
+      } else {
+        const entry = {
+          name: educationForm.name,
+          issuer: educationForm.issuer,
+          issueDate: educationForm.issueDate,
+          expiryDate: educationForm.expiryDate,
+          description: educationForm.description,
+          visibility: educationForm.visibility,
+          ...(fileUrl ? { fileUrl, fileName: educationFileName || educationFile?.name || '' } : {}),
+        };
+        if (editingEducationItem) {
+          const idx = certifications.findIndex((c: any) => c.id === editingEducationItem.id);
+          if (idx >= 0) certifications[idx] = { ...certifications[idx], ...entry };
+        } else {
+          certifications.push({ ...entry, id: `cert-${Date.now()}` } as any);
+        }
+      }
+
+      const updated = await userService.updateProfile({
+        education,
+        courses,
+        certifications,
+      });
+      setProfile(updated);
+      setShowEducationDialog(false);
+      setEditingEducationItem(null);
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 3000);
+    } catch (err: any) {
+      setError(err.message || 'Failed to save');
+    } finally {
+      setSavingEducation(false);
+    }
+  };
+
+  const handleDeleteEducation = async () => {
+    if (!educationDeleteItem || !profile?.id) return;
+    setSavingEducation(true);
+    try {
+      const education = Array.isArray(profile.education) ? profile.education.filter((e: any) => e.id !== educationDeleteItem.id) : [];
+      const courses = Array.isArray(profile.courses) ? profile.courses.filter((c: any) => c.id !== educationDeleteItem.id) : [];
+      const certifications = Array.isArray(profile.certifications) ? profile.certifications.filter((c: any) => c.id !== educationDeleteItem.id) : [];
+
+      const updated = await userService.updateProfile({
+        education,
+        courses,
+        certifications,
+      });
+      setProfile(updated);
+      setEducationDeleteConfirmOpen(false);
+      setEducationDeleteItem(null);
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 3000);
+    } catch (err: any) {
+      setError(err.message || 'Failed to delete');
+    } finally {
+      setSavingEducation(false);
+    }
+  };
+
+  const handleEducationVisibilityChange = async (item: any, newVisibility: string) => {
+    if (!profile?.id) return;
+    setSavingEducation(true);
+    try {
+      const updateArray = (arr: any[]) => arr.map((entry: any) => entry.id === item.id ? { ...entry, visibility: newVisibility } : entry);
+      const updated = await userService.updateProfile({
+        education: updateArray(profile.education || []),
+        courses: updateArray(profile.courses || []),
+        certifications: updateArray(profile.certifications || []),
+      });
+      setProfile(updated);
+      setEducationVisibilityAnchor(null);
+      setEducationVisibilityItem(null);
+    } catch (err: any) {
+      setError(err.message || 'Failed to update visibility');
+    } finally {
+      setSavingEducation(false);
+    }
+  };
+
+  const renderEducationItemRow = (item: any, type: 'education' | 'course' | 'certification') => {
+    return (
+      <TableRow key={item.id} hover>
+        {type === 'education' && (
+          <>
+            <TableCell>
+              <Typography variant="body2" sx={{ fontWeight: 500 }}>{item.degree || '—'}</Typography>
+            </TableCell>
+            <TableCell>
+              <Typography variant="body2">{item.fieldOfStudy || '—'}</Typography>
+            </TableCell>
+            <TableCell>
+              <Typography variant="body2">{item.institution || '—'}</Typography>
+            </TableCell>
+            <TableCell>
+              <Typography variant="body2">{item.startDate ? toDisplayDate(item.startDate, settings?.dateFormat) : '—'}</Typography>
+            </TableCell>
+            <TableCell>
+              <Typography variant="body2">{item.endDate ? toDisplayDate(item.endDate, settings?.dateFormat) : (item.current ? (t('education_current') || 'Currently') : '—')}</Typography>
+            </TableCell>
+            <TableCell>
+              {item.current && <Chip label={t('education_current') || 'Current'} size="small" color="primary" />}
+            </TableCell>
+          </>
+        )}
+        {type === 'course' && (
+          <>
+            <TableCell>
+              <Typography variant="body2" sx={{ fontWeight: 500 }}>{item.name || '—'}</Typography>
+            </TableCell>
+            <TableCell>
+              <Typography variant="body2">{item.institution || '—'}</Typography>
+            </TableCell>
+            <TableCell>
+              <Typography variant="body2">{item.completionDate ? toDisplayDate(item.completionDate, settings?.dateFormat) : '—'}</Typography>
+            </TableCell>
+          </>
+        )}
+        {type === 'certification' && (
+          <>
+            <TableCell>
+              <Typography variant="body2" sx={{ fontWeight: 500 }}>{item.name || '—'}</Typography>
+            </TableCell>
+            <TableCell>
+              <Typography variant="body2">{item.issuer || '—'}</Typography>
+            </TableCell>
+            <TableCell>
+              <Typography variant="body2">{item.issueDate ? toDisplayDate(item.issueDate, settings?.dateFormat) : '—'}</Typography>
+            </TableCell>
+            <TableCell>
+              <Typography variant="body2">{item.expiryDate ? toDisplayDate(item.expiryDate, settings?.dateFormat) : '—'}</Typography>
+            </TableCell>
+          </>
+        )}
+        <TableCell>
+          <Typography variant="body2" sx={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {item.description || '—'}
+          </Typography>
+        </TableCell>
+        <TableCell>
+          <Chip label={item.visibility || 'private'} size="small" color={item.visibility === 'public' ? 'success' : item.visibility === 'hidden' ? 'error' : item.visibility === 'restricted' ? 'warning' : 'default'} />
+        </TableCell>
+        <TableCell align="right">
+          <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
+            {item.fileUrl && (
+              <>
+                <IconButton size="small" aria-label={t('view') || 'View'} onClick={() => window.open(item.fileUrl, '_blank')}>
+                  <ViewIcon fontSize="small" />
+                </IconButton>
+                <IconButton size="small" aria-label={t('download') || 'Download'} onClick={() => {
+                  const a = document.createElement('a');
+                  a.href = item.fileUrl;
+                  a.download = item.fileName || 'download';
+                  document.body.appendChild(a);
+                  a.click();
+                  document.body.removeChild(a);
+                }}>
+                  <DownloadIcon fontSize="small" />
+                </IconButton>
+              </>
+            )}
+            <IconButton size="small" aria-label={t('visibility') || 'VisibilityRounded'} onClick={(e) => { setEducationVisibilityAnchor(e.currentTarget); setEducationVisibilityItem(item); }}>
+              <VisibilityRoundedIcon fontSize="small" />
+            </IconButton>
+            <IconButton size="small" aria-label={t('edit') || 'EditRounded'} onClick={() => openEditEducation(type, item)}>
+              <EditRoundedIcon fontSize="small" />
+            </IconButton>
+            <IconButton size="small" color="error" aria-label={t('delete') || 'DeleteRounded'} onClick={() => { setEducationDeleteItem(item); setEducationDeleteConfirmOpen(true); }}>
+              <DeleteRoundedIcon fontSize="small" />
+            </IconButton>
+          </Box>
+        </TableCell>
+      </TableRow>
+    );
+  };
+
+  const renderEducationTable = (items: any[], type: 'education' | 'course' | 'certification', emptyMessage: string) => {
+    if (items.length === 0) {
+      return (
+        <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
+          {emptyMessage}
+        </Typography>
+      );
+    }
+
+    return (
+      <TableContainer component={Paper} variant="outlined" sx={{ overflowX: 'auto' }}>
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              {type === 'education' && (
+                <>
+                  <TableCell>{t('educationLevel') || 'Degree'}</TableCell>
+                  <TableCell>{t('fieldOfStudy') || 'Field of Study'}</TableCell>
+                  <TableCell>{t('institution') || 'Institution'}</TableCell>
+                  <TableCell>{t('startDate') || 'Start Date'}</TableCell>
+                  <TableCell>{t('endDate') || 'End Date'}</TableCell>
+                  <TableCell>{t('status') || 'Status'}</TableCell>
+                </>
+              )}
+              {type === 'course' && (
+                <>
+                  <TableCell>{t('courses') || 'Course Name'}</TableCell>
+                  <TableCell>{t('courseProvider') || 'Provider'}</TableCell>
+                  <TableCell>{t('completionDate') || 'Completion Date'}</TableCell>
+                </>
+              )}
+              {type === 'certification' && (
+                <>
+                  <TableCell>{t('certifications') || 'Certification Name'}</TableCell>
+                  <TableCell>{t('certificationIssuer') || 'Issuer'}</TableCell>
+                  <TableCell>{t('certificationDate') || 'Issue Date'}</TableCell>
+                  <TableCell>{t('certificationExpiry') || 'Expiry Date'}</TableCell>
+                </>
+              )}
+              <TableCell>{t('education_description') || 'DescriptionRounded'}</TableCell>
+              <TableCell>{t('visibility') || 'VisibilityRounded'}</TableCell>
+              <TableCell align="right">{t('documents_table_actions') || 'Actions'}</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {items.map((item) => renderEducationItemRow(item, type))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    );
+  };
+
+  const renderEducationTab = () => {
+    const educationList = Array.isArray(profile?.education) ? profile.education : [];
+    const coursesList = Array.isArray(profile?.courses) ? profile.courses : [];
+    const certificationsList = Array.isArray(profile?.certifications) ? profile.certifications : [];
+
+    return (
+      <Box sx={{ py: 2 }}>
+        <Tabs
+          value={educationTabValue}
+          onChange={(_, newValue) => setEducationTabValue(newValue)}
+          variant="fullWidth"
+          sx={{ mb: 2 }}
+        >
+          <Tab label={t('education') || 'Education'} />
+          <Tab label={t('courses') || 'Courses'} />
+          <Tab label={t('certifications') || 'Certifications'} />
+        </Tabs>
+
+        <TabPanel value={educationTabValue} index={0}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+              {t('education') || 'Education'}
+            </Typography>
+            {isOwnProfile && (
+              <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => openAddEducation('education')} size="small">
+                {t('profile_add_education') || 'AddRounded Education'}
+              </Button>
+            )}
+          </Box>
+          {renderEducationTable(educationList, 'education', t('noEducation') || 'No education records.')}
+        </TabPanel>
+
+        <TabPanel value={educationTabValue} index={1}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+              {t('courses') || 'Courses'}
+            </Typography>
+            {isOwnProfile && (
+              <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => openAddEducation('course')} size="small">
+                {t('profile_add_course') || 'AddRounded Course'}
+              </Button>
+            )}
+          </Box>
+          {renderEducationTable(coursesList, 'course', t('noCourses') || 'No courses.')}
+        </TabPanel>
+
+        <TabPanel value={educationTabValue} index={2}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+              {t('certifications') || 'Certifications'}
+            </Typography>
+            {isOwnProfile && (
+              <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => openAddEducation('certification')} size="small">
+                {t('profile_add_certification') || 'AddRounded Certification'}
+              </Button>
+            )}
+          </Box>
+          {renderEducationTable(certificationsList, 'certification', t('noCertifications') || 'No certifications.')}
+        </TabPanel>
+      </Box>
+    );
+  };
+
+  return (
+    <Container maxWidth="lg" sx={{ px: { xs: 1, sm: 2, md: 3 } }}>
+      <Box sx={{ mt: { xs: 2, sm: 3, md: 4 }, mb: { xs: 2, sm: 3, md: 4 } }}>
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {error}
+          </Alert>
+        )}
+        {success && (
+          <Alert severity="success" sx={{ mb: 2 }}>
+            {t('profile_updated_successfully') || 'Profile updated successfully'}
+          </Alert>
+        )}
+
+        {isOwnProfile && (
+          <Box sx={{ mb: { xs: 2, sm: 3 } }}>
+            <CoverUploadDialog
+              open={coverDialogOpen}
+              onClose={() => setCoverDialogOpen(false)}
+              onUpload={handleCoverUpload}
+              onDelete={handleCoverDelete}
+              currentCoverUrl={profile?.coverImageUrl}
+            />
+          </Box>
+        )}
+
+        <ProfileHeader
+          profile={profile}
+          plan={plan}
+          isOwnProfile={isOwnProfile}
+          isAdmin={isAdmin}
+          isFollowing={isFollowing}
+          anchorEl={anchorEl}
+          makingCv={makingCv}
+          onFollow={handleFollow}
+          onMenuClick={handleMenuClick}
+          onMenuClose={handleMenuClose}
+          onMakeCv={handleMakeCv}
+          onAvatarDialogOpen={() => setAvatarDialogOpen(true)}
+          onCoverDialogOpen={() => setCoverDialogOpen(true)}
+          avatarDialogOpen={avatarDialogOpen}
+          onAvatarDialogClose={() => setAvatarDialogOpen(false)}
+        />
+
+        <Card>
+          <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
+            <Tabs
+              value={tabValue}
+              onChange={(e, newValue) => setTabValue(newValue)}
+              variant="scrollable"
+              allowScrollButtonsMobile
+              aria-label="profile tabs"
+            >
+              <Tab label={t('profile_personal_info') || 'Personal Information'} />
+              <Tab label={t('profile_experience_tab', { count: userProjects.length + userActivities.length }) || 'Experience'} />
+              <Tab label={t('profile_resources_tab', { count: userResources.length }) || 'Resources'} />
+              <Tab label={t('profile_tasks_tab', { count: userTasks.length }) || 'Tasks'} />
+              <Tab label={t('documents') || 'Documents'} />
+              <Tab label={t('profile_education_tab') || 'Education & Certifications'} />
+              {profile?.type === 'legal' && (
+                <Tab label={t('profile_team_tab') || 'Team'} />
+              )}
+            </Tabs>
+          </Box>
+          <Divider />
+          <TabPanel value={tabValue} index={0}>
+            {renderPersonalInfoTab()}
+          </TabPanel>
+          <TabPanel value={tabValue} index={1}>
+            {renderExperienceTab()}
+          </TabPanel>
+          <TabPanel value={tabValue} index={2}>
+            {renderResourcesTab()}
+          </TabPanel>
+          <TabPanel value={tabValue} index={3}>
+            {renderTasksTab()}
+          </TabPanel>
+          <TabPanel value={tabValue} index={4}>
+            {renderDocumentsTab()}
+          </TabPanel>
+          <TabPanel value={tabValue} index={5}>
+            {renderEducationTab()}
+          </TabPanel>
+          {profile?.type === 'legal' && (
+            <TabPanel value={tabValue} index={6}>
+              {renderTeamTab()}
+            </TabPanel>
+          )}
+        </Card>
+
+          {/* AddRounded Document Dialog */}
+          <Dialog
+            open={showAddDocument}
+            onClose={() => setShowAddDocument(false)}
+            maxWidth="sm"
+            fullWidth
+          >
+            <DialogTitle>
+              {editingDocumentId
+                ? t('project_detail_edit_document') || 'EditRounded Document'
+                : t('project_detail_add_document') || 'AddRounded Document'}
+            </DialogTitle>
+            <DialogContent>
+              <Box sx={{ pt: 2 }}>
+                <Box sx={{ mb: 2 }}>
+                  <TextField
+                    size="small"
+                    label={t('document_title') || 'Document Title'}
+                    fullWidth
+                    InputLabelProps={{ shrink: true }}
+                    value={documentTitle}
+                    onChange={(e) => setDocumentTitle(e.target.value)}
+                    placeholder={t('document_title_placeholder') || 'Enter document title'}
+                  />
+                </Box>
+                <Box sx={{ mb: 2 }}>
+                  <TextField
+                    size="small"
+                    label={t('document_description') || 'DescriptionRounded'}
+                    fullWidth
+                    multiline
+                    rows={2}
+                    InputLabelProps={{ shrink: true }}
+                    value={documentDescription}
+                    onChange={(e) => setDocumentDescription(e.target.value)}
+                    placeholder={t('document_description_placeholder') || 'Enter document description'}
+                  />
+                </Box>
+                <Box sx={{ mb: 2 }}>
+                  <input
+                    accept="*/*"
+                    id="document-file-input"
+                    type="file"
+                    style={{ display: 'none' }}
+                    disabled={!!editingDocumentId}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      setDocumentFile(file);
+                      setDocumentFileName(file ? file.name : '');
+                    }}
+                  />
+                  <label htmlFor="document-file-input">
+                    <Button
+                      variant="outlined"
+                      component="span"
+                      fullWidth
+                      startIcon={<AddRoundedIcon />}
+                      disabled={!!editingDocumentId}
+                    >
+                      {documentFileName || t('select_file') || 'Select File'}
+                    </Button>
+                  </label>
+                </Box>
+                  <Box sx={{ mb: 2 }}>
+                    <FormControl fullWidth size="small">
+                      <InputLabel shrink>{t('visibility') || 'VisibilityRounded'}</InputLabel>
+                      <Select
+                        value={educationForm.visibility}
+                        label={t('visibility') || 'VisibilityRounded'}
+                        onChange={(e) => setEducationForm({ ...educationForm, visibility: e.target.value })}
+                      >
+                      <MenuItem value="private">{t('private') || 'Private'}</MenuItem>
+                      <MenuItem value="public">{t('public') || 'Public'}</MenuItem>
+                      <MenuItem value="restricted">{t('restricted') || 'Restricted'}</MenuItem>
+                      <MenuItem value="hidden">{t('hidden') || 'Hidden'}</MenuItem>
+                    </Select>
+                  </FormControl>
+                </Box>
+              </Box>
+            </DialogContent>
+            <DialogActions>
+              <Button
+                onClick={() => {
+                  setShowAddDocument(false);
+                  setEditingDocumentId(null);
+                  setDocumentTitle('');
+                  setDocumentDescription('');
+                  setDocumentFile(null);
+                  setDocumentFileName('');
+                  setDocumentVisibility('private');
+                }}
+                disabled={savingDocument}
+              >
+                {t('cancel') || 'Cancel'}
+              </Button>
+              <Button onClick={handleAddDocument} variant="contained" disabled={savingDocument}>
+                {savingDocument ? t('savingEllipsis') || 'Saving...' : t('save') || 'Save'}
+              </Button>
+            </DialogActions>
+          </Dialog>
+
+          <Dialog open={showCvDialog} onClose={() => setShowCvDialog(false)} maxWidth="xs" fullWidth>
+            <DialogTitle>{t('profile_select_cv_format') || 'Select CV Format'}</DialogTitle>
+            <DialogContent>
+              <FormControl fullWidth size="small" sx={{ mt: 1 }}>
+                <InputLabel shrink>{t('profile_cv_format') || 'Format'}</InputLabel>
+                <Select
+                  value={cvFormat}
+                  label={t('profile_cv_format') || 'Format'}
+                  onChange={(e) => setCvFormat(e.target.value as 'pdf' | 'word')}
+                >
+                  <MenuItem value="pdf">{t('profile_cv_format_pdf') || 'PDF'}</MenuItem>
+                  <MenuItem value="word">{t('profile_cv_format_word') || 'Word'}</MenuItem>
+                </Select>
+              </FormControl>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setShowCvDialog(false)}>{t('cancel') || 'Cancel'}</Button>
+              <Button onClick={handleGenerateCv} variant="contained" disabled={makingCv}>
+                {makingCv ? t('profile_generating_cv') || 'Generating...' : (t('profile_generate') || 'Generate')}
+              </Button>
+            </DialogActions>
+          </Dialog>
+
+        <ConfirmDeleteDialog
+          open={deleteConfirmOpen}
+          onClose={() => {
+            setDeleteConfirmOpen(false);
+            setDocumentToDelete(null);
+          }}
+          onConfirm={handleDeleteDocumentConfirm}
+          title={t('confirmDeleteTitle') || 'Confirm DeleteRounded'}
+          message={t('confirmDelete') || 'Are you sure you want to delete this document? This action cannot be undone.'}
+          loading={deleteLoading}
+          entityName={documentToDelete?.name}
+        />
+        <Dialog open={showEducationDialog} onClose={() => setShowEducationDialog(false)} maxWidth="sm" fullWidth>
+          <DialogTitle>
+            {editingEducationItem
+              ? (editingEducationType === 'education'
+                ? t('profile_edit_education') || 'EditRounded Education'
+                : editingEducationType === 'course'
+                  ? t('profile_edit_course') || 'EditRounded Course'
+                  : t('profile_edit_certification') || 'EditRounded Certification')
+              : (editingEducationType === 'education'
+                ? t('profile_add_education') || 'AddRounded Education'
+                : editingEducationType === 'course'
+                  ? t('profile_add_course') || 'AddRounded Course'
+                  : t('profile_add_certification') || 'AddRounded Certification')}
+          </DialogTitle>
+          <DialogContent>
+            <Box sx={{ pt: 2 }}>
+              {editingEducationType === 'education' && (
+                <>
+                  <Box sx={{ mb: 2 }}>
+                    <TextField
+                      size="small"
+                      label={t('educationLevel') || 'Degree'}
+                      fullWidth
+                      InputLabelProps={{ shrink: true }}
+                      value={educationForm.degree}
+                      onChange={(e) => setEducationForm({ ...educationForm, degree: e.target.value })}
+                    />
+                  </Box>
+                  <Box sx={{ mb: 2 }}>
+                    <TextField
+                      size="small"
+                      label={t('fieldOfStudy') || 'Field of Study'}
+                      fullWidth
+                      InputLabelProps={{ shrink: true }}
+                      value={educationForm.fieldOfStudy}
+                      onChange={(e) => setEducationForm({ ...educationForm, fieldOfStudy: e.target.value })}
+                    />
+                  </Box>
+                  <Box sx={{ mb: 2 }}>
+                    <TextField
+                      size="small"
+                      label={t('institution') || 'Institution'}
+                      fullWidth
+                      InputLabelProps={{ shrink: true }}
+                      value={educationForm.institution}
+                      onChange={(e) => setEducationForm({ ...educationForm, institution: e.target.value })}
+                    />
+                  </Box>
+                  <Box sx={{ mb: 2 }}>
+                    <TextField
+                      label={t('startDate') || 'Start Date'}
+                      type="date"
+                      fullWidth
+                      InputLabelProps={{ shrink: true }}
+                      value={educationForm.startDate}
+                      onChange={(e) => setEducationForm({ ...educationForm, startDate: e.target.value })}
+                    />
+                  </Box>
+                  <Box sx={{ mb: 2 }}>
+                    <TextField
+                      label={t('endDate') || 'End Date'}
+                      type="date"
+                      fullWidth
+                      InputLabelProps={{ shrink: true }}
+                      value={educationForm.endDate}
+                      onChange={(e) => setEducationForm({ ...educationForm, endDate: e.target.value })}
+                      disabled={educationForm.current}
+                    />
+                  </Box>
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        checked={educationForm.current}
+                        onChange={(e) => setEducationForm({ ...educationForm, current: e.target.checked })}
+                      />
+                    }
+                    label={t('education_current') || 'Currently studying'}
+                  />
+                  <Box sx={{ mb: 2, mt: 2 }}>
+                    <TextField
+                      size="small"
+                      label={t('education_description') || 'DescriptionRounded'}
+                      fullWidth
+                      multiline
+                      rows={2}
+                      InputLabelProps={{ shrink: true }}
+                      value={educationForm.description}
+                      onChange={(e) => setEducationForm({ ...educationForm, description: e.target.value })}
+                    />
+                  </Box>
+                  <Box sx={{ mb: 2 }}>
+                    <FormControl fullWidth size="small">
+                      <InputLabel shrink>{t('visibility') || 'VisibilityRounded'}</InputLabel>
+                      <Select
+                        value={educationForm.visibility}
+                        label={t('visibility') || 'VisibilityRounded'}
+                        onChange={(e) => setEducationForm({ ...educationForm, visibility: e.target.value })}
+                      >
+                        <MenuItem value="private">{t('private') || 'Private'}</MenuItem>
+                        <MenuItem value="public">{t('public') || 'Public'}</MenuItem>
+                        <MenuItem value="restricted">{t('restricted') || 'Restricted'}</MenuItem>
+                        <MenuItem value="hidden">{t('hidden') || 'Hidden'}</MenuItem>
+                      </Select>
+                    </FormControl>
+                  </Box>
+                  <Box sx={{ mb: 2 }}>
+                    <input
+                      accept="image/*,.pdf"
+                      id="education-file-input"
+                      type="file"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        setEducationFile(file);
+                        setEducationFileName(file ? file.name : '');
+                      }}
+                    />
+                    <label htmlFor="education-file-input">
+                      <Button variant="outlined" component="span" fullWidth startIcon={<AddRoundedIcon />}>
+                        {educationFileName || t('select_file') || 'Select File (CloudUploadRounded or PDF)'}
+                      </Button>
+                    </label>
+                  </Box>
+                </>
+              )}
+              {editingEducationType === 'course' && (
+                <>
+                  <Box sx={{ mb: 2 }}>
+                    <TextField
+                      size="small"
+                      label={t('courses') || 'Course Name'}
+                      fullWidth
+                      InputLabelProps={{ shrink: true }}
+                      value={educationForm.name}
+                      onChange={(e) => setEducationForm({ ...educationForm, name: e.target.value })}
+                    />
+                  </Box>
+                  <Box sx={{ mb: 2 }}>
+                    <TextField
+                      size="small"
+                      label={t('courseProvider') || 'Provider / Institution'}
+                      fullWidth
+                      InputLabelProps={{ shrink: true }}
+                      value={educationForm.institution}
+                      onChange={(e) => setEducationForm({ ...educationForm, institution: e.target.value })}
+                    />
+                  </Box>
+                  <Box sx={{ mb: 2 }}>
+                    <TextField
+                      label={t('completionDate') || 'Completion Date'}
+                      type="date"
+                      fullWidth
+                      InputLabelProps={{ shrink: true }}
+                      value={educationForm.completionDate}
+                      onChange={(e) => setEducationForm({ ...educationForm, completionDate: e.target.value })}
+                    />
+                  </Box>
+                  <Box sx={{ mb: 2 }}>
+                    <TextField
+                      label={t('education_description') || 'DescriptionRounded'}
+                      fullWidth
+                      multiline
+                      rows={2}
+                      value={educationForm.description}
+                      onChange={(e) => setEducationForm({ ...educationForm, description: e.target.value })}
+                    />
+                  </Box>
+                  <Box sx={{ mb: 2 }}>
+                    <FormControl fullWidth size="small">
+                      <InputLabel shrink>{t('visibility') || 'VisibilityRounded'}</InputLabel>
+                      <Select
+                        value={educationForm.visibility}
+                        label={t('visibility') || 'VisibilityRounded'}
+                        onChange={(e) => setEducationForm({ ...educationForm, visibility: e.target.value })}
+                      >
+                        <MenuItem value="private">{t('private') || 'Private'}</MenuItem>
+                        <MenuItem value="public">{t('public') || 'Public'}</MenuItem>
+                        <MenuItem value="restricted">{t('restricted') || 'Restricted'}</MenuItem>
+                        <MenuItem value="hidden">{t('hidden') || 'Hidden'}</MenuItem>
+                      </Select>
+                    </FormControl>
+                  </Box>
+                  <Box sx={{ mb: 2 }}>
+                    <input
+                      accept="image/*,.pdf"
+                      id="course-file-input"
+                      type="file"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        setEducationFile(file);
+                        setEducationFileName(file ? file.name : '');
+                      }}
+                    />
+                    <label htmlFor="course-file-input">
+                      <Button variant="outlined" component="span" fullWidth startIcon={<AddRoundedIcon />}>
+                        {educationFileName || t('select_file') || 'Select File (CloudUploadRounded or PDF)'}
+                      </Button>
+                    </label>
+                  </Box>
+                </>
+              )}
+              {editingEducationType === 'certification' && (
+                <>
+                  <Box sx={{ mb: 2 }}>
+                    <TextField
+                      size="small"
+                      label={t('certifications') || 'Certification Name'}
+                      fullWidth
+                      InputLabelProps={{ shrink: true }}
+                      value={educationForm.name}
+                      onChange={(e) => setEducationForm({ ...educationForm, name: e.target.value })}
+                    />
+                  </Box>
+                  <Box sx={{ mb: 2 }}>
+                    <TextField
+                      size="small"
+                      label={t('certificationIssuer') || 'Issuer'}
+                      fullWidth
+                      InputLabelProps={{ shrink: true }}
+                      value={educationForm.issuer}
+                      onChange={(e) => setEducationForm({ ...educationForm, issuer: e.target.value })}
+                    />
+                  </Box>
+                  <Box sx={{ mb: 2 }}>
+                    <TextField
+                      label={t('certificationDate') || 'Issue Date'}
+                      type="date"
+                      fullWidth
+                      InputLabelProps={{ shrink: true }}
+                      value={educationForm.issueDate}
+                      onChange={(e) => setEducationForm({ ...educationForm, issueDate: e.target.value })}
+                    />
+                  </Box>
+                  <Box sx={{ mb: 2 }}>
+                    <TextField
+                      label={t('certificationExpiry') || 'Expiry Date'}
+                      type="date"
+                      fullWidth
+                      InputLabelProps={{ shrink: true }}
+                      value={educationForm.expiryDate}
+                      onChange={(e) => setEducationForm({ ...educationForm, expiryDate: e.target.value })}
+                     />
+                   </Box>
+                   <Box sx={{ mb: 2 }}>
+                     <TextField
+                       size="small"
+                       label={t('education_description') || 'DescriptionRounded'}
+                       fullWidth
+                       multiline
+                       rows={2}
+                       InputLabelProps={{ shrink: true }}
+                       value={educationForm.description}
+                       onChange={(e) => setEducationForm({ ...educationForm, description: e.target.value })}
+                     />
+                   </Box>
+                   <Box sx={{ mb: 2 }}>
+                  <FormControl fullWidth size="small">
+                       <InputLabel shrink>{t('visibility') || 'VisibilityRounded'}</InputLabel>
+                       <Select
+                         value={educationForm.visibility}
+                         label={t('visibility') || 'VisibilityRounded'}
+                         onChange={(e) => setEducationForm({ ...educationForm, visibility: e.target.value })}
+                       >
+                         <MenuItem value="private">{t('private') || 'Private'}</MenuItem>
+                         <MenuItem value="public">{t('public') || 'Public'}</MenuItem>
+                         <MenuItem value="restricted">{t('restricted') || 'Restricted'}</MenuItem>
+                         <MenuItem value="hidden">{t('hidden') || 'Hidden'}</MenuItem>
+                       </Select>
+                     </FormControl>
+                   </Box>
+                   <Box sx={{ mb: 2 }}>
+                     <input
+                       accept="image/*,.pdf"
+                       id="certification-file-input"
+                      type="file"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        setEducationFile(file);
+                        setEducationFileName(file ? file.name : '');
+                      }}
+                    />
+                    <label htmlFor="certification-file-input">
+                      <Button variant="outlined" component="span" fullWidth startIcon={<AddRoundedIcon />}>
+                        {educationFileName || t('select_file') || 'Select File (CloudUploadRounded or PDF)'}
+                      </Button>
+                    </label>
+                  </Box>
+                </>
+              )}
+            </Box>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setShowEducationDialog(false)} disabled={savingEducation}>
+              {t('cancel') || 'Cancel'}
+            </Button>
+            {editingEducationItem && (
+              <Button
+                color="error"
+                onClick={() => {
+                  setEducationDeleteItem(editingEducationItem);
+                  setEducationDeleteConfirmOpen(true);
+                }}
+                disabled={savingEducation}
+              >
+                {t('delete') || 'DeleteRounded'}
+              </Button>
+            )}
+            <Button onClick={handleSaveEducation} variant="contained" disabled={savingEducation}>
+              {savingEducation ? (t('savingEllipsis') || 'Saving...') : (t('save') || 'Save')}
+            </Button>
+          </DialogActions>
+        </Dialog>
+        <ConfirmDeleteDialog
+          open={educationDeleteConfirmOpen}
+          onClose={() => { setEducationDeleteConfirmOpen(false); setEducationDeleteItem(null); }}
+          onConfirm={handleDeleteEducation}
+          title={t('confirmDeleteTitle') || 'Confirm DeleteRounded'}
+          message={t('confirmDelete') || 'Are you sure you want to delete this entry? This action cannot be undone.'}
+          loading={savingEducation}
+          entityName={educationDeleteItem?.name || educationDeleteItem?.degree || '-'}
+        />
+        <Menu
+          anchorEl={educationVisibilityAnchor}
+          open={Boolean(educationVisibilityAnchor)}
+          onClose={() => { setEducationVisibilityAnchor(null); setEducationVisibilityItem(null); }}
+        >
+          <MenuItem onClick={() => { if (educationVisibilityItem) handleEducationVisibilityChange(educationVisibilityItem, 'private'); }}>{t('private') || 'Private'}</MenuItem>
+          <MenuItem onClick={() => { if (educationVisibilityItem) handleEducationVisibilityChange(educationVisibilityItem, 'public'); }}>{t('public') || 'Public'}</MenuItem>
+          <MenuItem onClick={() => { if (educationVisibilityItem) handleEducationVisibilityChange(educationVisibilityItem, 'restricted'); }}>{t('restricted') || 'Restricted'}</MenuItem>
+          <MenuItem onClick={() => { if (educationVisibilityItem) handleEducationVisibilityChange(educationVisibilityItem, 'hidden'); }}>{t('hidden') || 'Hidden'}</MenuItem>
+        </Menu>
+        <Dialog open={resourceDialogOpen} onClose={() => setResourceDialogOpen(false)} maxWidth="xs" fullWidth>
+          <DialogTitle>{editingResource ? (t('profile_edit_resource') || 'EditRounded Resource') : (t('profile_add_resource') || 'AddRounded Resource')}</DialogTitle>
+          <DialogContent>
+            <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <TextField
+                size="small"
+                label={t('resources_title') || 'Title'}
+                fullWidth
+                InputLabelProps={{ shrink: true }}
+                value={resourceForm.title}
+                onChange={(e) => setResourceForm({ ...resourceForm, title: e.target.value })}
+              />
+              <TextField
+                size="small"
+                label={t('resources_description') || 'DescriptionRounded'}
+                fullWidth
+                multiline
+                rows={3}
+                InputLabelProps={{ shrink: true }}
+                value={resourceForm.description}
+                onChange={(e) => setResourceForm({ ...resourceForm, description: e.target.value })}
+              />
+              <TextField
+                size="small"
+                label={t('resources_type') || 'Type'}
+                fullWidth
+                InputLabelProps={{ shrink: true }}
+                value={resourceForm.type}
+                onChange={(e) => setResourceForm({ ...resourceForm, type: e.target.value })}
+              />
+              <TextField
+                size="small"
+                label={t('resources_status') || 'Status'}
+                fullWidth
+                InputLabelProps={{ shrink: true }}
+                value={resourceForm.status}
+                onChange={(e) => setResourceForm({ ...resourceForm, status: e.target.value })}
+              />
+            </Box>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setResourceDialogOpen(false)} disabled={savingResource}>{t('cancel') || 'Cancel'}</Button>
+            <Button onClick={handleSaveResource} variant="contained" disabled={savingResource}>
+              {savingResource ? (t('savingEllipsis') || 'Saving...') : (t('save') || 'Save')}
+            </Button>
+          </DialogActions>
+        </Dialog>
+        <ConfirmDeleteDialog
+          open={resourceDeleteConfirmOpen}
+          onClose={() => { setResourceDeleteConfirmOpen(false); setResourceToDelete(null); }}
+          onConfirm={handleDeleteResourceConfirm}
+          title={t('confirmDeleteTitle') || 'Confirm DeleteRounded'}
+          message={t('confirmDelete') || 'Are you sure you want to delete this resource? This action cannot be undone.'}
+          loading={savingResource}
+          entityName={resourceToDelete?.title || resourceToDelete?.resourcename || resourceToDelete?.name || '-'}
+        />
+        <Dialog open={taskDialogOpen} onClose={() => setTaskDialogOpen(false)} maxWidth="xs" fullWidth>
+          <DialogTitle>{editingTask ? (t('profile_edit_task') || 'EditRounded Task') : (t('profile_add_task') || 'AddRounded Task')}</DialogTitle>
+          <DialogContent>
+            <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <TextField
+                size="small"
+                label={t('task_title') || 'Title'}
+                fullWidth
+                InputLabelProps={{ shrink: true }}
+                value={taskForm.title}
+                onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })}
+              />
+              <TextField
+                size="small"
+                label={t('status') || 'Status'}
+                fullWidth
+                InputLabelProps={{ shrink: true }}
+                value={taskForm.status}
+                onChange={(e) => setTaskForm({ ...taskForm, status: e.target.value })}
+              />
+              <TextField
+                size="small"
+                label={t('task_notes') || 'Notes'}
+                fullWidth
+                multiline
+                rows={3}
+                InputLabelProps={{ shrink: true }}
+                value={taskForm.notes}
+                onChange={(e) => setTaskForm({ ...taskForm, notes: e.target.value })}
+              />
+            </Box>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setTaskDialogOpen(false)} disabled={savingTask}>{t('cancel') || 'Cancel'}</Button>
+            <Button onClick={handleSaveTask} variant="contained" disabled={savingTask}>
+              {savingTask ? (t('savingEllipsis') || 'Saving...') : (t('save') || 'Save')}
+            </Button>
+          </DialogActions>
+        </Dialog>
+        <ConfirmDeleteDialog
+          open={taskDeleteConfirmOpen}
+          onClose={() => { setTaskDeleteConfirmOpen(false); setTaskToDelete(null); }}
+          onConfirm={handleDeleteTaskConfirm}
+          title={t('confirmDeleteTitle') || 'Confirm DeleteRounded'}
+          message={t('confirmDelete') || 'Are you sure you want to delete this task? This action cannot be undone.'}
+          loading={savingTask}
+          entityName={taskToDelete?.title || taskToDelete?.name || '-'}
+        />
+      </Box>
+    </Container>
+  );
+};
+
+const ExperienceItem = React.memo(function ExperienceItem({ exp, editing, editText, startDate, endDate, saving, onStartEdit, onChangeText, onStartDateChange, onEndDateChange, onSave, onCancel, t, inputRef: externalInputRef, isOwnProfile }: any) {
+  ExperienceItem.displayName = 'ExperienceItem';
+  const rawDescription = exp.description || '';
+  const descriptionObject = typeof rawDescription === 'object' && rawDescription !== null ? rawDescription : null;
+  const descriptionString = descriptionObject ? JSON.stringify(descriptionObject) : String(rawDescription);
+  const descriptionPoints = descriptionString
+    .split(/[.\n]+/)
+    .map((s: string) => s.trim())
+    .filter((s: string) => s.length > 0 && s !== '{}');
+  const achievementsText = descriptionPoints.length > 0
+    ? descriptionPoints.slice(0, 3).join(getCurrentLanguage().toLowerCase().startsWith('fa') ? '، ' : ', ')
+    : '';
+  const inLabel = exp.type === 'project' ? t('profile_in_project') || 'in project' : t('profile_in_activity') || 'in activity';
+  const asLabel = t('profile_as_role', { role: exp.userRole }) || 'as {{role}}';
+  const fromLabel = t('profile_from_date') || 'from';
+  const toLabel = t('profile_to_date') || 'to';
+  const achievementsLabel = t('profile_achievements') || 'Achievements and notes';
+  const presentLabel = t('profile_present') || 'present';
+  const isEndInFuture = (() => {
+    if (!exp.endDateRaw) return false;
+    const end = new Date(exp.endDateRaw);
+    if (isNaN(end.getTime())) return false;
+    return end > new Date();
+  })();
+  const endDateDisplay = isEndInFuture ? presentLabel : exp.endDate;
+  const internalRef = React.useRef<HTMLInputElement>(null);
+  const inputRef = externalInputRef || internalRef;
+  React.useEffect(() => {
+    if (editing && inputRef.current) {
+      inputRef.current.focus();
+    }
+  }, [editing, inputRef]);
+  const handleChange = React.useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    onChangeText(e.target.value);
+  }, [onChangeText]);
+  const hasAchievements = achievementsText || descriptionPoints.slice(3).length > 0;
+  return (
+    <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+        <Avatar sx={{ bgcolor: exp.type === 'project' ? 'primary.main' : 'secondary.main', width: 40, height: 40 }}>
+          {exp.type === 'project' ? <ProjectIcon fontSize="small" /> : <ActivityIcon fontSize="small" />}
+        </Avatar>
+      </Box>
+      <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, flex: 1 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, mb: hasAchievements ? 1 : 0 }}>
+          <Typography variant="body2" color="text.secondary">
+            {inLabel} {' '}
+            {`"`}
+            <Typography component="span" sx={{ fontWeight: 600 }}>{exp.title}</Typography>
+            {`"`}
+            {' '}{asLabel}{' '}
+            {exp.startDate && (
+              <>
+                {' '}{fromLabel}{' '}{`"`}
+                <Typography component="span" sx={{ fontWeight: 600 }}>{exp.startDate}</Typography>
+                {`"`}
+              </>
+            )}
+            {endDateDisplay && (
+              <>
+                {' '}{toLabel}{' '}{`"`}
+                <Typography component="span" sx={{ fontWeight: 600 }}>{endDateDisplay}</Typography>
+                {`"`}
+              </>
+            )}
+            .
+          </Typography>
+          {isOwnProfile && !editing && (
+            <Button size="small" variant="text" onClick={() => onStartEdit(exp)}>
+              {t('edit') || 'EditRounded'}
+            </Button>
+          )}
+        </Box>
+        {editing ? (
+          <Box>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+              {achievementsLabel}:
+            </Typography>
+            <TextField
+              size="small"
+              multiline
+              minRows={2}
+              fullWidth
+              value={editText}
+              onChange={handleChange}
+              sx={{ mb: 2 }}
+              inputRef={inputRef}
+            />
+            <Grid container spacing={2} sx={{ mb: 2 }}>
+              <Grid item xs={12} sm={6}>
+                <DateInputL10n
+                  label={fromLabel}
+                  value={startDate || undefined}
+                  onChange={(val: any) => onStartDateChange(val || '')}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <DateInputL10n
+                  label={toLabel}
+                  value={endDate || undefined}
+                  onChange={(val: any) => onEndDateChange(val || '')}
+                />
+              </Grid>
+            </Grid>
+            <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
+              <Button size="small" variant="contained" disabled={saving} onClick={() => onSave(exp)}>
+                {saving ? <CircularProgress size={16} /> : t('save') || 'Save'}
+              </Button>
+              <Button size="small" variant="outlined" disabled={saving} onClick={onCancel}>
+                {t('cancel') || 'Cancel'}
+              </Button>
+            </Box>
+          </Box>
+        ) : (
+          hasAchievements ? (
+            <Typography variant="body2" color="text.secondary" component="div">
+              {achievementsLabel}: {achievementsText || descriptionPoints.slice(3).join(getCurrentLanguage().toLowerCase().startsWith('fa') ? '، ' : ', ')}
+            </Typography>
+          ) : null
+        )}
+      </Paper>
+    </Box>
+  );
+});
+
+export default UserProfilePage;

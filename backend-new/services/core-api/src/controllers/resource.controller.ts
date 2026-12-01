@@ -1,0 +1,1869 @@
+import { Request, Response, NextFunction } from 'express';
+import ResourceService from '../services/resource.service';
+import SmartPostService from '../services/smart-post.service';
+import { getDatabase } from '@shared/database/connection';
+import { CreateResourceData, UpdateResourceData, ResourceFilters } from '../types/resource.types';
+import permissionService from '@shared/services/permission.service';
+import assignmentService from '@shared/services/assignment.service';
+import { getRequestLocale } from '@shared/middleware/locale.middleware';
+import { sendEmail } from '../services/email.service';
+
+class ResourceController {
+  private resourceService: ResourceService;
+  private smartPostService: SmartPostService;
+  private db;
+
+  constructor() {
+    this.db = getDatabase();
+    this.resourceService = new ResourceService(this.db);
+    this.smartPostService = new SmartPostService();
+  }
+
+  async getAll(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const filters: ResourceFilters = {
+        type: req.query.type as any,
+        visibility: req.query.visibility as any,
+        status: req.query.status as any,
+        project_id: req.query.project_id as string,
+        activity_id: req.query.activity_id as string,
+        creator_id: req.query.creator_id as string,
+        search: req.query.search as string,
+        page: req.query.page ? Math.max(1, parseInt(req.query.page as string) || 1) : 1,
+        limit: req.query.limit ? Math.max(1, parseInt(req.query.limit as string) || 20) : 20
+      };
+
+      const user = (req as any).user;
+      const resources = await this.resourceService.getAll(filters, user?.userId);
+      const count = await this.resourceService.count(filters, user?.userId);
+      const limit = filters.limit || 20;
+
+      // Check if legacy path (without /api/v1 prefix) - return array directly for compatibility
+      const isLegacyPath = !req.path.startsWith('/api/v1');
+
+      if (isLegacyPath) {
+        res.json(resources);
+      } else {
+        res.json({
+          data: resources,
+          pagination: {
+            page: filters.page,
+            limit,
+            total: count,
+            totalPages: Math.ceil(count / limit)
+          }
+        });
+      }
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getById(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const resource = await this.resourceService.getById(id);
+
+      if (!resource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      // Apply permission-based masking
+      const user = permissionService.getUserFromRequest(req);
+      const maskedResource = permissionService.applyResourceMasking(resource, user);
+
+      if (!maskedResource) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to view this resource'
+        });
+        return;
+      }
+
+      res.json(maskedResource);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async create(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const userId = (req as any).user?.userId || 'default-user';
+      const userEmail = (req as any).user?.email || 'default@example.com';
+      const locale = getRequestLocale(req);
+
+      const data: CreateResourceData = req.body;
+      const resource = await this.resourceService.create(data, userId, userEmail, locale);
+
+      res.status(201).json(resource);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async update(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const data: UpdateResourceData = req.body;
+
+      // Check if user has permission to edit
+      const existingResource = await this.resourceService.getById(id);
+      if (!existingResource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const user = permissionService.getUserFromRequest(req);
+      if (!permissionService.canEditResource(user, existingResource)) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to edit this resource'
+        });
+        return;
+      }
+
+      const resource = await this.resourceService.update(id, data);
+
+      if (!resource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      res.json(resource);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async delete(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+
+      // Check if user has permission to delete
+      const existingResource = await this.resourceService.getById(id);
+      if (!existingResource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const user = permissionService.getUserFromRequest(req);
+      if (!permissionService.canDeleteResource(user, existingResource)) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to delete this resource'
+        });
+        return;
+      }
+
+      const deleted = await this.resourceService.delete(id);
+
+      if (!deleted) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      res.json({ message: 'Resource deleted successfully' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getByProjectId(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { projectId } = req.params;
+      const isDeliverable = req.query.isDeliverable === 'true' ? true : req.query.isDeliverable === 'false' ? false : undefined;
+      const resources = await this.resourceService.getByProjectId(projectId, isDeliverable);
+
+      res.json(resources);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getByActivityId(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { activityId } = req.params;
+      const isDeliverable = req.query.isDeliverable === 'true' ? true : req.query.isDeliverable === 'false' ? false : undefined;
+      const resources = await this.resourceService.getByActivityId(activityId, isDeliverable);
+
+      res.json(resources);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateVisibility(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const { visibility } = req.body;
+
+      if (!['public', 'private', 'hidden'].includes(visibility)) {
+        res.status(400).json({
+          error: 'INVALID_VISIBILITY',
+          message: 'Visibility must be public, private, or hidden'
+        });
+        return;
+      }
+
+      // Check if user has permission to edit
+      const existingResource = await this.resourceService.getById(id);
+      if (!existingResource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const user = permissionService.getUserFromRequest(req);
+      if (!permissionService.canEditResource(user, existingResource)) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to update this resource'
+        });
+        return;
+      }
+
+      const resource = await this.resourceService.updateVisibility(id, visibility);
+
+      if (!resource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      res.json(resource);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const { status } = req.body;
+
+      if (!['draft', 'active', 'completed', 'archived'].includes(status)) {
+        const locale = getRequestLocale(req);
+        res.status(400).json({
+          error: 'INVALID_STATUS',
+          message: i18nService.t('error.invalid_status', locale) || 'Invalid status'
+        });
+        return;
+      }
+
+      const existingResource = await this.resourceService.getById(id);
+      if (!existingResource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const user = permissionService.getUserFromRequest(req);
+      if (!permissionService.canEditResource(user, existingResource)) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to update this resource'
+        });
+        return;
+      }
+
+      const resource = await this.resourceService.updateStatus(id, status);
+
+      if (!resource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      res.json(resource);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async addDocument(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const file = (req as any).file as Express.Multer.File | undefined;
+
+      // Check if user has permission to edit
+      const existingResource = await this.resourceService.getById(id);
+      if (!existingResource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const user = permissionService.getUserFromRequest(req);
+      if (!permissionService.canEditResource(user, existingResource)) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to add documents to this resource'
+        });
+        return;
+      }
+
+      if (file) {
+        const fileUrl = `/uploads/resources/${id}/documents/${file.filename}`;
+        const title = (req as any).body?.title || file.originalname || 'Untitled';
+        const description = (req as any).body?.description || null;
+        const visibility = (req as any).body?.visibility || 'public';
+        const docs = await this.resourceService.addDocument(id, {
+          file: fileUrl,
+          title,
+          description,
+          visibility,
+          mime_type: file.mimetype,
+          file_size: file.size,
+          file_name: file.originalname,
+          uploadedBy: (req as any).user?.userId || 'User'
+        });
+        res.json({ data: docs });
+        return;
+      }
+
+      const body = {
+        ...req.body,
+        uploadedBy: (req as any).user?.userId || 'User',
+      };
+
+      const docs = await this.resourceService.addDocument(id, body);
+      res.json({ data: docs });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async removeDocument(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id, docId } = req.params;
+
+      // Check if user has permission to edit
+      const existingResource = await this.resourceService.getById(id);
+      if (!existingResource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const user = permissionService.getUserFromRequest(req);
+      if (!permissionService.canEditResource(user, existingResource)) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to remove documents from this resource'
+        });
+        return;
+      }
+
+      const docs = await this.resourceService.removeDocument(id, docId);
+      res.json({ data: docs });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async uploadDocuments(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const { files } = req.body;
+      const uploadedBy = (req as any).user?.username || 'User';
+
+      if (!files || !Array.isArray(files) || files.length === 0) {
+        res.status(400).json({
+          error: 'NO_FILES',
+          message: 'No files provided'
+        });
+        return;
+      }
+
+      // Check if user has permission to edit
+      const existingResource = await this.resourceService.getById(id);
+      if (!existingResource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const user = permissionService.getUserFromRequest(req);
+      if (!permissionService.canEditResource(user, existingResource)) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to upload documents to this resource'
+        });
+        return;
+      }
+
+      const docs = await this.resourceService.uploadDocuments(id, files, uploadedBy);
+      res.json({ data: docs, message: 'Documents uploaded successfully' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async addImage(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const { filename } = req.body;
+      const images = await this.resourceService.addImage(id, filename);
+      res.json({ data: images });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async removeImage(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id, filename } = req.params;
+      const images = await this.resourceService.removeImage(id, filename);
+      res.json({ data: images });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async addAlbumImage(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const { url, filename } = req.body;
+
+      if (!url && !filename) {
+        res.status(400).json({
+          error: 'MISSING_REQUIRED_FIELDS',
+          message: 'url or filename is required'
+        });
+        return;
+      }
+
+      const imageUrl = url || filename;
+      const imageAlbum = await this.resourceService.addAlbumImage(id, imageUrl);
+
+      res.json({ data: imageAlbum, message: 'Image added to album successfully' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async removeAlbumImage(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const { imageUrl } = req.body;
+
+      if (!imageUrl) {
+        res.status(400).json({
+          error: 'MISSING_REQUIRED_FIELD',
+          message: 'imageUrl is required in request body'
+        });
+        return;
+      }
+
+      const imageAlbum = await this.resourceService.removeAlbumImage(id, imageUrl);
+      res.json({ data: imageAlbum, message: 'Image removed from album successfully' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async uploadImages(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const { files } = req.body;
+      const uploadedBy = (req as any).user?.username || 'User';
+
+      if (!files || !Array.isArray(files) || files.length === 0) {
+        res.status(400).json({
+          error: 'NO_FILES',
+          message: 'No files provided'
+        });
+        return;
+      }
+
+      // Check if user has permission to edit
+      const existingResource = await this.resourceService.getById(id);
+      if (!existingResource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const user = permissionService.getUserFromRequest(req);
+      if (!permissionService.canEditResource(user, existingResource)) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to upload images to this resource'
+        });
+        return;
+      }
+
+      const images = await this.resourceService.uploadImages(id, files, uploadedBy);
+      res.json({ data: images, message: 'Images uploaded successfully' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateCoverImage(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const multerFile = (req as any).file as Express.Multer.File | undefined;
+      const bodyFile = (req as any).body?.file;
+      const uploadedBy = (req as any).user?.username || 'User';
+
+      let file: string | undefined;
+      let originalName: string | undefined;
+      let mimeType: string | undefined;
+
+      if (multerFile) {
+        file = `/uploads/resources/${id}/${multerFile.filename}`;
+        originalName = multerFile.originalname;
+        mimeType = multerFile.mimetype;
+      } else if (bodyFile && req.body.originalName && req.body.mimeType) {
+        file = bodyFile;
+        originalName = req.body.originalName;
+        mimeType = req.body.mimeType;
+      } else {
+        res.status(400).json({
+          error: 'MISSING_REQUIRED_FIELDS',
+          message: 'file, originalName, and mimeType are required'
+        });
+        return;
+      }
+
+      const existingResource = await this.resourceService.getById(id);
+      if (!existingResource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const user = permissionService.getUserFromRequest(req);
+      if (!permissionService.canEditResource(user, existingResource)) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to update cover image for this resource'
+        });
+        return;
+      }
+
+      const coverUrl = await this.resourceService.updateCoverImage(id, file!, originalName!, mimeType!, uploadedBy, multerFile?.path, multerFile?.size);
+      res.json({ file_url: coverUrl });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async uploadMedia(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+
+      const file = (req as any).file as Express.Multer.File | undefined;
+
+      if (!file) {
+        res.status(400).json({
+          error: 'NO_FILE',
+          message: 'Media file is required'
+        });
+        return;
+      }
+
+      const mediaUrl = `/uploads/resources/${id}/${file.filename}`;
+      const existingResource = await this.resourceService.getById(id);
+      if (!existingResource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const user = permissionService.getUserFromRequest(req);
+      if (!permissionService.canEditResource(user, existingResource)) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to upload media for this resource'
+        });
+        return;
+      }
+
+      try {
+        await this.db.query(
+          `INSERT INTO media_files (original_name, file_name, mime_type, file_size, file_type, storage_type, file_path, file_url, uploaded_by, resource_id, is_public)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+          [
+            file.originalname,
+            file.filename,
+            file.mimetype,
+            file.size,
+            file.mimetype.startsWith('video') ? 'video' : 'image',
+            'local',
+            file.path,
+            mediaUrl,
+            user?.username || 'User',
+            id,
+            true,
+          ]
+        );
+      } catch (err) {
+        console.error('Failed to insert media into media_files:', err);
+      }
+
+      res.json({ file_url: mediaUrl });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async removeCoverImage(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+
+      // Check if user has permission to edit
+      const existingResource = await this.resourceService.getById(id);
+      if (!existingResource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const user = permissionService.getUserFromRequest(req);
+      if (!permissionService.canEditResource(user, existingResource)) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to remove cover image from this resource'
+        });
+        return;
+      }
+
+      const coverUrl = await this.resourceService.removeCoverImage(id);
+      res.json({ data: { cover_image_url: coverUrl }, message: 'Cover image removed successfully' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async addUser(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const userId = (req as any).user?.userId;
+      const userEmail = (req as any).user?.email;
+      const locale = getRequestLocale(req);
+      const body = req.body || {};
+
+      const existingResource = await this.resourceService.getById(id);
+      if (!existingResource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const user = permissionService.getUserFromRequest(req);
+      if (!permissionService.canManageResourceUsers(user, existingResource)) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to manage users for this resource'
+        });
+        return;
+      }
+
+      const targetUserId = body.userId || body.targetUserId;
+      const role = body.role;
+      const name = body.name || body.userName || '';
+      const userEmailBody = body.userEmail || body.targetEmail || userEmail || '';
+      const category = body.category || 'team';
+      const displayRole = body.displayRole || role;
+
+      if (!targetUserId || !role) {
+        res.status(400).json({
+          error: 'NAME_AND_ROLE_REQUIRED',
+          message: 'User and role are required'
+        });
+        return;
+      }
+
+      const normalizedRole = String(role || '').toLowerCase();
+      if (normalizedRole === 'provider') {
+        const currentUsers = existingResource.users || [];
+        const existingProvider = currentUsers.find((u: any) => String(u.role || '').toLowerCase() === 'provider');
+        if (existingProvider && String(existingProvider.userId || '') !== String(targetUserId || '')) {
+          res.status(403).json({
+            error: 'FORBIDDEN',
+            message: 'Resource already has a provider. Use transfer to change provider.'
+          });
+          return;
+        }
+      }
+
+      const currentUserId = userId || '';
+      const defaultMasking = String(targetUserId || '') === String(currentUserId) ? 'private' : 'pending';
+      const users = await this.resourceService.addResourceUser(id, targetUserId, role, userEmailBody, name, userId, defaultMasking, locale, category, displayRole);
+      const addedUser = Array.isArray(users) ? users.find((u: any) => String(u.userId || '') === String(targetUserId || '')) : null;
+
+      // Send SMS to assigned user
+      try {
+        const smsConfigResult = await this.db.query("SELECT value FROM system_settings WHERE key = 'sms_config' LIMIT 1");
+        const smsConfig = smsConfigResult.rows.length > 0 ? smsConfigResult.rows[0].value : null;
+        if (smsConfig && smsConfig.enabled && smsConfig.api_key && targetUserId) {
+          const userResult = await this.db.query('SELECT phone FROM users WHERE id = $1', [targetUserId]);
+          const phone = userResult.rows[0]?.phone;
+          if (phone) {
+            const ippanel = require('ippanel-node-sdk');
+            const client = ippanel.createClient(smsConfig.api_key);
+            const sender = smsConfig.sender_id || smsConfig.from_number || '';
+            const smsText = `شما به منبع ${existingResource.title || 'بدون عنوان'} در پلتفرم A1 اضافه شدید.`;
+            if (smsConfig.pattern_code) {
+              await client.sendPattern(smsConfig.pattern_code, sender, phone, { code: smsText });
+            } else {
+              await client.sendWebservice(smsText, sender, [phone]);
+            }
+            console.log(`[sms/ippanel] Sent to ${phone}`);
+          }
+        }
+      } catch (smsError) {
+        console.error('[sms] Failed to send SMS:', smsError);
+      }
+
+      // Send email
+      try {
+        const emailResult = await this.db.query('SELECT email FROM users WHERE id = $1', [targetUserId]);
+        const email = emailResult.rows[0]?.email;
+        if (email) {
+          const emailSubject = 'به پلتفرم A1 اضافه شدید';
+          const emailHtml = `<p>شما به منبع <b>${existingResource.title || 'بدون عنوان'}</b> در پلتفرم <b>A1</b> اضافه شدید.</p>`;
+          await sendEmail(email, emailSubject, emailHtml).catch(console.error);
+        }
+      } catch (emailError) {
+        console.error('[email] Failed to send email:', emailError);
+      }
+
+      if (addedUser) {
+        res.status(201).json(addedUser);
+      } else {
+        res.status(201).json({ data: users, message: 'User added successfully' });
+      }
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async removeUser(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id, userId } = req.params;
+
+      // Check if user has permission to manage users
+      const existingResource = await this.resourceService.getById(id);
+      if (!existingResource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const user = permissionService.getUserFromRequest(req);
+      if (!permissionService.canManageResourceUsers(user, existingResource)) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to manage users for this resource'
+        });
+        return;
+      }
+
+      const users = await this.resourceService.removeResourceUser(id, userId);
+      res.json({ data: users, message: 'User removed successfully' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateAssignmentMasking(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const { targetUserId, masking, role } = req.body;
+
+      if (!targetUserId || !masking) {
+        res.status(400).json({
+          error: 'MISSING_REQUIRED_FIELDS',
+          message: 'targetUserId and masking are required'
+        });
+        return;
+      }
+
+      const result = await this.resourceService.updateResourceAssignmentMasking(id, targetUserId, masking, role || null);
+      res.json({ data: result, message: 'Assignment masking updated successfully' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateACL(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+
+      // Check if user has permission to edit
+      const existingResource = await this.resourceService.getById(id);
+      if (!existingResource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const user = permissionService.getUserFromRequest(req);
+      if (!permissionService.canEditResource(user, existingResource)) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to update ACL for this resource'
+        });
+        return;
+      }
+
+      const acl = await this.resourceService.updateACL(id, req.body);
+      res.json({ data: acl });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateAssignment(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+
+      // Check if user has permission to edit
+      const existingResource = await this.resourceService.getById(id);
+      if (!existingResource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const user = permissionService.getUserFromRequest(req);
+      if (!permissionService.canEditResource(user, existingResource)) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to update assignment for this resource'
+        });
+        return;
+      }
+
+      const assignment = await this.resourceService.updateAssignment(id, req.body);
+      res.json({ data: assignment });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateAssignmentStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const { assignmentId, status } = req.body;
+      const userId = (req as any).user?.userId;
+
+      if (!userId) {
+        res.status(401).json({
+          error: 'UNAUTHORIZED',
+          message: 'Authentication required'
+        });
+        return;
+      }
+
+      // Validate status transition
+      const resource = await this.db.query(
+        'SELECT * FROM resources WHERE id = $1',
+        [id]
+      );
+
+      if (!resource.rows[0]) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const assignments = resource.rows[0].assignments || [];
+      const assignment = assignments.find((a: any) => a.id === assignmentId);
+
+      if (!assignment) {
+        res.status(404).json({
+          error: 'ASSIGNMENT_NOT_FOUND',
+          message: 'Assignment not found'
+        });
+        return;
+      }
+
+      // Check if user can update this assignment
+      if (assignment.userId !== userId && (req as any).user?.role !== 'admin') {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You can only update your own assignments'
+        });
+        return;
+      }
+
+      // Validate status transition
+      if (!assignmentService.canTransitionStatus(assignment.status, status)) {
+        res.status(400).json({
+          error: 'INVALID_STATUS_TRANSITION',
+          message: `Cannot transition from ${assignment.status} to ${status}`
+        });
+        return;
+      }
+
+      // Update assignment status
+      const updatedAssignments = assignments.map((a: any) => 
+        a.id === assignmentId 
+          ? { ...a, status, respondedAt: new Date().toISOString() }
+          : a
+      );
+
+      await this.db.query(
+        'UPDATE resources SET assignments = $1 WHERE id = $2',
+        [JSON.stringify(updatedAssignments), id]
+      );
+
+      res.json({ success: true, status });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getFeed(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const filters: ResourceFilters = {
+        type: req.query.type as any,
+        visibility: 'public',
+        status: req.query.status as any,
+        search: req.query.search as string,
+        page: req.query.page ? Math.max(1, parseInt(req.query.page as string) || 1) : 1,
+        limit: req.query.limit ? Math.max(1, parseInt(req.query.limit as string) || 20) : 20
+      };
+
+      const resources = await this.resourceService.getFeed(filters);
+      const count = await this.resourceService.count(filters);
+      const limit = filters.limit || 20;
+
+      const isLegacyPath = !req.path.startsWith('/api/v1');
+
+      if (isLegacyPath) {
+        res.json(resources);
+      } else {
+        res.json({
+          data: resources,
+          pagination: {
+            page: filters.page,
+            limit,
+            total: count,
+            totalPages: Math.ceil(count / limit)
+          }
+        });
+      }
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getPopular(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const limit = req.query.limit ? Math.max(1, parseInt(req.query.limit as string) || 20) : 20;
+      const type = req.query.type as string;
+
+      const resources = await this.resourceService.getPopular({ limit, type });
+
+      const isLegacyPath = !req.path.startsWith('/api/v1');
+
+      if (isLegacyPath) {
+        res.json(resources);
+      } else {
+        res.json({
+          data: resources
+        });
+      }
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getByUser(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { userId } = req.params;
+      const filters: ResourceFilters = {
+        type: req.query.type as any,
+        visibility: req.query.visibility as any,
+        status: req.query.status as any,
+        search: req.query.search as string,
+        page: req.query.page ? Math.max(1, parseInt(req.query.page as string) || 1) : 1,
+        limit: req.query.limit ? Math.max(1, parseInt(req.query.limit as string) || 20) : 20
+      };
+
+      const resources = await this.resourceService.getByUser(userId, filters);
+
+      const isLegacyPath = !req.path.startsWith('/api/v1');
+
+      if (isLegacyPath) {
+        res.json(resources);
+      } else {
+        res.json({
+          data: resources
+        });
+      }
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getByDomain(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { domain } = req.params;
+      const filters: ResourceFilters = {
+        type: req.query.type as any,
+        visibility: req.query.visibility as any,
+        status: req.query.status as any,
+        search: req.query.search as string,
+        page: req.query.page ? Math.max(1, parseInt(req.query.page as string) || 1) : 1,
+        limit: req.query.limit ? Math.max(1, parseInt(req.query.limit as string) || 20) : 20
+      };
+
+      const resources = await this.resourceService.getByDomain(domain, filters);
+
+      const isLegacyPath = !req.path.startsWith('/api/v1');
+
+      if (isLegacyPath) {
+        res.json(resources);
+      } else {
+        res.json({
+          data: resources
+        });
+      }
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getDocuments(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const documents = await this.resourceService.getDocuments(id);
+      res.json({ data: documents });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getACL(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const acl = await this.resourceService.getACL(id);
+
+      if (!acl) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      res.json({ data: acl });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getAssignments(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const assignment = await this.resourceService.getAssignments(id);
+
+      if (!assignment) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      res.json({ data: assignment });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async addLaborRow(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const userId = (req as any).user?.userId;
+      const userName = (req as any).user?.username || (req as any).user?.name || 'User';
+
+      const body = {
+        ...req.body,
+        user_id: req.body.user_id || userId,
+        user_name: req.body.user_name || userName
+      };
+
+      const row = await this.resourceService.addLaborRow(id, body);
+      res.status(201).json({ data: row });
+    } catch (error: any) {
+      if (error.message === 'Resource not found') {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+      next(error);
+    }
+  }
+
+  async getLaborRows(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const page = req.query.page ? Math.max(1, parseInt(req.query.page as string) || 1) : 1;
+      const limit = req.query.limit ? Math.max(1, parseInt(req.query.limit as string) || 20) : 20;
+
+      const rows = await this.resourceService.getLaborRows(id, { page, limit });
+      res.json({ data: rows });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateLaborRow(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id, rowId } = req.params;
+
+      const row = await this.resourceService.updateLaborRow(id, rowId, req.body);
+      res.json({ data: row });
+    } catch (error: any) {
+      if (error.message === 'Resource not found') {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+      if (error.message === 'Labor row not found') {
+        res.status(404).json({
+          error: 'LABOR_ROW_NOT_FOUND',
+          message: 'Labor row not found'
+        });
+        return;
+      }
+      next(error);
+    }
+  }
+
+  async deleteLaborRow(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id, rowId } = req.params;
+
+      await this.resourceService.deleteLaborRow(id, rowId);
+      res.json({ message: 'Labor row deleted successfully' });
+    } catch (error: any) {
+      if (error.message === 'Resource not found') {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+      if (error.message === 'Labor row not found') {
+        res.status(404).json({
+          error: 'LABOR_ROW_NOT_FOUND',
+          message: 'Labor row not found'
+        });
+        return;
+      }
+      next(error);
+    }
+  }
+
+  async downloadResource(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const resource = await this.resourceService.getById(id);
+      if (!resource) {
+        res.status(404).json({ error: 'RESOURCE_NOT_FOUND', message: 'Resource not found' });
+        return;
+      }
+      res.json({ downloadUrl: `/uploads/${id}`, filename: resource.title || 'resource' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async trackView(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const user = (req as any).user;
+      const userId = user?.userId;
+      const userEmail = user?.email || null;
+
+      if (!userId) {
+        res.json({ success: true, views: null, message: 'Guests cannot increment views' });
+        return;
+      }
+
+      // Insert the unique view atomically. ResourceDetails may request this
+      // more than once (for example during React StrictMode remounts), so a
+      // SELECT followed by INSERT can race and violate unique_view.
+      const insertedView = await this.db.query(
+        `INSERT INTO views (entity_type, entity_id, user_id, user_email)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (entity_type, entity_id, user_id) DO NOTHING
+         RETURNING id`,
+        ['resource', id, userId, userEmail]
+      );
+
+      if (insertedView.rows.length === 0) {
+        const countResult = await this.db.query(
+          'SELECT views FROM resources WHERE id = $1 AND deleted_at IS NULL',
+          [id]
+        );
+        if (countResult.rows.length === 0) {
+          res.status(404).json({ error: 'RESOURCE_NOT_FOUND', message: 'Resource not found' });
+          return;
+        }
+        res.json({ success: true, views: countResult.rows[0].views ?? 0, message: 'Already viewed' });
+        return;
+      }
+
+      const result = await this.db.query(
+        'UPDATE resources SET views = COALESCE(views, 0) + 1 WHERE id = $1 AND deleted_at IS NULL RETURNING views',
+        [id]
+      );
+
+      if (!result.rows[0]) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      res.json({ success: true, views: result.rows[0].views });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async unshareResource(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id, userId } = req.params;
+      await this.resourceService.removeResourceUser(id, userId);
+      res.json({ success: true, message: 'Resource unshared successfully' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getSharedResources(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const userId = (req as any).user?.userId;
+      const resources = await this.resourceService.getByUser(userId || '');
+      res.json({ data: resources });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getStats(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const filters: any = req.query;
+      const resources = await this.resourceService.getAll(filters);
+      const count = await this.resourceService.count(filters);
+      res.json({
+        total: count,
+        data: resources
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async searchResources(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const query = req.query.q as string || '';
+      const filters: any = req.query;
+      const resources = await this.resourceService.getAll({ ...filters, search: query });
+      res.json({ data: resources });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async duplicateResource(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const resource = await this.resourceService.getById(id);
+      if (!resource) {
+        res.status(404).json({ error: 'RESOURCE_NOT_FOUND', message: 'Resource not found' });
+        return;
+      }
+      const { title, ...rest } = resource;
+      const newResource = await this.resourceService.create(
+        { ...rest, title: `${title} (Copy)` },
+        (req as any).user?.userId || 'default-user',
+        (req as any).user?.email || 'default@example.com',
+        getRequestLocale(req)
+      );
+      res.status(201).json(newResource);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getVersions(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id: _id } = req.params;
+      res.json({ data: [] });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async restoreVersion(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id: _id, version: _version } = req.params;
+      res.json({ success: true, message: 'Version restored' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getPermissions(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const resource = await this.resourceService.getById(id);
+      if (!resource) {
+        res.status(404).json({ error: 'RESOURCE_NOT_FOUND', message: 'Resource not found' });
+        return;
+      }
+      res.json({ data: resource.acl || { view: [], edit: [], delete: [] } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateTeamMember(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id, memberId } = req.params;
+      const { role, name, email } = req.body;
+
+      if (!role) {
+        res.status(400).json({
+          error: 'VALIDATION_ERROR',
+          message: 'Role is required'
+        });
+        return;
+      }
+
+      const existingResource = await this.resourceService.getById(id);
+      if (!existingResource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const user = permissionService.getUserFromRequest(req);
+      if (!permissionService.canManageResourceUsers(user, existingResource)) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to manage users for this resource'
+        });
+        return;
+      }
+
+      const currentUsers = existingResource.users || [];
+      const memberIndex = currentUsers.findIndex((u: any) => String(u.userId) === String(memberId));
+      if (memberIndex < 0) {
+        res.status(404).json({
+          error: 'MEMBER_NOT_FOUND',
+          message: 'Team member not found'
+        });
+        return;
+      }
+
+      const updatedUsers = [...currentUsers];
+      updatedUsers[memberIndex] = {
+        ...updatedUsers[memberIndex],
+        role,
+        ...(name ? { username: name } : {}),
+        ...(email ? { email } : {}),
+      };
+
+      const updated = await this.resourceService.update(id, { users: updatedUsers });
+      res.json({ data: updated?.users?.[memberIndex] || updatedUsers[memberIndex] });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateTeamMemberMasking(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id, memberId } = req.params;
+      const { masking } = req.body;
+
+      if (!masking || !['public', 'private', 'pending', 'rejected'].includes(masking)) {
+        res.status(400).json({
+          error: 'VALIDATION_ERROR',
+          message: 'Valid masking value is required (public, private, pending, rejected)'
+        });
+        return;
+      }
+
+      const existingResource = await this.resourceService.getById(id);
+      if (!existingResource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const user = permissionService.getUserFromRequest(req);
+      const currentUserId = user?.userId || '';
+      const currentUsers = existingResource.users || [];
+      const member = currentUsers.find((u: any) => String(u.userId) === String(memberId));
+
+      if (!member) {
+        res.status(404).json({
+          error: 'MEMBER_NOT_FOUND',
+          message: 'Team member not found'
+        });
+        return;
+      }
+
+      const isAdmin = String(user?.role || '').toLowerCase() === 'admin';
+      const isSelf = String(member.userId || '') === String(currentUserId);
+      const canManage = permissionService.canManageResourceUsers(user, existingResource);
+
+      if (!isAdmin && !canManage && !isSelf) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to update this member masking'
+        });
+        return;
+      }
+
+      const result = await this.resourceService.updateResourceAssignmentMasking(id, memberId, masking, member.role);
+      res.json({ data: result });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getTeams(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const resource = await this.resourceService.getById(id);
+      if (!resource) {
+        res.status(404).json({ error: 'RESOURCE_NOT_FOUND', message: 'Resource not found' });
+        return;
+      }
+      res.json({ data: resource.users || [] });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getImages(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const resource = await this.resourceService.getById(id);
+      if (!resource) {
+        res.status(404).json({ error: 'RESOURCE_NOT_FOUND', message: 'Resource not found' });
+        return;
+      }
+      res.json({ data: resource.image_album || resource.images || [] });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async transferProvider(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const { newProviderId } = req.body;
+
+      if (!newProviderId) {
+        res.status(400).json({
+          error: 'VALIDATION_ERROR',
+          message: 'newProviderId is required'
+        });
+        return;
+      }
+
+      const existingResource = await this.resourceService.getById(id);
+      if (!existingResource) {
+        res.status(404).json({
+          error: 'RESOURCE_NOT_FOUND',
+          message: 'Resource not found'
+        });
+        return;
+      }
+
+      const user = permissionService.getUserFromRequest(req);
+      if (!permissionService.canTransferOwnership(user, existingResource, 'resource')) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'Only the current provider or an admin can transfer provider role'
+        });
+        return;
+      }
+
+      const currentUsers = existingResource.users || [];
+      const currentProvider = currentUsers.find((u: any) => String(u.role || '').toLowerCase() === 'provider');
+
+      if (!currentProvider) {
+        res.status(400).json({
+          error: 'NO_PROVIDER',
+          message: 'Resource has no provider'
+        });
+        return;
+      }
+
+      const updatedResource = await this.resourceService.transferResourceProvider(id, newProviderId, currentProvider.userId);
+      res.json(updatedResource);
+    } catch (error) {
+      console.error('transferProvider error:', error);
+      next(error);
+    }
+  }
+
+  async listResource(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const userId = (req as any).user?.userId;
+      const data = req.body;
+
+      const resource = await this.resourceService.listResource(id, data, userId);
+      res.json(resource);
+    } catch (error: any) {
+      if (error.message === 'Resource not found') {
+        res.status(404).json({ error: 'RESOURCE_NOT_FOUND', message: 'Resource not found' });
+        return;
+      }
+      if (error.message === 'Only the creator can list this resource for sale') {
+        res.status(403).json({ error: 'FORBIDDEN', message: error.message });
+        return;
+      }
+      next(error);
+    }
+  }
+
+  async updateListing(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const data = req.body;
+
+      const availableItemIndex = data.sell_available_item_index ?? data.reserve_available_item_index ?? data.item_index;
+      if (availableItemIndex !== undefined) {
+        if (!data.buyer_id) {
+          res.status(400).json({ error: 'BUYER_REQUIRED', message: 'Select a buyer for this item' });
+          return;
+        }
+        const action = data.reserve_available_item_index !== undefined ? 'reserve' : 'sell';
+        const actor = (req as any).user;
+        const result = await this.resourceService.actOnAvailableItem(
+          id,
+          availableItemIndex,
+          action,
+          data.buyer_id,
+          actor?.userId,
+          String(actor?.role || '').toLowerCase() === 'admin',
+          data.quantity,
+          data.sale_amount
+        );
+        res.status(201).json(result);
+        return;
+      }
+
+      const resource = await this.resourceService.updateListing(id, data);
+      res.json(resource);
+    } catch (error: any) {
+      if (error.message === 'Resource not found') {
+        res.status(404).json({ error: 'RESOURCE_NOT_FOUND', message: 'Resource not found' });
+        return;
+      }
+      if (error.message === 'Available item not found') {
+        res.status(404).json({ error: 'AVAILABLE_ITEM_NOT_FOUND', message: error.message });
+        return;
+      }
+      if (error.message === 'Resource is not available for purchase') {
+        res.status(400).json({ error: 'UNAVAILABLE', message: error.message });
+        return;
+      }
+      if (error.message === 'Only resource managers can sell or reserve for another buyer') {
+        res.status(403).json({ error: 'FORBIDDEN', message: error.message });
+        return;
+      }
+      if (error.message === 'The resource owner cannot be selected as the buyer') {
+        res.status(400).json({ error: 'INVALID_BUYER', message: error.message });
+        return;
+      }
+      next(error);
+    }
+  }
+
+  async unlistResource(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const userId = (req as any).user?.userId;
+
+      const resource = await this.resourceService.unlistResource(id, userId);
+      res.json(resource);
+    } catch (error: any) {
+      if (error.message === 'Resource not found') {
+        res.status(404).json({ error: 'RESOURCE_NOT_FOUND', message: 'Resource not found' });
+        return;
+      }
+      if (error.message === 'Only the creator can unlist this resource') {
+        res.status(403).json({ error: 'FORBIDDEN', message: error.message });
+        return;
+      }
+      next(error);
+    }
+  }
+
+  async createTransaction(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const userId = (req as any).user?.userId;
+      const data = req.body;
+
+      const transaction = await this.resourceService.createTransaction(data, userId);
+      res.status(201).json(transaction);
+    } catch (error: any) {
+      if (error.message === 'Resource not found') {
+        res.status(404).json({ error: 'RESOURCE_NOT_FOUND', message: 'Resource not found' });
+        return;
+      }
+      if (error.message === 'You cannot buy your own resource') {
+        res.status(403).json({ error: 'FORBIDDEN', message: error.message });
+        return;
+      }
+      if (error.message === 'Resource is not available for purchase') {
+        res.status(400).json({ error: 'UNAVAILABLE', message: error.message });
+        return;
+      }
+      next(error);
+    }
+  }
+
+  async updateTransaction(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      if (req.body?.action === 'update_buyer_masking') {
+        const actor = permissionService.getUserFromRequest(req);
+        const actorId = actor?.userId || actor?.id || '';
+        const transaction = await this.resourceService.getTransactionById(id);
+        if (!transaction) {
+          res.status(404).json({ error: 'TRANSACTION_NOT_FOUND', message: 'Transaction not found' });
+          return;
+        }
+        const isBuyer = String(transaction.buyer_id || '') === String(actorId);
+        const resource = isBuyer ? null : await this.resourceService.getById(transaction.resource_id);
+        const canManage = Boolean(resource && permissionService.canManageResourceUsers(actor, resource));
+        if (!isBuyer && !canManage) {
+          res.status(403).json({ error: 'FORBIDDEN', message: 'You do not have permission to update this buyer masking' });
+          return;
+        }
+        const updatedTransaction = await this.resourceService.updateTransactionBuyerMasking(
+          id,
+          actorId,
+          req.body.buyer_masking,
+          canManage
+        );
+        if (!updatedTransaction) {
+          res.status(404).json({ error: 'TRANSACTION_NOT_FOUND', message: 'Transaction not found' });
+          return;
+        }
+        res.json({ transaction: updatedTransaction });
+        return;
+      }
+      if (req.body?.action === 'delete') {
+        const actor = (req as any).user;
+        const deleted = await this.resourceService.deleteTransaction(
+          id,
+          actor?.userId || actor?.id,
+          permissionService.isAdmin(actor)
+        );
+        if (!deleted) {
+          res.status(404).json({ error: 'TRANSACTION_NOT_FOUND', message: 'Transaction not found' });
+          return;
+        }
+        res.json(deleted);
+        return;
+      }
+      const actor = permissionService.getUserFromRequest(req);
+      const actorId = actor?.userId || actor?.id || '';
+      const transaction = await this.resourceService.getTransactionById(id);
+      if (!transaction) {
+        res.status(404).json({ error: 'TRANSACTION_NOT_FOUND', message: 'Transaction not found' });
+        return;
+      }
+      const resource = await this.resourceService.getById(transaction.resource_id);
+      const resourceUsers = typeof resource?.users === 'string'
+        ? JSON.parse(resource.users || '[]')
+        : resource?.users || [];
+      const isProvider = Array.isArray(resourceUsers) && resourceUsers.some((member: any) =>
+        String(member?.userId || member?.user_id || '') === String(actorId) && String(member?.role || '').toLowerCase() === 'provider'
+      );
+      if (!resource || (!permissionService.canManageResourceUsers(actor, resource) && !isProvider)) {
+        res.status(403).json({ error: 'FORBIDDEN', message: 'Only resource managers can update transaction history' });
+        return;
+      }
+      if (req.body?.action === 'update_group_cell') {
+        if (req.body.sold_quantity === undefined && req.body.reserved_quantity === undefined && req.body.notes === undefined) {
+          res.status(400).json({ error: 'INVALID_GROUP_UPDATE', message: 'Provide one transaction history cell to update' });
+          return;
+        }
+        const result = await this.resourceService.updateTransactionGroupAmounts(
+          id,
+          req.body.sold_quantity === undefined ? undefined : Number(req.body.sold_quantity),
+          req.body.reserved_quantity === undefined ? undefined : Number(req.body.reserved_quantity),
+          req.body.notes
+        );
+        if (!result) {
+          res.status(404).json({ error: 'TRANSACTION_NOT_FOUND', message: 'Transaction not found' });
+          return;
+        }
+        res.json(result);
+        return;
+      }
+      const result = await this.resourceService.updateTransaction(id, req.body);
+      if (!result) {
+        res.status(404).json({ error: 'TRANSACTION_NOT_FOUND', message: 'Transaction not found' });
+        return;
+      }
+      res.json(result);
+    } catch (error: any) {
+      if (error.message === 'Only resource managers can delete transaction history') {
+        res.status(403).json({ error: 'FORBIDDEN', message: error.message });
+        return;
+      }
+      if (error.message === 'The listing does not have enough available items for this sale') {
+        res.status(400).json({ error: 'UNAVAILABLE', message: error.message });
+        return;
+      }
+      if (error.message === 'Cannot add an amount to a group with no transactions of that status') {
+        res.status(400).json({ error: 'INVALID_GROUP_TOTAL', message: error.message });
+        return;
+      }
+      if (error.message === 'The total must be at least the number of transactions in this group') {
+        res.status(400).json({ error: 'INVALID_GROUP_TOTAL', message: error.message });
+        return;
+      }
+      if (error.message === 'Use transaction deletion to remove the last amount from a group') {
+        res.status(400).json({ error: 'INVALID_GROUP_TOTAL', message: error.message });
+        return;
+      }
+      next(error);
+    }
+  }
+
+  async getTransactions(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id: resourceId } = req.params;
+      const filters: any = req.query;
+
+      const transactions = await this.resourceService.getTransactions({
+        ...filters,
+        resource_id: resourceId
+      });
+
+      res.json({ data: transactions });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async deleteTransaction(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const actor = (req as any).user;
+      const result = await this.resourceService.deleteTransaction(
+        req.params.id,
+        actor?.userId,
+        String(actor?.role || '').toLowerCase() === 'admin'
+      );
+      if (!result) {
+        res.status(404).json({ error: 'TRANSACTION_NOT_FOUND', message: 'Transaction not found' });
+        return;
+      }
+      res.json(result);
+    } catch (error: any) {
+      if (error.message === 'Only resource managers can delete transaction history') {
+        res.status(403).json({ error: 'FORBIDDEN', message: error.message });
+        return;
+      }
+      next(error);
+    }
+  }
+
+  async getMarketplaceListings(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const filters: any = req.query;
+      const listings = await this.resourceService.getMarketplaceListings(filters);
+      res.json({ data: listings });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getMyTransactions(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const userId = (req as any).user?.userId;
+      const filters: any = req.query;
+
+      const asSeller = await this.resourceService.getTransactions({ ...filters, seller_id: userId });
+      const asBuyer = await this.resourceService.getTransactions({ ...filters, buyer_id: userId });
+
+      const all = [...asSeller, ...asBuyer].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+      res.json({ data: all });
+    } catch (error) {
+      next(error);
+    }
+  }
+}
+
+export default new ResourceController();

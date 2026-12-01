@@ -1,0 +1,84 @@
+import Joi from 'joi';
+
+export const registerSchema = Joi.object({
+  email: Joi.string().email().optional().messages({
+    'string.email': 'Please provide a valid email address'
+  }),
+  phone: Joi.string().optional().messages({
+    'string.pattern.base': 'Invalid phone number format'
+  }),
+  password: Joi.string()
+    .min(8)
+    .pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*(),.?":{}|<>])/)
+    .required()
+    .messages({
+      'string.min': 'Password must be at least 8 characters long',
+      'string.pattern.base': 'Password must contain uppercase, lowercase, number, and special character',
+      'any.required': 'Password is required'
+    }),
+  username: Joi.string().alphanum().min(3).max(30).optional().messages({
+    'string.alphanum': 'Username must contain only alphanumeric characters',
+    'string.min': 'Username must be at least 3 characters long',
+    'string.max': 'Username must not exceed 30 characters'
+  }),
+  name: Joi.string().min(2).max(100).optional().messages({
+    'string.min': 'Name must be at least 2 characters long',
+    'string.max': 'Name must not exceed 100 characters'
+  }),
+  firstName: Joi.string().min(1).max(50).optional(),
+  lastName: Joi.string().min(1).max(50).optional(),
+  type: Joi.string().valid('individual', 'legal').default('individual').messages({
+    'any.only': 'Type must be either individual or legal'
+  }),
+  role: Joi.string().optional(),
+  captchaId: process.env.NODE_ENV === 'development' ? Joi.string().optional() : Joi.string().required().messages({ 'any.required': 'CAPTCHA is required' }),
+  captchaCode: process.env.NODE_ENV === 'development' ? Joi.string().optional() : Joi.string().required().messages({ 'any.required': 'CAPTCHA code is required' })
+}).or('email', 'phone').messages({
+  'object.missing': 'Email or phone is required'
+});
+
+// Frontend (and legacy a1-backend) send { user, password } where user may be
+// email, username, or phone. Also accept { email, password } for newer clients.
+export const loginSchema = Joi.object({
+  user: Joi.string().trim().min(1).optional().messages({
+    'string.min': 'User identifier is required'
+  }),
+  email: Joi.string().trim().min(1).optional().allow('', null).messages({
+    'string.min': 'Email is required'
+  }),
+  password: Joi.string().required().messages({
+    'any.required': 'Password is required'
+  }),
+  mfaToken: Joi.string().length(6).optional().messages({
+    'string.length': 'MFA token must be 6 digits'
+  }),
+  captchaId: process.env.NODE_ENV === 'development' ? Joi.string().optional() : Joi.string().required().messages({ 'any.required': 'CAPTCHA is required' }),
+  captchaCode: process.env.NODE_ENV === 'development' ? Joi.string().optional() : Joi.string().required().messages({ 'any.required': 'CAPTCHA code is required' })
+}).or('user', 'email').messages({
+  'object.missing': 'Email, username or phone is required'
+});
+
+export const refreshTokenSchema = Joi.object({
+  refreshToken: Joi.string().optional(),
+  refresh_token: Joi.string().optional()
+}).or('refreshToken', 'refresh_token').messages({
+  'object.missing': 'Refresh token is required'
+});
+
+export const mfaVerifySchema = Joi.object({
+  token: Joi.string().length(6).required().messages({
+    'string.length': 'MFA token must be 6 digits',
+    'any.required': 'MFA token is required'
+  })
+});
+
+export const forgotPasswordSchema = Joi.object({
+  email: Joi.string().email().optional().messages({
+    'string.email': 'Please provide a valid email address'
+  }),
+  phone: Joi.string().optional(),
+  captchaId: process.env.NODE_ENV === 'development' ? Joi.string().optional() : Joi.string().required().messages({ 'any.required': 'CAPTCHA is required' }),
+  captchaCode: process.env.NODE_ENV === 'development' ? Joi.string().optional() : Joi.string().required().messages({ 'any.required': 'CAPTCHA code is required' })
+}).or('email', 'phone').messages({
+  'object.missing': 'Email or phone is required'
+});

@@ -1,0 +1,49 @@
+{
+  "name": "notifications-service",
+  "version": "1.0.0",
+  "description": "A1 Platform Notifications Service - Inbox and network notifications",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "powershell -ExecutionPolicy Bypass -File \"..\\..\\scripts\\kill-port.ps1\" -Port 3006 && set \"DOTENV_CONFIG_PATH=..\\..\\.env\" && tsx --watch -r dotenv/config -r tsconfig-paths/register src/index.ts",
+    "dev:stable": "powershell -ExecutionPolicy Bypass -File \"..\\..\\scripts\\kill-port.ps1\" -Port 3006 && set \"DOTENV_CONFIG_PATH=..\\..\\.env\" && tsx -r dotenv/config -r tsconfig-paths/register src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "lint": "eslint src --ext .ts"
+  },
+  "keywords": [
+    "notifications",
+    "inbox",
+    "network",
+    "a1-platform"
+  ],
+  "author": "A1 Platform",
+  "license": "MIT",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "helmet": "^7.1.0",
+    "ioredis": "^5.11.1",
+    "joi": "^17.13.4",
+    "jsonwebtoken": "^9.0.3",
+    "nodemailer": "^6.9.7",
+    "pg": "^8.11.3",
+    "express-rate-limit": "^7.1.0",
+    "tsx": "^4.7.0",
+    "typescript": "^5.3.3",
+    "uuid": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/express-rate-limit": "^6.0.0",
+    "@types/ioredis": "^5.0.0",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^20.10.0",
+    "@types/nodemailer": "^6.4.14",
+    "@types/uuid": "^9.0.7",
+    "tsconfig-paths": "^4.2.0",
+    "tsx": "^4.7.0",
+    "typescript": "^5.3.3"
+  }
+}

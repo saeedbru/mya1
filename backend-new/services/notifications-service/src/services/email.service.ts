@@ -1,0 +1,180 @@
+import { getDatabase } from '@shared/database/connection';
+import { i18nService } from '@shared/i18n/i18n.service';
+
+class EmailService {
+  private transporter: any = null;
+  private smtpConfig: any = null;
+
+  private async loadSmtpConfig(): Promise<any> {
+    try {
+      const result = await getDatabase().query("SELECT value FROM system_settings WHERE key = 'smtp_config' LIMIT 1");
+      if (result.rows.length > 0 && result.rows[0].value) {
+        return result.rows[0].value;
+      }
+    } catch (error) {
+      console.warn('[EmailService] Failed to load SMTP config from DB:', error);
+    }
+    return null;
+  }
+
+  private async getTransporter(): Promise<any> {
+    if (!this.transporter) {
+      const dbConfig = await this.loadSmtpConfig();
+      const host = dbConfig?.host || process.env.SMTP_HOST || process.env.EMAIL_HOST;
+      const port = parseInt(dbConfig?.port || process.env.SMTP_PORT || process.env.EMAIL_PORT || '587', 10);
+      const user = dbConfig?.user || process.env.SMTP_USER || process.env.EMAIL_USER;
+      const pass = dbConfig?.pass || process.env.SMTP_PASS || process.env.EMAIL_PASS;
+      const from = dbConfig?.from || process.env.EMAIL_FROM;
+
+      this.smtpConfig = { host, port, user, pass, from };
+
+      if (host && user && pass) {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const nodemailer = require('nodemailer');
+        this.transporter = nodemailer.createTransport({
+          host,
+          port,
+          secure: port === 465,
+          auth: { user, pass },
+        });
+      } else {
+        console.warn('[EmailService] SMTP credentials not configured. Emails will be logged only.');
+      }
+    }
+
+    return this.transporter;
+  }
+
+  async reloadSmtpConfig(): Promise<void> {
+    this.transporter = null;
+    this.smtpConfig = null;
+    await this.getTransporter();
+  }
+
+  async getSmtpConfig(): Promise<any> {
+    if (this.smtpConfig) {
+      return { ...this.smtpConfig };
+    }
+    const dbConfig = await this.loadSmtpConfig();
+    if (dbConfig) {
+      this.smtpConfig = { ...dbConfig };
+      return { ...this.smtpConfig };
+    }
+    const host = process.env.SMTP_HOST || process.env.EMAIL_HOST;
+    const port = parseInt(process.env.SMTP_PORT || process.env.EMAIL_PORT || '587', 10);
+    const user = process.env.SMTP_USER || process.env.EMAIL_USER;
+    const pass = process.env.SMTP_PASS || process.env.EMAIL_PASS;
+    const from = process.env.EMAIL_FROM;
+    this.smtpConfig = { host, port, user, pass, from };
+    return { ...this.smtpConfig };
+  }
+
+  async sendMail({ to, subject, text, html }: { to: string; subject: string; text?: string; html?: string }): Promise<void> {
+    const transporter = await this.getTransporter();
+    const from = this.smtpConfig?.from || process.env.EMAIL_FROM || 'noreply@a1platform.com';
+
+    if (!transporter) {
+      console.log(`[EmailService] Would send email to ${to}: ${subject}`);
+      return;
+    }
+
+    await transporter.sendMail({
+      from,
+      to,
+      subject,
+      text: text || html,
+      html,
+    });
+    console.log(`[EmailService] Sent email to ${to}: ${subject}`);
+  }
+
+  async sendInboxNotification(email: string, inboxItem: any): Promise<void> {
+    const message = inboxItem.message || i18nService.t('notification.inbox_message');
+    const subject = inboxItem.content_name || i18nService.t('notification.inbox_subject');
+
+    if (!(await this.getTransporter())) {
+      console.log(`[EmailService] Would send inbox notification to ${email}: ${subject}`);
+      return;
+    }
+
+    try {
+      await (await this.getTransporter()).sendMail({
+        from: this.smtpConfig?.from || process.env.EMAIL_FROM || 'noreply@a1platform.com',
+        to: email,
+        subject,
+        text: message,
+      });
+      console.log(`[EmailService] Sent inbox notification to ${email}`);
+    } catch (error) {
+      console.error('[EmailService] Failed to send inbox notification:', error);
+    }
+  }
+
+  async sendAssignmentEmail(email: string, assignment: any): Promise<void> {
+    const subject = `${i18nService.t('notification.assignment_subject')}: ${assignment.role || 'Team Member'}`;
+    const message = assignment.message || i18nService.t('notification.assignment_message');
+
+    if (!(await this.getTransporter())) {
+      console.log(`[EmailService] Would send assignment email to ${email}: ${subject}`);
+      return;
+    }
+
+    try {
+      await (await this.getTransporter()).sendMail({
+        from: this.smtpConfig?.from || process.env.EMAIL_FROM || 'noreply@a1platform.com',
+        to: email,
+        subject,
+        text: message,
+      });
+      console.log(`[EmailService] Sent assignment email to ${email}`);
+    } catch (error) {
+      console.error('[EmailService] Failed to send assignment email:', error);
+    }
+  }
+
+  async sendFollowNotification(email: string, follower: any): Promise<void> {
+    const subject = i18nService.t('notification.follower_subject');
+    const message = i18nService.t('notification.follow_message', undefined, { name: follower.name || i18nService.t('notification.someone') });
+
+    if (!(await this.getTransporter())) {
+      console.log(`[EmailService] Would send follow notification to ${email}: ${subject}`);
+      return;
+    }
+
+    try {
+      await (await this.getTransporter()).sendMail({
+        from: this.smtpConfig?.from || process.env.EMAIL_FROM || 'noreply@a1platform.com',
+        to: email,
+        subject,
+        text: message,
+      });
+      console.log(`[EmailService] Sent follow notification to ${email}`);
+    } catch (error) {
+      console.error('[EmailService] Failed to send follow notification:', error);
+    }
+  }
+
+  async sendCommentNotification(email: string, comment: any): Promise<void> {
+    const subject = i18nService.t('notification.comment_subject');
+    const message = comment.text || i18nService.t('notification.comment_message');
+
+    if (!(await this.getTransporter())) {
+      console.log(`[EmailService] Would send comment notification to ${email}: ${subject}`);
+      return;
+    }
+
+    try {
+      await (await this.getTransporter()).sendMail({
+        from: this.smtpConfig?.from || process.env.EMAIL_FROM || 'noreply@a1platform.com',
+        to: email,
+        subject,
+        text: message,
+      });
+      console.log(`[EmailService] Sent comment notification to ${email}`);
+    } catch (error) {
+      console.error('[EmailService] Failed to send comment notification:', error);
+    }
+  }
+}
+
+export default new EmailService();

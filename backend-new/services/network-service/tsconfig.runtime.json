@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@shared/*": ["./dist/shared/*"],
+      "@auth/*": ["./dist/services/auth-service/src/*"],
+      "@core/*": ["./dist/services/core-api/src/*"],
+      "@media/*": ["./dist/services/media-service/src/*"]
+    }
+  }
+}

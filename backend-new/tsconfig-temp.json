@@ -1,0 +1,15 @@
+﻿{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@shared/*": ["./shared/dist/*"],
+      "@core/*": ["./services/core-api/dist/src/*"],
+      "@auth/*": ["./services/auth-service/dist/src/*"],
+      "@media/*": ["./services/media-service/dist/src/*"],
+      "@messaging/*": ["./services/messaging-service/dist/src/*"],
+      "@search/*": ["./services/search-service/dist/src/*"],
+      "@notifications/*": ["./services/notifications-service/dist/src/*"],
+      "@network/*": ["./services/network-service/dist/src/*"]
+    }
+  }
+}

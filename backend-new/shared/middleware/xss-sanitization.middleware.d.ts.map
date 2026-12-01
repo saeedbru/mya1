@@ -1,0 +1,1 @@
+{"version":3,"file":"xss-sanitization.middleware.d.ts","sourceRoot":"","sources":["xss-sanitization.middleware.ts"],"names":[],"mappings":"AAAA,OAAO,EAAE,OAAO,EAAE,QAAQ,EAAE,YAAY,EAAE,MAAM,SAAS,CAAC;AAO1D,QAAA,MAAM,yBAAyB,GAAI,KAAK,OAAO,EAAE,MAAM,QAAQ,EAAE,MAAM,YAAY,KAAG,IAKrF,CAAC;AAwBF,eAAe,yBAAyB,CAAC"}

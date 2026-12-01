@@ -1,0 +1,9 @@
+node_modules
+dist
+.vscode
+.idea
+*.log
+test-results
+tsc_out*.txt
+vite.config.ts.timestamp-*.mjs
+.dockerignore

@@ -1,0 +1,15 @@
+environment  = "staging"
+aws_region   = "us-east-1"
+
+db_instance_class        = "db.t3.micro"
+db_allocated_storage     = 20
+db_max_allocated_storage = 100
+
+redis_node_type    = "cache.t3.micro"
+redis_cluster_size = 1
+
+ecr_repository_url = "123456789012.dkr.ecr.us-east-1.amazonaws.com/a1-platform"
+
+alert_email = "staging-alerts@a1platform.com"
+
+cors_origin = "https://staging.a1platform.com"

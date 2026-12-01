@@ -1,0 +1,16 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": ".",
+    "baseUrl": ".",
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "noEmitOnError": false,
+    "paths": {
+      "@shared/*": ["./*"]
+    }
+  },
+  "include": ["index.ts", "src/**/*", "events/**/*", "services/**/*", "middleware/**/*", "database/**/*"],
+  "exclude": ["node_modules", "dist", "database/seeds/*", "database/migrate.ts"]
+}
