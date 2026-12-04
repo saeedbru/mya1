@@ -7,14 +7,10 @@ services:
     restart: unless-stopped
     env_file:
       - ../../backend-new/.env.prod
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:-a1platform}
-      POSTGRES_USER: ${POSTGRES_USER:-user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-user} -d ${POSTGRES_DB:-a1platform}"]
+      test: ["CMD-SHELL", "pg_isready -U user -d a1platform"]
       interval: 10s
       timeout: 5s
       retries: 15
@@ -54,12 +50,13 @@ services:
   api-gateway:
     build:
       context: ../../backend-new
-      dockerfile: api-gateway/Dockerfile
-    image: a1-api-gateway
+      dockerfile: Dockerfile.backend
+    image: a1-backend
     container_name: a1-api-gateway
     restart: unless-stopped
     env_file:
       - ../../backend-new/.env.prod
+    command: ["node_modules/.bin/tsx", "api-gateway/src/index.ts"]
     volumes:
       - uploads:/uploads
     depends_on:
@@ -75,12 +72,13 @@ services:
   auth-service:
     build:
       context: ../../backend-new
-      dockerfile: services/auth-service/Dockerfile
-    image: a1-auth-service
+      dockerfile: Dockerfile.backend
+    image: a1-backend
     container_name: a1-auth-service
     restart: unless-stopped
     env_file:
       - ../../backend-new/.env.prod
+    command: ["node_modules/.bin/tsx", "services/auth-service/src/index.ts"]
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -94,12 +92,13 @@ services:
   core-api:
     build:
       context: ../../backend-new
-      dockerfile: services/core-api/Dockerfile
-    image: a1-core-api
+      dockerfile: Dockerfile.backend
+    image: a1-backend
     container_name: a1-core-api
     restart: unless-stopped
     env_file:
       - ../../backend-new/.env.prod
+    command: ["node_modules/.bin/tsx", "services/core-api/src/index.ts"]
     volumes:
       - uploads:/uploads
     depends_on:
@@ -115,12 +114,13 @@ services:
   media-service:
     build:
       context: ../../backend-new
-      dockerfile: services/media-service/Dockerfile
-    image: a1-media-service
+      dockerfile: Dockerfile.backend
+    image: a1-backend
     container_name: a1-media-service
     restart: unless-stopped
     env_file:
       - ../../backend-new/.env.prod
+    command: ["node_modules/.bin/tsx", "services/media-service/src/index.ts"]
     volumes:
       - uploads:/uploads
     depends_on:
@@ -136,12 +136,13 @@ services:
   messaging-service:
     build:
       context: ../../backend-new
-      dockerfile: services/messaging-service/Dockerfile
-    image: a1-messaging-service
+      dockerfile: Dockerfile.backend
+    image: a1-backend
     container_name: a1-messaging-service
     restart: unless-stopped
     env_file:
       - ../../backend-new/.env.prod
+    command: ["node_modules/.bin/tsx", "services/messaging-service/src/index.ts"]
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -155,12 +156,13 @@ services:
   search-service:
     build:
       context: ../../backend-new
-      dockerfile: services/search-service/Dockerfile
-    image: a1-search-service
+      dockerfile: Dockerfile.backend
+    image: a1-backend
     container_name: a1-search-service
     restart: unless-stopped
     env_file:
       - ../../backend-new/.env.prod
+    command: ["node_modules/.bin/tsx", "services/search-service/src/index.ts"]
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -174,12 +176,13 @@ services:
   notifications-service:
     build:
       context: ../../backend-new
-      dockerfile: services/notifications-service/Dockerfile
-    image: a1-notifications-service
+      dockerfile: Dockerfile.backend
+    image: a1-backend
     container_name: a1-notifications-service
     restart: unless-stopped
     env_file:
       - ../../backend-new/.env.prod
+    command: ["node_modules/.bin/tsx", "services/notifications-service/src/index.ts"]
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -193,12 +196,13 @@ services:
   network-service:
     build:
       context: ../../backend-new
-      dockerfile: services/network-service/Dockerfile
-    image: a1-network-service
+      dockerfile: Dockerfile.backend
+    image: a1-backend
     container_name: a1-network-service
     restart: unless-stopped
     env_file:
       - ../../backend-new/.env.prod
+    command: ["node_modules/.bin/tsx", "services/network-service/src/index.ts"]
     depends_on:
       migrate:
         condition: service_completed_successfully

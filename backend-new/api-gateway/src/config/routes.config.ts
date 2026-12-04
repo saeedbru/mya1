@@ -270,6 +270,13 @@ export const routes: Route[] = [
     authenticated: true
   },
   {
+    path: '/api/v1/admin/login-logs',
+    method: 'GET',
+    targetService: 'auth-service',
+    targetPath: '/auth/admin/login-logs',
+    authenticated: true
+  },
+  {
     path: '/api/v1/admin/sms/send',
     method: 'POST',
     targetService: 'auth-service',

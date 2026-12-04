@@ -49,6 +49,7 @@ router.delete('/users/:id', authMiddleware.authenticate(), authController.delete
 router.patch('/users/:id/role', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.updateUserRole.bind(authController));
 router.post('/users/:id/password', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.resetUserPassword.bind(authController));
 router.post('/users', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.createUser.bind(authController));
+router.get('/admin/login-logs', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.getLoginLogs.bind(authController));
 router.post('/admin/sms/send', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.adminSendSms.bind(authController));
 router.get('/admin/sms/config', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.getSmsConfig.bind(authController));
 router.post('/admin/sms/config', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.setSmsConfig.bind(authController));

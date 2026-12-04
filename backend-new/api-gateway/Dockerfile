@@ -12,7 +12,7 @@ RUN npm install
 
 COPY ./api-gateway ./api-gateway
 
-RUN npm run build --workspace shared && npm run build --workspaces --if-present || true
+RUN npm run build --workspace shared || true; npm run build --workspace api-gateway || true
 
 FROM node:20-alpine AS runner
 
@@ -35,6 +35,6 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD node -e "require('http').get('http://localhost:3000/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"
 
-CMD ["node", "-r", "tsconfig-paths/register", "dist/index.js"]
+CMD ["node", "-r", "tsconfig-paths/register", "dist/src/index.js"]
 
 

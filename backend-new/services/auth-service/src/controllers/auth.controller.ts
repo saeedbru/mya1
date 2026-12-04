@@ -1226,6 +1226,38 @@ class AuthController {
     }
   }
 
+  async getLoginLogs(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const page = Math.max(1, parseInt(req.query.page as string || '1', 10));
+      const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string || '20', 10)));
+      const search = req.query.search as string | undefined;
+      const status = req.query.status as string | undefined;
+      const startDate = req.query.startDate as string | undefined;
+      const endDate = req.query.endDate as string | undefined;
+
+      const result = await this.sessionService.getAllSessions({
+        page,
+        limit,
+        search,
+        status,
+        startDate,
+        endDate,
+      });
+
+      res.json({
+        data: result.sessions,
+        pagination: {
+          page,
+          limit,
+          total: result.total,
+          totalPages: Math.ceil(result.total / limit),
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async createUser(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { email, password, name, username, role, phone } = req.body || {};

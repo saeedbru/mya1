@@ -33,6 +33,35 @@ export interface AdminSlide {
   createdAt: string;
 }
 
+export interface LoginLog {
+  id: string;
+  user_id: string;
+  email: string;
+  username: string;
+  name: string;
+  role: string;
+  token_hash: string;
+  refresh_token_hash?: string;
+  user_agent?: string;
+  ip_address?: string;
+  device_fingerprint?: string;
+  expires_at: string;
+  last_used_at: string;
+  revoked_at?: string;
+  revoked_reason?: string;
+  created_at: string;
+}
+
+export interface LoginLogsResponse {
+  data: LoginLog[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
 class AdminService {
   async getDashboardStats(): Promise<DashboardStats> {
     const response = await apiClient.get('/api/v1/admin/stats');
@@ -141,6 +170,19 @@ class AdminService {
 
   async setSmtpConfig(data: { host: string; port: number; user: string; pass: string; from: string }): Promise<any> {
     const response = await apiClient.post('/api/v1/admin/email/smtp', data);
+    return response.data;
+  }
+
+  async getLoginLogs(params: { page?: number; limit?: number; search?: string; status?: string; startDate?: string; endDate?: string }): Promise<LoginLogsResponse> {
+    const queryParams = new URLSearchParams();
+    if (params.page) queryParams.append('page', params.page.toString());
+    if (params.limit) queryParams.append('limit', params.limit.toString());
+    if (params.search) queryParams.append('search', params.search);
+    if (params.status) queryParams.append('status', params.status);
+    if (params.startDate) queryParams.append('startDate', params.startDate);
+    if (params.endDate) queryParams.append('endDate', params.endDate);
+
+    const response = await apiClient.get(`/api/v1/admin/login-logs?${queryParams.toString()}`);
     return response.data;
   }
 }

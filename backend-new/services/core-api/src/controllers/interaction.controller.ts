@@ -779,8 +779,8 @@ class PostController {
         const limitOffsetIndex = params.length + 1;
         const query = `
           SELECT p.*, u.name as author_name, u.username as author_username, u.email as author_email, u.avatar_url as author_avatar, u.avatar_url as author_avatar_thumb, u.role as author_role,
-                 CASE WHEN l.user_id IS NOT NULL THEN true ELSE false END as isLiked,
-                 CASE WHEN b.id IS NOT NULL THEN true ELSE false END as isBookmarked
+                 CASE WHEN l.user_id IS NOT NULL THEN true ELSE false END as "isLiked",
+                 CASE WHEN b.id IS NOT NULL THEN true ELSE false END as "isBookmarked"
           FROM posts p
           LEFT JOIN users u ON p.user_id = u.id
           ${likeJoin}
@@ -813,8 +813,8 @@ class PostController {
         : `LEFT JOIN bookmarks b ON b.entity_type = 'post' AND b.entity_id = p.id AND false`;
       const result = await this.db.query(
         `SELECT p.*, u.name as author_name, u.username as author_username, u.email as author_email, u.avatar_url as author_avatar, u.avatar_url as author_avatar_thumb, u.role as author_role,
-                CASE WHEN l.user_id IS NOT NULL THEN true ELSE false END as isLiked,
-                CASE WHEN b.id IS NOT NULL THEN true ELSE false END as isBookmarked
+                CASE WHEN l.user_id IS NOT NULL THEN true ELSE false END as "isLiked",
+                CASE WHEN b.id IS NOT NULL THEN true ELSE false END as "isBookmarked"
          FROM posts p
          LEFT JOIN users u ON p.user_id = u.id
          ${likeJoin}
@@ -1180,8 +1180,8 @@ const result = await this.db.query(
         const limitOffsetIndex = params.length + 1;
         const query = `
           SELECT p.*, u.name as author_name, u.username as author_username, u.email as author_email, u.avatar_url as author_avatar, u.avatar_url as author_avatar_thumb, u.role as author_role,
-                 CASE WHEN l.user_id IS NOT NULL THEN true ELSE false END as isLiked,
-                 CASE WHEN b.id IS NOT NULL THEN true ELSE false END as isBookmarked
+                 CASE WHEN l.user_id IS NOT NULL THEN true ELSE false END as "isLiked",
+                 CASE WHEN b.id IS NOT NULL THEN true ELSE false END as "isBookmarked"
           FROM posts p
           LEFT JOIN users u ON p.user_id = u.id
           ${likeJoin}
@@ -1321,7 +1321,7 @@ const result = await this.db.query(
                 u.avatar_url as author_avatar,
                 u.avatar_url as author_avatar_thumb,
                 u.role as author_role,
-                CASE WHEN l.user_id IS NOT NULL THEN true ELSE false END as isLiked
+                CASE WHEN l.user_id IS NOT NULL THEN true ELSE false END as "isLiked"
          FROM posts p
          LEFT JOIN users u ON p.user_id = u.id
          ${likeJoin}
@@ -1390,7 +1390,7 @@ const result = await this.db.query(
 
       const result = await this.db.query(
         `SELECT p.*, u.name as author_name, u.username as author_username, u.email as author_email, u.avatar_url as author_avatar, u.avatar_url as author_avatar_thumb, u.role as author_role,
-                CASE WHEN l.user_id IS NOT NULL THEN true ELSE false END as isLiked
+                CASE WHEN l.user_id IS NOT NULL THEN true ELSE false END as "isLiked"
          FROM posts p
          LEFT JOIN users u ON p.user_id = u.id
          LEFT JOIN likes l ON l.entity_type = 'post' AND l.entity_id = p.id AND l.user_id = $1
@@ -1444,7 +1444,7 @@ const result = await this.db.query(
         : `LEFT JOIN likes l ON l.entity_type = 'post' AND l.entity_id = p.id AND false`;
       const result = await this.db.query(
         `SELECT p.*, u.name as author_name, u.username as author_username, u.email as author_email, u.avatar_url as author_avatar, u.avatar_url as author_avatar_thumb, u.role as author_role,
-                CASE WHEN l.user_id IS NOT NULL THEN true ELSE false END as isLiked
+                CASE WHEN l.user_id IS NOT NULL THEN true ELSE false END as "isLiked"
          FROM posts p
          LEFT JOIN users u ON p.user_id = u.id
          ${likeJoin}

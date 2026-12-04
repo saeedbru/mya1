@@ -58,6 +58,11 @@ const ensureDir = (dir: string) => {
 };
 
 ensureDir(uploadsRoot);
+ensureDir(path.resolve(uploadsRoot, 'logos'));
+ensureDir(path.resolve(uploadsRoot, 'ads'));
+ensureDir(path.resolve(uploadsRoot, 'slideshows'));
+ensureDir(path.resolve(uploadsRoot, 'posts/temp'));
+ensureDir(path.resolve(uploadsRoot, 'documents'));
 
 const createUserDocumentsMulter = () => {
   return multer({

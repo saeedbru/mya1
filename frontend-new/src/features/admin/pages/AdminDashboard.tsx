@@ -270,6 +270,29 @@ const AdminDashboard: React.FC = () => {
               </CardContent>
             </Card>
           </Grid>
+
+          <Grid item xs={12} md={6}>
+            <Card sx={{ height: '100%' }}>
+              <CardContent>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: { xs: 1.5, sm: 2 } }}>
+                  <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' }, fontWeight: 600 }}>
+                    {t('admin_login_logs') || 'Login Logs'}
+                  </Typography>
+                </Box>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: { xs: 1.5, sm: 2 } }}>
+                  {t('admin_login_logs_desc') || 'Monitor user login sessions and activity'}
+                </Typography>
+                <Button
+                  variant="contained"
+                  onClick={() => navigate('/admin/login-logs')}
+                  fullWidth
+                  sx={{ textTransform: 'none' }}
+                >
+                  {t('admin_login_logs') || 'Login Logs'}
+                </Button>
+              </CardContent>
+            </Card>
+          </Grid>
         </Grid>
       </Box>
     </Container>

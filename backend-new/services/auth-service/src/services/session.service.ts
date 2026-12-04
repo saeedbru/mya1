@@ -160,6 +160,77 @@ class SessionService {
 
     return parseInt(result.rows[0].count, 10);
   }
+
+  async getAllSessions(params: {
+    page: number;
+    limit: number;
+    search?: string;
+    status?: string;
+    startDate?: string;
+    endDate?: string;
+  }): Promise<{ sessions: Session[]; total: number }> {
+    const { page, limit, search, status, startDate, endDate } = params;
+    const offset = (page - 1) * limit;
+
+    const conditions: string[] = [];
+    const queryParams: any[] = [];
+    let paramIndex = 1;
+
+    if (search) {
+      conditions.push(`(
+        u.email ILIKE $${paramIndex} OR 
+        u.username ILIKE $${paramIndex} OR 
+        u.name ILIKE $${paramIndex} OR
+        s.ip_address ILIKE $${paramIndex}
+      )`);
+      queryParams.push(`%${search}%`);
+      paramIndex++;
+    }
+
+    if (status === 'active') {
+      conditions.push(`s.revoked_at IS NULL AND s.expires_at > NOW()`);
+    } else if (status === 'revoked') {
+      conditions.push(`s.revoked_at IS NOT NULL`);
+    } else if (status === 'expired') {
+      conditions.push(`s.expires_at <= NOW()`);
+    }
+
+    if (startDate) {
+      conditions.push(`s.created_at >= $${paramIndex}`);
+      queryParams.push(startDate);
+      paramIndex++;
+    }
+
+    if (endDate) {
+      conditions.push(`s.created_at <= $${paramIndex}`);
+      queryParams.push(endDate);
+      paramIndex++;
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const countQuery = `
+      SELECT COUNT(*) as count 
+      FROM sessions s
+      JOIN users u ON u.id = s.user_id
+      ${whereClause}
+    `;
+    const countResult = await this.db.query(countQuery, queryParams);
+    const total = parseInt(countResult.rows[0].count, 10);
+
+    const dataQuery = `
+      SELECT s.*, u.email, u.username, u.name, u.role
+      FROM sessions s
+      JOIN users u ON u.id = s.user_id
+      ${whereClause}
+      ORDER BY s.created_at DESC
+      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+    `;
+    queryParams.push(limit, offset);
+    const dataResult = await this.db.query(dataQuery, queryParams);
+
+    return { sessions: dataResult.rows, total };
+  }
 }
 
 export default SessionService;
