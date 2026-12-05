@@ -33,6 +33,7 @@ const AdminUsers = lazy(() => import('./features/admin/pages/AdminUsers'));
 const AdminSmsPage = lazy(() => import('./features/admin/pages/AdminSmsPage'));
 const AdminEmailPage = lazy(() => import('./features/admin/pages/AdminEmailPage'));
 const AdminLoginLogs = lazy(() => import('./features/admin/pages/AdminLoginLogs'));
+const AdminGuestSessions = lazy(() => import('./features/admin/pages/AdminGuestSessions'));
 
 // Lazy-loaded feature components
 const Settings = lazy(() => import('./features/users/components/Settings')); 
@@ -240,6 +241,13 @@ function App() {
                   <ProtectedRoute requiredRoles={['admin']}>
                     <Suspense fallback={<SuspenseLoader />}>
                       <AdminLoginLogs />
+                    </Suspense>
+                  </ProtectedRoute>
+                } />
+                <Route path="/admin/guest-sessions" element={
+                  <ProtectedRoute requiredRoles={['admin']}>
+                    <Suspense fallback={<SuspenseLoader />}>
+                      <AdminGuestSessions />
                     </Suspense>
                   </ProtectedRoute>
                 } />

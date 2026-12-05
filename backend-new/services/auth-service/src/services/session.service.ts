@@ -181,7 +181,7 @@ class SessionService {
         u.email ILIKE $${paramIndex} OR 
         u.username ILIKE $${paramIndex} OR 
         u.name ILIKE $${paramIndex} OR
-        s.ip_address::text ILIKE $${paramIndex}
+        COALESCE(s.ip_address::text, '') ILIKE $${paramIndex}
       )`);
       queryParams.push(`%${search}%`);
       paramIndex++;

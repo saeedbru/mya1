@@ -764,7 +764,11 @@ class ProjectService {
     const deleted = !!result.rowCount && result.rowCount > 0;
 
     if (deleted) {
-      await this.smartPostService.deleteEntityPosts('project_deleted', id);
+      try {
+        await this.smartPostService.deleteEntityPosts('project_deleted', id);
+      } catch (e) {
+        console.error('Failed to delete entity posts for project:', e);
+      }
       try {
          await planService.decrementUsage(existing.creatorId, 'project');
       } catch (planError) {

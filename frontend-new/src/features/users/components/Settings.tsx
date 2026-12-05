@@ -873,29 +873,50 @@ const Settings: React.FC = () => {
                        </CardContent>
                      </Card>
                    </Grid>
-                   <Grid item xs={12} md={6}>
-                     <Card>
-                       <CardContent>
-                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                           <Typography variant="h6" gutterBottom={false}>
-                             {t('admin_login_logs') || 'Login Logs'}
-                           </Typography>
-                         </Box>
-                         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                           {t('admin_login_logs_desc') || 'View and monitor user login sessions and activity'}
-                         </Typography>
-                         <Button
-                           variant="contained"
-                           onClick={() => navigate('/admin/login-logs')}
-                           fullWidth
-                         >
-                           {t('admin_login_logs') || 'Login Logs'}
-                         </Button>
-                       </CardContent>
-                     </Card>
-                   </Grid>
-                   <Grid item xs={12} md={6}>
-                       <Card>
+                    <Grid item xs={12} md={6}>
+                      <Card>
+                        <CardContent>
+                          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+                            <Typography variant="h6" gutterBottom={false}>
+                              {t('admin_login_logs') || 'Login Logs'}
+                            </Typography>
+                          </Box>
+                          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                            {t('admin_login_logs_desc') || 'View and monitor user login sessions and activity'}
+                          </Typography>
+                          <Button
+                            variant="contained"
+                            onClick={() => navigate('/admin/login-logs')}
+                            fullWidth
+                          >
+                            {t('admin_login_logs') || 'Login Logs'}
+                          </Button>
+                        </CardContent>
+                      </Card>
+                    </Grid>
+                    <Grid item xs={12} md={6}>
+                      <Card>
+                        <CardContent>
+                          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+                            <Typography variant="h6" gutterBottom={false}>
+                              {t('admin_guest_sessions') || 'Guest Sessions'}
+                            </Typography>
+                          </Box>
+                          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                            {t('admin_guest_sessions_desc') || 'Monitor anonymous/guest user visits and sessions'}
+                          </Typography>
+                          <Button
+                            variant="contained"
+                            onClick={() => navigate('/admin/guest-sessions')}
+                            fullWidth
+                          >
+                            {t('admin_guest_sessions') || 'Guest Sessions'}
+                          </Button>
+                        </CardContent>
+                      </Card>
+                    </Grid>
+                    <Grid item xs={12} md={6}>
+                        <Card>
                          <CardContent>
                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                              <Typography variant="h6" gutterBottom={false}>

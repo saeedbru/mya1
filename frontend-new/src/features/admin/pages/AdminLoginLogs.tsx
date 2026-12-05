@@ -27,6 +27,7 @@ import {
   MenuItem,
   FormControl,
   Select,
+  SelectChangeEvent,
   Tooltip,
 } from '@mui/material';
 import {
@@ -148,8 +149,8 @@ const AdminLoginLogs: React.FC = () => {
     setSearchQuery(event.target.value);
   };
 
-  const handleStatusChange = (event: React.ChangeEvent<{ value: unknown }>) => {
-    setStatusFilter(event.target.value as string);
+  const handleStatusChange = (event: SelectChangeEvent<string>) => {
+    setStatusFilter(event.target.value);
   };
 
   const handleStartDateChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -227,7 +228,7 @@ const AdminLoginLogs: React.FC = () => {
               inputProps={{ autoComplete: 'off' }}
             />
             <FormControl size="small" sx={{ minWidth: 150 }}>
-              <Select value={statusFilter} onChange={handleStatusChange} label="Status" displayEmpty>
+              <Select value={statusFilter} onChange={handleStatusChange} label={t('admin_login_logs_status') || 'Status'} displayEmpty>
                 {statusOptions.map((option) => (
                   <MenuItem key={option.value} value={option.value}>
                     {t(`admin_login_logs_status_${option.value}`) || option.label}
@@ -456,7 +457,10 @@ const AdminLoginLogs: React.FC = () => {
             onPageChange={handleChangePage}
             onRowsPerPageChange={handleChangeRowsPerPage}
             labelRowsPerPage={t('rows_per_page') || 'Rows per page'}
-            labelDisplayedRows={(from, to, count) => `${from}–${to} ${t('of') || 'of'} ${count !== -1 ? count : `${to}+`}`}
+            labelDisplayedRows={(paginationInfo) => {
+              const { from, to, count } = paginationInfo;
+              return `${from}–${to} ${t('of') || 'of'} ${count !== -1 ? count : `${to}+`}`;
+            }}
           />
         </Paper>
       </Box>

@@ -62,6 +62,37 @@ export interface LoginLogsResponse {
   };
 }
 
+export interface GuestSession {
+  id: string;
+  session_id: string;
+  device_fingerprint?: string;
+  ip_address?: string;
+  user_agent?: string;
+  referrer?: string;
+  landing_page: string;
+  current_page: string;
+  country_code?: string;
+  city?: string;
+  first_visit: string;
+  last_activity: string;
+  expires_at: string;
+  page_views: number;
+  is_bounce: boolean;
+  status: 'active' | 'expired' | 'converted';
+  converted_user_id?: string;
+  converted_at?: string;
+}
+
+export interface GuestSessionsResponse {
+  data: GuestSession[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
 class AdminService {
   async getDashboardStats(): Promise<DashboardStats> {
     const response = await apiClient.get('/api/v1/admin/stats');
@@ -183,6 +214,19 @@ class AdminService {
     if (params.endDate) queryParams.append('endDate', params.endDate);
 
     const response = await apiClient.get(`/api/v1/admin/login-logs?${queryParams.toString()}`);
+    return response.data;
+  }
+
+  async getGuestSessions(params: { page?: number; limit?: number; search?: string; status?: string; startDate?: string; endDate?: string }): Promise<GuestSessionsResponse> {
+    const queryParams = new URLSearchParams();
+    if (params.page) queryParams.append('page', params.page.toString());
+    if (params.limit) queryParams.append('limit', params.limit.toString());
+    if (params.search) queryParams.append('search', params.search);
+    if (params.status) queryParams.append('status', params.status);
+    if (params.startDate) queryParams.append('startDate', params.startDate);
+    if (params.endDate) queryParams.append('endDate', params.endDate);
+
+    const response = await apiClient.get(`/api/v1/admin/guest-sessions?${queryParams.toString()}`);
     return response.data;
   }
 }
