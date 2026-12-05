@@ -96,6 +96,10 @@ const getDeviceIcon = (userAgent?: string) => {
 
 const AdminGuestSessions: React.FC = () => {
   const { t } = useTranslation();
+  const tl = (key: string, fallback: string) => {
+    const val = t(key);
+    return val === key ? fallback : val;
+  };
   const navigate = useNavigate();
   const { user: currentUser } = useAuth();
   const { settings } = useUserStore();
@@ -228,10 +232,10 @@ const AdminGuestSessions: React.FC = () => {
               inputProps={{ autoComplete: 'off' }}
             />
             <FormControl size="small" sx={{ minWidth: 150 }}>
-              <Select value={statusFilter} onChange={handleStatusChange} label={t('admin_guest_sessions_status') || 'Status'} displayEmpty>
+              <Select value={statusFilter} onChange={handleStatusChange} label={tl('admin_guest_sessions_status', 'Status')} displayEmpty>
                 {statusOptions.map((option) => (
                   <MenuItem key={option.value} value={option.value}>
-                    {t(`admin_guest_sessions_status_${option.value}`) || option.label}
+                    {tl(`admin_guest_sessions_status_${option.value}`, option.label)}
                   </MenuItem>
                 ))}
               </Select>
@@ -328,7 +332,7 @@ const AdminGuestSessions: React.FC = () => {
                       direction={order.key === 'status' ? order.direction : 'asc'}
                       onClick={() => handleRequestSort('status')}
                     >
-                      {t('admin_guest_sessions_status') || 'Status'}
+                      {tl('admin_guest_sessions_status', 'Status')}
                     </TableSortLabel>
                   </TableCell>
                   <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
@@ -443,7 +447,7 @@ const AdminGuestSessions: React.FC = () => {
                           )}
                         </TableCell>
                         <TableCell>
-                          <Chip label={t(`admin_guest_sessions_status_${session.status}`) || session.status} color={getStatusColor(session.status)} size="small" />
+                          <Chip label={tl(`admin_guest_sessions_status_${session.status}`, session.status)} color={getStatusColor(session.status)} size="small" />
                         </TableCell>
                         <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
                           <Typography variant="body2">

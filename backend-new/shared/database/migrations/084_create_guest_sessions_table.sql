@@ -46,12 +46,6 @@ CREATE INDEX idx_guest_sessions_last_activity ON guest_sessions(last_activity DE
 CREATE INDEX idx_guest_sessions_status ON guest_sessions(status);
 CREATE INDEX idx_guest_sessions_created ON guest_sessions(first_visit DESC);
 
--- Trigger for updated_at
-CREATE TRIGGER trigger_update_guest_sessions_updated_at
-    BEFORE UPDATE ON guest_sessions
-    FOR EACH ROW
-    EXECUTE FUNCTION update_users_updated_at();
-
 COMMENT ON TABLE guest_sessions IS 'Anonymous/guest user sessions for analytics and tracking';
 COMMENT ON COLUMN guest_sessions.session_id IS 'Client-side session identifier (cookie/localStorage)';
 COMMENT ON COLUMN guest_sessions.device_fingerprint IS 'Hashed user agent + IP for deduplication';
