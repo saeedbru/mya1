@@ -79,6 +79,10 @@ const getStatusText = (log: LoginLog) => {
 
 const AdminLoginLogs: React.FC = () => {
   const { t } = useTranslation();
+  const tl = (key: string, fallback: string) => {
+    const val = t(key);
+    return val === key ? fallback : val;
+  };
   const navigate = useNavigate();
   const { user: currentUser } = useAuth();
   const { settings } = useUserStore();
@@ -228,10 +232,10 @@ const AdminLoginLogs: React.FC = () => {
               inputProps={{ autoComplete: 'off' }}
             />
             <FormControl size="small" sx={{ minWidth: 150 }}>
-              <Select value={statusFilter} onChange={handleStatusChange} label={t('admin_login_logs_status') || 'Status'} displayEmpty>
+              <Select value={statusFilter} onChange={handleStatusChange} label={tl('admin_login_logs_status', 'Status')} displayEmpty>
                 {statusOptions.map((option) => (
                   <MenuItem key={option.value} value={option.value}>
-                    {t(`admin_login_logs_status_${option.value}`) || option.label}
+                    {tl(`admin_login_logs_status_${option.value}`, option.label)}
                   </MenuItem>
                 ))}
               </Select>
@@ -319,7 +323,7 @@ const AdminLoginLogs: React.FC = () => {
                       direction={order.key === 'status' ? order.direction : 'asc'}
                       onClick={() => handleRequestSort('status')}
                     >
-                      {t('admin_login_logs_status') || 'Status'}
+                      {tl('admin_login_logs_status', 'Status')}
                     </TableSortLabel>
                   </TableCell>
                   <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
@@ -415,7 +419,7 @@ const AdminLoginLogs: React.FC = () => {
                           </Typography>
                         </TableCell>
                         <TableCell>
-                          <Chip label={t(`admin_login_logs_status_${status}`) || status} color={getStatusColor(status)} size="small" />
+                            <Chip label={tl(`admin_login_logs_status_${status}`, status)} color={getStatusColor(status)} size="small" />
                         </TableCell>
                         <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
                           <Typography variant="body2">
