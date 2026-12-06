@@ -68,7 +68,8 @@ interface AuthContextType {
 }
 
 interface RegisterData {
-  email: string;
+  email?: string;
+  phone?: string;
   password: string;
   confirmPassword?: string;
   type: 'individual' | 'legal';
@@ -79,6 +80,8 @@ interface RegisterData {
   username?: string;
   name?: string;
   agreeToTerms?: boolean;
+  captchaId?: string;
+  captchaCode?: string;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -385,7 +388,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         return;
       }
 
-      await login(data.email, data.password);
+      if (data.email) {
+        await login(data.email, data.password);
+      }
     } catch (error) {
       console.error('Registration error:', error);
       throw new Error(getErrorMessage(error, 'Registration failed'));

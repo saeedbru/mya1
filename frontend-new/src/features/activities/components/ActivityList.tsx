@@ -3,7 +3,6 @@ import {
   AddRounded as AddRoundedIcon,
   ManageSearchRounded as ManageSearchRoundedIcon,
   Refresh as RefreshIcon,
-  MoreVert as MoreVertIcon,
   CloseRounded as CloseRoundedIcon,
   ViewModule as ViewModuleIcon,
   ViewList as ViewListIcon,
@@ -58,8 +57,6 @@ import {
   TableHead,
   TableRow,
   IconButton,
-  Menu,
-  MenuItem,
   Avatar,
   LinearProgress,
   InputAdornment,
@@ -111,7 +108,6 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
 
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid');
   const [isInitialLoading, setIsInitialLoading] = useState(true);
-  const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [selectedActivity, setSelectedActivity] = useState<Activity | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [activityToDelete, setActivityToDelete] = useState<Activity | null>(null);
@@ -401,17 +397,6 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
     }
   };
 
-  const handleMenuClick = (event: React.MouseEvent<HTMLElement>, activity: Activity) => {
-    event.stopPropagation();
-    setAnchorEl(event.currentTarget);
-    setSelectedActivity(activity);
-  };
-
-  const handleMenuClose = () => {
-    setAnchorEl(null);
-    setSelectedActivity(null);
-  };
-
   const getActivityPermissions = (activity: Activity) => {
     try {
       const token = getStoredAuthToken();
@@ -436,7 +421,6 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
   const handleDeleteClick = (activity: Activity) => {
     setActivityToDelete(activity);
     setDeleteConfirmOpen(true);
-    handleMenuClose();
   };
 
   const handleDeleteConfirm = async () => {
@@ -804,18 +788,19 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
                               {fixContent(activity.title) || '-'}
                             </Typography>
                         </Box>
-                        <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-                          <IconButton
-                            size="small"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleMenuClick(e, activity);
-                            }}
-                            sx={{ mt: -0.5, mr: -1 }}
-                          >
-                            <MoreVertIcon fontSize="small" />
-                          </IconButton>
-                        </Box>
+                         <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
+                           <IconButton
+                             size="small"
+                             onClick={(e) => {
+                               e.stopPropagation();
+                               handleDeleteClick(activity);
+                             }}
+                             color="error"
+                             sx={{ mt: -0.5, mr: -1 }}
+                           >
+                             <DeleteRoundedIcon fontSize="small" />
+                           </IconButton>
+                         </Box>
                       </Box>
                       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 2 }}>
                         {activity.type && (
@@ -917,21 +902,6 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
             </Button>
           </Box>
         )}
-
-        <Menu
-          anchorEl={anchorEl}
-          open={Boolean(anchorEl)}
-          onClose={handleMenuClose}
-          transformOrigin={{ horizontal: 'right', vertical: 'top' }}
-          anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
-        >
-          <MenuItem onClick={() => { navigate(`/activities/${selectedActivity?.id}/edit`); handleMenuClose(); }}>
-            <EditRoundedIcon sx={{ mr: 1.5, fontSize: 20 }} /> {t('activities_edit_action')}
-          </MenuItem>
-          <MenuItem onClick={() => handleDeleteClick(selectedActivity!)} sx={{ color: 'error.main' }}>
-            <DeleteRoundedIcon sx={{ mr: 1.5, fontSize: 20 }} /> {t('activities_delete_action')}
-          </MenuItem>
-        </Menu>
 
         <Dialog open={deleteConfirmOpen} onClose={handleDeleteCancel} maxWidth="xs" fullWidth>
           <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

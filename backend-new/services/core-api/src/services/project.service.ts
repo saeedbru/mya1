@@ -371,7 +371,7 @@ class ProjectService {
         category: 'team',
         assignment: {
           targetUserId: creatorId,
-          masking: 'private',
+          masking: 'public',
           createdAt: new Date().toISOString(),
         },
       });

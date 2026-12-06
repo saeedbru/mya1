@@ -373,13 +373,8 @@ const PlansPage = () => {
 
                   <Box sx={{ mb: 3 }}>
                     <Typography variant="h3" component="div" fontWeight={800} color={colors.primary} sx={{ fontSize: { xs: '2rem', md: '2.5rem' } }}>
-                      {price === 0 ? t('free') : `${formatNumber(price)}`}
+                      {t('free')}
                     </Typography>
-                    {price > 0 && (
-                      <Typography variant="caption" color="text.secondary">
-                        {t('thousand_tomans_per_month')}
-                      </Typography>
-                    )}
                   </Box>
 
                   <Divider sx={{ mb: 3 }} />

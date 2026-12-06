@@ -2616,7 +2616,7 @@ useEffect(() => {
                               </FormControl>
                             ) : (
                               <Typography variant="caption" color="text.secondary">
-                                {resource.visibility || '�'}
+                                {resource.visibility || '—'}
                               </Typography>
                             )}
                           </TableCell>
@@ -2637,7 +2637,7 @@ useEffect(() => {
                               </FormControl>
                             ) : (
                               <Typography variant="caption" color="text.secondary">
-                                {resource.status || '�'}
+                                {resource.status || '—'}
                               </Typography>
                             )}
                           </TableCell>
@@ -3299,7 +3299,7 @@ useEffect(() => {
                                     activity.planned_start_date ||
                                     '',
                                   useUserStore.getState().settings?.dateFormat
-                                ) || '�'}
+                                ) || '—'}
                               </TableCell>
                               <TableCell>
                                 {toDisplayDate(
@@ -3308,7 +3308,7 @@ useEffect(() => {
                                     activity.planned_finish_date ||
                                     '',
                                   useUserStore.getState().settings?.dateFormat
-                                ) || '�'}
+                                ) || '—'}
                               </TableCell>
                               <TableCell> {getCoordinatorDisplayName(activity)} </TableCell>
                               <TableCell>

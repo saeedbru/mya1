@@ -314,7 +314,7 @@ const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) =>
                 size="small"
                 sx={{ width: { xs: '100%', sm: 'auto' } }}
               >
-                +New Resource
+                {t('addNewResource') || '+New Resource'}
               </Button>
             )}
             <Button
@@ -411,13 +411,13 @@ const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) =>
                 ? t('resources_no_filtered_resources') || 'Try adjusting your filters to find what you are looking for.'
                 : t('resources_no_resources_description') || 'Get started by uploading your first resource.'}
             </Typography>
-            {!hasActiveFilters && !isGuest && (
-              <Button variant="contained" onClick={() => setIsAddModalOpen(true)}>
-                +New Resource
-              </Button>
-            )}
-          </Card>
-        ) : viewMode === 'list' ? (
+             {!hasActiveFilters && !isGuest && (
+               <Button variant="contained" onClick={() => setIsAddModalOpen(true)}>
+                 {t('addNewResource') || '+New Resource'}
+               </Button>
+             )}
+           </Card>
+         ) : viewMode === 'list' ? (
           isMobile ? (
             <Box sx={{ mb: 3 }}>
               {visibleResources.map((resource) => (
@@ -434,20 +434,21 @@ const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) =>
                           </Typography>
                        </Box>
                       <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-                        <IconButton
-                          size="small"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDelete(resource);
-                          }}
-                          sx={{ mt: -0.5, mr: -1 }}
-                        >
-                          <DeleteRoundedIcon fontSize="small" />
-                        </IconButton>
+                          <IconButton
+                            size="small"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDelete(resource);
+                            }}
+                            sx={{ mt: -0.5, mr: -1 }}
+                            color="error"
+                          >
+                            <DeleteRoundedIcon fontSize="small" />
+                          </IconButton>
+                        </Box>
                       </Box>
-                    </Box>
-                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
-                    </Box>
+                      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
+                      </Box>
                     <Typography variant="caption" color="text.secondary">
                       {resource.created_at ? formatDistanceToNow(new Date(resource.created_at), { addSuffix: true }) : '-'}
                     </Typography>
@@ -494,17 +495,18 @@ const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) =>
                        </TableCell>
                        <TableCell>
                         <Box sx={{ display: 'flex', gap: 0.5 }}>
-                          <IconButton
-                            size="small"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDelete(resource);
-                            }}
-                          >
-                            <DeleteRoundedIcon fontSize="small" />
-                          </IconButton>
-                        </Box>
-                      </TableCell>
+                           <IconButton
+                             size="small"
+                             onClick={(e) => {
+                               e.stopPropagation();
+                               handleDelete(resource);
+                             }}
+                             color="error"
+                           >
+                             <DeleteRoundedIcon fontSize="small" />
+                           </IconButton>
+                         </Box>
+                       </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -563,6 +565,7 @@ const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) =>
                                 handleDelete(resource);
                               }}
                               sx={{ mt: -0.5, mr: -1 }}
+                              color="error"
                             >
                               <DeleteRoundedIcon fontSize="small" />
                             </IconButton>

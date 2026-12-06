@@ -20,7 +20,7 @@ import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
 import LibraryBooksRoundedIcon from '@mui/icons-material/LibraryBooksRounded';
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
-import CloudUploadRoundedIcon from '@mui/icons-material/CloudUploadRounded';
+import CameraAltRoundedIcon from '@mui/icons-material/CameraAltRounded';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
 import MenuOpenRoundedIcon from '@mui/icons-material/MenuOpenRounded';
 import LoginRoundedIcon from '@mui/icons-material/LoginRounded';
@@ -294,15 +294,14 @@ const MainLayout: React.FC = () => {
 
           {location.pathname !== '/home' && <Footer sx={{ marginTop: 'auto' }} />}
           <ImageUploadDialog open={showImageUpload} onClose={() => setShowImageUpload(false)} />
-          {location.pathname !== '/home' && (
-            <Box
-              sx={{
-                position: 'fixed',
-                bottom: { xs: 80, sm: 88 },
-                right: { xs: 16, sm: 24, md: 32 },
-                zIndex: 1400
-              }}
-            >
+          <Box
+            sx={{
+              position: 'fixed',
+              bottom: { xs: 24, sm: 32 },
+              right: { xs: 16, sm: 24, md: 32 },
+              zIndex: 1400
+            }}
+          >
               <Tooltip title={t('upload_media') || 'Upload Media'} arrow placement="left">
                 <Fab
                   color="primary"
@@ -319,11 +318,10 @@ const MainLayout: React.FC = () => {
                     transition: 'all 0.3s'
                   }}
                 >
-                  <CloudUploadRoundedIcon sx={{ fontSize: { xs: 20, sm: 22 }, color: 'white' }} />
+                  <CameraAltRoundedIcon sx={{ fontSize: { xs: 24, sm: 26 }, color: 'white' }} />
                 </Fab>
               </Tooltip>
             </Box>
-          )}
         </Box>
 
         <Box

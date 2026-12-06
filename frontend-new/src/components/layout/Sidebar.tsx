@@ -125,12 +125,12 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
   const renderNav = (item: { to: string; label: string; icon: React.ReactNode }, badge?: number) => {
     const button = (
       <ListItemButton component={NavLink} to={item.to} sx={navItemSx} onClick={isMobile ? onClose : undefined}>
-        <ListItemIcon sx={{ minWidth: 0, mr: isCollapsed ? 0 : 1.5, justifyContent: 'center', color: 'inherit' }}>
+        <ListItemIcon sx={{ minWidth: 0, mr: isCollapsed || isRTL ? 0 : 1.5, ml: !isCollapsed && isRTL ? 2 : 0, justifyContent: 'center', color: 'inherit' }}>
           {badge !== undefined ? (
             <Badge color="error" badgeContent={badge} max={99} invisible={badge <= 0}>{item.icon}</Badge>
           ) : item.icon}
         </ListItemIcon>
-        {!isCollapsed && <ListItemText primary={item.label} primaryTypographyProps={{ fontSize: '0.9rem', noWrap: true }} />}
+        {!isCollapsed && <ListItemText sx={{ flex: '0 1 auto', textAlign: isRTL ? 'right' : 'left' }} primary={item.label} primaryTypographyProps={{ fontSize: '0.9rem', noWrap: true, textAlign: isRTL ? 'right' : 'left' }} />}
       </ListItemButton>
     );
     return (
@@ -154,8 +154,8 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
           py: 1.25,
           display: 'flex',
           flexDirection: isCollapsed ? 'row' : 'column',
-          alignItems: isCollapsed ? 'center' : 'stretch',
-          justifyContent: isCollapsed ? 'center' : 'flex-start',
+          alignItems: 'center',
+          justifyContent: 'center',
           gap: isCollapsed ? 0 : 0.5,
           cursor: isGuest ? 'default' : 'pointer',
         }}
@@ -167,16 +167,16 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
           </Tooltip>
         ) : (
           <>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexDirection: isRTL ? 'row-reverse' : 'row' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1.25, flexDirection: isRTL ? 'row-reverse' : 'row' }}>
               {!isRTL ? (
                 <UserAvatar user={sidebarAvatarUser} size={36} sx={{ fontSize: '0.9rem', flexShrink: 0 }} isGuest={isGuest} />
               ) : null}
-              <Box sx={{ minWidth: 0, flex: 1 }}>
+              <Box sx={{ minWidth: 0, flex: '0 1 auto', textAlign: 'center' }}>
                 <Typography variant="subtitle2" sx={{ fontWeight: 600, lineHeight: 1.2, fontSize: '0.85rem' }} noWrap>{displayName}</Typography>
-                {!isGuest && activePlan?.planName ? (
+                {!isGuest && activePlan?.planType ? (
                   <Chip
                     icon={<StarRoundedIcon sx={{ fontSize: 11 }} />}
-                    label={activePlan.planName}
+                    label={t(`plan_${activePlan.planType}`)}
                     size="small"
                     onClick={(e) => { e.stopPropagation(); navigate('/plans'); }}
                     sx={{ mt: 0.25, height: 18, fontSize: '0.65rem', bgcolor: 'primary.main', color: 'primary.contrastText', '& .MuiChip-icon': { color: '#ffd700', ml: isRTL ? 0 : 0.25, mr: isRTL ? 0.25 : 0 } }}
@@ -188,7 +188,7 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
               ) : null}
             </Box>
             {!isGuest && (
-              <Box sx={{ display: 'flex', gap: 2, pl: 0.5, pt: 0.25 }}>
+              <Box sx={{ display: 'flex', gap: 2, pt: 0.25, justifyContent: 'center' }}>
                 <Link
                   component={NavLink}
                   to="/network"

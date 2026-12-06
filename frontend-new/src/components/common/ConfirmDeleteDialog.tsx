@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
@@ -27,10 +28,11 @@ const ConfirmDeleteDialog: React.FC<ConfirmDeleteDialogProps> = ({
   onConfirm,
   title,
   message,
-  confirmLabel = 'DeleteRounded',
+  confirmLabel,
   loading = false,
   entityName,
 }) => {
+  const { t } = useTranslation();
   const handleConfirm = async () => {
     await onConfirm();
   };
@@ -60,10 +62,10 @@ const ConfirmDeleteDialog: React.FC<ConfirmDeleteDialogProps> = ({
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={loading}>
-          Cancel
+          {t('cancel')}
         </Button>
         <Button onClick={handleConfirm} variant="contained" color="error" disabled={loading}>
-          {loading ? <CircularProgress size={20} /> : confirmLabel}
+          {loading ? <CircularProgress size={20} /> : confirmLabel || t('delete')}
         </Button>
       </DialogActions>
     </Dialog>

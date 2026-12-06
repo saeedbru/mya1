@@ -363,9 +363,9 @@ const EditPost: React.FC<EditPostProps> = ({ post: postProp = null, open = false
       <DialogTitle>DeleteRounded post?</DialogTitle>
       <DialogContent>This action cannot be undone.</DialogContent>
       <DialogActions>
-        <Button onClick={() => setDeleteOpen(false)}>Cancel</Button>
+        <Button onClick={() => setDeleteOpen(false)}>{t('cancel')}</Button>
         <Button color="error" onClick={handleDelete} disabled={deleteLoading}>
-          {deleteLoading ? <CircularProgress size={20} /> : 'DeleteRounded'}
+          {deleteLoading ? <CircularProgress size={20} /> : t('delete')}
         </Button>
       </DialogActions>
     </Dialog>

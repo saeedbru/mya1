@@ -25,13 +25,15 @@ import { useNavigate, Link as RouterLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { RegisterFormData } from '../types/auth.types';
 import { useTranslation } from 'react-i18next';
+import { useRTL } from '@/contexts/RTLContext';
 import Captcha from './Captcha';
 import SampleTextField from '@/components/common/SampleTextField';
 
 // Must match backend auth-service registerSchema (Joi)
 const registerSchema = yup.object().shape({
-  email: yup.string().email('Invalid email'),
-  phone: yup.string().matches(/^\+?[\d\s\-()]{7,15}$/, 'Invalid phone number'),
+  email: yup.string().email('Invalid email').optional(),
+  // Iranian mobile: 09xxxxxxxxx or +989xxxxxxxxx
+  phone: yup.string().matches(/^(\+98|0)?9\d{9}$/, 'Invalid mobile number format').optional(),
   password: yup
     .string()
     .min(8, 'Password must be at least 8 characters')
@@ -47,15 +49,15 @@ const registerSchema = yup.object().shape({
     .string()
     .oneOf([yup.ref('password')], 'Passwords must match')
     .required('Confirm password is required'),
-  type: yup.string().oneOf(['individual', 'legal']).required('User type is required'),
+  type: yup.string().oneOf(['individual', 'legal']).optional().default('individual'),
   firstName: yup.string().when('type', {
     is: 'individual',
-    then: (schema) => schema.required('First name is required').min(2, 'First name must be at least 2 characters'),
+    then: (schema) => schema.optional().min(2, 'First name must be at least 2 characters'),
     otherwise: (schema) => schema.optional(),
   }),
   lastName: yup.string().when('type', {
     is: 'individual',
-    then: (schema) => schema.required('Last name is required').min(2, 'Last name must be at least 2 characters'),
+    then: (schema) => schema.optional().min(2, 'Last name must be at least 2 characters'),
     otherwise: (schema) => schema.optional(),
   }),
   companyName: yup.string().when('type', {
@@ -66,12 +68,15 @@ const registerSchema = yup.object().shape({
   agreeToTerms: yup.boolean().oneOf([true], 'You must agree to the terms and conditions'),
   captchaId: import.meta.env.DEV ? yup.string().optional() : yup.string().required('CAPTCHA is required'),
   captchaCode: import.meta.env.DEV ? yup.string().optional() : yup.string().required('CAPTCHA code is required'),
+}).test('email-or-phone', 'Email or phone number is required', function (values) {
+  return !!(values.email || values.phone);
 });
 
 const Register: React.FC = () => {
   const navigate = useNavigate();
   const { register: registerUser, isAuthenticated } = useAuth();
   const { t } = useTranslation();
+  const { direction } = useRTL();
   const [error, setError] = useState<string>('');
   const [isLoading, setIsLoading] = useState(false);
   const [_userType, _setUserType] = useState<'individual' | 'legal'>('individual');
@@ -113,11 +118,6 @@ const Register: React.FC = () => {
     setCaptchaError('');
 
     try {
-      if (!data.email && !data.phone) {
-        setError('Email or phone number is required');
-        setIsLoading(false);
-        return;
-      }
       const fullPhone = countryCode && data.phone ? `${countryCode}${data.phone.replace(/[^\d]/g, '')}` : data.phone;
       await registerUser({
         email: data.email,
@@ -167,19 +167,19 @@ const Register: React.FC = () => {
           </Alert>
         )}
 
-        <Box component="form" onSubmit={handleSubmit(onSubmit)} sx={{ mt: 1 }}>
+        <Box component="form" onSubmit={handleSubmit(onSubmit)} sx={{ mt: 1, direction }}>
           <Grid container spacing={2}>
             <Grid item xs={12}>
               <TextField
                 select
-                required
                 fullWidth
                 id="type"
                 label={t('auth_user_type') || 'User Type'}
-                InputLabelProps={{ shrink: true }}
+                InputLabelProps={{ shrink: true, style: { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
                 {...register('type')}
                 error={!!errors.type}
                 helperText={errors.type?.message}
+                sx={{ '& .MuiInputBase-input': { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
               >
                 <MenuItem value="individual">{t('auth_user_type_individual') || 'Individual'}</MenuItem>
                 <MenuItem value="legal">{t('auth_user_type_legal') || 'Legal Entity'}</MenuItem>
@@ -190,28 +190,28 @@ const Register: React.FC = () => {
                 <Grid item xs={12} sm={6}>
                   <TextField
                     autoComplete="given-name"
-                    required
                     fullWidth
                     id="firstName"
                     label={t('auth_first_name')}
-                    InputLabelProps={{ shrink: true }}
+                    InputLabelProps={{ shrink: true, style: { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
                     autoFocus
                     {...register('firstName')}
                     error={!!errors.firstName}
                     helperText={errors.firstName?.message}
+                    sx={{ '& .MuiInputBase-input': { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
                   />
                 </Grid>
                 <Grid item xs={12} sm={6}>
                   <TextField
-                    required
                     fullWidth
                     id="lastName"
                     label={t('auth_last_name')}
-                    InputLabelProps={{ shrink: true }}
+                    InputLabelProps={{ shrink: true, style: { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
                     autoComplete="family-name"
                     {...register('lastName')}
                     error={!!errors.lastName}
                     helperText={errors.lastName?.message}
+                    sx={{ '& .MuiInputBase-input': { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
                   />
                 </Grid>
               </>
@@ -223,25 +223,26 @@ const Register: React.FC = () => {
                   fullWidth
                   id="companyName"
                   label={t('auth_company_name') || 'Company Name'}
-                  InputLabelProps={{ shrink: true }}
+                  InputLabelProps={{ shrink: true, style: { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
                   autoComplete="organization"
                   {...register('companyName')}
                   error={!!errors.companyName}
                   helperText={errors.companyName?.message}
+                  sx={{ '& .MuiInputBase-input': { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
                 />
               </Grid>
             )}
             <Grid item xs={12}>
               <TextField
-                required
                 fullWidth
                 id="email"
                 label={t('auth_email_address')}
-                InputLabelProps={{ shrink: true }}
+                InputLabelProps={{ shrink: true, style: { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
                 autoComplete="email"
                 {...register('email')}
                 error={!!errors.email}
                 helperText={errors.email?.message}
+                sx={{ '& .MuiInputBase-input': { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
               />
             </Grid>
             <Grid item xs={12}>
@@ -490,10 +491,11 @@ const Register: React.FC = () => {
                   label={t('auth_phone_number')}
                   InputLabelProps={{ shrink: true }}
                   autoComplete="tel"
-                  sample="+98 912 345 6789"
+                  sample="912***1111"
                   {...register('phone')}
                   error={!!errors.phone}
                   helperText={errors.phone?.message}
+                  inputProps={{ dir: 'ltr', style: { direction: 'ltr', textAlign: 'left' } }}
                 />
               </Box>
             </Grid>
@@ -502,27 +504,32 @@ const Register: React.FC = () => {
                 required
                 fullWidth
                 label={t('auth_password')}
-                InputLabelProps={{ shrink: true }}
+                InputLabelProps={{ shrink: true, style: { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
                 type="password"
                 id="password"
                 autoComplete="new-password"
                 {...register('password')}
                 error={!!errors.password}
                 helperText={errors.password?.message}
+                sx={{ '& .MuiInputBase-input': { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
               />
+              <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block', textAlign: direction === 'rtl' ? 'right' : 'left' }}>
+                {t('auth_password_hint') || 'Use at least 8 characters with uppercase, lowercase, number, and special character'}
+              </Typography>
             </Grid>
             <Grid item xs={12}>
               <TextField
                 required
                 fullWidth
                 label={t('auth_confirm_password')}
-                InputLabelProps={{ shrink: true }}
+                InputLabelProps={{ shrink: true, style: { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
                 type="password"
                 id="confirmPassword"
                 autoComplete="new-password"
                 {...register('confirmPassword')}
                 error={!!errors.confirmPassword}
                 helperText={errors.confirmPassword?.message}
+                sx={{ '& .MuiInputBase-input': { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
               />
             </Grid>
             <Grid item xs={12}>

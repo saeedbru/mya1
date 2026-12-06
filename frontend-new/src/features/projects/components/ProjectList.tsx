@@ -26,7 +26,6 @@ import {
   TableHead,
   TableRow,
   IconButton,
-  Menu,
   Avatar, InputAdornment,
   useMediaQuery,
   useTheme,
@@ -35,7 +34,6 @@ import {
   AddRounded as AddRoundedIcon,
   ManageSearchRounded as ManageSearchRoundedIcon,
   Refresh as RefreshIcon,
-  MoreVert as MoreVertIcon,
   CloseRounded as CloseRoundedIcon,
   ViewModule as ViewModuleIcon,
   ViewList as ViewListIcon,
@@ -104,7 +102,6 @@ const { t } = useTranslation();
   const [filterDomain, setFilterDomain] = useState<string>('');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid');
   const [isInitialLoading, setIsInitialLoading] = useState(true);
-  const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -255,12 +252,6 @@ const { t } = useTranslation();
     }
   };
 
-  const handleMenuClick = (event: React.MouseEvent<HTMLElement>, project: Project) => {
-    event.stopPropagation();
-    setAnchorEl(event.currentTarget);
-    setSelectedProject(project);
-  };
-
   const getProjectPermissions = (project: Project) => {
     try {
       const token = getStoredAuthToken();
@@ -290,16 +281,6 @@ const { t } = useTranslation();
     } catch (_) {
       return { canEdit: false, canDelete: false };
     }
-  };
-
-  const handleMenuClose = () => {
-    setAnchorEl(null);
-    setSelectedProject(null);
-  };
-
-  const handleDelete = async () => {
-    setAnchorEl(null);
-    setDeleteConfirmOpen(true);
   };
 
   const handleDeleteConfirm = async () => {
@@ -489,13 +470,20 @@ const { t } = useTranslation();
                           {fixContent(project.projectname) || t('projects_untitled')}
                         </Typography>
                       </Box>
-                      <IconButton
-                        size="small"
-                        onClick={(e) => handleMenuClick(e, project)}
-                        sx={{ mt: -0.5, mr: -1 }}
-                      >
-                        <MoreVertIcon fontSize="small" />
-                      </IconButton>
+                       <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
+                         <IconButton
+                           size="small"
+                           onClick={(e) => {
+                             e.stopPropagation();
+                             setSelectedProject(project);
+                             setDeleteConfirmOpen(true);
+                           }}
+                           color="error"
+                           sx={{ mt: -0.5, mr: -1 }}
+                         >
+                           <DeleteRoundedIcon fontSize="small" />
+                         </IconButton>
+                       </Box>
                     </Box>
                     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
                        {project.projectDomain && (
@@ -637,16 +625,20 @@ const { t } = useTranslation();
                               {fixContent(project.projectname) || t('projects_untitled')}
                             </Typography>
                           </Box>
-                          <IconButton
-                            size="small"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleMenuClick(e, project);
-                            }}
-                            sx={{ mt: -0.5, mr: -1 }}
-                          >
-                            <MoreVertIcon fontSize="small" />
-                          </IconButton>
+                           <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
+                             <IconButton
+                               size="small"
+                               onClick={(e) => {
+                                 e.stopPropagation();
+                                 setSelectedProject(project);
+                                 setDeleteConfirmOpen(true);
+                               }}
+                               color="error"
+                               sx={{ mt: -0.5, mr: -1 }}
+                             >
+                               <DeleteRoundedIcon fontSize="small" />
+                             </IconButton>
+                           </Box>
                         </Box>
                       </CardContent>
                       <CardActions sx={{ px: 2, py: 1, borderTop: '1px solid', borderColor: 'divider', bgcolor: 'action.hover', justifyContent: 'space-between' }}>
@@ -788,22 +780,7 @@ const { t } = useTranslation();
               </Box>
             </Paper>
           );
-        })()}
-
-        <Menu
-          anchorEl={anchorEl}
-          open={Boolean(anchorEl)}
-          onClose={handleMenuClose}
-          transformOrigin={{ horizontal: 'right', vertical: 'top' }}
-          anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
-        >
-          <MenuItem onClick={() => { navigate(`/projects/${selectedProject?.id}/edit`); handleMenuClose(); }}>
-            <EditRoundedIcon sx={{ mr: 1.5, fontSize: 20 }} /> EditRounded
-          </MenuItem>
-          <MenuItem onClick={handleDelete} sx={{ color: 'error.main' }}>
-            <DeleteRoundedIcon sx={{ mr: 1.5, fontSize: 20 }} /> DeleteRounded
-          </MenuItem>
-        </Menu>
+        })(        )}
 
         <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth sx={{ '& .MuiDialog-paper': { m: { xs: 1, sm: 3 } } }}>
           <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

@@ -41,6 +41,36 @@ body.rtl,
   flex-direction: row-reverse;
 }
 
+/* Persian/RTL: space between icons and adjacent text/titles so they don't stick together */
+[dir="rtl"] .MuiSvgIcon-root + .MuiTypography-root,
+body.rtl .MuiSvgIcon-root + .MuiTypography-root {
+  margin-left: 8px !important;
+}
+
+/* Persian/RTL: space between icons and adjacent inline text */
+[dir="rtl"] .MuiSvgIcon-root + span,
+body.rtl .MuiSvgIcon-root + span {
+  margin-left: 8px !important;
+}
+
+/* Persian/RTL: space between button start icon and its label */
+[dir="rtl"] .MuiButton-startIcon + .MuiButton-label,
+body.rtl .MuiButton-startIcon + .MuiButton-label {
+  margin-left: 8px !important;
+}
+
+/* Persian/RTL: space between button end icon and its label */
+[dir="rtl"] .MuiButton-endIcon + .MuiButton-label,
+body.rtl .MuiButton-endIcon + .MuiButton-label {
+  margin-right: 8px !important;
+}
+
+/* Persian/RTL: space between list item icon and text */
+[dir="rtl"] .MuiListItemIcon-root + .MuiListItemText-root,
+body.rtl .MuiListItemIcon-root + .MuiListItemText-root {
+  margin-left: 8px !important;
+}
+
 /* RTL: fix positioned elements (fab, close buttons, etc.) are handled by MUI theme direction */
 
 * {

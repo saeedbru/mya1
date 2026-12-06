@@ -208,10 +208,10 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({
                   ? `${profile.firstName} ${profile.lastName}`
                   : profile?.name || profile?.username || profile?.email || 'User'}
             </Typography>
-            {plan?.planName && (
+            {plan?.planType && (
               <Chip
                 icon={<StarRounded sx={{ fontSize: 16 }} />}
-                label={plan.planName}
+                label={t(`plan_${plan.planType}`)}
                 size="small"
                 sx={{
                   bgcolor: 'primary.main',
