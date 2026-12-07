@@ -156,7 +156,7 @@ class AuthController {
       const locale = getRequestLocale(req);
 
       if (email) {
-        await sendEmail(email, 'Your verification code', '<p>Your verification code: <b>' + code + '</b> (valid 10 mins)</p>');
+        await sendEmail(email, 'Your verification code / کد تأیید', '<p>Your verification code: <b>' + code + '</b> (valid 10 mins) / کد تأیید: <b>' + code + '</b> (۱۰ دقیقه اعتبار)</p>');
         const welcomeText = i18nService.t('welcome_email_account_created', locale as any, { email, username });
         await sendEmail(email, 'Welcome to A1 Platform', '<p>' + welcomeText.replace(/\n/g, '<br>') + '</p>').catch(console.error);
       }
@@ -332,7 +332,7 @@ class AuthController {
         [codeHash, expiresAt, userRecord.id]
       );
       if (userRecord.email) {
-        await sendEmail(userRecord.email, 'Your one-time code', '<p>Your code: <b>' + code + '</b> (valid 10 mins)</p>');
+        await sendEmail(userRecord.email, 'Your one-time code / کد یک‌بارمصرف', '<p>Your code: <b>' + code + '</b> (valid 10 mins) / کد شما: <b>' + code + '</b> (۱۰ دقیقه اعتبار)</p>');
       }
       if (userRecord.phone) {
         await sendSms(userRecord.phone, 'Your code: ' + code + ' (valid 10 mins)');
@@ -700,7 +700,7 @@ class AuthController {
 
         const user = result.rows[0];
         if (user.email) {
-          await sendEmail(user.email, 'Your password reset code', `<p>Your password reset code: <b>${otp}</b> (valid 15 mins)</p>`);
+          await sendEmail(user.email, 'Your password reset code / کد بازنشانی رمز', `<p>Your password reset code: <b>${otp}</b> (valid 15 mins) / کد بازنشانی رمز: <b>${otp}</b> (۱۵ دقیقه اعتبار)</p>`);
         }
         if (user.phone) {
           await sendSms(user.phone, `Your password reset code: ${otp} (valid 15 mins)`);
@@ -1335,7 +1335,7 @@ class AuthController {
       const newUser = result.rows[0];
       const actor = (req as any).user;
 
-      if (normalizedPhone) {
+      if (normalizedPhone && (normalizedPhone.startsWith('+98') || normalizedPhone.startsWith('98'))) {
         const actorName = actor?.name || actor?.username || 'ادمین';
         const smsText = `شما توسط ${actorName} به پلتفرم A1 اضافه شدید.`;
         await sendSms(normalizedPhone, smsText).catch(console.error);

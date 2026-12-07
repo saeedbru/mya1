@@ -16,10 +16,6 @@ import {
   Select,
   MenuItem,
   TextField,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   CircularProgress,
   Alert,
   Avatar,
@@ -36,6 +32,7 @@ import userService from '../services/user.service';
 import { legalEntityRoles } from '../../../constants/legalEntityRoles';
 import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog';
 import { normalizeAvatarUrl } from '@/utils/api';
+import StandardDialog from '../../../components/common/StandardDialog';
 
 export interface LegalEntityTeamMember {
   id: string;
@@ -426,61 +423,65 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
         </TableContainer>
       )}
 
-      <Dialog open={showAddDialog} onClose={() => setShowAddDialog(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{t('legal_add_team_member') || 'AddRounded Organization Member'}</DialogTitle>
-          <DialogContent>
-            <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <TextField
-                size="small"
-                label={t('legal_enter_user_email') || 'User Email'}
-                fullWidth
-                InputLabelProps={{ shrink: true }}
-                value={newMemberEmail}
-                onChange={(e) => setNewMemberEmail(e.target.value)}
-                placeholder={t('searchUserPlaceholder') || 'ManageSearchRounded user by name or email'}
-              />
-            <FormControl fullWidth>
-              <InputLabel shrink>{t('legal_select_role') || 'Select Role'}</InputLabel>
-              <Select
-                value={newMemberRole}
-                label={t('legal_select_role') || 'Select Role'}
-                onChange={(e) => {
-                  setNewMemberRole(e.target.value);
-                  if (e.target.value !== 'other') {
-                    setNewMemberCustomRole('');
-                  }
-                }}
-              >
-                {legalEntityRoles.map((role) => (
-                  <MenuItem key={role.value} value={role.value}>
-                    {t(role.labelKey) || role.labelEn}
-                  </MenuItem>
-                ))}
-                <MenuItem value="other">{t('other')}</MenuItem>
-              </Select>
-            </FormControl>
-              {newMemberRole === 'other' && (
-                <TextField
-                  size="small"
-                  label={t('legal_custom_role') || 'Custom Role'}
-                  fullWidth
-                  InputLabelProps={{ shrink: true }}
-                  value={newMemberCustomRole}
-                  onChange={(e) => setNewMemberCustomRole(e.target.value)}
-                  placeholder={t('customRolePlaceholder') || 'Enter custom role'}
-                />
-              )}
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setShowAddDialog(false)} disabled={saving}>
-            {t('cancel') || 'Cancel'}
-          </Button>
-          <Button onClick={handleAddMember} variant="contained" disabled={saving}>
-            {saving ? t('addingEllipsis') || 'Adding...' : t('add') || 'AddRounded'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <StandardDialog
+        open={showAddDialog}
+        onClose={() => setShowAddDialog(false)}
+        size="sm"
+        title={t('legal_add_team_member') || 'AddRounded Organization Member'}
+        actions={
+          <>
+            <Button onClick={() => setShowAddDialog(false)} disabled={saving}>
+              {t('cancel') || 'Cancel'}
+            </Button>
+            <Button onClick={handleAddMember} variant="contained" disabled={saving}>
+              {saving ? t('addingEllipsis') || 'Adding...' : t('add') || 'AddRounded'}
+            </Button>
+          </>
+        }
+      >
+        <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <TextField
+            size="small"
+            label={t('legal_enter_user_email') || 'User Email'}
+            fullWidth
+            InputLabelProps={{ shrink: true }}
+            value={newMemberEmail}
+            onChange={(e) => setNewMemberEmail(e.target.value)}
+            placeholder={t('searchUserPlaceholder') || 'ManageSearchRounded user by name or email'}
+          />
+          <FormControl fullWidth>
+            <InputLabel shrink>{t('legal_select_role') || 'Select Role'}</InputLabel>
+            <Select
+              value={newMemberRole}
+              label={t('legal_select_role') || 'Select Role'}
+              onChange={(e) => {
+                setNewMemberRole(e.target.value);
+                if (e.target.value !== 'other') {
+                  setNewMemberCustomRole('');
+                }
+              }}
+            >
+              {legalEntityRoles.map((role) => (
+                <MenuItem key={role.value} value={role.value}>
+                  {t(role.labelKey) || role.labelEn}
+                </MenuItem>
+              ))}
+              <MenuItem value="other">{t('other')}</MenuItem>
+            </Select>
+          </FormControl>
+          {newMemberRole === 'other' && (
+            <TextField
+              size="small"
+              label={t('legal_custom_role') || 'Custom Role'}
+              fullWidth
+              InputLabelProps={{ shrink: true }}
+              value={newMemberCustomRole}
+              onChange={(e) => setNewMemberCustomRole(e.target.value)}
+              placeholder={t('customRolePlaceholder') || 'Enter custom role'}
+            />
+          )}
+        </Box>
+      </StandardDialog>
 
       <ConfirmDeleteDialog
         open={deleteConfirmOpen}

@@ -204,7 +204,7 @@ class ActivityService {
           row.updatedAt = row.updated_at;
         }
         row.status = row.status || 'active';
-        row.visibility = row.visibility || 'private';
+        row.visibility = row.visibility || 'public';
         row.progress = this.calculateProgress(row);
         ensureSchedule(row);
         return row;
@@ -265,7 +265,7 @@ class ActivityService {
 
     if (activity) {
       activity.status = activity.status || 'active';
-      activity.visibility = activity.visibility || 'private';
+      activity.visibility = activity.visibility || 'public';
       activity.progress = this.calculateProgress(activity);
       ensureSchedule(activity);
 
@@ -350,7 +350,7 @@ class ActivityService {
       title,
       projectID,
       description,
-      visibility = 'private',
+      visibility = 'public',
       planned_start_date,
       planned_finish_date,
       parent_activity_id,
@@ -371,7 +371,22 @@ class ActivityService {
     
     const initialAssignments: any[] = Array.isArray(assignments) ? [...assignments] : [];
     
-    if (coordinator_id && !initialAssignments.some((a) => String(a.targetUserId) === String(coordinator_id))) {
+    // Auto-add creator as coordinator if no coordinator specified
+    const hasCoordinator = initialAssignments.some((a) => String(a.role || '').toLowerCase() === 'coordinator');
+    if (!hasCoordinator) {
+      initialAssignments.push({
+        id: uuidv4(),
+        role: 'coordinator',
+        assignment: {
+          masking: 'public',
+          targetUserId: creatorId,
+          updatedAt: new Date().toISOString(),
+        },
+        targetUserId: creatorId,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+    } else if (coordinator_id && !initialAssignments.some((a) => String(a.targetUserId) === String(coordinator_id))) {
       initialAssignments.push({
         id: uuidv4(),
         role: 'coordinator',
@@ -451,11 +466,10 @@ class ActivityService {
       await this.updateProjectScheduleWithActivity(activity.project_id, activity);
     }
 
-    try {
-      await this.smartPostService.createEntityPost('activity_created', activity, creatorId);
-    } catch (err) {
-      console.error('Smart post creation failed:', err);
-    }
+    this.smartPostService.upsertEntityPost({
+      type: 'entity_created',
+      entityData: activity
+    }).catch(() => {});
 
     return activity;
   }
@@ -653,13 +667,8 @@ class ActivityService {
     const changedFields = allowedFields.filter((field) => field in data);
     const changedMetadata = metadataKeys.filter((key) => key in data);
     const allChangedFields = [...changedFields, ...changedMetadata];
-    const changeDescription = this.buildActivityChangeDescription(allChangedFields, data);
-
-    if (updatedActivity) {
-      this.smartPostService
-        .upsertEntityPost('activity_updated', updatedActivity, updatedActivity.creator_id, changeDescription)
-        .catch(() => {});
-    }
+    // Per new SmartPost requirements, general activity updates don't create posts
+    // Only entity_created, cover_changed, and media_changed create posts
     
     return updatedActivity;
   }
@@ -671,10 +680,6 @@ class ActivityService {
     );
 
     const deleted = (result.rowCount ?? 0) > 0;
-
-    if (deleted) {
-      await this.smartPostService.deleteEntityPosts('activity_deleted', id);
-    }
 
     return deleted;
   }
@@ -707,7 +712,7 @@ class ActivityService {
           row.image_album = metadata.image_album || [];
         }
         row.status = row.status || 'active';
-        row.visibility = row.visibility || 'private';
+        row.visibility = row.visibility || 'public';
         row.progress = this.calculateProgress(row);
         ensureSchedule(row);
 
@@ -826,7 +831,7 @@ class ActivityService {
         row.updatedAt = row.updated_at;
         row.likes = parseInt(row.likes_count || '0', 10);
         row.status = row.status || 'active';
-        row.visibility = row.visibility || 'private';
+        row.visibility = row.visibility || 'public';
       }
       row.progress = this.calculateProgress(row);
       ensureSchedule(row);
@@ -912,7 +917,7 @@ class ActivityService {
         row.updatedAt = row.updated_at;
       }
         row.status = row.status || 'active';
-      row.visibility = row.visibility || 'private';
+      row.visibility = row.visibility || 'public';
       row.progress = this.calculateProgress(row);
       ensureSchedule(row);
       return row;
@@ -971,7 +976,10 @@ class ActivityService {
 
     const updatedActivity = await this.getById(activityId);
     if (updatedActivity) {
-      this.smartPostService.upsertEntityPost('activity_updated', updatedActivity, updatedActivity.creator_id, undefined, { action: 'media_added', mediaUrl: filename }).catch(() => {});
+      this.smartPostService.upsertEntityPost({
+        type: 'media_changed',
+        entityData: updatedActivity
+      }).catch(() => {});
     }
 
     return updatedAlbum;
@@ -1018,7 +1026,10 @@ class ActivityService {
 
     const updatedActivity = await this.getById(activityId);
     if (updatedActivity) {
-      this.smartPostService.upsertEntityPost('activity_updated', updatedActivity, updatedActivity.creator_id, undefined, { action: 'media_removed', mediaUrl: imageUrl }).catch(() => {});
+      this.smartPostService.upsertEntityPost({
+        type: 'media_changed',
+        entityData: updatedActivity
+      }).catch(() => {});
     }
 
     return updatedAlbum;
@@ -1036,7 +1047,10 @@ class ActivityService {
 
     const activity = await this.getById(activityId);
     if (activity) {
-      this.smartPostService.upsertEntityPost('activity_updated', activity, activity.creator_id, undefined, { action: 'cover_changed' }).catch(() => {});
+      this.smartPostService.upsertEntityPost({
+        type: 'cover_changed',
+        entityData: activity
+      }).catch(() => {});
     }
 
     return activity;
@@ -1119,7 +1133,10 @@ class ActivityService {
 
     const activity = await this.getById(activityId);
     if (activity) {
-      this.smartPostService.upsertEntityPost('activity_updated', activity, activity.creator_id, undefined, { action: 'cover_changed', userName: uploadedBy }).catch(() => {});
+      this.smartPostService.upsertEntityPost({
+        type: 'cover_changed',
+        entityData: activity
+      }).catch(() => {});
     }
 
     return activity;
@@ -1183,7 +1200,10 @@ class ActivityService {
 
     const updatedActivity = await this.getById(activityId);
     if (updatedActivity) {
-      this.smartPostService.upsertEntityPost('activity_updated', updatedActivity, updatedActivity.creator_id, undefined, { action: 'cover_removed' }).catch(() => {});
+      this.smartPostService.upsertEntityPost({
+        type: 'cover_changed',
+        entityData: updatedActivity
+      }).catch(() => {});
     }
 
     return result.rows[0]?.cover_image_url;
@@ -1464,10 +1484,7 @@ class ActivityService {
 
     const updatedActivity = await this.getById(activityId);
     if (updatedActivity) {
-      this.smartPostService.upsertEntityPost('activity_updated', updatedActivity, updatedActivity.creator_id, undefined, {
-        action: 'document_added',
-        documentTitle: title,
-      }).catch(() => {});
+      // Documents changes don't create posts per new SmartPost requirements
     }
 
     return result.rows[0]?.documents || updatedDocs;
@@ -1538,9 +1555,7 @@ class ActivityService {
 
     const updatedActivity = await this.getById(activityId);
     if (updatedActivity) {
-      this.smartPostService.upsertEntityPost('activity_updated', updatedActivity, updatedActivity.creator_id, undefined, {
-        action: 'document_removed',
-      }).catch(() => {});
+      // Documents changes don't create posts per new SmartPost requirements
     }
 
     return result.rows[0]?.documents || updatedDocs;
@@ -1836,10 +1851,10 @@ class ActivityService {
     targetEmail?: string;
     role: 'creator' | 'coordinator' | 'member';
     assignment?: {
-      masking?: 'public' | 'private' | 'pending' | 'rejected';
+      masking?: 'public' | 'private' | 'rejected';
       targetUserId?: string;
     };
-    masking?: 'public' | 'private' | 'pending' | 'rejected';
+    masking?: 'public' | 'private' | 'rejected';
     name?: string;
     category?: string;
     displayRole?: string;

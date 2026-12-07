@@ -28,7 +28,7 @@ import { getMilestoneTemplatesForDomain } from '../../../constants/milestoneTemp
 import DateInputL10n from './DateInputL10n';
 
 const createProjectSchema = yup.object().shape({
-  projectname: yup.string().min(3, 'Name must be at least 3 characters').max(100, 'Name must not exceed 100 characters').required('Name is required'),
+  projectname: yup.string().min(3, tUI('projectNameMin') || 'Name must be at least 3 characters').max(100, tUI('projectNameMax') || 'Name must not exceed 100 characters').required(tUI('projectNameRequired') || 'Name is required'),
   projectDomain: yup.string().optional(),
 });
 
@@ -49,7 +49,7 @@ const ProjectOwnerField: React.FC<{ onOwnerReady: (user: any) => void; allUsers:
     <Grid item xs={12} sm={6}>
       <Typography variant="subtitle2" gutterBottom>
         <PersonRoundedIcon sx={{ mr: 1, verticalAlign: 'middle' }} />
-        {t('add_project_form_project_owner')}
+{t('add_project_form_project_owner') || 'مالک پروژه'}
       </Typography>
       <EntityAutocomplete
         entityType="user"
@@ -82,6 +82,8 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
   const [allUsers, setAllUsers] = useState<any[]>([]);
   const [milestones, setMilestones] = useState<{ name: string; plannedDate: string | null }[]>([]);
   const { t } = useTranslation();
+
+  const submitBtnLabel = submitLabel || t('projects_create_button');
 
   const currentLanguage = getCurrentLanguage();
 
@@ -171,7 +173,7 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
 
   const handleSubmitWrapper = async (data: CreateProjectData) => {
     if (!ownerSelectedUser) {
-      const msg = t('pickOwnerOrRegister') || 'Please pick the Project Owner from the list or register a new user.';
+      const msg = t('pickOwnerOrRegister') || 'لطفاً مالک پروژه را از لیست انتخاب کنید یا کاربر جدید ثبت نام کنید.';
       onError?.(msg);
       return;
     }
@@ -231,13 +233,14 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
           <Grid item xs={12}>
             <Typography variant="h6" gutterBottom>
               <WorkspacesRoundedIcon sx={{ mr: 1, verticalAlign: 'middle' }} />
-              {t('add_project_form_basic_information')}
+              {t('add_project_form_basic_information') || 'اطلاعات پایه'}
             </Typography>
           </Grid>
 
           <Grid item xs={12}>
             <TextField
               fullWidth
+              size="small"
               label={t('projectName')}
               {...methods.register('projectname')}
               error={!!methods.formState.errors.projectname}
@@ -255,6 +258,7 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
             <TextField
               select
               fullWidth
+              size="small"
               {...methods.register('projectDomain')}
               error={!!methods.formState.errors.projectDomain}
               SelectProps={{ native: true }}
@@ -278,7 +282,7 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
           {milestones.length > 0 && (
             <Grid item xs={12}>
               <Typography variant="subtitle2" gutterBottom sx={{ mt: 1 }}>
-                {t('schedule_editor_milestones', { count: milestones.length }) || 'Milestones'}
+                {t('schedule_editor_milestones', { count: milestones.length }) || 'مراحل'}
               </Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                 {milestones.map((milestone, index) => (
@@ -297,13 +301,13 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
                     <TextField
                       fullWidth
                       size="small"
-                      label={t('schedule_editor_name_label') || 'Name'}
+                      label={t('schedule_editor_name_label') || 'نام'}
                       value={milestone.name}
                       onChange={(e) => handleMilestoneNameChange(index, e.target.value)}
                     />
                     <Box sx={{ minWidth: 200 }}>
                       <DateInputL10n
-                        label={t('schedule_editor_date_label') || 'Date'}
+                        label={t('schedule_editor_date_label') || 'تاریخ'}
                         value={milestone.plannedDate || ''}
                         onChange={(val) => handleMilestoneDateChange(index, val)}
                       />
@@ -325,7 +329,7 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
                   disabled={loading}
                   fullWidth
                 >
-                  {t('schedule_editor_add_milestone') || 'AddRounded Milestone'}
+                  {t('schedule_editor_add_milestone') || 'افزودن مرحله'}
                 </Button>
               </Box>
             </Grid>
@@ -346,7 +350,7 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
           <Grid item xs={12}>
             <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end' }}>
               <Button type="submit" variant="contained" disabled={loading} startIcon={loading ? <CircularProgress size={20} /> : null}>
-                {loading ? t('add_project_form_creating_project') : submitLabel}
+                {loading ? t('add_project_form_creating_project') : submitBtnLabel}
               </Button>
             </Box>
           </Grid>

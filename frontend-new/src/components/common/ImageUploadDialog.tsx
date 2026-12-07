@@ -1,9 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
+import StandardDialog from './StandardDialog';
 import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   Button,
   Select,
   MenuItem,
@@ -311,21 +308,35 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+    <StandardDialog
+      open={open}
+      onClose={onClose}
+      size="sm"
+      title={
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <CloudUploadRoundedIcon color="primary" />
           <Typography variant="h6" component="span">
             {t('upload_media') || 'Upload Media'}
           </Typography>
         </Box>
-        <IconButton size="small" onClick={onClose} disabled={isUploading}>
-          <CloseRoundedIcon fontSize="small" />
-        </IconButton>
-      </DialogTitle>
-
-      <DialogContent>
-        {error && (
+      }
+      actions={
+        <>
+          <Button onClick={onClose} disabled={isUploading}>
+            {t('cancel')}
+          </Button>
+          <Button
+            variant="contained"
+            onClick={handleUpload}
+            disabled={!selectedFile || !selectedEntity || isUploading}
+            startIcon={isUploading ? <CircularProgress size={16} color="inherit" /> : <UploadIcon />}
+          >
+            {isUploading ? t('uploading') : t('upload')}
+          </Button>
+        </>
+      }
+    >
+      {error && (
           <Alert severity="error" sx={{ mb: 2 }}>
             {error}
           </Alert>
@@ -477,22 +488,7 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
             </Alert>
           )}
         </Box>
-      </DialogContent>
-
-      <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button onClick={onClose} disabled={isUploading}>
-          {t('cancel')}
-        </Button>
-        <Button
-          variant="contained"
-          onClick={handleUpload}
-          disabled={!selectedFile || !selectedEntity || isUploading}
-          startIcon={isUploading ? <CircularProgress size={16} color="inherit" /> : <UploadIcon />}
-        >
-          {isUploading ? t('uploading') : t('upload')}
-        </Button>
-      </DialogActions>
-    </Dialog>
+      </StandardDialog>
   );
 };
 

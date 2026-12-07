@@ -162,6 +162,21 @@ const ResourceDetails: React.FC = () => {
     }
   })();
 
+  const canViewMember = (member: any): boolean => {
+    try {
+      const currentUser = user || getStoredUser();
+      if (!currentUser) return false;
+      const role = String(currentUser?.role || '').toLowerCase();
+      if (role === 'admin' || role === 'superadmin') return true;
+      if (canManageResourceUsers) return true;
+      const memberUserId = String(member?.userId || member?.user_id || member?.id || '');
+      if (memberUserId && memberUserId === currentUserId) return true;
+      return false;
+    } catch {
+      return false;
+    }
+  };
+
   const getProviderId = (listing: Resource): string | undefined => {
     const providerUser = (listing.users || []).find((u: any) => String(u?.role || '').toLowerCase() === 'provider');
     return providerUser?.userId;
@@ -373,13 +388,12 @@ const ResourceDetails: React.FC = () => {
   const maskingIconMap: Record<string, React.ElementType> = {
     public: PublicIcon,
     private: LockIcon,
-    pending: PendingIcon,
     rejected: RejectedIcon,
   };
   const maskingColorMap: Record<
     string,
     'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'
-  > = { public: 'success', private: 'info', pending: 'warning', rejected: 'error' };
+  > = { public: 'success', private: 'info', rejected: 'error' };
   const roleColorMap: Record<
     string,
     'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'
@@ -1199,7 +1213,7 @@ useEffect(() => {
     }
   };
 
-  const handleUpdateBuyerGroupMasking = async (buyerTransactions: ResourceTransaction[], masking: 'public' | 'private' | 'pending' | 'rejected') => {
+  const handleUpdateBuyerGroupMasking = async (buyerTransactions: ResourceTransaction[], masking: 'public' | 'private' | 'rejected') => {
     const currentId = id;
     if (!currentId) return;
     try {
@@ -2056,7 +2070,7 @@ useEffect(() => {
                       <Tab label={t('marketplace_tab') || 'Marketplace'} />
                     )}
                     {canManageResourceUsers && (
-                      <Tab label="Access Settings" />
+                      <Tab label={t('content_access_tab') || 'Access Settings'} />
                     )}
                   </Tabs>
                </Box>
@@ -2286,8 +2300,14 @@ useEffect(() => {
                     {Array.isArray(team) && team.length > 0 ? (
                       isMobile ? (
                         <Stack spacing={1.5}>
-                          {team.filter((member: ResourceUser) => String(member.role || '').toLowerCase() !== 'creator').map((member: ResourceUser, idx: number) => {
-                            const masking = String(member.assignment?.masking || 'private').toLowerCase() as 'public' | 'private' | 'pending' | 'rejected';
+                           {team.filter((member: ResourceUser) => {
+  if (String(member.role || '').toLowerCase() === 'creator') return false;
+  const masking = String(member.assignment?.masking || 'private').toLowerCase();
+  if (masking === 'rejected') return false;
+  if (masking === 'private' && !canViewMember(member)) return false;
+  return true;
+}).map((member: ResourceUser, idx: number) => {
+                             const masking = String(member.assignment?.masking || 'private').toLowerCase() as 'public' | 'private' | 'rejected';
                             const MaskingIcon = maskingIconMap[masking] || LockIcon;
                             const maskingColor = maskingColorMap[masking] || 'default';
                             const canChangeMasking =
@@ -2335,12 +2355,7 @@ useEffect(() => {
                                   <Box sx={{ display: 'flex', gap: 0.5, flexShrink: 0 }}>
                                     {canManageResourceUsers && (
                                       <>
-                                        {String(member.role || '').toLowerCase() === 'provider' && (() => {
-                                          const user = getStoredUser();
-                                          const isAdmin = String(user?.role || '').toLowerCase() === 'admin';
-                                          const isProvider = String(member.userId || '') === String(currentUserId || '');
-                                          return isAdmin || isProvider;
-                                        })() && (
+                                        {String(member.role || '').toLowerCase() === 'provider' && (
                                           <IconButton
                                             size="small"
                                             color="warning"
@@ -2396,7 +2411,7 @@ useEffect(() => {
                                               size="small"
                                               value={editingRoleValue === member.userId ? editingRoleInput : (member.role || 'viewer')}
                                               label={t('role')}
-                                              onChange={(e) => handleRoleChange(member, e.target.value)}
+                                              onChange={(e) => { const val = e.target.value; setEditingRoleValue(val); if (val === 'other') { setEditingRoleInput(member.role || ''); editingOtherRef.current = true; } else { setEditingRoleInput(''); handleSaveRole(member, val); } }}
                                             >
                                               {getResourceRoles(resource?.type || 'material').map((role) => (
                                                 <MenuItem key={role.value} value={role.value}>
@@ -2412,8 +2427,8 @@ useEffect(() => {
                                           size="small"
                                           color={roleColorMap[String(member.role || '').toLowerCase()] || 'default'}
                                           variant="outlined"
-                                          onClick={() => canChangeMasking && setEditingRoleMemberId(member.userId)}
-                                          sx={{ cursor: canChangeMasking ? 'pointer' : 'default' }}
+                                          onClick={() => handleStartEditRole(member)}
+                                          sx={{ cursor: 'pointer' }}
                                         />
                                       )}
                                     </Box>
@@ -2423,40 +2438,34 @@ useEffect(() => {
                                       {t('masking') || 'Masking'}
                                     </Typography>
                                     <Box sx={{ flexGrow: 1 }}>
-                                      <FormControl size="small" sx={{ minWidth: 120 }} disabled={!canChangeMasking}>
-                                        <InputLabel>{t('masking') || 'Masking'}</InputLabel>
-                                        <Select
-                                          size="small"
-                                          value={member.assignment?.masking || 'private'}
-                                          label={t('masking') || 'Masking'}
-                                          onChange={(e) => handleMaskingChange(member.userId, e.target.value)}
-                                        >
-                                          <MenuItem value="public">
-                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                              <PublicIcon fontSize="small" color="success" />
-                                              {t('public')}
-                                            </Box>
-                                          </MenuItem>
-                                          <MenuItem value="private">
-                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                              <LockIcon fontSize="small" color="error" />
-                                              {t('private')}
-                                            </Box>
-                                          </MenuItem>
-                                          <MenuItem value="pending">
-                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                              <PendingIcon fontSize="small" color="warning" />
-                                              {t('pending')}
-                                            </Box>
-                                          </MenuItem>
-                                          <MenuItem value="rejected">
-                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                              <CancelIcon fontSize="small" color="error" />
-                                              {t('rejected')}
-                                            </Box>
-                                          </MenuItem>
-                                        </Select>
-                                      </FormControl>
+                                        <FormControl size="small" sx={{ minWidth: 120 }} disabled={!canChangeMasking}>
+                                          <InputLabel>{t('masking') || 'Masking'}</InputLabel>
+                                          <Select
+                                            size="small"
+                                            value={member.assignment?.masking || 'private'}
+                                            label={t('masking') || 'Masking'}
+                                            onChange={(e) => handleMaskingChange(member.userId, e.target.value)}
+                                          >
+                                            <MenuItem value="public">
+                                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                                <PublicIcon fontSize="small" color="success" />
+                                                {t('public')}
+                                              </Box>
+                                            </MenuItem>
+                                            <MenuItem value="private">
+                                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                                <LockIcon fontSize="small" color="error" />
+                                                {t('private')}
+                                              </Box>
+                                            </MenuItem>
+                                            <MenuItem value="rejected">
+                                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                                <CancelIcon fontSize="small" color="error" />
+                                                {t('rejected')}
+                                              </Box>
+                                            </MenuItem>
+                                          </Select>
+                                        </FormControl>
                                     </Box>
                                   </Box>
                                 </Box>
@@ -2469,15 +2478,21 @@ useEffect(() => {
                           <Table size="small">
                             <TableHead>
                               <TableRow>
-                                <TableCell>{t('team_member') || 'Team Member'}</TableCell>
+                                <TableCell align={isRTL ? 'right' : 'left'}>{t('team_member') || 'Team Member'}</TableCell>
                                 <TableCell>{t('role')}</TableCell>
                                 <TableCell>{t('masking') || 'Masking'}</TableCell>
                                 {canManageResourceUsers && <TableCell align="right">{t('actions') || 'Actions'}</TableCell>}
                               </TableRow>
                             </TableHead>
                             <TableBody>
-                              {team.filter((member: ResourceUser) => String(member.role || '').toLowerCase() !== 'creator').map((member: ResourceUser, idx: number) => {
-                                const masking = String(member.assignment?.masking || 'private').toLowerCase() as 'public' | 'private' | 'pending' | 'rejected';
+                               {team.filter((member: ResourceUser) => {
+  if (String(member.role || '').toLowerCase() === 'creator') return false;
+  const masking = String(member.assignment?.masking || 'private').toLowerCase();
+  if (masking === 'rejected') return false;
+  if (masking === 'private' && !canViewMember(member)) return false;
+  return true;
+}).map((member: ResourceUser, idx: number) => {
+                                 const masking = String(member.assignment?.masking || 'private').toLowerCase() as 'public' | 'private' | 'rejected';
                                 const MaskingIcon = maskingIconMap[masking] || LockIcon;
                                 const maskingColor = maskingColorMap[masking] || 'default';
                                 const canChangeMasking =
@@ -2545,7 +2560,7 @@ useEffect(() => {
                                               size="small"
                                               value={editingRoleValue === member.userId ? editingRoleInput : (member.role || 'viewer')}
                                               label={t('role')}
-                                              onChange={(e) => handleRoleChange(member, e.target.value)}
+                                              onChange={(e) => { const val = e.target.value; setEditingRoleValue(val); if (val === 'other') { setEditingRoleInput(member.role || ''); editingOtherRef.current = true; } else { setEditingRoleInput(''); handleSaveRole(member, val); } }}
                                             >
                                               {getResourceRoles(resource?.type || 'material').map((role) => (
                                                 <MenuItem key={role.value} value={role.value}>
@@ -2561,46 +2576,63 @@ useEffect(() => {
                                           size="small"
                                           color={roleColorMap[String(member.role || '').toLowerCase()] || 'default'}
                                           variant="outlined"
-                                          onClick={() => canChangeMasking && setEditingRoleMemberId(member.userId)}
-                                          sx={{ cursor: canChangeMasking ? 'pointer' : 'default' }}
+                                          onClick={() => handleStartEditRole(member)}
+                                          sx={{ cursor: 'pointer' }}
                                         />
                                       )}
                                     </TableCell>
                                     <TableCell>
-                                      <Chip
-                                        label={t(masking) || masking}
-                                        size="small"
-                                        color={maskingColorMap[member.assignment?.masking || 'private'] || 'default'}
-                                        variant="outlined"
-                                        icon={maskingIconMap[member.assignment?.masking || 'private'] ? <MaskingIcon fontSize="small" /> : undefined}
-                                      />
-                                    </TableCell>
-                                    {canManageResourceUsers && (
-                                      <TableCell align="right">
-                                        <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
-                                          <IconButton
-                                            size="small"
-                                            color="warning"
-                                            onClick={() => handleTransferOwnership()}
-                                            title={t('transfer_ownership')}
-                                            aria-label={t('transfer_ownership')}
-                                            disabled={!canManageResourceUsers}
+                                      {canChangeMasking ? (
+                                        <FormControl size="small" variant="standard">
+                                          <Select
+                                            value={masking}
+                                            onChange={(e) =>
+                                              handleUpdateMemberMasking(member, e.target.value)
+                                            }
+                                            displayEmpty
+                                            inputProps={{ 'aria-label': 'Without label' }}
                                           >
-                                            <WorkspacesRoundedIcon fontSize="small" />
-                                          </IconButton>
-                                          <IconButton
-                                            size="small"
-                                            color="error"
-                                            onClick={() => handleDeleteTeamMember(member.userId)}
-                                            title={t('delete')}
-                                            aria-label={t('delete')}
-                                            disabled={!canManageResourceUsers}
-                                          >
-                                            <DeleteRoundedIcon fontSize="small" />
-                                          </IconButton>
-                                        </Box>
-                                      </TableCell>
-                                    )}
+                                            <MenuItem value="public">{t('masking_public') || 'Public'}</MenuItem>
+                                            <MenuItem value="private">{t('masking_private') || 'Private'}</MenuItem>
+                                            <MenuItem value="rejected">{t('masking_rejected') || 'Rejected'}</MenuItem>
+                                          </Select>
+                                        </FormControl>
+                                      ) : (
+                                        <Chip
+                                          label={t(masking) || masking}
+                                          size="small"
+                                          color={maskingColorMap[member.assignment?.masking || 'private'] || 'default'}
+                                          variant="outlined"
+                                          icon={maskingIconMap[member.assignment?.masking || 'private'] ? <MaskingIcon fontSize="small" /> : undefined}
+                                        />
+                                      )}
+                                     </TableCell>
+                                     {canManageResourceUsers && (
+                                       <TableCell align="right">
+                                         {String(member.role || '').toLowerCase() === 'provider' && (
+                                           <IconButton
+                                             size="small"
+                                             color="warning"
+                                             onClick={() => { setShowTransferDialog(true); }}
+                                             title={t('transfer_ownership')}
+                                             aria-label={t('transfer_ownership')}
+                                             disabled={!canManageResourceUsers}
+                                           >
+                                             <WorkspacesRoundedIcon fontSize="small" />
+                                           </IconButton>
+                                         )}
+                                         <IconButton
+                                           size="small"
+                                           color="error"
+                                           onClick={() => handleDeleteTeamMember(member.userId)}
+                                           title={t('delete')}
+                                           aria-label={t('delete')}
+                                           disabled={!canManageResourceUsers}
+                                         >
+                                           <DeleteRoundedIcon fontSize="small" />
+                                         </IconButton>
+                                       </TableCell>
+                                     )}
                                   </TableRow>
                                 );
                               })}
@@ -2741,7 +2773,7 @@ useEffect(() => {
                                   size="small"
                                   variant="outlined"
                                 />
-                                {resource.listing_price != null && (
+                                {resource.listing_price != null && Number(resource.listing_price) > 0 && (
                                   <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                                     {Number(resource.listing_price).toLocaleString()} {resource.listing_currency || 'USD'}
                                   </Typography>
@@ -2809,9 +2841,9 @@ useEffect(() => {
                                              const isCurrentBuyer = Boolean(tx.buyer_id && String(tx.buyer_id) === String(currentUserId));
                                              const txMasking = tx.buyer_masking || 'private';
                                              const viewerIsAdmin = ['admin', 'superadmin'].includes(String(user?.role || '').toLowerCase());
-                                             const canViewBuyerName = txMasking === 'public' || isCurrentBuyer || viewerIsAdmin ||
-                                               (['private', 'pending'].includes(txMasking) && canManageResourceUsers);
-                                             const buyerMaskPlaceholder = txMasking === 'pending'
+                                              const canViewBuyerName = txMasking === 'public' || isCurrentBuyer || viewerIsAdmin ||
+                                                (['private'].includes(txMasking) && canManageResourceUsers);
+                                              const buyerMaskPlaceholder = txMasking === 'private'
                                                ? t('pending') || 'Pending'
                                                : txMasking === 'rejected'
                                                  ? t('rejected') || 'Rejected'
@@ -2839,14 +2871,13 @@ useEffect(() => {
                                                          value={txMasking}
                                                          onChange={(event) => handleUpdateBuyerGroupMasking(
                                                            [tx],
-                                                           event.target.value as 'public' | 'private' | 'pending' | 'rejected'
+                                                            event.target.value as 'public' | 'private' | 'rejected'
                                                          )}
                                                          inputProps={{ 'aria-label': t('masking', { defaultValue: 'Name visibility' }) }}
                                                        >
-                                                         <MenuItem value="public">{t('public')}</MenuItem>
-                                                         <MenuItem value="private">{t('private')}</MenuItem>
-                                                         <MenuItem value="pending">{t('pending')}</MenuItem>
-                                                         <MenuItem value="rejected">{t('rejected')}</MenuItem>
+                                                          <MenuItem value="public">{t('public')}</MenuItem>
+                                                          <MenuItem value="private">{t('private')}</MenuItem>
+                                                          <MenuItem value="rejected">{t('rejected')}</MenuItem>
                                                        </Select>
                                                      </FormControl>
                                                    ) : <Typography variant="body2" color="text.secondary">{t(txMasking) || txMasking}</Typography>}
@@ -2894,7 +2925,7 @@ useEffect(() => {
                                                     {tx.created_at ? new Date(tx.created_at).toLocaleDateString() : '-'}
                                                   </TableCell>
                                                   {canManageResourceUsers ? (
-                                                    <TableCell>
+                                    <TableCell align={isRTL ? 'right' : 'left'}>
                                                       <IconButton size="small" color="error" aria-label={t('delete') || 'DeleteRounded'} onClick={() => handleDeleteTransaction(tx.id)} disabled={savingSoldItem === tx.id}>
                                                         {savingSoldItem === tx.id ? <CircularProgress size={16} /> : <DeleteRoundedIcon fontSize="small" />}
                                                       </IconButton>
@@ -3025,13 +3056,18 @@ useEffect(() => {
                     contentType="resource"
                     contentId={resource.id}
                     contentName={resource.title || ''}
-                    heading="Access Settings"
+                    heading={t('content_access_tab') || 'Access Settings'}
                     showMembersTab={false}
                     visibility={resource.visibility}
                     onVisibilityChanged={handleVisibilityChange}
                     status={resource.status}
                     onStatusChanged={handleStatusChange}
-                    assignments={team.map((u) => ({
+                    assignments={team.filter((u) => {
+                      const masking = String(u.assignment?.masking || 'private').toLowerCase();
+                      if (masking === 'rejected') return false;
+                      if (masking === 'private' && !canViewMember(u)) return false;
+                      return true;
+                    }).map((u) => ({
                       id: `${resource.id}-${u.userId}`,
                       userId: u.userId,
                       targetUserId: u.userId,

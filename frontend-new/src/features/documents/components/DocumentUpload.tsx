@@ -1,10 +1,5 @@
 import React, { useState, useCallback } from 'react';
 import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogContentText,
-  DialogActions,
   Button,
   TextField,
   Select,
@@ -14,6 +9,7 @@ import {
   Box,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
+import StandardDialog from '../../../components/common/StandardDialog';
 
 interface DocumentUploadProps {
   open: boolean;
@@ -61,60 +57,62 @@ const DocumentUpload: React.FC<DocumentUploadProps> = ({
   }, [onClose]);
 
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
-      <DialogTitle>{t('uploadDocuments') || 'Upload Document'}</DialogTitle>
-      <DialogContent>
-        <DialogContentText sx={{ mb: 2 }}>
-          {t('select_files') || 'Select file(s)'}
-        </DialogContentText>
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <TextField
-            label={t('title') || 'Title'}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            fullWidth
-            required
-          />
-          <TextField
-            label={t('document_description') || 'DescriptionRounded'}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            fullWidth
-            multiline
-            rows={2}
-          />
-          <Button variant="outlined" component="label">
-            {file ? file.name : (t('select_files') || 'Select file(s)')}
-            <input type="file" hidden onChange={handleFileChange} />
+    <StandardDialog
+      open={open}
+      onClose={handleClose}
+      size="sm"
+      title={t('uploadDocuments') || 'Upload Document'}
+      actions={
+        <>
+          <Button onClick={handleClose} disabled={uploading}>
+            {t('cancel') || 'Cancel'}
           </Button>
-          <FormControl fullWidth>
-            <InputLabel>{t('visibility') || 'VisibilityRounded'}</InputLabel>
-            <Select
-              value={visibility}
-              label={t('visibility') || 'VisibilityRounded'}
-              onChange={(e) => setVisibility(e.target.value)}
-            >
-              <MenuItem value="private">{t('private') || 'Private'}</MenuItem>
-              <MenuItem value="public">{t('public') || 'Public'}</MenuItem>
-              <MenuItem value="restricted">{t('restricted') || 'Restricted'}</MenuItem>
-              <MenuItem value="hidden">{t('hidden') || 'Hidden'}</MenuItem>
-            </Select>
-          </FormControl>
-        </Box>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={handleClose} disabled={uploading}>
-          {t('cancel') || 'Cancel'}
+          <Button
+            onClick={handleSubmit}
+            variant="contained"
+            disabled={!file || !title || uploading}
+          >
+            {uploading ? (t('uploading') || 'Uploading...') : (t('upload') || 'Upload')}
+          </Button>
+        </>
+      }
+    >
+      <Box sx={{ mb: 2 }}>{t('select_files') || 'Select file(s)'}</Box>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <TextField
+          label={t('title') || 'Title'}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          fullWidth
+          required
+        />
+        <TextField
+          label={t('document_description') || 'DescriptionRounded'}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          fullWidth
+          multiline
+          rows={2}
+        />
+        <Button variant="outlined" component="label">
+          {file ? file.name : (t('select_files') || 'Select file(s)')}
+          <input type="file" hidden onChange={handleFileChange} />
         </Button>
-        <Button
-          onClick={handleSubmit}
-          variant="contained"
-          disabled={!file || !title || uploading}
-        >
-          {uploading ? (t('uploading') || 'Uploading...') : (t('upload') || 'Upload')}
-        </Button>
-      </DialogActions>
-    </Dialog>
+        <FormControl fullWidth>
+          <InputLabel>{t('visibility') || 'VisibilityRounded'}</InputLabel>
+          <Select
+            value={visibility}
+            label={t('visibility') || 'VisibilityRounded'}
+            onChange={(e) => setVisibility(e.target.value)}
+          >
+            <MenuItem value="private">{t('private') || 'Private'}</MenuItem>
+            <MenuItem value="public">{t('public') || 'Public'}</MenuItem>
+            <MenuItem value="restricted">{t('restricted') || 'Restricted'}</MenuItem>
+            <MenuItem value="hidden">{t('hidden') || 'Hidden'}</MenuItem>
+          </Select>
+        </FormControl>
+      </Box>
+    </StandardDialog>
   );
 };
 

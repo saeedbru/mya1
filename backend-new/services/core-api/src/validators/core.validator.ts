@@ -484,8 +484,8 @@ export const addTeamMemberSchema = Joi.object({
   activity: Joi.string().max(255).optional().allow(''),
   resource: Joi.string().max(255).optional().allow(''),
   assignment: Joi.object({
-    masking: Joi.string().valid('public', 'private', 'pending', 'rejected').optional().messages({
-      'any.only': 'Masking must be public, private, pending, or rejected'
+    masking: Joi.string().valid('public', 'private', 'rejected').optional().messages({
+      'any.only': 'Masking must be public, private, or rejected'
     })
   }).optional()
 }).or('userId', 'name');
@@ -503,8 +503,8 @@ export const updateTeamMemberSchema = Joi.object({
     'any.only': 'Category must be team'
   }),
   assignment: Joi.object({
-    masking: Joi.string().valid('public', 'private', 'pending', 'rejected').optional().messages({
-      'any.only': 'Masking must be public, private, pending, or rejected'
+    masking: Joi.string().valid('public', 'private', 'rejected').optional().messages({
+      'any.only': 'Masking must be public, private, or rejected'
     })
   }).optional()
 });
@@ -563,8 +563,8 @@ export const updateAssignmentSchema = Joi.object({
   role: Joi.string().max(100).optional().messages({
     'string.max': 'Role must not exceed 100 characters'
   }),
-  masking: Joi.string().valid('public', 'private', 'pending', 'rejected').optional().messages({
-    'any.only': 'Masking must be public, private, pending, or rejected'
+  masking: Joi.string().valid('public', 'private', 'rejected').optional().messages({
+    'any.only': 'Masking must be public, private, or rejected'
   }),
   status: Joi.string().valid('pending', 'accepted', 'rejected').optional().messages({
     'any.only': 'Status must be pending, accepted, or rejected'
@@ -636,8 +636,8 @@ export const updateAssignmentMaskingSchema = Joi.object({
     'string.guid': 'Assignment ID must be a valid UUID',
     'any.required': 'Assignment ID is required'
   }),
-  masking: Joi.string().valid('public', 'private', 'pending', 'rejected').required().messages({
-    'any.only': 'Masking must be public, private, pending, or rejected',
+  masking: Joi.string().valid('public', 'private', 'rejected').required().messages({
+    'any.only': 'Masking must be public, private, or rejected',
     'any.required': 'Masking is required'
   })
 });
@@ -733,7 +733,7 @@ export const createResourceTransactionSchema = Joi.object({
 
 export const updateResourceTransactionSchema = Joi.object({
   action: Joi.string().valid('delete', 'update_buyer_masking', 'update_group_cell').optional(),
-  buyer_masking: Joi.string().valid('public', 'private', 'pending', 'rejected').when('action', {
+  buyer_masking: Joi.string().valid('public', 'private', 'rejected').when('action', {
     is: 'update_buyer_masking', then: Joi.required(), otherwise: Joi.optional()
   }),
   quantity: Joi.number().integer().min(1).optional().messages({

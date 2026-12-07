@@ -214,13 +214,13 @@ const Settings: React.FC = () => {
               comments: true,
               systemAlerts: true,
             },
-            inApp: {
-              projectUpdates: true,
-              activityReminders: true,
-              mentions: true,
-              comments: true,
-              systemAlerts: true,
-            },
+      sms: {
+        projectUpdates: true,
+        activityReminders: true,
+        mentions: false,
+        comments: false,
+        systemAlerts: true,
+      },
           },
           privacy: {
             profileVisibility: 'public',

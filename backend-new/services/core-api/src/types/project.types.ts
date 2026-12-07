@@ -29,7 +29,7 @@ export interface ProjectTeamMember {
   category: 'team';
   assignment: {
     targetUserId: string;
-    masking: 'public' | 'private' | 'pending' | 'rejected';
+    masking: 'public' | 'private' | 'rejected';
     createdAt: string;
     updatedAt?: string;
   };

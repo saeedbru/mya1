@@ -8,7 +8,7 @@ export interface ContentAssignment {
   targetUserId?: string;
   targetEmail?: string;
   role: string;
-  masking: 'public' | 'private' | 'pending' | 'rejected';
+  masking: 'public' | 'private' | 'rejected';
   displayName: string;
   isCreator?: boolean;
   status?: string;
@@ -23,7 +23,6 @@ export interface AclState {
 const toContentMasking = (m?: string): ContentAssignment['masking'] => {
   if (m === 'visible') return 'public';
   if (m === 'public') return 'public';
-  if (m === 'pending') return 'pending';
   if (m === 'rejected') return 'rejected';
   return 'private';
 };
@@ -108,7 +107,7 @@ class SharedAssignmentService {
   async addAssignment(
     type: 'project' | 'activity' | 'resource',
     id: string,
-    data: { targetUserId?: string; targetEmail?: string; role: string; masking?: 'public' | 'private' | 'pending' | 'rejected'; userName?: string; name?: string; category?: string; displayRole?: string }
+    data: { targetUserId?: string; targetEmail?: string; role: string; masking?: 'public' | 'private' | 'rejected'; userName?: string; name?: string; category?: string; displayRole?: string }
   ): Promise<void> {
     if (type === 'project') {
       await projectService.addTeamMember(id, {
@@ -153,7 +152,7 @@ class SharedAssignmentService {
     type: 'project' | 'activity' | 'resource',
     id: string,
     assignmentId: string,
-    masking: 'public' | 'private' | 'pending' | 'rejected'
+    masking: 'public' | 'private' | 'rejected'
   ): Promise<void> {
     if (type === 'project') {
       // Use the project update method to update team member masking

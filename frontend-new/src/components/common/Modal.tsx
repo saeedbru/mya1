@@ -5,6 +5,7 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 import IconButton from '@mui/material/IconButton';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import { useRTL } from '../../contexts/RTLContext';
 import { tokens } from '../../styles/tokens';
 
 export interface ModalProps {
@@ -31,6 +32,7 @@ const Modal: React.FC<ModalProps> = ({
   children,
   actions,
 }) => {
+  const { isRTL } = useRTL();
   return (
     <Dialog
       open={open}
@@ -40,19 +42,20 @@ const Modal: React.FC<ModalProps> = ({
       PaperProps={{
         sx: {
           borderRadius: tokens.borderRadius.lg,
+          direction: isRTL ? 'rtl' : 'ltr',
         },
       }}
     >
       {title && (
-        <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 3, py: 2 }}>
           {title}
-          <IconButton onClick={onClose} size="small">
+          <IconButton onClick={onClose} size="small" aria-label="close">
             <CloseRoundedIcon />
           </IconButton>
         </DialogTitle>
       )}
-      <DialogContent dividers>{children}</DialogContent>
-      {actions && <DialogActions>{actions}</DialogActions>}
+      <DialogContent dividers sx={{ px: 3, py: 2 }}>{children}</DialogContent>
+      {actions && <DialogActions sx={{ px: 3, py: 2, justifyContent: isRTL ? 'flex-start' : 'flex-end' }}>{actions}</DialogActions>}
     </Dialog>
   );
 };

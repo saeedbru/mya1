@@ -230,7 +230,7 @@ class PermissionService {
         const masking = String(assignment.masking || '').toLowerCase();
         const assignmentRole = String(assignment.role || '').toLowerCase();
         
-        return targetUserIdMatch && (assignmentRole === 'editor' || assignmentRole === 'provider') && masking === 'public';
+        return targetUserIdMatch && (assignmentRole === 'editor' || assignmentRole === 'provider') && masking !== 'rejected';
       });
       
       if (hasEditorAssignment) return true;
@@ -372,9 +372,6 @@ class PermissionService {
       case MASKING_STATES.PUBLIC:
         return true;
       case MASKING_STATES.PRIVATE:
-        if (!isAuthenticated) return false;
-        return isOwner || isTarget || viewerIsAdmin || isInACL;
-      case MASKING_STATES.PENDING:
         if (!isAuthenticated) return false;
         return isOwner || isTarget || viewerIsAdmin || isInACL;
       case MASKING_STATES.REJECTED:
@@ -584,7 +581,7 @@ class PermissionService {
         const targetUserIdMatch = String(assignment.targetUserId || assignment.user_id || '') === String(userId || '');
         const masking = String(assignment.masking || assignment.status || '').toLowerCase();
         const assignmentRole = String(assignment.role || '').toLowerCase();
-        return targetUserIdMatch && (assignmentRole === 'coordinator' || assignmentRole === 'editor') && masking === 'public';
+        return targetUserIdMatch && (assignmentRole === 'coordinator' || assignmentRole === 'editor') && masking !== 'rejected';
       });
       if (hasEditorAssignment) return true;
     }

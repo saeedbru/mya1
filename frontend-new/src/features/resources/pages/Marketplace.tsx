@@ -310,9 +310,11 @@ const Marketplace: React.FC = () => {
             {getTypeIcon(listing.type)}
           </Avatar>
         </Tooltip>
-        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-          {listing.listing_price != null ? `${Number(listing.listing_price).toLocaleString()} ${listing.listing_currency || 'USD'}` : t('marketplace_price_not_set')}
-        </Typography>
+        {listing.listing_price != null && Number(listing.listing_price) > 0 && (
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+            {`${Number(listing.listing_price).toLocaleString()} ${listing.listing_currency || 'USD'}`}
+          </Typography>
+        )}
         <Box sx={{ display: 'flex', gap: 1 }}>
           {canBuyListing(listing) && (
             <Button
@@ -561,9 +563,11 @@ const Marketplace: React.FC = () => {
                       <Chip label={getListingStatusLabel(listing.listing_status)} size="small" color={getListingStatusColor(listing.listing_status) as any} variant="outlined" />
                     </TableCell>
                     <TableCell>
+                    {listing.listing_price != null && Number(listing.listing_price) > 0 && (
                       <Typography variant="body2">
-                        {listing.listing_price != null ? `${Number(listing.listing_price).toLocaleString()} ${listing.listing_currency || 'USD'}` : t('marketplace_price_not_set') || '-'}
+                        {`${Number(listing.listing_price).toLocaleString()} ${listing.listing_currency || 'USD'}`}
                       </Typography>
+                    )}
                     </TableCell>
                     <TableCell>
                       <Box sx={{ display: 'flex', gap: 0.5 }}>

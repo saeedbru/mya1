@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import StandardDialog from './StandardDialog';
 import ReactDOM from 'react-dom';
 import {
   TextField,
@@ -259,7 +260,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
   inputName = `entity-autocomplete-${entityType}`,
   disabled = false,
   loading: loadingProp = false,
-  size = 'medium',
+  size = 'small',
   displayField,
   secondaryFields,
   valueField = 'id',
@@ -274,7 +275,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
   className,
   style,
   allUsers,
-  variant = 'standard',
+  variant = 'outlined',
   children,
 }: EntityAutocompleteProps<T>) {
   const { t } = useTranslation();
@@ -477,7 +478,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
       const raw = data.data ?? data.item ?? data.user ?? data;
       const created = (raw as any)?.user ? (raw as any).user : raw;
       if (!created || !created.id) {
-        setErrors({ general: t('failedToCreateUser') || 'Failed to create user' });
+        setErrors({ general: t('failedToCreateUser') || '????? ????? ?????? ???' });
         return;
       }
       setItems((prev) => {
@@ -486,7 +487,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
       });
       selectItem(created);
     } catch (e) {
-      setErrors({ general: e instanceof Error ? e.message : `Failed to create ${entityType}` });
+      setErrors({ general: e instanceof Error ? e.message : `??? ?? ????? ${entityType}` });
     } finally {
       setCreating(false);
       setShowCreateDialog(false);
@@ -541,8 +542,8 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
                 </Avatar>
               </ListItemAvatar>
               <ListItemText
-                primary={`${t('createNew') || 'Create New'} "${value.trim()}"`}
-                secondary={t('createNewUser') || 'Create new user'}
+                primary={`${t('createNew') || '????? ????'} "${value.trim()}"`}
+                secondary={t('createNewUser') || '????? ????? ????'}
                 primaryTypographyProps={{ noWrap: true }}
                 secondaryTypographyProps={{ noWrap: true }}
               />
@@ -624,46 +625,47 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
     };
 
     return (
-      <Dialog open={showCreateDialog} onClose={() => setShowCreateDialog(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>
-          {t('createNew') || 'Create New'} {t(entityType) || entityType}
-          {roleLabel ? ` - ${roleLabel}` : ''}
-        </DialogTitle>
-        <DialogContent>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
-            {(errors.general || localErrors.general) && (
-              <Typography color="error" variant="body2">{errors.general || localErrors.general}</Typography>
-            )}
+      <StandardDialog
+        open={showCreateDialog}
+        onClose={() => setShowCreateDialog(false)}
+        size="xs"
+        title={`${t('createNew') || 'Create New'} ${t(entityType) || entityType}${roleLabel ? ` - ${roleLabel}` : ''}`}
+        actions={
+          <>
+            <Button onClick={() => setShowCreateDialog(false)} disabled={saving}>
+              {t('cancel') || '???'}
+            </Button>
+            <Button onClick={submit} variant="contained" disabled={saving} startIcon={saving ? <CircularProgress size={16} /> : <CheckCircle />}>
+              {saving ? (t('creating') || '?? ??? ?????...') : (t('createAndAdd') || '????? ? ??????')}
+            </Button>
+          </>
+        }
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
+          {(errors.general || localErrors.general) && (
+            <Typography color="error" variant="body2">{errors.general || localErrors.general}</Typography>
+          )}
+          <TextField
+            label={t('name') || '???'}
+            value={createName}
+            onChange={(e) => { setCreateName(e.target.value); if (localErrors.name) setLocalErrors((p) => { const n = { ...p }; delete n.name; return n; }); }}
+            error={!!localErrors.name}
+            helperText={localErrors.name}
+            autoFocus
+            fullWidth
+          />
+          {entityType === 'user' && (
             <TextField
-              label={t('name') || 'Name'}
-              value={createName}
-              onChange={(e) => { setCreateName(e.target.value); if (localErrors.name) setLocalErrors((p) => { const n = { ...p }; delete n.name; return n; }); }}
-              error={!!localErrors.name}
-              helperText={localErrors.name}
-              autoFocus
+              label={t('emailOrMobile') || '????? ?? ??????'}
+              value={createEmail}
+              onChange={(e) => { setCreateEmail(e.target.value); if (localErrors.email) setLocalErrors((p) => { const n = { ...p }; delete n.email; return n; }); }}
+              error={!!localErrors.email}
+              helperText={localErrors.email || (t('emailOrMobileHelperText') || '????? ?? ????? ?????? ?? ???? ????')}
               fullWidth
             />
-            {entityType === 'user' && (
-              <TextField
-                label={t('emailOrMobile') || 'Email or Mobile'}
-                value={createEmail}
-                onChange={(e) => { setCreateEmail(e.target.value); if (localErrors.email) setLocalErrors((p) => { const n = { ...p }; delete n.email; return n; }); }}
-                error={!!localErrors.email}
-                helperText={localErrors.email || (t('emailOrMobileHelperText') || 'Enter email or mobile number')}
-                fullWidth
-              />
-            )}
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setShowCreateDialog(false)} disabled={saving}>
-            {t('cancel') || 'Cancel'}
-          </Button>
-          <Button onClick={submit} variant="contained" disabled={saving} startIcon={saving ? <CircularProgress size={16} /> : <CheckCircle />}>
-            {saving ? (t('creating') || 'Creating...') : (t('createAndAdd') || 'Create & AddRounded')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          )}
+        </Box>
+      </StandardDialog>
     );
   };
 
@@ -703,7 +705,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
         onBlur={handleBlur}
         onKeyDown={handleKeyDown}
         disabled={disabled || isLoading}
-        placeholder={placeholder || t(`search${entityType.charAt(0).toUpperCase() + entityType.slice(1)}Placeholder`) || `ManageSearchRounded ${entityType}...`}
+        placeholder={placeholder || t(`search${entityType.charAt(0).toUpperCase() + entityType.slice(1)}Placeholder`) || `?????? ${entityType}...`}
         label={label}
         variant={variant}
         InputProps={{

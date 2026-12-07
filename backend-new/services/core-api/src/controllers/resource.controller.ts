@@ -730,7 +730,7 @@ class ResourceController {
       }
 
       const currentUserId = userId || '';
-      const defaultMasking = String(targetUserId || '') === String(currentUserId) ? 'private' : 'pending';
+      const defaultMasking = String(targetUserId || '') === String(currentUserId) ? 'private' : 'private';
       const users = await this.resourceService.addResourceUser(id, targetUserId, role, userEmailBody, name, userId, defaultMasking, locale, category, displayRole);
       const addedUser = Array.isArray(users) ? users.find((u: any) => String(u.userId || '') === String(targetUserId || '')) : null;
 
@@ -763,8 +763,8 @@ class ResourceController {
         const emailResult = await this.db.query('SELECT email FROM users WHERE id = $1', [targetUserId]);
         const email = emailResult.rows[0]?.email;
         if (email) {
-          const emailSubject = 'به پلتفرم A1 اضافه شدید';
-          const emailHtml = `<p>شما به منبع <b>${existingResource.title || 'بدون عنوان'}</b> در پلتفرم <b>A1</b> اضافه شدید.</p>`;
+          const emailSubject = `You were added to resource / شما به منبع اضافه شدید`;
+          const emailHtml = `<p>You were added to resource <b>${existingResource.title || 'untitled'}</b> / شما به منبع <b>${existingResource.title || 'بدون عنوان'}</b> اضافه شدید.</p>`;
           await sendEmail(email, emailSubject, emailHtml).catch(console.error);
         }
       } catch (emailError) {
@@ -1443,10 +1443,10 @@ class ResourceController {
       const { id, memberId } = req.params;
       const { masking } = req.body;
 
-      if (!masking || !['public', 'private', 'pending', 'rejected'].includes(masking)) {
+      if (!masking || !['public', 'private', 'rejected'].includes(masking)) {
         res.status(400).json({
           error: 'VALIDATION_ERROR',
-          message: 'Valid masking value is required (public, private, pending, rejected)'
+          message: 'Valid masking value is required (public, private, rejected)'
         });
         return;
       }

@@ -221,7 +221,7 @@ class ResourceService {
       description,
       description_fa,
       type,
-      visibility = 'private',
+      visibility = 'public',
       file_url,
       external_url,
       project_id,
@@ -243,7 +243,27 @@ class ResourceService {
     const normalizedImages = Array.isArray(images) ? images : [];
     let normalizedUsers = Array.isArray(users) ? users : [];
 
-    if (provider && !normalizedUsers.some((u: any) => String(u.role || '').toLowerCase() === 'provider')) {
+    // Auto-add creator as provider if no provider specified
+    const hasProvider = normalizedUsers.some((u: any) => String(u.role || '').toLowerCase() === 'provider');
+    if (!hasProvider && creatorId) {
+      normalizedUsers = [
+        ...normalizedUsers,
+        {
+          userId: creatorId,
+          role: 'provider',
+          name: creatorEmail,
+          username: creatorEmail,
+          email: creatorEmail,
+          category: 'team',
+          displayRole: 'provider',
+          addedAt: new Date().toISOString(),
+          assignment: {
+            masking: 'public',
+            updatedAt: new Date().toISOString()
+          }
+        }
+      ];
+    } else if (provider && !normalizedUsers.some((u: any) => String(u.role || '').toLowerCase() === 'provider')) {
       try {
         const emailResult = await this.db.query('SELECT id, name, username, email FROM users WHERE email = $1 AND deleted_at IS NULL', [provider]);
         const usernameResult = emailResult.rows.length === 0 ? await this.db.query('SELECT id, name, username, email FROM users WHERE username = $1 AND deleted_at IS NULL', [provider]) : { rows: [] as any[] };
@@ -262,7 +282,7 @@ class ResourceService {
               displayRole: 'provider',
               addedAt: new Date().toISOString(),
               assignment: {
-                masking: 'private',
+                masking: 'public',
                 updatedAt: new Date().toISOString()
               }
             }
@@ -323,11 +343,10 @@ class ResourceService {
 
     const resource = this.normalizeResourceRecord(result.rows[0]);
 
-    try {
-      await this.smartPostService.createEntityPost('resource_added', result.rows[0], creatorId);
-    } catch (err) {
-      console.error('Smart post creation failed:', err);
-    }
+    this.smartPostService.upsertEntityPost({
+      type: 'entity_created',
+      entityData: resource
+    }).catch(() => {});
 
     return await this.enrichWithInteractions(resource);
   }
@@ -488,6 +507,10 @@ class ResourceService {
 
     params.push(id);
 
+    // Check if listing_status is changing to 'for_sale' before the update
+    const oldResource = await this.getById(id);
+    const statusChangedToForSale = data.listing_status === 'for_sale' && oldResource?.listing_status !== 'for_sale';
+
     const query = `
       UPDATE resources
       SET ${updates.join(', ')}, updated_at = NOW()
@@ -499,18 +522,11 @@ class ResourceService {
     if (!result.rows[0]) return null;
     const normalizedResource = this.normalizeResourceRecord(result.rows[0]);
 
-    const changedFields = updates
-      .map((u) => u.split(' = ')[0])
-      .filter(Boolean);
-    const metadataKeys = ['metadata', 'servicename', 'provider', 'image_album', 'documents', 'images', 'users', 'acl', 'assignment'];
-    const changedMetadata = metadataKeys.filter((key) => key in data);
-    const allChangedFields = [...changedFields, ...changedMetadata];
-    const changeDescription = this.buildResourceChangeDescription(allChangedFields, data);
-
-    if (normalizedResource) {
-      this.smartPostService
-        .upsertEntityPost('resource_updated', normalizedResource, normalizedResource.creator_id, changeDescription)
-        .catch(() => {});
+    if (statusChangedToForSale && normalizedResource) {
+      this.smartPostService.upsertEntityPost({
+        type: 'resource_for_sale',
+        entityData: normalizedResource
+      }).catch(() => {});
     }
 
     return normalizedResource;
@@ -523,10 +539,6 @@ class ResourceService {
     );
 
     const deleted = !!result.rowCount && result.rowCount > 0;
-
-    if (deleted) {
-      await this.smartPostService.deleteEntityPosts('resource_deleted', id);
-    }
 
     // Delete related inbox items
     if (deleted) {
@@ -875,7 +887,10 @@ class ResourceService {
 
     const resource = await this.getById(resourceId);
     if (resource) {
-      this.smartPostService.upsertEntityPost('resource_updated', resource, resource.creator_id, undefined, { action: 'media_added', mediaUrl: imageUrl }).catch(() => {});
+      this.smartPostService.upsertEntityPost({
+        type: 'media_changed',
+        entityData: resource
+      }).catch(() => {});
     }
 
     return result.rows[0]?.image_album || [];
@@ -925,7 +940,10 @@ class ResourceService {
 
     const resource = await this.getById(resourceId);
     if (resource) {
-      this.smartPostService.upsertEntityPost('resource_updated', resource, resource.creator_id, undefined, { action: 'media_removed', mediaUrl: decodedUrl }).catch(() => {});
+      this.smartPostService.upsertEntityPost({
+        type: 'media_changed',
+        entityData: resource
+      }).catch(() => {});
     }
 
     return result.rows[0]?.image_album || [];
@@ -1061,7 +1079,10 @@ class ResourceService {
 
       const resource = await this.getById(resourceId);
       if (resource) {
-        this.smartPostService.upsertEntityPost('resource_updated', resource, resource.creator_id, undefined, { action: 'cover_changed', userName: uploadedBy }).catch(() => {});
+        this.smartPostService.upsertEntityPost({
+          type: 'cover_changed',
+          entityData: resource
+        }).catch(() => {});
       }
 
       return result.rows[0]?.cover_image_url || fileUrl;
@@ -1124,7 +1145,10 @@ class ResourceService {
 
       const updatedResource = await this.getById(resourceId);
       if (updatedResource) {
-        this.smartPostService.upsertEntityPost('resource_updated', updatedResource, updatedResource.creator_id, undefined, { action: 'cover_removed' }).catch(() => {});
+        this.smartPostService.upsertEntityPost({
+          type: 'cover_changed',
+          entityData: updatedResource
+        }).catch(() => {});
       }
 
       return result.rows[0]?.cover_image_url;
@@ -1363,6 +1387,14 @@ class ResourceService {
       const memberIndex = currentUsers.findIndex((u: any) => String(u.userId) === String(userId));
       if (memberIndex < 0) {
         throw new Error('Team member not found');
+      }
+
+      const normalizedRole = String(data?.role || '').toLowerCase();
+      if (normalizedRole === 'provider') {
+        const existingProvider = currentUsers.find((u: any) => String(u.role || '').toLowerCase() === 'provider');
+        if (existingProvider && String(existingProvider.userId || '') !== String(userId)) {
+          throw new Error('Resource already has a provider. Use transfer to change provider.');
+        }
       }
 
       const updatedUsers = [...currentUsers];
@@ -2404,7 +2436,7 @@ class ResourceService {
     }
   }
 
-  async updateTransactionBuyerMasking(transactionId: string, actorId: string, masking: 'public' | 'private' | 'pending' | 'rejected', canManage = false): Promise<ResourceTransaction | null> {
+  async updateTransactionBuyerMasking(transactionId: string, actorId: string, masking: 'public' | 'private' | 'rejected', canManage = false): Promise<ResourceTransaction | null> {
     const result = await this.db.query(
       `UPDATE resource_transactions
        SET buyer_masking = $1, updated_at = NOW()

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import StandardDialog from '../../../components/common/StandardDialog';
 import {
   Box,
   Container,
@@ -312,8 +313,8 @@ const InboxPage: React.FC = () => {
   const readNotificationsCount = items.filter((m) => isRead(m)).length;
 
   return (
-    <Container maxWidth="lg" sx={{ px: { xs: 1, sm: 2, md: 3 } }}>
-      <Box sx={{ mt: { xs: 2, sm: 3, md: 4 }, mb: { xs: 2, sm: 3 } }}>
+    <Container maxWidth="lg" dir={isFa ? 'rtl' : 'ltr'} sx={{ px: { xs: 1, sm: 2, md: 3 }, textAlign: isFa ? 'right' : 'left' }}>
+      <Box sx={{ mt: { xs: 2, sm: 3, md: 4 }, mb: { xs: 2, sm: 3 } }} dir={isFa ? 'rtl' : 'ltr'}>
         <Box
           sx={{
             display: 'flex',
@@ -496,7 +497,7 @@ const InboxPage: React.FC = () => {
                               <ListItemText
                                 primary={
                                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>
-                                    <Typography variant="body2" sx={{ fontWeight: read ? 400 : 500, lineHeight: 1.4 }}>
+                                    <Typography variant="body2" sx={{ fontWeight: read ? 400 : 500, lineHeight: 1.4, textAlign: isFa ? 'right' : 'left', direction: isFa ? 'rtl' : 'ltr' }}>
                                       {renderMessageWithLink(msg)}
                                     </Typography>
                                     <Typography variant="caption" color="text.secondary">
@@ -615,33 +616,33 @@ const InboxPage: React.FC = () => {
           </Card>
         )}
 
-        <Dialog open={showNewConversation} onClose={() => setShowNewConversation(false)} maxWidth="xs" fullWidth>
-          <DialogTitle sx={{ fontWeight: 700 }}>
-            {t('messaging_start_conversation') || 'Start new conversation'}
-          </DialogTitle>
-          <DialogContent>
-            <Box sx={{ mt: { xs: 1, sm: 2 } }}>
-              <EntityAutocomplete
-                entityType="user"
-                onSelect={(user) => {
-                  if (user?.id) {
-                    navigate(`/messages/conversations/${user.id}`);
-                    setShowNewConversation(false);
-                  }
-                }}
-                inputName="inbox-messaging-user-picker"
-                placeholder={t('messaging_select_user') || 'Select a user to message'}
-                showAllOnFocus={true}
-                allowCreate={true}
-                createEndpoint="/users/create-placeholder"
-                createPayload={{ role: 'user' }}
-              />
-            </Box>
-          </DialogContent>
-          <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: { xs: 1.5, sm: 2 } }}>
+        <StandardDialog
+          open={showNewConversation}
+          onClose={() => setShowNewConversation(false)}
+          size="xs"
+          title={t('messaging_start_conversation') || 'Start new conversation'}
+          actions={
             <Button onClick={() => setShowNewConversation(false)}>{t('cancel') || 'Cancel'}</Button>
-          </DialogActions>
-        </Dialog>
+          }
+        >
+          <Box sx={{ mt: { xs: 1, sm: 2 } }}>
+            <EntityAutocomplete
+              entityType="user"
+              onSelect={(user) => {
+                if (user?.id) {
+                  navigate(`/messages/conversations/${user.id}`);
+                  setShowNewConversation(false);
+                }
+              }}
+              inputName="inbox-messaging-user-picker"
+              placeholder={t('messaging_select_user') || 'Select a user to message'}
+              showAllOnFocus={true}
+              allowCreate={true}
+              createEndpoint="/users/create-placeholder"
+              createPayload={{ role: 'user' }}
+            />
+          </Box>
+        </StandardDialog>
       </Box>
     </Container>
   );

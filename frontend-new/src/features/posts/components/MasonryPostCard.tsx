@@ -17,6 +17,7 @@ import {
   PersonAdd as PersonAddIcon,
 } from '@mui/icons-material';
 import { formatDistanceToNow } from 'date-fns';
+import { faIR } from 'date-fns/locale';
 import postService from '../services/post.service';
 import { usePostStore } from '../store/post.store';
 import { Post } from '../types/post.types';
@@ -43,7 +44,7 @@ interface MasonryPostCardProps {
 const MasonryPostCard: React.FC<MasonryPostCardProps> = ({ post, onClick, onBookmarkChange, onPinChange }) => {
   const { user } = useAuth();
   const { updatePost, removePost } = usePostStore();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { locale } = useI18n();
   const navigate = useNavigate();
   const resourceName = useEntityName(post.entityType, post.entityId, !!(post.projectName || post.activityName || post.entityData?.title || post.entityData?.name || post.entityData?.servicename));
@@ -438,7 +439,7 @@ if (liked) {
               {post.authorName || t('post_card_unknown')}
             </Typography>
             <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1 }}>
-              {post.createdAt ? formatDistanceToNow(new Date(post.createdAt), { addSuffix: true }) : ''}
+              {post.createdAt ? formatDistanceToNow(new Date(post.createdAt), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined }) : ''}
             </Typography>
           </Box>
 {canManagePost() && !post.entityId && !post.entityType && (

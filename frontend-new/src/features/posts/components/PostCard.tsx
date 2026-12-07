@@ -35,6 +35,7 @@ import {
   ExpandLess as ExpandLessIcon,
 } from '@mui/icons-material';
 import { formatDistanceToNow } from 'date-fns';
+import { faIR } from 'date-fns/locale';
 import postService from '../services/post.service';
 import { messagingService } from '../../messaging/services/messaging.service';
 import { usePostStore } from '../store/post.store';
@@ -66,7 +67,7 @@ interface PostCardProps {
 const PostCard: React.FC<PostCardProps> = ({ post, onClick, onBookmarkChange, onEdit, onPinChange, full, highlight }) => {
   const { user, isGuest } = useAuth();
   const { updatePost } = usePostStore();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { locale } = useI18n();
   const navigate = useNavigate();
   const resourceName = useEntityName(post.entityType, post.entityId, !!(post.projectName || post.activityName || post.entityData?.title || post.entityData?.name || post.entityData?.servicename));
@@ -524,7 +525,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, onClick, onBookmarkChange, on
               )}
             </Box>
             <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1 }}>
-              {[post.authorRole || post.authorUsername, post.createdAt ? formatDistanceToNow(new Date(post.createdAt), { addSuffix: true }) : ''].filter(Boolean).join(' · ')}
+              {[post.authorRole || post.authorUsername, post.createdAt ? formatDistanceToNow(new Date(post.createdAt), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined }) : ''].filter(Boolean).join(' · ')}
             </Typography>
           </Box>
           {canManagePost() && !post.entityId && !post.entityType && (
@@ -765,7 +766,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, onClick, onBookmarkChange, on
                           {t('post_details_version') || 'Version'} {version.version}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
-                          {formatDistanceToNow(new Date(version.created_at), { addSuffix: true })}
+                          {formatDistanceToNow(new Date(version.created_at), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined })}
                         </Typography>
                       </Box>
                       <Typography variant="body2">

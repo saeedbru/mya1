@@ -48,7 +48,7 @@ export interface ActivityAssignment {
   id?: string;
   role: 'creator' | 'coordinator' | 'editor' | 'member' | 'viewer' | 'other';
   assignment?: {
-    masking: 'public' | 'private' | 'pending' | 'rejected';
+    masking: 'public' | 'private' | 'rejected';
     targetUserId?: string;
     updatedAt?: string;
   };

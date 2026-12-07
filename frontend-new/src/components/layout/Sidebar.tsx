@@ -237,19 +237,16 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
 
       <Divider />
 
-      <Box sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', py: 0.5 }}>
-        {!isCollapsed && <Typography sx={sectionHeaderSx}>{t('sidebar_section_core') || 'Core'}</Typography>}
+       <Box sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', py: 0.5 }}>
         <List disablePadding sx={{ px: 0.5 }}>{navItems.map((it) => renderNav(it))}</List>
 
-        {!isCollapsed && <Typography sx={sectionHeaderSx}>{t('sidebar_section_collaboration') || 'Collaboration & Growth'}</Typography>}
         {isCollapsed && <Divider sx={{ my: 0.5, mx: 1 }} />}
         <List disablePadding sx={{ px: 0.5 }}>{collabItems.map((it) => renderNav(it))}</List>
 
-        {!isGuest && (
-          <>
-            {!isCollapsed && <Typography sx={sectionHeaderSx}>{t('sidebar_section_communication') || 'Communication'}</Typography>}
-            {isCollapsed && <Divider sx={{ my: 0.5, mx: 1 }} />}
-            <List disablePadding sx={{ px: 0.5, pb: 1 }}>
+            {!isGuest && (
+              <>
+                {isCollapsed && <Divider sx={{ my: 0.5, mx: 1 }} />}
+                <List disablePadding sx={{ px: 0.5, pb: 1 }}>
               {renderNav({ to: '/inbox', label: t('inbox_title'), icon: <InboxRoundedIcon fontSize="small" /> }, unreadCount)}
             </List>
           </>

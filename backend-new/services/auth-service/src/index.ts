@@ -11,6 +11,7 @@ dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 import authRoutes from './routes/auth.routes';
 import { getDatabase, closeDatabase } from '@shared/database/connection';
 import { testRedisConnection, closeRedis } from '@shared/database/redis.connection';
+import { initMailer } from './services/email.service';
 import securityHeadersMiddleware from '@shared/middleware/security-headers.middleware';
 import httpsEnforcementMiddleware from '@shared/middleware/https-enforcement.middleware';
 import xssSanitizationMiddleware from '@shared/middleware/xss-sanitization.middleware';
@@ -129,6 +130,7 @@ async function startServer() {
       const db = getDatabase();
       await db.query('SELECT NOW()');
       console.log('Database connection established');
+      await initMailer();
       break;
     } catch (error) {
       console.error(`Database connection attempt ${attempt}/${maxRetries} failed:`, error);

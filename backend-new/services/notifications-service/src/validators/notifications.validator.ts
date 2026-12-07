@@ -10,7 +10,7 @@ export const createInboxItemSchema = Joi.object({
   from_user_id: Joi.string().uuid().allow(null).optional(),
   message: Joi.string().max(5000).optional(),
   message_fa: Joi.string().max(5000).optional(),
-  masking: Joi.string().valid('public', 'private', 'pending', 'rejected').default('private'),
+  masking: Joi.string().valid('public', 'private', 'rejected').default('private'),
   meta: Joi.object().default({}),
   content_name: Joi.string().max(500).optional(),
   legal_user_name: Joi.string().max(500).optional(),
@@ -23,7 +23,7 @@ export const createInboxItemSchema = Joi.object({
 export const updateInboxItemSchema = Joi.object({
   message: Joi.string().max(5000).optional(),
   message_fa: Joi.string().max(5000).optional(),
-  masking: Joi.string().valid('public', 'private', 'pending', 'rejected').optional(),
+  masking: Joi.string().valid('public', 'private', 'rejected').optional(),
   meta: Joi.object().optional(),
   role: Joi.string().max(100).optional(),
 });

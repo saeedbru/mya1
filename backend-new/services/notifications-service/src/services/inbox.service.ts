@@ -48,13 +48,13 @@ class InboxService {
     return result.rows[0] || null;
   }
 
-  async getUserNotificationSettings(userId: string): Promise<{ email: Record<string, boolean>; push: Record<string, boolean>; inApp: Record<string, boolean> } | null> {
+  async getUserNotificationSettings(userId: string): Promise<{ email: Record<string, boolean>; push: Record<string, boolean>; inApp: Record<string, boolean>; sms: Record<string, boolean> } | null> {
     const result = await this.db.query(
       `SELECT value FROM settings WHERE scope = 'user' AND user_id = $1 AND key = 'user_settings' LIMIT 1`,
       [userId]
     );
     if (result.rows.length === 0) return null;
-    return (result.rows[0].value?.notifications || null) as { email: Record<string, boolean>; push: Record<string, boolean>; inApp: Record<string, boolean> } | null;
+    return (result.rows[0].value?.notifications || null) as { email: Record<string, boolean>; push: Record<string, boolean>; inApp: Record<string, boolean>; sms: Record<string, boolean> } | null;
   }
 
   isInAppNotificationEnabled(settings: { inApp: Record<string, boolean> } | null, type: InboxType): boolean {
@@ -65,7 +65,14 @@ class InboxService {
     return effectiveSettings.inApp[mapping.field] !== false;
   }
 
-  isEmailNotificationEnabled(settings: { email: Record<string, boolean> } | null, type: InboxType): boolean {
+  isSmsNotificationEnabled(settings: { sms: Record<string, boolean> } | null, type: InboxType): boolean {
+    const defaultSettings = { sms: { projectUpdates: true, activityReminders: true, mentions: false, comments: false, systemAlerts: true } } as { sms: Record<string, boolean> };
+    const effectiveSettings = settings || defaultSettings;
+    const mapping = INBOX_TYPE_TO_PREFERENCE_MAP[type];
+    if (!mapping) return true;
+    return effectiveSettings.sms[mapping.field] !== false;
+  }
+isEmailNotificationEnabled(settings: { email: Record<string, boolean> } | null, type: InboxType): boolean {
     const defaultSettings = { email: { projectUpdates: true, activityReminders: true, mentions: true, comments: true, systemAlerts: true } } as { email: Record<string, boolean> };
     const effectiveSettings = settings || defaultSettings;
     const mapping = INBOX_TYPE_TO_PREFERENCE_MAP[type];

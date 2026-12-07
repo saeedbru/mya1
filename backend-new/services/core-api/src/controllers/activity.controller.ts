@@ -346,8 +346,8 @@ class ActivityController {
             const email = userResult.rows[0]?.email;
             if (email) {
               const taskName = req.body.title || req.body.name || 'یک تسک';
-              const emailSubject = 'تسک جدید اساین شد';
-              const emailHtml = `<p>تسک "<b>${taskName}</b>" در فعالیت <b>${activity?.title || 'بدون عنوان'}</b> در پلتفرم <b>A1</b> به شما اساین شد.</p>`;
+              const emailSubject = `New task assigned / تسک جدید اساین شد`;
+              const emailHtml = `<p>Task "<b>${taskName}</b>" assigned in activity <b>${activity?.title || 'untitled'}</b> / تسک "<b>${taskName}</b>" در فعالیت <b>${activity?.title || 'بدون عنوان'}</b> اساین شد.</p>`;
               await sendEmail(email, emailSubject, emailHtml).catch(console.error);
             }
           }
@@ -477,7 +477,7 @@ class ActivityController {
         ...body,
         assigned_by_user_id: userId,
         assigned_by_name: userEmail,
-        masking: body.masking || (body.targetUserId === userId ? 'private' : 'pending'),
+        masking: body.masking || 'private',
         category: body.category || 'team'
       });
 
@@ -549,8 +549,8 @@ try {
           const emailResult = await this.db.query('SELECT email FROM users WHERE id = $1', [assignment.targetUserId]);
           const email = emailResult.rows[0]?.email;
           if (email) {
-            const emailSubject = 'به پلتفرم A1 اضافه شدید';
-            const emailHtml = `<p>شما به فعالیت <b>${activity.title || 'بدون عنوان'}</b> در پلتفرم <b>A1</b> اضافه شدید.</p>`;
+            const emailSubject = `You were added to activity / شما به فعالیت اضافه شدید`;
+            const emailHtml = `<p>You were added to activity <b>${activity.title || 'untitled'}</b> / شما به فعالیت <b>${activity.title || 'بدون عنوان'}</b> اضافه شدید.</p>`;
             await sendEmail(email, emailSubject, emailHtml).catch(console.error);
           }
         } catch (emailError) {

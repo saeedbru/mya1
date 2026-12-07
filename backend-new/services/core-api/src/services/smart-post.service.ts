@@ -15,6 +15,18 @@ interface ChangeDetails {
   [key: string]: any;
 }
 
+interface PostTriggerEvent {
+  type: 'entity_created' | 'cover_changed' | 'media_changed' | 'resource_for_sale';
+  entityData: any;
+  changeDetails?: ChangeDetails;
+}
+
+interface PrimaryRoleInfo {
+  userId: string;
+  role: 'owner' | 'coordinator' | 'provider';
+  name: string;
+}
+
 export default class SmartPostService {
   private db: Pool;
 
@@ -22,209 +34,489 @@ export default class SmartPostService {
     this.db = getDatabase();
   }
 
-   async createEntityPost(type: string, entityData: any, userId?: string, changeDescription?: string, changeDetails?: ChangeDetails): Promise<any> {
-     try {
-       const userIdToUse = userId || entityData?.creatorId || entityData?.creator_id || entityData?.userId;
-      if (!userIdToUse) {
-        console.warn(`No creator ID found for ${type} ${entityData?.id}`);
+  async upsertEntityPost(event: PostTriggerEvent): Promise<any> {
+    try {
+      const { type, entityData, changeDetails: _changeDetails } = event;
+
+      const primaryRole = await this.getPrimaryRole(entityData);
+      if (!primaryRole) {
+        console.warn(`No primary role found for entity ${entityData?.id}`);
         return null;
       }
 
-      const entityType = this.getEntityType(type);
-      const entityId = entityData?.id;
-
-      if (entityType && entityId) {
-        const existingResult = await this.db.query(
-          'SELECT * FROM posts WHERE entity_id = $1 AND entity_type = $2 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1',
-          [entityId, entityType]
-        );
-
-        if (existingResult.rows[0]) {
-          return this.updateExistingPost(existingResult.rows[0], type, entityData, userIdToUse, changeDescription, changeDetails);
-        }
-      }
-
-      const author = await this.resolveAuthor(userIdToUse, entityData);
-      const context = await this.resolveEntityContext(type, entityData);
-      const content = this.generateContent(type, entityData, context.projectName, context.activityName, changeDescription, changeDetails, author);
-      const mediaUrls = await this.resolveMediaUrls(type, entityData, context);
-      const coverImageUrl = entityData.cover_image_url || null;
-      const albumMediaUrls = coverImageUrl
-        ? mediaUrls.filter((url: string) => url !== coverImageUrl)
-        : mediaUrls;
-      const mediaUrlsForEntity = Array.isArray(entityData.image_album)
-        ? entityData.image_album
-        : Array.isArray(albumMediaUrls)
-          ? albumMediaUrls
-          : [];
-      const entityDataForPost = {
-        title: entityData.projectname || entityData.title || entityData.name || entityData.servicename || '',
-        name: entityData.name || entityData.servicename || entityData.title || '',
-        servicename: entityData.servicename || '',
-        cover_image_url: coverImageUrl,
-        media_urls: mediaUrlsForEntity,
-      };
-      const postData = {
-        user_id: author.id,
-        type,
-        content: content.en,
-        content_fa: content.fa,
-        content_en: content.en,
-        media_urls: albumMediaUrls,
-        tags: [],
-        visibility: 'public',
-        allow_comments: true,
-        pinned: false,
-        privacy_level: 'public',
-        author: {
-          id: author.id,
-          username: author.username,
-          name: author.name,
-          email: author.email,
-          avatar: author.avatar,
-          avatarThumb: author.avatarThumb,
-        },
-        entity_id: entityData?.id || null,
-        entity_type: entityType,
-        project_id: context.project?.id || entityData?.project_id || null,
-        project_name: context.projectName || null,
-        activity_id: context.activity?.id || entityData?.activity_id || null,
-        activity_name: context.activityName || null,
-        last_known_type: type,
-        metadata: {},
-        entity_data: JSON.stringify(entityDataForPost),
-        likes_count: 0,
-        comments_count: 0,
-        shares_count: 0,
-      };
-
-      const result = await this.db.query(
-        `INSERT INTO posts (user_id, type, content, content_fa, content_en, media_urls, tags, visibility, allow_comments, pinned, privacy_level, author, entity_id, entity_type, project_id, project_name, activity_id, activity_name, metadata, entity_data, likes_count, comments_count, shares_count, last_known_type, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $15, $16, $17, $18, $19::jsonb, $20::jsonb, $21, $22, $23, $24, $25)
-         RETURNING *`,
-        [
-          postData.user_id,
-          postData.type,
-          postData.content,
-          postData.content_fa,
-          postData.content_en,
-          JSON.stringify(postData.media_urls),
-          postData.tags,
-          postData.visibility,
-          postData.allow_comments,
-          postData.pinned,
-          postData.privacy_level,
-          JSON.stringify(postData.author),
-          postData.entity_id,
-          postData.entity_type,
-          postData.project_id,
-          postData.project_name,
-          postData.activity_id,
-          postData.activity_name,
-          JSON.stringify(postData.metadata),
-          postData.entity_data,
-          postData.likes_count,
-          postData.comments_count,
-          postData.shares_count,
-          postData.last_known_type,
-          'active'
-        ]
-      );
-
-      const createdPost = result.rows[0];
-      await this.savePostVersion(createdPost.id, createdPost, 'created', userIdToUse);
-
-      return createdPost;
-    } catch (error) {
-      console.error('Error creating smart post:', error);
-      return null;
-    }
-  }
-
-   async upsertEntityPost(type: string, entityData: any, userId?: string, changeDescription?: string, changeDetails?: ChangeDetails): Promise<any> {
-     try {
-       const userIdToUse = userId || entityData?.creatorId || entityData?.creator_id || entityData?.userId;
-      if (!userIdToUse) {
-        console.warn(`No creator ID found for ${type} ${entityData?.id}`);
-        return null;
-      }
-
-      const entityType = this.getEntityType(type);
+      const entityType = this.getEntityTypeFromEntity(entityData);
       const entityId = entityData?.id;
 
       if (!entityType || !entityId) {
-        console.warn(`Missing entity type or id for ${type}`);
+        console.warn(`Missing entity type or id`);
         return null;
       }
 
-      const existingResult = await this.db.query(
-        'SELECT * FROM posts WHERE entity_id = $1 AND entity_type = $2 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1',
-        [entityId, entityType]
-      );
+      const existingPost = await this.findExistingPost(entityType, entityId);
 
-      const existingPost = existingResult.rows[0];
-
-      if (existingPost) {
-        const updatedPost = await this.updateExistingPost(existingPost, type, entityData, userIdToUse, changeDescription, changeDetails);
-
-        await this.db.query(
-          'UPDATE posts SET deleted_at = NOW() WHERE entity_id = $1 AND entity_type = $2 AND id <> $3 AND deleted_at IS NULL',
-          [entityId, entityType, updatedPost.id]
-        );
-
-        return updatedPost;
+      if (type === 'entity_created') {
+        if (existingPost) {
+          console.log(`Post already exists for ${entityType}:${entityId}`);
+          return existingPost;
+        }
+        return this.createPendingPost(entityData, primaryRole, 'created');
       }
 
-      return this.createEntityPost(type, entityData, userId, changeDescription, changeDetails);
+      if (!existingPost || existingPost.status === 'deleted') {
+        return null;
+      }
+
+      if (existingPost.approval_status === 'rejected') {
+        return this.createPendingPost(entityData, primaryRole, type);
+      }
+
+      switch (type) {
+        case 'cover_changed':
+          return this.updatePostContent(existingPost, entityData, primaryRole, 'cover_changed');
+        case 'media_changed':
+          return this.updatePostContent(existingPost, entityData, primaryRole, 'media_changed');
+        case 'resource_for_sale':
+          return this.updatePostContent(existingPost, entityData, primaryRole, 'resource_for_sale');
+        default:
+          return null;
+      }
     } catch (error) {
       console.error('Error upserting smart post:', error);
       return null;
     }
   }
 
-  private async updateExistingPost(existingPost: any, type: string, entityData: any, userIdToUse: string, changeDescription?: string, changeDetails?: ChangeDetails): Promise<any> {
-    const context = await this.resolveEntityContext(type, entityData);
-    const author = await this.resolveAuthor(userIdToUse, entityData);
-    const content = this.generateContent(type, entityData, context.projectName, context.activityName, changeDescription, changeDetails, author);
-    const mediaUrls = await this.resolveMediaUrls(type, entityData, context);
+  private async createPendingPost(
+    entityData: any,
+    primaryRole: PrimaryRoleInfo,
+    triggerType: string
+  ): Promise<any> {
+    const author = await this.resolveAuthor(entityData.creator_id || primaryRole.userId, entityData);
+    const context = await this.resolveEntityContext(entityData);
+    const content = this.generateContent('entity_created', entityData, context);
+    const mediaUrls = await this.resolveMediaUrls(entityData, context);
     const coverImageUrl = entityData.cover_image_url || null;
-    const existingEntityData = typeof existingPost?.entity_data === 'string'
-      ? JSON.parse(existingPost.entity_data)
-      : (existingPost?.entity_data || {});
-    const previousCoverUrl = existingEntityData?.cover_image_url || null;
 
-    let filteredMediaUrls = mediaUrls;
-    if (coverImageUrl) {
-      filteredMediaUrls = filteredMediaUrls.filter((url: string) => url !== coverImageUrl);
-    }
-    if (previousCoverUrl && previousCoverUrl !== coverImageUrl) {
-      filteredMediaUrls = filteredMediaUrls.filter((url: string) => url !== previousCoverUrl);
+    const entityDataForPost = this.buildEntityData(entityData, context);
+
+    const postData = {
+      user_id: author.id,
+      type: this.getPostType(entityData),
+      content: content.en,
+      content_fa: content.fa,
+      content_en: content.en,
+      media_urls: mediaUrls,
+      cover_image_url: coverImageUrl,
+      tags: [],
+      visibility: entityData.visibility || 'public',
+      allow_comments: true,
+      pinned: false,
+      privacy_level: entityData.visibility || 'public',
+      status: 'pending_approval',
+      approval_status: 'pending_approval',
+      author: {
+        id: author.id,
+        username: author.username,
+        name: author.name,
+        email: author.email,
+        avatar: author.avatar,
+        avatarThumb: author.avatarThumb,
+        primaryRole: true,
+        role: primaryRole.role,
+      },
+      entity_id: entityData?.id || null,
+      entity_type: this.getEntityTypeFromEntity(entityData),
+      project_id: context.project?.id || entityData?.project_id || null,
+      project_name: context.projectName || null,
+      activity_id: context.activity?.id || entityData?.activity_id || null,
+      activity_name: context.activityName || null,
+      last_known_type: triggerType,
+      metadata: {
+        triggerType,
+        requiresApproval: true,
+        primaryRoleUserId: primaryRole.userId,
+        primaryRole: primaryRole.role,
+      },
+      entity_data: JSON.stringify(entityDataForPost),
+      likes_count: 0,
+      comments_count: 0,
+      shares_count: 0,
+      bookmarks_count: 0,
+      views_count: 0,
+    };
+
+    const result = await this.db.query(
+      `INSERT INTO posts (user_id, type, content, content_fa, content_en, media_urls, cover_image_url, tags, visibility, allow_comments, pinned, privacy_level, status, approval_status, author, entity_id, entity_type, project_id, project_name, activity_id, activity_name, last_known_type, metadata, entity_data, likes_count, comments_count, shares_count, bookmarks_count, views_count)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17, $18, $19, $20, $21, $22, $23::jsonb, $24::jsonb, $25, $26, $27, $28, $29)
+       RETURNING *`,
+      [
+        postData.user_id,
+        postData.type,
+        postData.content,
+        postData.content_fa,
+        postData.content_en,
+        JSON.stringify(postData.media_urls),
+        postData.cover_image_url,
+        postData.tags,
+        postData.visibility,
+        postData.allow_comments,
+        postData.pinned,
+        postData.privacy_level,
+        postData.status,
+        postData.approval_status,
+        JSON.stringify(postData.author),
+        postData.entity_id,
+        postData.entity_type,
+        postData.project_id,
+        postData.project_name,
+        postData.activity_id,
+        postData.activity_name,
+        postData.last_known_type,
+        JSON.stringify(postData.metadata),
+        postData.entity_data,
+        postData.likes_count,
+        postData.comments_count,
+        postData.shares_count,
+        postData.bookmarks_count,
+        postData.views_count,
+      ]
+    );
+
+    const createdPost = result.rows[0];
+    await this.savePostVersion(createdPost.id, createdPost, 'created', author.id);
+    await this.notifyPrimaryRoleForApproval(createdPost, primaryRole.userId);
+
+    return createdPost;
+  }
+
+  private async updatePostContent(
+    existingPost: any,
+    entityData: any,
+    primaryRole: PrimaryRoleInfo,
+    triggerType: 'cover_changed' | 'media_changed' | 'resource_for_sale'
+  ): Promise<any> {
+    const author = await this.resolveAuthor(primaryRole.userId, entityData);
+    const context = await this.resolveEntityContext(entityData);
+    const content = this.generateContent(triggerType, entityData, context);
+    const mediaUrls = await this.resolveMediaUrls(entityData, context);
+    const coverImageUrl = entityData.cover_image_url || null;
+    const entityDataForPost = this.buildEntityData(entityData, context);
+
+    const result = await this.db.query(
+      `UPDATE posts SET 
+         content = $1, content_fa = $2, content_en = $3,
+         media_urls = $4::jsonb, cover_image_url = $5,
+         entity_data = $6::jsonb, last_known_type = $7,
+         updated_at = NOW()
+       WHERE id = $8 RETURNING *`,
+      [
+        content.en, content.fa, content.en,
+        JSON.stringify(mediaUrls),
+        coverImageUrl,
+        JSON.stringify(entityDataForPost),
+        triggerType,
+        existingPost.id
+      ]
+    );
+
+    const updatedPost = result.rows[0];
+    await this.savePostVersion(updatedPost.id, updatedPost, triggerType, primaryRole.userId);
+
+    if (updatedPost.approval_status === 'approved') {
+      await this.notifyPrimaryRoleOfUpdate(updatedPost, primaryRole.userId, triggerType);
     }
 
-    const mediaUrlsForEntity = Array.isArray(entityData.image_album)
+    return updatedPost;
+  }
+
+  async approvePost(postId: string, approverId: string): Promise<any> {
+    const result = await this.db.query(
+      `UPDATE posts SET 
+         status = 'active', 
+         approval_status = 'approved', 
+         approved_by = $1, 
+         approved_at = NOW(), 
+         published_at = NOW(),
+         updated_at = NOW()
+       WHERE id = $2 AND approval_status = 'pending_approval' RETURNING *`,
+      [approverId, postId]
+    );
+
+    if (result.rows[0]) {
+      await this.savePostVersion(result.rows[0].id, result.rows[0], 'approved', approverId);
+      await this.notifyPostApproved(result.rows[0], approverId);
+    }
+
+    return result.rows[0];
+  }
+
+  async rejectPost(postId: string, rejecterId: string, reason?: string): Promise<any> {
+    const result = await this.db.query(
+      `UPDATE posts SET 
+         status = 'rejected', 
+         approval_status = 'rejected', 
+         rejected_by = $1, 
+         rejected_at = NOW(),
+         rejection_reason = $2,
+         deleted_at = NOW(),
+         updated_at = NOW()
+       WHERE id = $3 AND approval_status = 'pending_approval' RETURNING *`,
+      [rejecterId, reason || null, postId]
+    );
+
+    if (result.rows[0]) {
+      await this.savePostVersion(result.rows[0].id, result.rows[0], 'rejected', rejecterId);
+      await this.notifyPostRejected(result.rows[0], rejecterId, reason);
+    }
+
+    return result.rows[0];
+  }
+
+  async deletePostByOwner(postId: string, ownerId: string): Promise<any> {
+    const result = await this.db.query(
+      `UPDATE posts SET 
+         status = 'deleted', 
+         approval_status = 'deleted', 
+         deleted_at = NOW(),
+         updated_at = NOW()
+       WHERE id = $1 AND approval_status = 'approved' RETURNING *`,
+      [postId]
+    );
+
+    if (result.rows[0]) {
+      await this.savePostVersion(result.rows[0].id, result.rows[0], 'deleted_by_owner', ownerId);
+      await this.notifyPostDeletedByOwner(result.rows[0], ownerId);
+    }
+
+    return result.rows[0];
+  }
+
+  async getPendingApprovalPosts(userId: string): Promise<any[]> {
+    const result = await this.db.query(
+      `SELECT * FROM posts 
+       WHERE approval_status = 'pending_approval' 
+       AND deleted_at IS NULL
+       AND metadata->>'primaryRoleUserId' = $1
+       ORDER BY created_at DESC`,
+      [userId]
+    );
+    return result.rows;
+  }
+
+  private async getPrimaryRole(entityData: any): Promise<PrimaryRoleInfo | null> {
+    const entityType = this.getEntityTypeFromEntity(entityData);
+
+    if (entityType === 'project') {
+      const project = await this.db.query('SELECT team FROM projects WHERE id = $1', [entityData.id]);
+      const team = project.rows[0]?.team || [];
+      const owner = team.find((m: any) => m.role === 'Project Owner');
+      if (owner) {
+        return { userId: owner.userId || owner.id, role: 'owner', name: owner.name || '' };
+      }
+      return null;
+    }
+
+    if (entityType === 'activity') {
+      const activity = await this.db.query(
+        'SELECT coordinator_id, metadata FROM activities WHERE id = $1', 
+        [entityData.id]
+      );
+      const meta = activity.rows[0]?.metadata || {};
+      const coordinatorId = activity.rows[0]?.coordinator_id || meta.coordinator_id;
+      if (coordinatorId) {
+        const user = await this.db.query('SELECT name FROM users WHERE id = $1', [coordinatorId]);
+        return { userId: coordinatorId, role: 'coordinator', name: user.rows[0]?.name || '' };
+      }
+      return null;
+    }
+
+    if (entityType === 'resource') {
+      const resource = await this.db.query('SELECT users FROM resources WHERE id = $1', [entityData.id]);
+      const users = resource.rows[0]?.users || [];
+      const provider = users.find((u: any) => u.role === 'provider');
+      if (provider) {
+        return { userId: provider.userId, role: 'provider', name: provider.name || '' };
+      }
+      return null;
+    }
+
+    return null;
+  }
+
+  private async findExistingPost(entityType: string, entityId: string): Promise<any | null> {
+    const result = await this.db.query(
+      `SELECT * FROM posts 
+       WHERE entity_type = $1 AND entity_id = $2 
+       AND deleted_at IS NULL 
+       AND status IN ('pending_approval', 'active')
+       ORDER BY created_at DESC LIMIT 1`,
+      [entityType, entityId]
+    );
+    return result.rows[0] || null;
+  }
+
+  private getEntityTypeFromEntity(entityData: any): string {
+    if (entityData.projectname !== undefined) return 'project';
+    if (entityData.title !== undefined && entityData.project_id !== undefined) return 'activity';
+    if (entityData.servicename !== undefined || entityData.type === 'resource') return 'resource';
+    return '';
+  }
+
+  private getPostType(entityData: any): string {
+    const entityType = this.getEntityTypeFromEntity(entityData);
+    return `${entityType}_created`;
+  }
+
+  private buildEntityData(entityData: any, _context: any): any {
+    const coverImageUrl = entityData.cover_image_url || null;
+    const mediaUrls = Array.isArray(entityData.image_album)
       ? entityData.image_album
-      : Array.isArray(filteredMediaUrls)
-        ? filteredMediaUrls
+      : Array.isArray(entityData.media_urls)
+        ? entityData.media_urls
         : [];
-    const entityDataForPost = {
+
+    return {
       title: entityData.projectname || entityData.title || entityData.name || entityData.servicename || '',
       name: entityData.name || entityData.servicename || entityData.title || '',
       servicename: entityData.servicename || '',
       cover_image_url: coverImageUrl,
-      media_urls: mediaUrlsForEntity,
+      media_urls: mediaUrls,
+      resource_status: entityData.status || null,
+    };
+  }
+
+  private async resolveEntityContext(entityData: any): Promise<any> {
+    const entityType = this.getEntityTypeFromEntity(entityData);
+    let project = null;
+    let activity = null;
+
+    if (entityType === 'project') {
+      project = entityData;
+    } else if (entityType === 'activity') {
+      activity = entityData;
+      if (activity?.project_id) {
+        const projResult = await this.db.query('SELECT * FROM projects WHERE id = $1', [activity.project_id]);
+        project = projResult.rows[0];
+      }
+    } else if (entityType === 'resource') {
+      if (entityData?.activity_id) {
+        const actResult = await this.db.query('SELECT * FROM activities WHERE id = $1', [entityData.activity_id]);
+        activity = actResult.rows[0];
+        if (activity?.project_id) {
+          const projResult = await this.db.query('SELECT * FROM projects WHERE id = $1', [activity.project_id]);
+          project = projResult.rows[0];
+        }
+      } else if (entityData?.project_id) {
+        const projResult = await this.db.query('SELECT * FROM projects WHERE id = $1', [entityData.project_id]);
+        project = projResult.rows[0];
+      }
+    }
+
+    return {
+      project,
+      activity,
+      projectName: project?.projectname || '',
+      activityName: activity?.title || activity?.name || '',
+    };
+  }
+
+  private async resolveMediaUrls(entityData: any, context: any): Promise<string[]> {
+    try {
+      const entityType = this.getEntityTypeFromEntity(entityData);
+      let column: string | null = null;
+      let id: string | null = null;
+
+      if (entityType === 'project') {
+        column = 'project_id';
+        id = context.project?.id || entityData?.id;
+      } else if (entityType === 'activity') {
+        column = 'activity_id';
+        id = context.activity?.id || entityData?.id;
+      } else if (entityType === 'resource') {
+        column = 'resource_id';
+        id = entityData?.id;
+      }
+
+      if (!column || !id) return [];
+
+      const result = await this.db.query(
+        `SELECT file_url, file_path, storage_type FROM media_files WHERE ${column} = $1 AND deleted_at IS NULL`,
+        [id]
+      );
+
+      return result.rows
+        .filter((row: any) => {
+          if (!row.file_url) return false;
+          if (row.storage_type === 'local' && row.file_path) {
+            try {
+              if (!fs.existsSync(row.file_path)) return false;
+            } catch {
+              return false;
+            }
+          }
+          return true;
+        })
+        .map((row: any) => row.file_url);
+    } catch (error) {
+      console.error('Error resolving media URLs:', error);
+      return [];
+    }
+  }
+
+  private async resolveAuthor(userIdToUse: string, entityData: any): Promise<any> {
+    let author = null;
+    const authorResult = await this.db.query('SELECT * FROM users WHERE id = $1', [userIdToUse]);
+    author = authorResult.rows[0];
+
+    if (!author) {
+      const emailResult = await this.db.query('SELECT * FROM users WHERE email = $1', [entityData?.creatorEmail]);
+      author = emailResult.rows[0];
+    }
+
+    if (!author) {
+      author = {
+        id: 'system',
+        username: 'system',
+        name: 'System',
+        email: 'system@a1.local',
+        avatar: null,
+        avatarThumb: null,
+      };
+    }
+
+    return author;
+  }
+
+  private generateContent(type: string, entityData: any, _context: any): {fa: string, en: string} {
+    const entityType = this.getEntityTypeFromEntity(entityData);
+    const entityName = entityData.projectname || entityData.title || entityData.name || entityData.servicename || '';
+
+    const isDeliverable = entityData?.metadata?.isDeliverable === true || entityData?.status === 'for_sale';
+    const resourceLabel = isDeliverable 
+      ? (entityName || (entityType === 'resource' ? 'تحویلی' : 'Deliverable'))
+      : (entityName || (entityType === 'resource' ? 'سرویس' : 'Resource'));
+
+    const wrap = (textFa: string, textEn: string) => ({
+      fa: textFa || '',
+      en: textEn || '',
+    });
+
+    const templates: Record<string, Record<string, {fa: string, en: string}> | {fa: string, en: string}> = {
+      entity_created: {
+        project: wrap(`پروژه «${entityName}» ایجاد شد`, `Project "${entityName}" created`),
+        activity: wrap(`فعالیت «${entityName}» ایجاد شد`, `Activity "${entityName}" created`),
+        resource: wrap(`منبع «${resourceLabel}» اضافه شد`, `Resource "${resourceLabel}" added`),
+      },
+      cover_changed: wrap('تصویر کاور به‌روزرسانی شد', 'Cover image updated'),
+      media_changed: wrap('مدیا به‌روزرسانی شد', 'Media updated'),
+      resource_for_sale: wrap(`منبع «${resourceLabel}» برای فروش در دسترس است`, `Resource "${resourceLabel}" is now for sale`),
     };
 
-    const result = await this.db.query(
-      `UPDATE posts
-       SET content = $1, content_fa = $2, content_en = $3, media_urls = $4::jsonb, entity_data = $5::jsonb, last_known_type = $6, updated_at = NOW()
-       WHERE id = $7 RETURNING *`,
-      [content.en, content.fa, content.en, JSON.stringify(filteredMediaUrls), JSON.stringify(entityDataForPost), type, existingPost.id]
-    );
-
-    const updatedPost = result.rows[0];
-    await this.savePostVersion(updatedPost.id, updatedPost, 'entity_updated', userIdToUse);
-
-    return updatedPost;
+    const template = templates[type];
+    if (template && typeof template === 'object' && 'project' in template) {
+      return (template as Record<string, {fa: string, en: string}>)[entityType] || { fa: '', en: '' };
+    }
+    return (template as {fa: string, en: string}) || { fa: '', en: '' };
   }
 
   async savePostVersion(postId: string, post: any, changeType: string, changedBy?: string): Promise<void> {
@@ -236,8 +528,8 @@ export default class SmartPostService {
       const nextVersion = ((versionResult.rows[0]?.maxversion) || 0) + 1;
 
       await this.db.query(
-        `INSERT INTO post_versions (post_id, version, content, content_fa, content_en, media_urls, tags, metadata, entity_data, author, change_type, changed_by, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())`,
+        `INSERT INTO post_versions (post_id, version, content, content_fa, content_en, media_urls, cover_image_url, tags, metadata, entity_data, author, change_type, changed_by, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW())`,
         [
           postId,
           nextVersion,
@@ -245,6 +537,7 @@ export default class SmartPostService {
           post.content_fa || '',
           post.content_en || '',
           JSON.stringify(post.media_urls || []),
+          post.cover_image_url || null,
           JSON.stringify(post.tags || []),
           JSON.stringify(post.metadata || {}),
           post.entity_data || '{}',
@@ -278,278 +571,10 @@ export default class SmartPostService {
     }
   }
 
-  private async resolveAuthor(userIdToUse: string, entityData: any): Promise<any> {
-    let author = null;
-    const authorResult = await this.db.query('SELECT * FROM users WHERE id = $1', [userIdToUse]);
-    author = authorResult.rows[0];
-
-    if (!author) {
-      const emailResult = await this.db.query('SELECT * FROM users WHERE email = $1', [entityData?.creatorEmail]);
-      author = emailResult.rows[0];
-    }
-
-    if (!author) {
-      author = {
-        id: 'system',
-        username: 'system',
-        name: 'System',
-        email: 'system@a1.local',
-        avatar: null,
-        avatarThumb: null,
-      };
-    }
-
-    return author;
-  }
-
-  private async resolveEntityContext(type: string, entityData: any): Promise<{project: any; activity: any; resource: any; projectName: string; activityName: string}> {
-    let project = null;
-    let activity = null;
-    let resource = null;
-
-    if (type === 'project_created' || type === 'project_updated' || type === 'project_deleted') {
-      project = entityData;
-    } else if (type === 'activity_created' || type === 'activity_updated' || type === 'activity_deleted') {
-      activity = entityData;
-      if (activity?.project_id) {
-        const projResult = await this.db.query('SELECT * FROM projects WHERE id = $1', [activity.project_id]);
-        project = projResult.rows[0];
-      }
-    } else if (type === 'resource_added' || type === 'resource_updated' || type === 'resource_deleted') {
-      resource = entityData;
-      if (resource?.activity_id) {
-        const actResult = await this.db.query('SELECT * FROM activities WHERE id = $1', [resource.activity_id]);
-        activity = actResult.rows[0];
-        if (activity?.project_id) {
-          const projResult = await this.db.query('SELECT * FROM projects WHERE id = $1', [activity.project_id]);
-          project = projResult.rows[0];
-        }
-      } else if (resource?.project_id) {
-        const projResult = await this.db.query('SELECT * FROM projects WHERE id = $1', [resource.project_id]);
-        project = projResult.rows[0];
-      }
-    }
-
-    const projectName = project?.projectname || '';
-    const activityName = activity?.title || activity?.name || '';
-
-    return { project, activity, resource, projectName, activityName };
-  }
-
-  private async resolveMediaUrls(type: string, entityData: any, context: {project: any; activity: any; resource: any; projectName: string; activityName: string}): Promise<string[]> {
-    try {
-      let column: string | null = null;
-      let id: string | null = null;
-
-      if (type === 'media_added') {
-        id = entityData?.id;
-        if (!id) return [];
-        if (entityData?.image_album !== undefined || entityData?.projectname) {
-          column = 'project_id';
-        } else if (entityData?.metadata?.image_album !== undefined) {
-          column = 'activity_id';
-        } else {
-          column = 'project_id';
-        }
-      } else {
-        const entityType = this.getEntityType(type);
-        if (entityType === 'project') {
-          column = 'project_id';
-          id = context.project?.id || entityData?.id;
-        } else if (entityType === 'activity') {
-          column = 'activity_id';
-          id = context.activity?.id || entityData?.id;
-        } else if (entityType === 'resource') {
-          column = 'resource_id';
-          id = context.resource?.id || entityData?.id;
-        }
-      }
-
-      if (!column || !id) return [];
-
-      const result = await this.db.query(
-        `SELECT file_url, file_path, storage_type FROM media_files WHERE ${column} = $1 AND deleted_at IS NULL`,
-        [id]
-      );
-
-      return result.rows
-        .filter((row: any) => {
-          if (!row.file_url) return false;
-          if (row.storage_type === 'local' && row.file_path) {
-            try {
-              if (!fs.existsSync(row.file_path)) {
-                return false;
-              }
-            } catch {
-              return false;
-            }
-          }
-          return true;
-        })
-        .map((row: any) => row.file_url);
-    } catch (error) {
-      console.error('Error resolving media URLs:', error);
-      return [];
-    }
-  }
-
-  private buildChangeDescription(type: string, changeDetails?: ChangeDetails, entityData?: any, author?: any): string {
-    if (!changeDetails) return '';
-    const actor = author?.name || author?.username || author?.email || changeDetails.userName || changeDetails.userEmail || 'A user';
-
-    const descriptions: Record<string, (details: ChangeDetails, actor: string) => string> = {
-      team_member_added: (d, actor) => `${actor} added as ${d.role || 'team member'}`,
-      team_member_removed: (d, actor) => `${actor} removed`,
-      media_added: (d, actor) => d.mediaUrl ? `Media added by ${actor}` : `Media added`,
-      media_removed: (d, actor) => `Media removed by ${actor}`,
-      media_changed: (d, actor) => `Media changed by ${actor}`,
-      cover_changed: (d, actor) => `Cover image updated by ${actor}`,
-      cover_removed: (d, actor) => `Cover image removed by ${actor}`,
-      schedule_updated: (d, actor) => `Schedule updated by ${actor}`,
-      milestone_added: (d, actor) => `Milestone added by ${actor}`,
-      milestone_updated: (d, actor) => `Milestone updated by ${actor}`,
-      milestone_removed: (d, actor) => `Milestone removed by ${actor}`,
-      task_added: (d, actor) => `Task added by ${actor}`,
-      task_updated: (d, actor) => `Task updated by ${actor}`,
-      task_removed: (d, actor) => `Task removed by ${actor}`,
-      document_added: (d, actor) => d.documentTitle ? `Document "${d.documentTitle}" added by ${actor}` : `Document added by ${actor}`,
-      document_removed: (d, actor) => `Document removed by ${actor}`,
-      field_updated: (d, actor) => d.field ? `${d.field} updated by ${actor}` : `Updated by ${actor}`,
-    };
-
-    const builder = descriptions[changeDetails.action || ''];
-    if (builder) {
-      return builder(changeDetails, actor);
-    }
-
-    if (changeDetails.action) {
-      return `${changeDetails.action.replace(/_/g, ' ')} by ${actor}`;
-    }
-
-    return '';
-  }
-
-  private generateContent(type: string, entityData: any, projectName: string, activityName: string, changeDescription?: string, changeDetails?: ChangeDetails, author?: any): {fa: string, en: string} {
-    const isDeliverable = entityData?.metadata?.isDeliverable === true;
-    const title = entityData?.title || entityData?.name || entityData?.servicename || '';
-    const resourceLabel = isDeliverable ? (title ? 'تحویلی' : 'یک تحویلی') : (title ? 'سرویس' : 'یک سرویس');
-    const resourceLabelEn = isDeliverable ? (title ? 'Deliverable' : 'a deliverable') : (title ? 'Resource' : 'a resource');
-
-    const entityTitle = entityData?.projectname || entityData?.title || entityData?.name || entityData?.servicename || 'this item';
-    const prefix = entityTitle ? `${entityTitle}: ` : '';
-
-    const specificChange = changeDescription || this.buildChangeDescription(type, changeDetails, entityData, author);
-
-    const wrap = (text: string) => (text ? `${prefix}${text}` : '');
-
-    const contentMap: Record<string, {fa: string, en: string}> = {
-      project_created: {
-        fa: wrap(specificChange || `پروژه ایجاد شد`),
-        en: wrap(specificChange || `New project created`),
-      },
-      project_updated: {
-        fa: wrap(specificChange || `پروژه به‌روزرسانی شد`),
-        en: wrap(specificChange || `Project updated`),
-      },
-      project_deleted: {
-        fa: wrap(specificChange || `پروژه حذف شد`),
-        en: wrap(specificChange || `Project deleted`),
-      },
-      activity_created: {
-        fa: wrap(specificChange || (projectName
-          ? `فعالیت به پروژه "${projectName}" اضافه شد`
-          : `فعالیت ایجاد شد`)),
-        en: wrap(specificChange || (projectName
-          ? `Activity added to project "${projectName}"`
-          : `New activity created`)),
-      },
-      activity_updated: {
-        fa: wrap(specificChange || (activityName && projectName
-          ? `فعالیت در پروژه "${projectName}" به‌روزرسانی شد`
-          : `فعالیت به‌روزرسانی شد`)),
-        en: wrap(specificChange || (activityName && projectName
-          ? `Activity in project "${projectName}" updated`
-          : `Activity updated`)),
-      },
-      activity_deleted: {
-        fa: wrap(specificChange || (activityName && projectName
-          ? `فعالیت از پروژه "${projectName}" حذف شد`
-          : `فعالیت حذف شد`)),
-        en: wrap(specificChange || (activityName && projectName
-          ? `Activity removed from project "${projectName}"`
-          : `Activity deleted`)),
-      },
-      resource_added: {
-        fa: wrap(specificChange || (activityName && projectName
-          ? `${resourceLabel} به فعالیت "${activityName}" در پروژه "${projectName}" اضافه شد`
-          : activityName
-          ? `${resourceLabel} به فعالیت "${activityName}" اضافه شد`
-          : projectName
-          ? `${resourceLabel} به پروژه "${projectName}" اضافه شد`
-          : `${resourceLabel} اضافه شد`)),
-        en: wrap(specificChange || (activityName && projectName
-          ? `${resourceLabelEn} added to activity "${activityName}" in project "${projectName}"`
-          : activityName
-          ? `${resourceLabelEn} added to activity "${activityName}"`
-          : projectName
-          ? `${resourceLabelEn} added in project "${projectName}"`
-          : `${resourceLabelEn} added`)),
-      },
-      resource_updated: {
-        fa: wrap(specificChange || `${resourceLabel} به‌روزرسانی شد`),
-        en: wrap(specificChange || `${resourceLabelEn} updated`),
-      },
-      resource_deleted: {
-        fa: wrap(specificChange || `${resourceLabel} حذف شد`),
-        en: wrap(specificChange || `${resourceLabelEn} deleted`),
-      },
-      media_added: {
-        fa: wrap(specificChange || (projectName
-          ? `مدیا به پروژه اضافه شد`
-          : activityName
-          ? `مدیا به فعالیت اضافه شد`
-          : `مدیا اضافه شد`)),
-        en: wrap(specificChange || (projectName
-          ? `Media added to project`
-          : activityName
-          ? `Media added to activity`
-          : `Media added`)),
-      },
-      media_removed: {
-        fa: wrap(specificChange || (projectName
-          ? `مدیا از پروژه حذف شد`
-          : activityName
-          ? `مدیا از فعالیت حذف شد`
-          : `مدیا حذف شد`)),
-        en: wrap(specificChange || (projectName
-          ? `Media removed from project`
-          : activityName
-          ? `Media removed from activity`
-          : `Media removed`)),
-      },
-      media_changed: {
-        fa: wrap(specificChange || (projectName
-          ? `مدیا در پروژه تغییر کرد`
-          : activityName
-          ? `مدیا در فعالیت تغییر کرد`
-          : `مدیا تغییر کرد`)),
-        en: wrap(specificChange || (projectName
-          ? `Media changed in project`
-          : activityName
-          ? `Media changed in activity`
-          : `Media changed`)),
-      },
-    };
-
-    return contentMap[type] || { fa: wrap(specificChange || 'فعالیت جدید'), en: wrap(specificChange || 'New activity') };
-  }
-
   async deleteEntityPosts(type: string, entityId: string): Promise<void> {
     try {
       const entityType = this.getEntityType(type);
-      if (!entityType || !entityId) {
-        return;
-      }
+      if (!entityType || !entityId) return;
 
       await this.db.query(
         'UPDATE posts SET deleted_at = NOW() WHERE entity_id = $1 AND entity_type = $2 AND deleted_at IS NULL',
@@ -575,7 +600,111 @@ export default class SmartPostService {
       media_removed: 'project',
       media_changed: 'project',
     };
-
     return entityTypeMap[type] || '';
+  }
+
+  private async notifyPrimaryRoleForApproval(post: any, primaryRoleUserId: string): Promise<void> {
+    try {
+      await this.db.query(
+        `INSERT INTO inbox (user_id, type, title, message, entity_type, entity_id, project_id, activity_id, metadata, status, created_at)
+         VALUES ($1, 'post_approval', $2, $3, $4, $5, $6, $7, $8, 'unread', NOW())`,
+        [
+          primaryRoleUserId,
+          'پست نیاز به تایید دارد',
+          `پست برای ${post.entity_type} "${post.project_name || post.activity_name || post.entity_data?.title || ''}" نیاز به تایید شماست`,
+          post.entity_type,
+          post.entity_id,
+          post.project_id,
+          post.activity_id,
+          JSON.stringify({ postId: post.id, action: 'approve' }),
+        ]
+      );
+    } catch (error) {
+      console.error('Error notifying primary role:', error);
+    }
+  }
+
+  private async notifyPrimaryRoleOfUpdate(post: any, primaryRoleUserId: string, triggerType: string): Promise<void> {
+    try {
+      await this.db.query(
+        `INSERT INTO inbox (user_id, type, title, message, entity_type, entity_id, project_id, activity_id, metadata, status, created_at)
+         VALUES ($1, 'post_updated', $2, $3, $4, $5, $6, $7, $8, 'unread', NOW())`,
+        [
+          primaryRoleUserId,
+          'پست به‌روزرسانی شد',
+          `پست ${post.entity_type} "${post.project_name || post.activity_name || ''}" به‌روزرسانی شد (${triggerType})`,
+          post.entity_type,
+          post.entity_id,
+          post.project_id,
+          post.activity_id,
+          JSON.stringify({ postId: post.id, triggerType }),
+        ]
+      );
+    } catch (error) {
+      console.error('Error notifying primary role of update:', error);
+    }
+  }
+
+  private async notifyPostApproved(post: any, approverId: string): Promise<void> {
+    try {
+      await this.db.query(
+        `INSERT INTO inbox (user_id, type, title, message, entity_type, entity_id, project_id, activity_id, metadata, status, created_at)
+         VALUES ($1, 'post_approved', $2, $3, $4, $5, $6, $7, $8, 'unread', NOW())`,
+        [
+          post.user_id,
+          'پست تایید شد',
+          `پست شما برای ${post.entity_type} "${post.project_name || post.activity_name || post.entity_data?.title || ''}" تایید و منتشر شد`,
+          post.entity_type,
+          post.entity_id,
+          post.project_id,
+          post.activity_id,
+          JSON.stringify({ postId: post.id, approvedBy: approverId }),
+        ]
+      );
+    } catch (error) {
+      console.error('Error notifying post approved:', error);
+    }
+  }
+
+  private async notifyPostRejected(post: any, rejecterId: string, reason?: string): Promise<void> {
+    try {
+      await this.db.query(
+        `INSERT INTO inbox (user_id, type, title, message, entity_type, entity_id, project_id, activity_id, metadata, status, created_at)
+         VALUES ($1, 'post_rejected', $2, $3, $4, $5, $6, $7, $8, 'unread', NOW())`,
+        [
+          post.user_id,
+          'پست رد شد',
+          `پست شما برای ${post.entity_type} "${post.project_name || post.activity_name || post.entity_data?.title || ''}" رد شد${reason ? `: ${reason}` : ''}`,
+          post.entity_type,
+          post.entity_id,
+          post.project_id,
+          post.activity_id,
+          JSON.stringify({ postId: post.id, rejectedBy: rejecterId, reason }),
+        ]
+      );
+    } catch (error) {
+      console.error('Error notifying post rejected:', error);
+    }
+  }
+
+  private async notifyPostDeletedByOwner(post: any, ownerId: string): Promise<void> {
+    try {
+      await this.db.query(
+        `INSERT INTO inbox (user_id, type, title, message, entity_type, entity_id, project_id, activity_id, metadata, status, created_at)
+         VALUES ($1, 'post_deleted_by_owner', $2, $3, $4, $5, $6, $7, $8, 'unread', NOW())`,
+        [
+          post.user_id,
+          'پست توسط مالک حذف شد',
+          `پست شما برای ${post.entity_type} "${post.project_name || post.activity_name || post.entity_data?.title || ''}" توسط نقش اصلی حذف شد`,
+          post.entity_type,
+          post.entity_id,
+          post.project_id,
+          post.activity_id,
+          JSON.stringify({ postId: post.id, deletedBy: ownerId }),
+        ]
+      );
+    } catch (error) {
+      console.error('Error notifying post deleted by owner:', error);
+    }
   }
 }

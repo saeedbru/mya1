@@ -58,6 +58,7 @@ const baseThemeOptions: ThemeOptions = {
           textTransform: 'none',
           fontWeight: tokens.typography.fontWeight.medium,
           padding: `${tokens.spacing[1]} ${tokens.spacing[3]}`,
+          gap: tokens.spacing[1],
         },
         contained: {
           boxShadow: tokens.shadows.sm,

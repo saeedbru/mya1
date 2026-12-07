@@ -228,13 +228,11 @@ const ActivityDetails: React.FC = () => {
   const maskingIconMap: Record<string, React.ElementType> = {
     public: PublicIcon,
     private: LockIcon,
-    pending: PendingIcon,
     rejected: RejectedIcon,
   };
   const maskingColorMap: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'> = {
     public: 'success',
     private: 'info',
-    pending: 'warning',
     rejected: 'error',
   };
 
@@ -1109,7 +1107,22 @@ const ActivityDetails: React.FC = () => {
       }
     }, [activity]);
 
-   const normalizedDocuments = useMemo(() => {
+    const canViewMember = (assignment: ActivityAssignment): boolean => {
+      try {
+        const userRaw = getStoredUser();
+        if (!userRaw) return false;
+        const role = (userRaw?.role || '').toString().trim().toLowerCase();
+        if (role === 'admin') return true;
+        if (canEditActivity) return true;
+        const targetUserId = String(assignment?.targetUserId || '');
+        if (targetUserId && targetUserId === currentUserId) return true;
+        return false;
+      } catch (_) {
+        return false;
+      }
+    };
+
+    const normalizedDocuments = useMemo(() => {
      const docs = activity?.documents;
      let list: DocumentRow[] = [];
      if (Array.isArray(docs)) {
@@ -1730,7 +1743,7 @@ const ActivityDetails: React.FC = () => {
 <Tab label={t('activity_media') || 'Media'} />
               <Tab label="In & Out" />
               {canEditActivity && (
-              <Tab label="Access Settings" />
+              <Tab label={t('content_access_tab') || 'Access Settings'} />
             )}
           </Tabs>
           <Divider />
@@ -1740,7 +1753,7 @@ const ActivityDetails: React.FC = () => {
                 contentType="activity"
                 contentId={activity.id}
                 contentName={activity.title || ''}
-                heading="Access Settings"
+                heading={t('content_access_tab') || 'Access Settings'}
                 acl={{
                   view: activity.acl?.view || [],
                   edit: activity.acl?.edit || [],
@@ -1771,13 +1784,19 @@ const ActivityDetails: React.FC = () => {
                    mb: 2,
                  }}
                >
-                <Typography variant="h6" gutterBottom sx={{ mb: 0, fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>
-                 {t('project_detail_team_members', {
-                   count: Array.isArray(activity.assignments)
-                     ? activity.assignments.filter((a: ActivityAssignment) => String(a.role || '').toLowerCase() !== 'creator').length
-                     : 0,
-                 })}
-               </Typography>
+                 <Typography variant="h6" gutterBottom sx={{ mb: 0, fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>
+                  {t('project_detail_team_members', {
+                    count: Array.isArray(activity.assignments)
+                      ? activity.assignments.filter((a: ActivityAssignment) => {
+                          if (String(a.role || '').toLowerCase() === 'creator') return false;
+                          const masking = (a.assignment?.masking || 'private') as 'public' | 'private' | 'rejected';
+                          if (masking === 'rejected') return false;
+                          if (masking === 'private' && !canViewMember(a)) return false;
+                          return true;
+                        }).length
+                      : 0,
+                  })}
+                </Typography>
               {canEditActivity && (
                 <Button
                   size="small"
@@ -1804,9 +1823,15 @@ const ActivityDetails: React.FC = () => {
                     </TableRow>
                   </TableHead>
                    <TableBody>
-                      {(Array.isArray(activity.assignments) ? activity.assignments.filter((a: ActivityAssignment) => String(a.role || '').toLowerCase() !== 'creator') : []).map(
-                       (assignment: ActivityAssignment, idx: number) => {
-                           const masking = (assignment.assignment?.masking || 'private') as 'public' | 'private' | 'pending' | 'rejected';
+                       {(Array.isArray(activity.assignments) ? activity.assignments.filter((a: ActivityAssignment) => {
+                          if (String(a.role || '').toLowerCase() === 'creator') return false;
+                          const masking = (a.assignment?.masking || 'private') as 'public' | 'private' | 'rejected';
+                          if (masking === 'rejected') return false;
+                          if (masking === 'private' && !canViewMember(a)) return false;
+                          return true;
+                        }) : []).map(
+                         (assignment: ActivityAssignment, idx: number) => {
+                            const masking = (assignment.assignment?.masking || 'private') as 'public' | 'private' | 'rejected';
                         const MaskingIcon = maskingIconMap[masking] || LockIcon;
                         const maskingColor = maskingColorMap[masking] || 'default';
                         const canChangeMasking = canEditActivity || String(assignment.targetUserId || '') === currentUserId;
@@ -1905,21 +1930,20 @@ const ActivityDetails: React.FC = () => {
                             </TableCell>
                             <TableCell>
                               {canChangeMasking ? (
-                                <FormControl size="small" variant="standard">
-                                  <Select
-                                    value={masking}
-                                    onChange={(e) =>
-                                      handleUpdateAssignmentMasking(assignment, e.target.value)
-                                    }
-                                    displayEmpty
-                                    inputProps={{ 'aria-label': 'Without label' }}
-                                  >
-                                     <MenuItem value="public">{t('masking_public')}</MenuItem>
-                                     <MenuItem value="private">{t('masking_private')}</MenuItem>
-                                     <MenuItem value="pending">{t('masking_pending')}</MenuItem>
-                                     <MenuItem value="rejected">{t('masking_rejected')}</MenuItem>
-                                  </Select>
-                                </FormControl>
+                                  <FormControl size="small" variant="standard">
+                                    <Select
+                                      value={masking}
+                                      onChange={(e) =>
+                                        handleUpdateAssignmentMasking(assignment, e.target.value)
+                                      }
+                                      displayEmpty
+                                      inputProps={{ 'aria-label': 'Without label' }}
+                                    >
+                                      <MenuItem value="public">{t('masking_public')}</MenuItem>
+                                      <MenuItem value="private">{t('masking_private')}</MenuItem>
+                                      <MenuItem value="rejected">{t('masking_rejected')}</MenuItem>
+                                    </Select>
+                                  </FormControl>
                               ) : (
                                 <Chip
                                   icon={<MaskingIcon />}

@@ -1,9 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   CircularProgress,
   Alert,
   Box,
@@ -12,6 +8,7 @@ import {
 } from '@mui/material';
 import { CameraAlt as CameraIcon } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
+import StandardDialog from '../../../components/common/StandardDialog';
 
 interface CoverUploadDialogProps {
   open: boolean;
@@ -78,61 +75,63 @@ const CoverUploadDialog: React.FC<CoverUploadDialogProps> = ({
   };
 
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
-      <DialogTitle>
-        {currentCoverUrl ? (t('change_cover_image') || 'Change Cover CloudUploadRounded') : (t('upload_cover_image') || 'Upload Cover CloudUploadRounded')}
-      </DialogTitle>
-      <DialogContent>
-        {error && (
-          <Alert severity="error" sx={{ mb: 2 }}>
-            {error}
-          </Alert>
-        )}
-        <Box
-          sx={{
-            border: '2px dashed',
-            borderColor: 'grey.300',
-            borderRadius: 2,
-            p: 4,
-            textAlign: 'center',
-            cursor: 'pointer',
-            '&:hover': {
-              borderColor: 'primary.main',
-            },
-          }}
-          onClick={() => document.getElementById('cover-input')?.click()}
-        >
-          <input
-            id="cover-input"
-            type="file"
-            accept="image/*"
-            style={{ display: 'none' }}
-            onChange={handleFileChange}
-          />
-          {preview ? (
-            <img src={preview} alt={t('preview_title')} style={{ width: '100%', maxHeight: 200, objectFit: 'contain' }} />
-          ) : (
-            <Box>
-              <CameraIcon sx={{ fontSize: 48, color: 'grey.400' }} />
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                {t('click_to_select_image') || 'Click to select image'}
-              </Typography>
-            </Box>
+    <StandardDialog
+      open={open}
+      onClose={handleClose}
+      size="sm"
+      title={currentCoverUrl ? (t('change_cover_image') || 'Change Cover CloudUploadRounded') : (t('upload_cover_image') || 'Upload Cover CloudUploadRounded')}
+      actions={
+        <>
+          <Button onClick={handleClose}>{t('cancel') || 'Cancel'}</Button>
+          {currentCoverUrl && (
+            <Button onClick={handleDelete} color="error" disabled={isLoading}>
+              {isLoading ? <CircularProgress size={24} /> : (t('delete') || 'DeleteRounded')}
+            </Button>
           )}
-        </Box>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={handleClose}>{t('cancel') || 'Cancel'}</Button>
-        {currentCoverUrl && (
-          <Button onClick={handleDelete} color="error" disabled={isLoading}>
-            {isLoading ? <CircularProgress size={24} /> : (t('delete') || 'DeleteRounded')}
+          <Button onClick={handleUpload} variant="contained" disabled={!file || isLoading}>
+            {isLoading ? <CircularProgress size={24} /> : (t('upload') || 'Upload')}
           </Button>
+        </>
+      }
+    >
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+      <Box
+        sx={{
+          border: '2px dashed',
+          borderColor: 'grey.300',
+          borderRadius: 2,
+          p: 4,
+          textAlign: 'center',
+          cursor: 'pointer',
+          '&:hover': {
+            borderColor: 'primary.main',
+          },
+        }}
+        onClick={() => document.getElementById('cover-input')?.click()}
+      >
+        <input
+          id="cover-input"
+          type="file"
+          accept="image/*"
+          style={{ display: 'none' }}
+          onChange={handleFileChange}
+        />
+        {preview ? (
+          <img src={preview} alt={t('preview_title')} style={{ width: '100%', maxHeight: 200, objectFit: 'contain' }} />
+        ) : (
+          <Box>
+            <CameraIcon sx={{ fontSize: 48, color: 'grey.400' }} />
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+              {t('click_to_select_image') || 'Click to select image'}
+            </Typography>
+          </Box>
         )}
-        <Button onClick={handleUpload} variant="contained" disabled={!file || isLoading}>
-          {isLoading ? <CircularProgress size={24} /> : (t('upload') || 'Upload')}
-        </Button>
-      </DialogActions>
-    </Dialog>
+      </Box>
+    </StandardDialog>
   );
 };
 

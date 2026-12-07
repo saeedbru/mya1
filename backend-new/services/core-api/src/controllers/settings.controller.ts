@@ -23,11 +23,11 @@ const DEFAULT_USER_SETTINGS = {
       comments: true,
       systemAlerts: true,
     },
-    inApp: {
+    sms: {
       projectUpdates: true,
       activityReminders: true,
-      mentions: true,
-      comments: true,
+      mentions: false,
+      comments: false,
       systemAlerts: true,
     },
   },

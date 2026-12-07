@@ -4,10 +4,6 @@ import {
   Button,
   Avatar,
   Typography,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   CircularProgress,
   Alert,
   Divider,
@@ -17,6 +13,7 @@ import userService from '../services/user.service';
 import { useUserStore } from '../store/user.store';
 import { useTranslation } from 'react-i18next';
 import { normalizeAvatarUrl } from '@/utils/api';
+import StandardDialog from '../../../components/common/StandardDialog';
 
 interface AvatarUploadProps {
   open: boolean;
@@ -78,81 +75,85 @@ const AvatarUpload: React.FC<AvatarUploadProps> = ({ open, onClose }) => {
   };
 
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
-      <DialogTitle>{t('avatar_upload_button') || 'Upload Avatar'}</DialogTitle>
-      <DialogContent>
-        {error && (
-          <Alert severity="error" sx={{ mb: 2 }}>
-            {error}
-          </Alert>
-        )}
-        <Box sx={{ mb: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
-          <Avatar
-            src={normalizeAvatarUrl(profile?.avatar, profile?.id)}
-            sx={{ width: 100, height: 100 }}
+    <StandardDialog
+      open={open}
+      onClose={handleClose}
+      size="sm"
+      title={t('avatar_upload_button') || 'Upload Avatar'}
+      actions={
+        <>
+          <Button onClick={handleClose}>{t('cancel') || 'Cancel'}</Button>
+          <Button
+            onClick={handleUpload}
+            variant="contained"
+            disabled={!file || isLoading}
           >
-            {profile?.firstName?.[0] || profile?.email?.[0]}
-          </Avatar>
-          {profile?.avatar && (
-            <Button
-              variant="text"
-              color="error"
-              onClick={handleDelete}
-              size="small"
-              disabled={isLoading}
-            >
-              {t('avatar_remove') || 'Remove Avatar'}
-            </Button>
-          )}
-        </Box>
-        <Divider sx={{ my: 2 }} />
-        <Box
-          sx={{
-            border: '2px dashed',
-            borderColor: 'grey.300',
-            borderRadius: 2,
-            p: 4,
-            textAlign: 'center',
-            cursor: 'pointer',
-            '&:hover': {
-              borderColor: 'primary.main',
-            },
-          }}
-          onClick={() => document.getElementById('avatar-input')?.click()}
+            {isLoading ? <CircularProgress size={24} /> : t('avatar_upload_button') || 'Upload Avatar'}
+          </Button>
+        </>
+      }
+    >
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+      <Box sx={{ mb: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
+        <Avatar
+          src={normalizeAvatarUrl(profile?.avatar, profile?.id)}
+          sx={{ width: 100, height: 100 }}
         >
-          <input
-            id="avatar-input"
-            type="file"
-            accept="image/*"
-            style={{ display: 'none' }}
-            onChange={handleFileChange}
+          {profile?.firstName?.[0] || profile?.email?.[0]}
+        </Avatar>
+        {profile?.avatar && (
+          <Button
+            variant="text"
+            color="error"
+            onClick={handleDelete}
+            size="small"
+            disabled={isLoading}
+          >
+            {t('avatar_remove') || 'Remove Avatar'}
+          </Button>
+        )}
+      </Box>
+      <Divider sx={{ my: 2 }} />
+      <Box
+        sx={{
+          border: '2px dashed',
+          borderColor: 'grey.300',
+          borderRadius: 2,
+          p: 4,
+          textAlign: 'center',
+          cursor: 'pointer',
+          '&:hover': {
+            borderColor: 'primary.main',
+          },
+        }}
+        onClick={() => document.getElementById('avatar-input')?.click()}
+      >
+        <input
+          id="avatar-input"
+          type="file"
+          accept="image/*"
+          style={{ display: 'none' }}
+          onChange={handleFileChange}
+        />
+        {preview ? (
+          <Avatar
+            src={preview}
+            sx={{ width: 120, height: 120, margin: '0 auto' }}
           />
-          {preview ? (
-            <Avatar
-              src={preview}
-              sx={{ width: 120, height: 120, margin: '0 auto' }}
-            />
-          ) : (
-            <Box>
-              <CameraIcon sx={{ fontSize: 48, color: 'grey.400' }} />
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                {t('addImage') || 'Click to select image'}
-              </Typography>
-            </Box>
-          )}
-        </Box>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={handleClose}>{t('cancel') || 'Cancel'}</Button>
-        <Button
-          onClick={handleUpload}
-          variant="contained"
-          disabled={!file || isLoading}
-        >
-          {isLoading ? <CircularProgress size={24} /> : t('avatar_upload_button') || 'Upload Avatar'}
-        </Button>
-      </DialogActions>
-    </Dialog>
+        ) : (
+          <Box>
+            <CameraIcon sx={{ fontSize: 48, color: 'grey.400' }} />
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+              {t('addImage') || 'Click to select image'}
+            </Typography>
+          </Box>
+        )}
+      </Box>
+    </StandardDialog>
   );
 };
 

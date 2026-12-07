@@ -230,8 +230,6 @@ class MaskingService {
     switch (status) {
       case MASKING_STATES.PRIVATE:
         return role || 'Private';
-      case MASKING_STATES.PENDING:
-        return 'Pending';
       case MASKING_STATES.REJECTED:
         return 'Rejected';
       default:
@@ -271,7 +269,6 @@ class MaskingService {
 export const MASKING_STATES = {
   PUBLIC: 'public',
   PRIVATE: 'private',
-  PENDING: 'pending',
   REJECTED: 'rejected',
 } as const;
 
@@ -283,7 +280,6 @@ export const normalizeMaskingState = (state: string | null | undefined): Masking
     'visible': MASKING_STATES.PUBLIC,
     'public': MASKING_STATES.PUBLIC,
     'private': MASKING_STATES.PRIVATE,
-    'pending': MASKING_STATES.PENDING,
     'rejected': MASKING_STATES.REJECTED,
     'hidden': MASKING_STATES.REJECTED,
   };

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Box, Container, Typography, CircularProgress, Alert, Button, Grid, IconButton, Tooltip } from '@mui/material';
-import { RefreshRounded as RefreshIcon, CloudUploadRounded as CloudUploadRoundedIcon } from '@mui/icons-material';
+import { RefreshRounded as RefreshIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/features/auth/context/AuthContext';
@@ -165,26 +165,6 @@ const Home: React.FC = () => {
               <Box sx={{ position: 'relative', zIndex: 2 }}>
                 <WelcomeBanner userName={user?.name || user?.firstName || user?.username || t('home_welcome')} transparent />
               </Box>
-              {!isGuest && (
-                <Tooltip title={t('upload_media') || 'Upload media'} arrow>
-                  <IconButton
-                    onClick={() => setShowImageUpload(true)}
-                    sx={{
-                      position: 'absolute',
-                      top: 12,
-                      right: 12,
-                      zIndex: 3,
-                      bgcolor: 'rgba(102,126,234,0.95)',
-                      color: 'white',
-                      '&:hover': { bgcolor: 'rgba(118,75,162,0.95)' },
-                      boxShadow: '0 4px 12px rgba(0,0,0,0.25)',
-                    }}
-                    size="small"
-                  >
-                    <CloudUploadRoundedIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              )}
             </Box>
 
             {error && (

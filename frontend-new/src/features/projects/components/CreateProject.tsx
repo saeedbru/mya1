@@ -9,6 +9,7 @@ import { useProjectStore } from '../store/project.store';
 import AddProjectForm from './AddProjectForm';
 import { useTranslation } from 'react-i18next';
 import { getStoredUser } from '../utils/authStorage';
+import CreatePost from '../../../features/posts/components/CreatePost';
 
 const CreateProject: React.FC = () => {
   const navigate = useNavigate();
@@ -16,6 +17,8 @@ const CreateProject: React.FC = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [createPostOpen, setCreatePostOpen] = useState(false);
+  const [createdProject, setCreatedProject] = useState<any>(null);
   const { t } = useTranslation();
 
   console.log('CreateProject render');
@@ -99,13 +102,10 @@ const CreateProject: React.FC = () => {
       const newProject = created?.project || created;
       if (!newProject?.id) throw new Error('Invalid response from server');
 
-      setSuccess(t('projectCreatedSuccess'));
-
-      setTimeout(() => {
-        navigate('/projects');
-      }, 1500);
-
+      setCreatedProject(newProject);
       if (addProject) addProject(newProject);
+
+      setCreatePostOpen(true);
     } catch (err: any) {
       console.error('CreateProject error', err);
       setError(err.message || t('errorCreatingProject'));
@@ -113,6 +113,24 @@ const CreateProject: React.FC = () => {
       setIsLoading(false);
     }
   };
+
+  const handlePostCreated = () => {
+    setCreatedProject(null);
+    setCreatePostOpen(false);
+    setTimeout(() => {
+      navigate('/projects');
+    }, 500);
+  };
+
+  const handlePostClose = () => {
+    setCreatedProject(null);
+    setCreatePostOpen(false);
+    setTimeout(() => {
+      navigate('/projects');
+    }, 500);
+  };
+
+  const defaultContent = createdProject ? `Created a new project: ${createdProject.projectname || createdProject.name || ''}` : '';
 
   console.log('CreateProject render end');
 
@@ -130,9 +148,14 @@ const CreateProject: React.FC = () => {
           />
         </Paper>
       </Box>
+      <CreatePost
+        open={createPostOpen}
+        onClose={handlePostClose}
+        onPostCreated={handlePostCreated}
+        defaultContent={defaultContent}
+      />
     </Container>
   );
 };
 
 export default CreateProject;
-

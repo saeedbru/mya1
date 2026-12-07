@@ -3,13 +3,12 @@ import Chip from '@mui/material/Chip';
 import { tokens } from '../../styles/tokens';
 
 export interface MaskingBadgeProps {
-  masking: 'public' | 'private' | 'pending' | 'rejected';
+  masking: 'public' | 'private' | 'rejected';
 }
 
 const maskingColorMap: Record<string, string> = {
   public: tokens.colors.success[500],
   private: tokens.colors.error[500],
-  pending: tokens.colors.warning[500],
   rejected: tokens.colors.error[500],
 };
 

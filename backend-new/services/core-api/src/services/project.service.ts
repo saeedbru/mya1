@@ -331,7 +331,7 @@ class ProjectService {
       projectDomain,
       project_domain,
       description,
-      visibility = 'private',
+      visibility = 'public',
       schedule,
       acl,
       team,
@@ -448,7 +448,10 @@ class ProjectService {
       milestones: project.schedule?.milestones 
     });
 
-    this.smartPostService.createEntityPost('project_created', project, creatorId).catch(() => {});
+    this.smartPostService.upsertEntityPost({
+      type: 'entity_created',
+      entityData: project
+    }).catch(() => {});
 
     await planService.incrementUsage(creatorId, 'project');
 
@@ -689,29 +692,13 @@ class ProjectService {
 
     if (normalizedProject) {
       if (mediaChangeType) {
-        // Create a smart post for the media change
-        const mediaAction = mediaChangeType === 'media_changed' ? 'media_changed' : mediaChangeType;
-        const mediaUrls = mediaChangeType === 'media_changed' 
-          ? [...addedMediaUrls, ...removedMediaUrls] 
-          : (addedMediaUrls || removedMediaUrls);
-        const firstMediaUrl = mediaUrls[0];
-        
-        this.smartPostService
-          .upsertEntityPost(mediaChangeType, { 
-            ...normalizedProject, 
-            media: firstMediaUrl 
-          }, normalizedProject.creatorId, undefined, { 
-            action: mediaAction, 
-            mediaUrl: firstMediaUrl,
-            addedUrls: addedMediaUrls,
-            removedUrls: removedMediaUrls
-          })
-          .catch(() => {});
-      } else {
-        this.smartPostService
-          .upsertEntityPost('project_updated', normalizedProject, normalizedProject.creatorId, changeDescription)
-          .catch(() => {});
+        // Create a smart post for the media change (add/remove/change)
+        this.smartPostService.upsertEntityPost({
+          type: 'media_changed',
+          entityData: normalizedProject
+        }).catch(() => {});
       }
+      // Other changes don't trigger posts
     }
 
     return normalizedProject;
@@ -765,12 +752,7 @@ class ProjectService {
 
     if (deleted) {
       try {
-        await this.smartPostService.deleteEntityPosts('project_deleted', id);
-      } catch (e) {
-        console.error('Failed to delete entity posts for project:', e);
-      }
-      try {
-         await planService.decrementUsage(existing.creatorId, 'project');
+          await planService.decrementUsage(existing.creatorId, 'project');
       } catch (planError) {
         console.error('Failed to decrement plan usage for deleted project:', planError);
       }
@@ -844,7 +826,7 @@ class ProjectService {
         displayRole: teamMember.displayRole || teamMember.role,
         category: (teamMember.category || 'team') as 'team',
         assignment: {
-          masking: normalizeMaskingState(teamMember.assignment?.masking || (teamMember.userId && assignedByUserId && teamMember.userId !== assignedByUserId ? 'pending' : 'private')),
+          masking: normalizeMaskingState(teamMember.assignment?.masking || (teamMember.userId && assignedByUserId && teamMember.userId !== assignedByUserId ? 'private' : 'private')),
           targetUserId: (teamMember.assignment?.targetUserId || teamMember.userId) as string,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
@@ -882,7 +864,7 @@ class ProjectService {
       }
 
       if (teamMember.userId) {
-        const defaultMasking = (teamMember.userId && assignedByUserId && teamMember.userId !== assignedByUserId) ? 'pending' : 'private';
+        const defaultMasking = (teamMember.userId && assignedByUserId && teamMember.userId !== assignedByUserId) ? 'private' : 'private';
         await this.db.query(
           `INSERT INTO entity_assignments (entity_type, entity_id, role, category, user_id, masking, assigned_by_user_id, assigned_by_name, status)
            VALUES ('project', $1, $2, $3, $4, $5, $6, $7, 'pending')
@@ -929,7 +911,7 @@ await this.db.query(
          );
 
 const assignedPhone = await this.getUserPhone(teamMember.userId);
-        if (assignedPhone) {
+        if (assignedPhone && (assignedPhone.startsWith('+98') || assignedPhone.startsWith('98'))) {
           const smsConfig = await this.getSmsConfig();
           if (smsConfig && smsConfig.enabled && smsConfig.api_key) {
             try {
@@ -951,16 +933,9 @@ const assignedPhone = await this.getUserPhone(teamMember.userId);
         // Send email
         const assignedEmail = await this.getUserEmail(teamMember.userId, locale);
         if (assignedEmail) {
-          const emailSubject = 'به پروژه A1 اضافه شدید';
-          const emailHtml = `<p>شما به پروژه <b>${project.projectname}</b> در پلتفرم <b>A1</b> اضافه شدید.</p>`;
+          const emailSubject = i18nService.t('notification.user_assigned_project', locale === 'fa' ? 'fa' : 'en', { userName: fromUserName, projectName: project.projectname, role: teamMember.role });
+          const emailHtml = `<p>${emailSubject}</p>`;
           await sendEmail(assignedEmail, emailSubject, emailHtml).catch(console.error);
-        }
-        if (updatedProject) {
-          this.smartPostService.upsertEntityPost('project_updated', updatedProject, updatedProject.creatorId, undefined, {
-            action: 'team_member_added',
-            userName: fromUserName,
-            role: teamMember.role,
-          }).catch(() => {});
         }
       }
 
@@ -1094,13 +1069,6 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
       );
     }
 
-    const updatedProject = await this.getById(projectId);
-    if (updatedProject) {
-      this.smartPostService.upsertEntityPost('project_updated', updatedProject, updatedProject.creatorId, undefined, {
-        action: 'team_member_removed',
-      }).catch(() => {});
-    }
-
     return this.getById(projectId);
   }
 
@@ -1204,14 +1172,6 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
       'UPDATE projects SET documents = COALESCE(documents, $1::jsonb) || $2::jsonb, updated_at = NOW() WHERE id = $3 AND deleted_at IS NULL RETURNING documents',
       [[], JSON.stringify(normalizedDocument), projectId]
     );
-
-    const updatedProject = await this.getById(projectId);
-    if (updatedProject) {
-      this.smartPostService.upsertEntityPost('project_updated', updatedProject, updatedProject.creatorId, undefined, {
-        action: 'document_added',
-        documentTitle: title,
-      }).catch(() => {});
-    }
 
     return result.rows[0]?.documents || [];
   }
@@ -1405,7 +1365,10 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
 
     const project = await this.getById(projectId);
     if (project) {
-      this.smartPostService.upsertEntityPost('media_added', { ...project, media: filename }, project.creatorId, undefined, { action: 'media_added', mediaUrl: filename }).catch(() => {});
+      this.smartPostService.upsertEntityPost({
+        type: 'media_changed',
+        entityData: project
+      }).catch(() => {});
     }
 
     return result.rows[0]?.image_album || [];
@@ -1431,13 +1394,6 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     );
     console.log('ProjectService.updateSchedule after save', { activityMilestoneMap: afterResult.rows[0]?.schedule?.activityMilestoneMap });
 
-    const updatedProject = await this.getById(projectId);
-    if (updatedProject) {
-      this.smartPostService.upsertEntityPost('project_updated', updatedProject, updatedProject.creatorId, undefined, {
-        action: 'schedule_updated',
-      }).catch(() => {});
-    }
-
     return mergedSchedule;
   }
 
@@ -1446,13 +1402,6 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
       'UPDATE projects SET metadata = jsonb_set(metadata, $1, (metadata->> $1)::jsonb || $2::jsonb), updated_at = NOW() WHERE id = $3 AND deleted_at IS NULL RETURNING metadata->>$1 as schedule',
       ['{schedule}', JSON.stringify({ ...milestone, id: milestone.id || Date.now().toString() }), projectId]
     );
-
-    const updatedProject = await this.getById(projectId);
-    if (updatedProject) {
-      this.smartPostService.upsertEntityPost('project_updated', updatedProject, updatedProject.creatorId, undefined, {
-        action: 'milestone_added',
-      }).catch(() => {});
-    }
 
     return milestone;
   }
@@ -1463,13 +1412,6 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
       ['{schedule}', JSON.stringify(milestoneId), JSON.stringify(data), projectId]
     );
 
-    const updatedProject = await this.getById(projectId);
-    if (updatedProject) {
-      this.smartPostService.upsertEntityPost('project_updated', updatedProject, updatedProject.creatorId, undefined, {
-        action: 'milestone_updated',
-      }).catch(() => {});
-    }
-
     return data;
   }
 
@@ -1478,13 +1420,6 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
       "UPDATE projects SET metadata = jsonb_set(metadata, '{schedule}', (metadata->>'schedule')::jsonb - $2), updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING metadata->>'schedule' as schedule",
       [projectId, milestoneId]
     );
-
-    const updatedProject = await this.getById(projectId);
-    if (updatedProject) {
-      this.smartPostService.upsertEntityPost('project_updated', updatedProject, updatedProject.creatorId, undefined, {
-        action: 'milestone_removed',
-      }).catch(() => {});
-    }
 
     return result.rows[0]?.schedule || {};
   }
@@ -1495,13 +1430,6 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
       ['{schedule}', JSON.stringify({ ...task, id: task.id || Date.now().toString() }), projectId]
     );
 
-    const updatedProject = await this.getById(projectId);
-    if (updatedProject) {
-      this.smartPostService.upsertEntityPost('project_updated', updatedProject, updatedProject.creatorId, undefined, {
-        action: 'task_added',
-      }).catch(() => {});
-    }
-
     return task;
   }
 
@@ -1511,13 +1439,6 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
       ['{schedule}', JSON.stringify(taskId), JSON.stringify(data), projectId]
     );
 
-    const updatedProject = await this.getById(projectId);
-    if (updatedProject) {
-      this.smartPostService.upsertEntityPost('project_updated', updatedProject, updatedProject.creatorId, undefined, {
-        action: 'task_updated',
-      }).catch(() => {});
-    }
-
     return data;
   }
 
@@ -1526,13 +1447,6 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
       "UPDATE projects SET metadata = jsonb_set(metadata, '{schedule}', (metadata->>'schedule')::jsonb - $2), updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING metadata->>'schedule' as schedule",
       [projectId, taskId]
     );
-
-    const updatedProject = await this.getById(projectId);
-    if (updatedProject) {
-      this.smartPostService.upsertEntityPost('project_updated', updatedProject, updatedProject.creatorId, undefined, {
-        action: 'task_removed',
-      }).catch(() => {});
-    }
 
     return result.rows[0]?.schedule || {};
   }
@@ -1794,7 +1708,10 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
 
     const project = await this.getById(projectId);
     if (project) {
-      this.smartPostService.upsertEntityPost('media_removed', project, project.creatorId, undefined, { action: 'media_removed' }).catch(() => {});
+      this.smartPostService.upsertEntityPost({
+        type: 'media_changed',
+        entityData: project
+      }).catch(() => {});
     }
 
     return result.rows[0]?.image_album || [];
@@ -1842,7 +1759,10 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     }
 
     const updatedProject = this.normalizeProjectRecord(result.rows[0]);
-    this.smartPostService.upsertEntityPost('project_updated', updatedProject, updatedProject.creatorId, undefined, { action: 'cover_changed' }).catch(() => {});
+    this.smartPostService.upsertEntityPost({
+      type: 'cover_changed',
+      entityData: updatedProject
+    }).catch(() => {});
 
     return updatedProject;
   }
@@ -1913,7 +1833,10 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     }
 
     const updatedProject = this.normalizeProjectRecord(result.rows[0]);
-    this.smartPostService.upsertEntityPost('project_updated', updatedProject, updatedProject.creatorId, undefined, { action: 'cover_changed', userName: uploadedBy }).catch(() => {});
+    this.smartPostService.upsertEntityPost({
+      type: 'cover_changed',
+      entityData: updatedProject
+    }).catch(() => {});
 
     return updatedProject;
   }
@@ -1967,7 +1890,10 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
 
     const updatedProject = await this.getById(projectId);
     if (updatedProject) {
-      this.smartPostService.upsertEntityPost('project_updated', updatedProject, updatedProject.creatorId, undefined, { action: 'cover_removed' }).catch(() => {});
+      this.smartPostService.upsertEntityPost({
+        type: 'cover_changed',
+        entityData: updatedProject
+      }).catch(() => {});
     }
 
     return result.rows[0]?.cover_image_url;

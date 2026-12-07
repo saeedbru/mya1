@@ -22,6 +22,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useCreateResource } from '../hooks/useCreateResource';
 import EntityAutocomplete from '../../../components/common/EntityAutocomplete';
 import { tokens } from '../../../styles/tokens';
+import CreatePost from '../../../features/posts/components/CreatePost';
 
 const CreateResource: React.FC = () => {
   const navigate = useNavigate();
@@ -30,10 +31,13 @@ const CreateResource: React.FC = () => {
   const source = searchParams.get('source');
   const activityId = searchParams.get('activityId');
 
+  const [createPostOpen, setCreatePostOpen] = useState(false);
+
   const {
     isLoading,
     error,
     success,
+    createdResource,
     allUsers,
     projects,
     projectSearch,
@@ -49,7 +53,9 @@ const CreateResource: React.FC = () => {
     setProviderName,
     isActivityLocked,
     isProjectLocked,
-  } = useCreateResource(source || undefined, activityId || undefined, true, undefined);
+  } = useCreateResource(source || undefined, activityId || undefined, true, undefined, () => {
+    setCreatePostOpen(true);
+  });
 
   const [customType, setCustomType] = useState('');
 
@@ -62,8 +68,16 @@ const CreateResource: React.FC = () => {
   const showActivityField = !!selectedProject && projectActivities.length > 0;
 
   const handleClose = () => {
+    setCreatePostOpen(false);
     navigate('/resources');
   };
+
+  const handlePostCreated = () => {
+    setCreatePostOpen(false);
+    navigate('/resources');
+  };
+
+  const defaultContent = createdResource ? `Created a new resource: ${createdResource?.title || ''}` : '';
 
   return (
     <Container maxWidth="md" sx={{ px: { xs: 1, sm: 2, md: 3 } }}>
@@ -248,6 +262,13 @@ const CreateResource: React.FC = () => {
           </Box>
         </Box>
       </Paper>
+
+      <CreatePost
+        open={createPostOpen}
+        onClose={handleClose}
+        onPostCreated={handlePostCreated}
+        defaultContent={defaultContent}
+      />
     </Container>
   );
 };

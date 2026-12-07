@@ -1734,6 +1734,13 @@ export const routes: Route[] = [
     authenticated: true
   },
   {
+    path: '/resources/:id/users/:userId',
+    method: 'DELETE',
+    targetService: 'core-api',
+    targetPath: '/api/v1/resources/:id/users/:userId',
+    authenticated: true
+  },
+  {
     path: '/api/v1/resources/:id/cover',
     method: 'POST',
     targetService: 'core-api',
@@ -3208,6 +3215,13 @@ export const routes: Route[] = [
     authenticated: true
   },
   {
+    path: '/resources/:id/team/:memberId',
+    method: 'PATCH',
+    targetService: 'core-api',
+    targetPath: '/api/v1/resources/:id/team/:memberId',
+    authenticated: true
+  },
+  {
     path: '/api/v1/resources/:id/transfer-provider',
     method: 'POST',
     targetService: 'core-api',
@@ -3215,7 +3229,21 @@ export const routes: Route[] = [
     authenticated: true
   },
   {
+    path: '/resources/:id/transfer-provider',
+    method: 'POST',
+    targetService: 'core-api',
+    targetPath: '/api/v1/resources/:id/transfer-provider',
+    authenticated: true
+  },
+  {
     path: '/api/v1/resources/:id/team/:memberId/masking',
+    method: 'PATCH',
+    targetService: 'core-api',
+    targetPath: '/api/v1/resources/:id/team/:memberId/masking',
+    authenticated: true
+  },
+  {
+    path: '/resources/:id/team/:memberId/masking',
     method: 'PATCH',
     targetService: 'core-api',
     targetPath: '/api/v1/resources/:id/team/:memberId/masking',

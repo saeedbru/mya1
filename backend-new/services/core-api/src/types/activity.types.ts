@@ -138,7 +138,7 @@ export interface ActivitySchedule {
 export interface ActivityAssignment {
   role: 'creator' | 'coordinator' | 'editor' | 'member' | 'viewer' | 'other';
   assignment?: {
-    masking: 'public' | 'private' | 'pending' | 'rejected';
+    masking: 'public' | 'private' | 'rejected';
     targetUserId?: string;
     updatedAt?: string;
   };

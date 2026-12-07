@@ -1469,6 +1469,82 @@ const result = await this.db.query(
     }
   }
 
+  async approvePost(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const user = (req as any).user;
+      if (!user?.userId) {
+        res.status(401).json({ error: 'Unauthorized' });
+        return;
+      }
+
+      const result = await this.smartPostService.approvePost(id, user.userId);
+      if (!result) {
+        res.status(404).json({ error: 'Post not found or cannot be approved' });
+        return;
+      }
+      res.json({ data: result, message: 'Post approved successfully' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async rejectPost(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const { reason } = req.body;
+      const user = (req as any).user;
+      if (!user?.userId) {
+        res.status(401).json({ error: 'Unauthorized' });
+        return;
+      }
+
+      const result = await this.smartPostService.rejectPost(id, user.userId, reason);
+      if (!result) {
+        res.status(404).json({ error: 'Post not found or cannot be rejected' });
+        return;
+      }
+      res.json({ data: result, message: 'Post rejected successfully' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async deletePostByOwner(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const user = (req as any).user;
+      if (!user?.userId) {
+        res.status(401).json({ error: 'Unauthorized' });
+        return;
+      }
+
+      const result = await this.smartPostService.deletePostByOwner(id, user.userId);
+      if (!result) {
+        res.status(404).json({ error: 'Post not found or cannot be deleted' });
+        return;
+      }
+      res.json({ data: result, message: 'Post deleted by owner' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getPendingApprovalPosts(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const user = (req as any).user;
+      if (!user?.userId) {
+        res.status(401).json({ error: 'Unauthorized' });
+        return;
+      }
+
+      const posts = await this.smartPostService.getPendingApprovalPosts(user.userId);
+      res.json({ data: posts });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   private async fetchEntityData(entityId: string, entityType: string): Promise<any> {
     try {
       let title = '';

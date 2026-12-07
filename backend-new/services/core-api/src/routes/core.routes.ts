@@ -526,6 +526,12 @@ router.delete('/posts/:id/pin', authMiddleware.authenticate(), postController.un
 router.get('/posts/search', authMiddleware.optionalAuth(), postController.searchPosts.bind(postController));
 router.get('/posts/stats', authMiddleware.optionalAuth(), postController.getStats.bind(postController));
 
+// Post approval routes
+router.post('/posts/:id/approve', authMiddleware.authenticate(), postController.approvePost.bind(postController));
+router.post('/posts/:id/reject', authMiddleware.authenticate(), postController.rejectPost.bind(postController));
+router.delete('/posts/:id/owner', authMiddleware.authenticate(), postController.deletePostByOwner.bind(postController));
+router.get('/posts/pending-approval', authMiddleware.authenticate(), postController.getPendingApprovalPosts.bind(postController));
+
 // Public legacy aliases
 router.get('/public/posts', authMiddleware.optionalAuth(), postController.getAll.bind(postController));
 router.get('/public/posts/:id', authMiddleware.optionalAuth(), postController.getById.bind(postController));

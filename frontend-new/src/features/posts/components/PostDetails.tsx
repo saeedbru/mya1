@@ -43,6 +43,7 @@ import {
 } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
 import { formatDistanceToNow } from 'date-fns';
+import { faIR } from 'date-fns/locale';
 import EntityAutocomplete from '../../../components/common/EntityAutocomplete';
 import postService from '../services/post.service';
 import { messagingService } from '../../messaging/services/messaging.service';
@@ -92,7 +93,7 @@ const PostDetails: React.FC = () => {
     : false;
   const postsList = (location.state as any)?.posts || [];
   const currentIndex = (location.state as any)?.currentIndex ?? -1;
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { locale } = useI18n();
   const resourceName = useEntityName(post?.entityType, post?.entityId, !!(post?.projectName || post?.activityName || post?.entityData?.title || post?.entityData?.name || post?.entityData?.servicename));
   const users = useAllUsers();
@@ -457,7 +458,7 @@ const PostDetails: React.FC = () => {
                     {post.authorRole || post.authorUsername || ''}
                   </Typography>
                   <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-                    {formatDistanceToNow(new Date(post.createdAt), { addSuffix: true })}
+                    {formatDistanceToNow(new Date(post.createdAt), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined })}
                   </Typography>
                 </Box>
               </Box>
@@ -669,7 +670,7 @@ const PostDetails: React.FC = () => {
                               {t('post_details_version') || 'Version'} {version.version}
                             </Typography>
                             <Typography variant="caption" color="text.secondary">
-                              {formatDistanceToNow(new Date(version.created_at), { addSuffix: true })}
+                              {formatDistanceToNow(new Date(version.created_at), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined })}
                             </Typography>
                           </Box>
                           <Typography variant="body2">

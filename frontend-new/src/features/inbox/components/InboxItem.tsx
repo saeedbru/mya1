@@ -56,6 +56,7 @@ const InboxItemComponent: React.FC<InboxItemProps> = ({ item, onRead, onDelete }
   return (
     <ListItem
       disablePadding
+      dir={isFa ? 'rtl' : 'ltr'}
       secondaryAction={
         <IconButton onClick={(e) => { e.stopPropagation(); onDelete(); }} size="small" color="error">
           <DeleteRoundedIcon fontSize="small" />
@@ -64,6 +65,8 @@ const InboxItemComponent: React.FC<InboxItemProps> = ({ item, onRead, onDelete }
       sx={{
         px: 2,
         py: 1.5,
+        textAlign: isFa ? 'right' : 'left',
+        direction: isFa ? 'rtl' : 'ltr',
         bgcolor: isRead ? 'transparent' : 'action.hover',
         borderLeft: isRead ? 0 : 4,
         borderColor: 'primary.main',
@@ -89,7 +92,7 @@ const InboxItemComponent: React.FC<InboxItemProps> = ({ item, onRead, onDelete }
           </Typography>
         }
         secondary={
-          <Typography component="span" variant="caption" color="text.secondary" sx={{ lineHeight: 1.4, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+          <Typography component="span" variant="caption" color="text.secondary" sx={{ lineHeight: 1.4, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', textAlign: isFa ? 'right' : 'left' }}>
             {displayMessage || t('messaging_no_messages') || 'No messages yet'}
           </Typography>
         }

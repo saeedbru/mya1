@@ -46,7 +46,8 @@ export interface RegisterData {
 }
 
 export interface LoginData {
-  email: string;
+  email?: string;
+  phone?: string;
   password: string;
   rememberMe?: boolean;
   captchaId?: string;
@@ -109,6 +110,7 @@ class AuthService {
     try {
       const response = await apiClient.post<LoginResponse>('/auth/login', {
         email: data.email,
+        phone: data.phone,
         password: data.password,
         rememberMe: data.rememberMe,
         captchaId: data.captchaId,

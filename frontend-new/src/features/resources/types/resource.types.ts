@@ -60,7 +60,7 @@ export interface ResourceTransaction {
   buyer_id: string | null;
   price: number;
   quantity?: number;
-  buyer_masking?: 'public' | 'private' | 'pending' | 'rejected';
+  buyer_masking?: 'public' | 'private' | 'rejected';
   currency: string;
   status: 'pending' | 'accepted' | 'rejected' | 'completed' | 'cancelled' | 'reserved';
   notes?: string;

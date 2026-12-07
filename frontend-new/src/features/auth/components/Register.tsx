@@ -31,9 +31,10 @@ import SampleTextField from '@/components/common/SampleTextField';
 
 // Must match backend auth-service registerSchema (Joi)
 const registerSchema = yup.object().shape({
-  email: yup.string().email('Invalid email').optional(),
-  // Iranian mobile: 09xxxxxxxxx or +989xxxxxxxxx
-  phone: yup.string().matches(/^(\+98|0)?9\d{9}$/, 'Invalid mobile number format').optional(),
+  // only validate if provided - empty string becomes undefined
+  email: yup.string().transform((value) => (value === '' ? undefined : value)).email('Invalid email').optional(),
+  // Iranian mobile: 09xxxxxxxxx or +989xxxxxxxxx - only validate if provided
+  phone: yup.string().transform((value) => (value === '' ? undefined : value)).matches(/^(\+98|0)?9\d{9}$/, 'Invalid mobile number format').optional(),
   password: yup
     .string()
     .min(8, 'Password must be at least 8 characters')
@@ -52,12 +53,12 @@ const registerSchema = yup.object().shape({
   type: yup.string().oneOf(['individual', 'legal']).optional().default('individual'),
   firstName: yup.string().when('type', {
     is: 'individual',
-    then: (schema) => schema.optional().min(2, 'First name must be at least 2 characters'),
+    then: (schema) => schema.optional().min(2, 'First name must be at least 2 characters').notRequired(),
     otherwise: (schema) => schema.optional(),
   }),
   lastName: yup.string().when('type', {
     is: 'individual',
-    then: (schema) => schema.optional().min(2, 'Last name must be at least 2 characters'),
+    then: (schema) => schema.optional().min(2, 'Last name must be at least 2 characters').notRequired(),
     otherwise: (schema) => schema.optional(),
   }),
   companyName: yup.string().when('type', {
@@ -105,6 +106,7 @@ const Register: React.FC = () => {
   });
 
   const watchedType = watch('type');
+  const watchedPhone = watch('phone');
 
   const handleCaptchaChange = (id: string, code: string) => {
     setValue('captchaId', id);
@@ -180,6 +182,8 @@ const Register: React.FC = () => {
                 error={!!errors.type}
                 helperText={errors.type?.message}
                 sx={{ '& .MuiInputBase-input': { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
+                defaultValue="individual"
+                dir={direction}
               >
                 <MenuItem value="individual">{t('auth_user_type_individual') || 'Individual'}</MenuItem>
                 <MenuItem value="legal">{t('auth_user_type_legal') || 'Legal Entity'}</MenuItem>

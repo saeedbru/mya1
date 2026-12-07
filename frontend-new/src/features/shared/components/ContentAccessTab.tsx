@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import StandardDialog from '../../../components/common/StandardDialog';
 import {
   Box,
   Typography,
@@ -175,25 +176,21 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
   const maskingIconMap: Record<string, React.ElementType> = {
     public: PublicIcon,
     private: LockIcon,
-    pending: PendingIcon,
     rejected: RejectedIcon,
   };
 
   const maskingColorMap: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'> = {
     public: 'success',
     private: 'info',
-    pending: 'warning',
     rejected: 'error',
   };
 
   const getMaskingLabel = (masking: string) => {
-    switch (masking) {
+    switch (String(masking || '').toLowerCase()) {
       case 'public':
         return t('inbox_public') || 'Public';
       case 'private':
         return t('inbox_private') || 'Private';
-      case 'pending':
-        return t('inbox_pending') || 'Pending';
       case 'rejected':
         return t('inbox_rejected') || 'Rejected';
       default:
@@ -210,16 +207,16 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
     }
     setIsLoading(true);
     setError('');
-    try {
-      const currentUserId = getCurrentUserId();
-      const isSelfAssignment = String(newAssigneeUserId || '') === String(currentUserId);
-      await sharedAssignmentService.addAssignment(contentType, contentId, {
-        targetUserId: newAssigneeUserId || undefined,
-        targetEmail: newAssigneeEmail || undefined,
-        role: newAssigneeRole,
-        masking: isSelfAssignment ? 'private' : 'pending',
-        userName: newAssigneeUserName || undefined,
-      });
+      try {
+        const currentUserId = getCurrentUserId();
+        const isSelfAssignment = String(newAssigneeUserId || '') === String(currentUserId);
+        await sharedAssignmentService.addAssignment(contentType, contentId, {
+          targetUserId: newAssigneeUserId || undefined,
+          targetEmail: newAssigneeEmail || undefined,
+          role: newAssigneeRole,
+          masking: 'private',
+          userName: newAssigneeUserName || undefined,
+        });
       setShowAddDialog(false);
       setNewAssigneeEmail('');
       setNewAssigneeUserId('');
@@ -246,7 +243,7 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
     }
   };
 
-  const handleUpdateMasking = async (assignmentId: string, newMasking: 'public' | 'private' | 'pending' | 'rejected') => {
+  const handleUpdateMasking = async (assignmentId: string, newMasking: 'public' | 'private' | 'rejected') => {
     setIsLoading(true);
     setError('');
     try {
@@ -547,11 +544,11 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                             {item.displayName}
                             {item.isCreator && (
-                              <Chip label={item.role} size="small" color="primary" variant="outlined" />
+                              <Chip label={t(ROLE_LABEL_KEYS[item.role] || item.role) || item.role} size="small" color="primary" variant="outlined" />
                             )}
                           </Box>
                         </TableCell>
-                        <TableCell>{item.role}</TableCell>
+                        <TableCell>{t(ROLE_LABEL_KEYS[item.role] || item.role) || item.role}</TableCell>
                         <TableCell>
                           <Chip icon={<MaskingIcon fontSize="small" />} label={getMaskingLabel(item.masking)} color={maskingColor as any} size="small" variant="outlined" />
                         </TableCell>
@@ -571,7 +568,7 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
           )}
 
           {/* Masking MenuRounded */}
-          <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={() => { setAnchorEl(null); setSelectedAssignment(null); }}>
+           <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={() => { setAnchorEl(null); setSelectedAssignment(null); }}>
             {selectedAssignment && !selectedAssignment.isCreator && (
               <>
                 <MenuItem onClick={() => { handleUpdateMasking(selectedAssignment.id, 'public'); setAnchorEl(null); setSelectedAssignment(null); }}>
@@ -586,13 +583,6 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
                   <Box>
                     <Typography variant="body2">{t('inbox_private') || 'Private'}</Typography>
                     <Typography variant="caption" color="text.secondary">{t('inbox_private_desc') || 'Only visible to related users'}</Typography>
-                  </Box>
-                </MenuItem>
-                <MenuItem onClick={() => { handleUpdateMasking(selectedAssignment.id, 'pending'); setAnchorEl(null); setSelectedAssignment(null); }}>
-                  <PendingIcon sx={{ mr: 1 }} fontSize="small" color="warning" />
-                  <Box>
-                    <Typography variant="body2">{t('inbox_pending') || 'Pending'}</Typography>
-                    <Typography variant="caption" color="text.secondary">{t('inbox_pending_desc') || 'Awaiting response'}</Typography>
                   </Box>
                 </MenuItem>
                 <MenuItem onClick={() => { handleUpdateMasking(selectedAssignment.id, 'rejected'); setAnchorEl(null); setSelectedAssignment(null); }}>
@@ -612,42 +602,46 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
           </Menu>
 
            {/* AddRounded Member Dialog */}
-           <Dialog open={showAddDialog} onClose={() => setShowAddDialog(false)} maxWidth="sm" fullWidth>
-             <DialogTitle sx={{ pb: 1 }}>{t('add_member') || 'AddRounded Member'}</DialogTitle>
-             <DialogContent>
-               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                  <EntityAutocomplete
-                    entityType="user"
-                    onSelect={handleSelectEntity}
-                    inputName="no-autofill-add-member"
-                    placeholder={t('searchUserPlaceholder') || 'ManageSearchRounded user by name or email'}
-                    showAllOnFocus={true}
-                    allowCreate={true}
-                   allUsers={allUsers}
-                   fetchEndpoint="/users/public"
-                   createEndpoint={userCreateEndpoint}
-                   createPayload={userCreatePayload}
-                 />
-                  <FormControl fullWidth size="small">
-                    <InputLabel shrink>{t('select_role') || 'Select Role'}</InputLabel>
-                    <Select value={newAssigneeRole} label={t('select_role') || 'Select Role'} onChange={(e) => setNewAssigneeRole(e.target.value)}>
-                      {(ROLE_OPTIONS[contentType] || []).map((role) => {
-                        const label = t(ROLE_LABEL_KEYS[role] || role) || role;
-                        return (
-                          <MenuItem key={role} value={role}>{label}</MenuItem>
-                        );
-                      })}
-                    </Select>
-                  </FormControl>
-               </Box>
-             </DialogContent>
-             <DialogActions>
-               <Button onClick={() => setShowAddDialog(false)}>{t('cancel') || 'Cancel'}</Button>
-               <Button variant="contained" onClick={handleAddAssignment} disabled={isLoading || (!newAssigneeUserId && !newAssigneeEmail) || !newAssigneeRole}>
-                 {isLoading ? <CircularProgress size={20} /> : t('add_member') || 'AddRounded'}
-               </Button>
-             </DialogActions>
-             </Dialog>
+            <StandardDialog
+              open={showAddDialog}
+              onClose={() => setShowAddDialog(false)}
+              size="sm"
+              title={t('add_member') || 'AddRounded Member'}
+              actions={
+                <>
+                  <Button onClick={() => setShowAddDialog(false)}>{t('cancel') || 'Cancel'}</Button>
+                  <Button variant="contained" onClick={handleAddAssignment} disabled={isLoading || (!newAssigneeUserId && !newAssigneeEmail) || !newAssigneeRole}>
+                    {isLoading ? <CircularProgress size={20} /> : t('add_member') || 'AddRounded'}
+                  </Button>
+                </>
+              }
+            >
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                <EntityAutocomplete
+                  entityType="user"
+                  onSelect={handleSelectEntity}
+                  inputName="no-autofill-add-member"
+                  placeholder={t('searchUserPlaceholder') || 'ManageSearchRounded user by name or email'}
+                  showAllOnFocus={true}
+                  allowCreate={true}
+                  allUsers={allUsers}
+                  fetchEndpoint="/users/public"
+                  createEndpoint={userCreateEndpoint}
+                  createPayload={userCreatePayload}
+                />
+                <FormControl fullWidth size="small">
+                  <InputLabel shrink>{t('select_role') || 'Select Role'}</InputLabel>
+                  <Select value={newAssigneeRole} label={t('select_role') || 'Select Role'} onChange={(e) => setNewAssigneeRole(e.target.value)}>
+                    {(ROLE_OPTIONS[contentType] || []).map((role) => {
+                      const label = t(ROLE_LABEL_KEYS[role] || role) || role;
+                      return (
+                        <MenuItem key={role} value={role}>{label}</MenuItem>
+                      );
+                    })}
+                  </Select>
+                </FormControl>
+              </Box>
+            </StandardDialog>
            </Box>
          )}
 

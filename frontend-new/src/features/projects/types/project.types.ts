@@ -54,7 +54,7 @@ export interface ProjectTeamMember {
   category: 'team';
   assignment: {
     targetUserId: string;
-    masking: 'public' | 'private' | 'pending' | 'rejected';
+    masking: 'public' | 'private' | 'rejected';
     createdAt: string;
     updatedAt?: string;
   };
@@ -140,7 +140,7 @@ export interface UpdateProjectData {
 export interface AddMemberData {
   userId: string;
   role: 'admin' | 'manager' | 'member' | 'viewer';
-  masking?: 'public' | 'private' | 'pending' | 'rejected';
+  masking?: 'public' | 'private' | 'rejected';
 }
 
 export interface AddTeamMemberData {
@@ -150,7 +150,7 @@ export interface AddTeamMemberData {
   displayRole?: string;
   category?: string;
   assignment?: {
-    masking?: 'public' | 'private' | 'pending' | 'rejected';
+    masking?: 'public' | 'private' | 'rejected';
     targetUserId?: string;
   };
 }

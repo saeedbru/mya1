@@ -347,9 +347,17 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     localStorage.setItem('user', JSON.stringify(nextUser));
   };
 
-  const login = async (email: string, password: string, rememberMe?: boolean, captchaId?: string, captchaCode?: string) => {
+  const login = async (identifier: string, password: string, rememberMe?: boolean, captchaId?: string, captchaCode?: string) => {
     try {
-      const data = await authService.login({ email, password, rememberMe, captchaId, captchaCode });
+      const isEmail = identifier.includes('@');
+      const data = await authService.login({ 
+        email: isEmail ? identifier : '', 
+        phone: isEmail ? undefined : identifier,
+        password, 
+        rememberMe, 
+        captchaId, 
+        captchaCode 
+      });
 
       if ((data as any)?.requiresMFA) {
         throw new Error((data as any).message || 'MFA token required');
@@ -388,8 +396,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         return;
       }
 
-      if (data.email) {
-        await login(data.email, data.password);
+      // Try to auto-login with either email or phone
+      const identifier = data.email || data.phone;
+      if (identifier) {
+        await login(identifier, data.password);
       }
     } catch (error) {
       console.error('Registration error:', error);

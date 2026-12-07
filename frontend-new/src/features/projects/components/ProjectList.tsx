@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import StandardDialog from '../../../components/common/StandardDialog';
 import {
   Box,
   Container,
@@ -46,6 +47,7 @@ import {
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
+import { faIR } from 'date-fns/locale';
 import { useTranslation } from 'react-i18next';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import { divIcon } from 'leaflet';
@@ -87,7 +89,7 @@ interface ProjectListProps {
 }
 
 const ProjectList: React.FC<ProjectListProps> = ({ myContentOnly = false }) => {
-const { t } = useTranslation();
+const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -499,7 +501,7 @@ const { t } = useTranslation();
                       />
                     </Box>
                     <Typography variant="caption" color="text.secondary">
-                      {project.createdAt ? formatDistanceToNow(new Date(project.createdAt), { addSuffix: true }) : '-'}
+                      {(project.actual_start_date || project.schedule?.actualStartDate || project.schedule?.plannedStartDate || project.created_at || project.createdAt) ? formatDistanceToNow(new Date(project.actual_start_date || project.schedule?.actualStartDate || project.schedule?.plannedStartDate || project.created_at || project.createdAt), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined }) : '-'}
                     </Typography>
                   </CardContent>
                 </Card>
@@ -641,10 +643,10 @@ const { t } = useTranslation();
                            </Box>
                         </Box>
                       </CardContent>
-                      <CardActions sx={{ px: 2, py: 1, borderTop: '1px solid', borderColor: 'divider', bgcolor: 'action.hover', justifyContent: 'space-between' }}>
+                      <CardActions sx={{ px: 2, py: 1, borderTop: '1px solid', borderColor: 'divider', bgcolor: 'action.hover', flexDirection: 'column', alignItems: 'stretch', gap: 1 }}>
                         {project.projectDomain && (
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>Domain:</Typography>
+                            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>{tUI('projectDomain')}:</Typography>
                             <Chip
                               label={fixContent(getTranslatedDomainLabel(project.projectDomain, getCurrentLanguage()))}
                               size="small"
@@ -782,28 +784,25 @@ const { t } = useTranslation();
           );
         })(        )}
 
-        <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth sx={{ '& .MuiDialog-paper': { m: { xs: 1, sm: 3 } } }}>
-          <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            {t('projects_create_new_project_dialog')}
-            <IconButton size="small" onClick={handleClose}>
-              <CloseRoundedIcon fontSize="small" />
-            </IconButton>
-          </DialogTitle>
-          <DialogContent>
-            {error && (
-              <Alert severity="error" sx={{ mb: 2 }}>
-                {error}
-              </Alert>
-            )}
-            <AddProjectForm
-              onSubmit={handleCreateSubmit}
-              submitLabel={t('projects_create_button')}
-              loading={isLoading}
-              error={error}
-              onError={setErrorState}
-            />
-          </DialogContent>
-        </Dialog>
+        <StandardDialog
+          open={open}
+          onClose={handleClose}
+          size="sm"
+          title={t('projects_create_new_project_dialog')}
+        >
+          {error && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {error}
+            </Alert>
+          )}
+          <AddProjectForm
+            onSubmit={handleCreateSubmit}
+            submitLabel={t('projects_create_button')}
+            loading={isLoading}
+            error={error}
+            onError={setErrorState}
+          />
+        </StandardDialog>
 
         <ConfirmDeleteDialog
           open={deleteConfirmOpen}

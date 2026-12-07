@@ -417,7 +417,7 @@ class ResourceService {
     return response.data;
   }
 
-  async updateTransactionBuyerMasking(transactionId: string, buyerMasking: 'public' | 'private' | 'pending' | 'rejected'): Promise<any> {
+  async updateTransactionBuyerMasking(transactionId: string, buyerMasking: 'public' | 'private' | 'rejected'): Promise<any> {
     const response = await apiClient.patch(`/api/v1/resources/transactions/${transactionId}`, {
       action: 'update_buyer_masking',
       buyer_masking: buyerMasking,

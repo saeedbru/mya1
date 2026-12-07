@@ -44,6 +44,7 @@ import {
 import { InputAdornment, useMediaQuery, useTheme } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
+import { faIR } from 'date-fns/locale';
 import { useTranslation } from 'react-i18next';
 import resourceService from '../services/resource.service';
 import { useResourceStore } from '../store/resource.store';
@@ -79,7 +80,7 @@ interface ResourceListProps {
 }
 
 const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { resources, setResources, _addResource, _setLoading, _setError } = useResourceStore();
   const { isGuest } = useAuth();
@@ -450,7 +451,7 @@ const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) =>
                       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
                       </Box>
                     <Typography variant="caption" color="text.secondary">
-                      {resource.created_at ? formatDistanceToNow(new Date(resource.created_at), { addSuffix: true }) : '-'}
+                      {resource.created_at ? formatDistanceToNow(new Date(resource.created_at), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined }) : '-'}
                     </Typography>
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
                       {formatOfferedCount(resource)}
@@ -572,22 +573,24 @@ const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) =>
                           </Box>
                         </Box>
                       </CardContent>
-                      <CardActions sx={{ px: 2, py: 1, borderTop: '1px solid', borderColor: 'divider', bgcolor: getCardFooterBg(resource.listing_status), position: 'relative' }}>
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                          <Tooltip title={resource.type}>
-                            <Avatar sx={{ width: 28, height: 28, fontSize: '0.875rem', bgcolor: 'primary.main' }}>
-                              {getTypeIcon(resource.type)}
-                            </Avatar>
-                          </Tooltip>
+                      <CardActions sx={{ px: 2, py: 1, borderTop: '1px solid', borderColor: 'divider', bgcolor: getCardFooterBg(resource.listing_status) }}>
+                        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', width: '100%', gap: 1 }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Tooltip title={resource.type}>
+                              <Avatar sx={{ width: 28, height: 28, fontSize: '0.875rem', bgcolor: 'primary.main' }}>
+                                {getTypeIcon(resource.type)}
+                              </Avatar>
+                            </Tooltip>
+                          </Box>
                           <Typography variant="caption" color="text.secondary">
-                            {resource.created_at ? formatDistanceToNow(new Date(resource.created_at), { addSuffix: true }) : ''}
+                            {resource.created_at ? formatDistanceToNow(new Date(resource.created_at), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined }) : ''}
                           </Typography>
+                          {resource.listing_status && (
+                            <Typography variant="caption" sx={{ fontWeight: 600, textTransform: 'capitalize' }}>
+                              {getListingStatusLabel(resource.listing_status)}
+                            </Typography>
+                          )}
                         </Box>
-                        {resource.listing_status && (
-                          <Typography variant="caption" sx={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', fontWeight: 600, textTransform: 'capitalize' }}>
-                            {getListingStatusLabel(resource.listing_status)}
-                          </Typography>
-                        )}
                       </CardActions>
                     </Card>
                   </Grid>

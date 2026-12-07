@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import StandardDialog from '../../../components/common/StandardDialog';
 import {
   AddRounded as AddRoundedIcon,
   ManageSearchRounded as ManageSearchRoundedIcon,
@@ -18,6 +19,7 @@ import {
 } from '@mui/icons-material';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
+import { faIR } from 'date-fns/locale';
 import { useTranslation } from 'react-i18next';
 import activityService from '../services/activity.service';
 import resourceService from '../../resources/services/resource.service';
@@ -90,7 +92,7 @@ interface ActivityListProps {
 }
 
 const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -663,7 +665,7 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
                         )}
                       </Box>
                       <Typography variant="caption" color="text.secondary">
-                        {activity.createdAt ? formatDistanceToNow(new Date(activity.createdAt), { addSuffix: true }) : '-'}
+                        {activity.createdAt ? formatDistanceToNow(new Date(activity.createdAt), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined }) : '-'}
                       </Typography>
                     </CardContent>
                   </Card>
@@ -703,7 +705,7 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
                         </TableCell>
                         <TableCell>
                           <Typography variant="caption" color="text.secondary">
-                            {activity.createdAt ? formatDistanceToNow(new Date(activity.createdAt), { addSuffix: true }) : '-'}
+                            {activity.createdAt ? formatDistanceToNow(new Date(activity.createdAt), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined }) : '-'}
                           </Typography>
                         </TableCell>
                         <TableCell>
@@ -879,7 +881,7 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
                           ) : null}
                         </Box>
                         <Typography variant="caption" color="text.secondary">
-                          {activity.createdAt ? formatDistanceToNow(new Date(activity.createdAt), { addSuffix: true }) : ''}
+                          {activity.createdAt ? formatDistanceToNow(new Date(activity.createdAt), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined }) : ''}
                         </Typography>
                       </Box>
                     </CardActions>
@@ -903,25 +905,24 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
           </Box>
         )}
 
-        <Dialog open={deleteConfirmOpen} onClose={handleDeleteCancel} maxWidth="xs" fullWidth>
-          <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            {t('confirmDeleteTitle') || 'Confirm DeleteRounded'}
-            <IconButton size="small" onClick={handleDeleteCancel}>
-              <CloseRoundedIcon fontSize="small" />
-            </IconButton>
-          </DialogTitle>
-          <DialogContent>
-            <Typography variant="body2">
-              {t('confirmDeleteActivity') || 'Are you sure you want to delete this activity? This action cannot be undone.'}
-            </Typography>
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={handleDeleteCancel} size="small">{t('cancel') || 'Cancel'}</Button>
-            <Button onClick={handleDeleteConfirm} color="error" variant="contained" size="small">
-              {t('delete') || 'DeleteRounded'}
-            </Button>
-          </DialogActions>
-        </Dialog>
+        <StandardDialog
+          open={deleteConfirmOpen}
+          onClose={handleDeleteCancel}
+          size="xs"
+          title={t('confirmDeleteTitle') || 'Confirm DeleteRounded'}
+          actions={
+            <>
+              <Button onClick={handleDeleteCancel} size="small">{t('cancel') || 'Cancel'}</Button>
+              <Button onClick={handleDeleteConfirm} color="error" variant="contained" size="small">
+                {t('delete') || 'DeleteRounded'}
+              </Button>
+            </>
+          }
+        >
+          <Typography variant="body2">
+            {t('confirmDeleteActivity') || 'Are you sure you want to delete this activity? This action cannot be undone.'}
+          </Typography>
+        </StandardDialog>
 
         <AddActivityDialog
           open={open}

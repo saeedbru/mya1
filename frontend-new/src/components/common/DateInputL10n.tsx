@@ -84,6 +84,7 @@ const DateInputL10n: React.FC<DateInputL10nProps> = ({
       <TextField
         size="small"
         fullWidth
+        sx={{ '& input': { textAlign: isFa ? 'right !important' : 'left !important' } }}
         label={label}
         value={inputValue || value || ''}
         disabled={disabled}

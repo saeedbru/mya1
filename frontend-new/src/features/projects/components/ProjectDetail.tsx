@@ -903,13 +903,12 @@ useEffect(() => {
   const maskingIconMap: Record<string, React.ElementType> = {
     public: PublicIcon,
     private: LockIcon,
-    pending: PendingIcon,
     rejected: RejectedIcon,
   };
   const maskingColorMap: Record<
     string,
     'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'
-  > = { public: 'success', private: 'info', pending: 'warning', rejected: 'error' };
+  > = { public: 'success', private: 'info', rejected: 'error' };
   const roleColorMap: Record<
     string,
     'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'
@@ -1895,7 +1894,7 @@ useEffect(() => {
               <Tab label="In & Out" />
               <Tab label={t('project_detail_location') || 'Location'} />
               {canEditProject && (
-                <Tab label="Access Settings" />
+                <Tab label={t('content_access_tab') || 'Access Settings'} />
               )}
             </Tabs>
             <Divider />
@@ -2301,7 +2300,7 @@ useEffect(() => {
                       {(Array.isArray(currentProject.team) ? currentProject.team.filter((m: ProjectTeamMember) => String(m.role || '').toLowerCase() !== 'creator') : []).map(
                         (member: ProjectTeamMember, idx: number) => {
                            const masking = (member.assignment?.masking || 'private') as
-                             'public' | 'private' | 'pending' | 'rejected';
+                              'public' | 'private' | 'rejected';
                           const MaskingIcon = maskingIconMap[masking] || LockIcon;
                           const maskingColor = maskingColorMap[masking] || 'default';
                             const canChangeMasking =
@@ -2425,10 +2424,9 @@ useEffect(() => {
                                       displayEmpty
                                       inputProps={{ 'aria-label': 'Without label' }}
                                     >
-                                      <MenuItem value="public">Public</MenuItem>
-                                      <MenuItem value="private">Private</MenuItem>
-                                      <MenuItem value="pending">Pending</MenuItem>
-                                      <MenuItem value="rejected">Rejected</MenuItem>
+                                      <MenuItem value="public">{t('masking_public') || 'Public'}</MenuItem>
+                                      <MenuItem value="private">{t('masking_private') || 'Private'}</MenuItem>
+                                      <MenuItem value="rejected">{t('masking_rejected') || 'Rejected'}</MenuItem>
                                     </Select>
                                   </FormControl>
                                 ) : (
@@ -2482,7 +2480,7 @@ useEffect(() => {
                  contentType="project"
                  contentId={currentProject.id}
                  contentName={currentProject.projectname || ''}
-                 heading="Access Settings"
+                 heading={t('content_access_tab') || 'Access Settings'}
                  acl={normalizeAcl(currentProject.acl)}
                  canEdit={!!canEditProject}
                  allUsers={allUsers}

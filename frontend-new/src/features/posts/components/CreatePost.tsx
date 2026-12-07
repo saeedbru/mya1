@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -35,7 +35,9 @@ import { Post } from '../types/post.types';
 import UserAvatar from '../../../components/common/UserAvatar';
 
 const createPostSchema = yup.object().shape({
-  content: yup.string().min(1, 'Content is required').max(5000, 'Content must not exceed 5000 characters'),
+  content: yup.string().max(5000, 'Content must not exceed 5000 characters'),
+  content_fa: yup.string().max(5000, 'Content must not exceed 5000 characters'),
+  content_en: yup.string().max(5000, 'Content must not exceed 5000 characters'),
 });
 
 interface CreatePostProps {
@@ -43,9 +45,10 @@ interface CreatePostProps {
   onOpen?: () => void;
   onClose?: () => void;
   onPostCreated?: (post: Post) => void;
+  defaultContent?: string;
 }
 
-const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCreated }) => {
+const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCreated, defaultContent }) => {
   const _navigate = useNavigate();
   const { user } = useAuth();
   const { profile } = useUserStore();
@@ -59,7 +62,7 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
   const [tags, setTags] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setErrorState] = useState('');
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const isControlled = typeof open === 'boolean';
   const dialogOpen = isControlled ? open : internalOpen;
@@ -71,7 +74,14 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
     formState: { errors },
   } = useForm<any>({
     resolver: yupResolver(createPostSchema) as any,
+    defaultValues: { content: defaultContent || '' },
   });
+
+  useEffect(() => {
+    if (dialogOpen && defaultContent) {
+      reset({ content: defaultContent, content_fa: defaultContent, content_en: defaultContent });
+    }
+  }, [dialogOpen, defaultContent, reset]);
 
   const handleOpen = () => {
     if (isControlled && onOpen) {
@@ -101,7 +111,7 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
       const selected = Array.from(files);
       const unsupported = selected.filter((file) => !file.type.startsWith('image/') && !file.type.startsWith('video/'));
       if (unsupported.length > 0) {
-        setErrorState('Only images and videos are allowed');
+        setErrorState(t('create_post_media_error') || 'Only images and videos are allowed');
         event.target.value = '';
         return;
       }
@@ -127,7 +137,7 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
         }
       } catch (uploadError) {
         console.error('Media upload failed:', uploadError);
-        setErrorState('Failed to upload some media');
+        setErrorState(t('create_post_upload_failed') || 'Failed to upload some media');
       }
     }
   };
@@ -161,6 +171,8 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
 
       const postData = {
         content: data.content,
+        content_fa: data.content_fa || data.content,
+        content_en: data.content_en || data.content,
         images: mediaUrls,
         videos: uploadedVideos,
         media_urls: [...mediaUrls, ...uploadedVideos],
@@ -172,7 +184,7 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
       onPostCreated?.(newPost);
       handleClose();
     } catch (err: any) {
-      setErrorState(err.message || 'Failed to create post');
+      setErrorState(err.message || t('create_post_failed') || 'Failed to create post');
     } finally {
       setIsLoading(false);
     }
@@ -216,7 +228,7 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
           {t('create_post_title')}
           <IconButton
             onClick={handleClose}
-            sx={{ position: 'absolute', right: 8, top: 8 }}
+            sx={{ position: 'absolute', [i18n.language === 'fa' ? 'left' : 'right']: 8, top: 8 }}
           >
             <CloseRoundedIcon />
           </IconButton>
@@ -252,6 +264,33 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
             helperText={typeof errors.content?.message === 'string' ? errors.content.message : ''}
             sx={{ mb: 2 }}
           />
+
+          <Box sx={{ mb: 2, display: 'flex', gap: 1 }}>
+            <TextField
+              fullWidth
+              multiline
+              rows={2}
+              placeholder={t('create_post_content_fa_placeholder')}
+              {...register('content_fa')}
+              error={!!errors.content_fa}
+              helperText={typeof errors.content_fa?.message === 'string' ? errors.content_fa.message : ''}
+              sx={{ mb: 0 }}
+              InputLabelProps={{ shrink: true }}
+              label={t('create_post_content_fa')}
+            />
+            <TextField
+              fullWidth
+              multiline
+              rows={2}
+              placeholder={t('create_post_content_en_placeholder')}
+              {...register('content_en')}
+              error={!!errors.content_en}
+              helperText={typeof errors.content_en?.message === 'string' ? errors.content_en.message : ''}
+              sx={{ mb: 0 }}
+              InputLabelProps={{ shrink: true }}
+              label={t('create_post_content_en')}
+            />
+          </Box>
 
           <Grid container spacing={2} sx={{ mb: 2 }}>
             <Grid item xs={12} sm={4}>

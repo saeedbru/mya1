@@ -80,7 +80,13 @@ class ProjectController {
             const masking = String(member.assignment?.masking || 'private').toLowerCase();
             const canView = permissionService.canViewRole(member.assignment, viewer, project);
 
-            if (masking === 'rejected' && !canView) {
+            // Rejected: always hide the row
+            if (masking === 'rejected') {
+              return false;
+            }
+
+            // Private: hide from users without view access
+            if (masking === 'private' && !canView) {
               return false;
             }
 
@@ -88,17 +94,6 @@ class ProjectController {
           })
           .map((member: any) => {
             if (!member || typeof member !== 'object') return member;
-            const canView = permissionService.canViewRole(member.assignment, viewer, project);
-
-            if (!canView) {
-              return {
-                ...member,
-                name: '',
-                userId: null,
-                masked: true,
-              };
-            }
-
             return {
               ...member,
               masked: false,
@@ -556,8 +551,8 @@ class ProjectController {
             const email = userResult.rows[0]?.email;
             if (email) {
               const taskName = req.body.title || req.body.name || 'یک تسک';
-              const emailSubject = 'تسک جدید اساین شد';
-              const emailHtml = `<p>تسک "<b>${taskName}</b>" در پروژه <b>${project?.projectname || 'بدون عنوان'}</b> در پلتفرم <b>A1</b> به شما اساین شد.</p>`;
+              const emailSubject = `New task assigned / تسک جدید اساین شد`;
+              const emailHtml = `<p>Task "<b>${taskName}</b>" assigned in project <b>${project?.projectname || 'untitled'}</b> / تسک "<b>${taskName}</b>" در پروژه <b>${project?.projectname || 'بدون عنوان'}</b> اساین شد.</p>`;
               await sendEmail(email, emailSubject, emailHtml).catch(console.error);
             }
           }
@@ -1041,10 +1036,10 @@ class ProjectController {
         return;
       }
 
-      if (!masking || !['public', 'private', 'pending', 'rejected'].includes(masking)) {
+      if (!masking || !['public', 'private', 'rejected'].includes(masking)) {
         res.status(400).json({
           error: 'VALIDATION_ERROR',
-          message: 'Valid masking value is required (public, private, pending, rejected)'
+          message: 'Valid masking value is required (public, private, rejected)'
         });
         return;
       }
@@ -1355,7 +1350,7 @@ class ProjectController {
         userId: targetUserId,
         name: email,
         role,
-        assignment: { masking: String(targetUserId || '') === String(userId || '') ? 'private' : 'pending', targetUserId }
+        assignment: { masking: 'private', targetUserId }
       }, userId, userEmail, locale);
       res.status(201).json(teamMember);
     } catch (error) {

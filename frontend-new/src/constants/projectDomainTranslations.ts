@@ -80,6 +80,9 @@ export const projectDomainTranslations: Record<string, DomainTranslations> = {
     ui: {
       projectDomain: "حوزه پروژه",
       selectDomain: "انتخاب حوزه",
+      projectNameMin: "نام باید حداقل ۳ کاراکتر باشد",
+      projectNameMax: "نام نباید بیشتر از ۱۰۰ کاراکتر باشد",
+      projectNameRequired: "نام الزامی است",
     },
   },
   en: {
@@ -157,6 +160,9 @@ export const projectDomainTranslations: Record<string, DomainTranslations> = {
     ui: {
       projectDomain: "Project Domain",
       selectDomain: "Select Domain",
+      projectNameMin: "Name must be at least 3 characters",
+      projectNameMax: "Name must not exceed 100 characters",
+      projectNameRequired: "Name is required",
     },
   },
 };
