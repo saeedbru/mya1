@@ -195,23 +195,6 @@ const AdminLoginLogs: React.FC = () => {
     }
   };
 
-  const getDeviceInfo = (userAgent?: string) => {
-    if (!userAgent) return 'Unknown';
-    if (userAgent.includes('Mobile')) return 'Mobile';
-    if (userAgent.includes('Tablet')) return 'Tablet';
-    return 'Desktop';
-  };
-
-  const getBrowserInfo = (userAgent?: string) => {
-    if (!userAgent) return 'Unknown';
-    if (userAgent.includes('Chrome') && !userAgent.includes('Edg')) return 'Chrome';
-    if (userAgent.includes('Firefox')) return 'Firefox';
-    if (userAgent.includes('Safari') && !userAgent.includes('Chrome')) return 'Safari';
-    if (userAgent.includes('Edg')) return 'Edge';
-    if (userAgent.includes('Opera') || userAgent.includes('OPR')) return 'Opera';
-    return 'Other';
-  };
-
   return (
     <Container maxWidth="lg" sx={{ px: { xs: 1, sm: 2, md: 3 } }}>
       <Box sx={{ mt: { xs: 2, sm: 3, md: 4 }, mb: { xs: 2, sm: 3 } }}>
