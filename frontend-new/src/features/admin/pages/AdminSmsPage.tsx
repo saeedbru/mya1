@@ -65,7 +65,7 @@ const AdminSmsPage: React.FC = () => {
         setPatternCode(config.pattern_code || '');
         setEnabled(config.enabled || false);
       } catch (err) {
-        setConfigError(err instanceof Error ? err.message : 'Failed to load SMS configuration');
+        setConfigError(err instanceof Error ? err.message : t('sms_failed_load_config') || 'بارگذاری پیکربندی پیامک ناموفق بود');
       } finally {
         setConfigLoading(false);
       }
@@ -75,7 +75,7 @@ const AdminSmsPage: React.FC = () => {
 
   const handleSend = async () => {
     if (!to.trim() || !text.trim()) {
-      setError('Please fill in all fields');
+      setError(t('sms_fill_all_fields') || 'لطفاً تمام فیلدها را پر کنید');
       return;
     }
     setLoading(true);
@@ -83,12 +83,12 @@ const AdminSmsPage: React.FC = () => {
     setSuccess('');
     try {
       await adminService.sendSms({ to: to.trim(), text: text.trim() });
-      setSuccess('SMS sent successfully');
+      setSuccess(t('sms_sent_successfully') || 'پیامک با موفقیت ارسال شد');
       setLogs(prev => [{ to: to.trim(), text: text.trim(), time: new Date().toLocaleString(), status: 'success' } as SmsLog, ...prev].slice(0, 20));
       setTo('');
       setText('');
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to send SMS';
+      const message = err instanceof Error ? err.message : t('sms_failed_send') || 'ارسال پیامک ناموفق بود';
       setError(message);
       setLogs(prev => [{ to: to.trim(), text: text.trim(), time: new Date().toLocaleString(), status: 'error' } as SmsLog, ...prev].slice(0, 20));
     } finally {
@@ -98,7 +98,7 @@ const AdminSmsPage: React.FC = () => {
 
   const handleSaveConfig = async () => {
     if (!provider.trim() || !apiKey.trim()) {
-      setConfigError('Provider and API Key are required');
+      setConfigError(t('sms_provider_api_key_required') || 'صنعت و کلید API الزامی است');
       return;
     }
     setConfigLoading(true);
@@ -114,11 +114,11 @@ const AdminSmsPage: React.FC = () => {
         pattern_code: patternCode.trim(),
         enabled,
       });
-      setConfigSuccess('SMS configuration saved');
+      setConfigSuccess(t('sms_config_saved') || 'پیکربندی پیامک با موفقیت ذخیره شد');
       setApiKey('');
       setApiSecret('');
     } catch (err) {
-      setConfigError(err instanceof Error ? err.message : 'Failed to save SMS configuration');
+      setConfigError(err instanceof Error ? err.message : t('sms_failed_save_config') || 'ذخیره پیکربندی پیامک ناموفق بود');
     } finally {
       setConfigLoading(false);
     }
@@ -128,12 +128,12 @@ const AdminSmsPage: React.FC = () => {
     <Container maxWidth="md" sx={{ px: { xs: 1, sm: 2, md: 3 } }}>
       <Box sx={{ mt: { xs: 2, sm: 3, md: 4 }, mb: { xs: 2, sm: 3 } }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
-          <IconButton onClick={() => navigate(-1)} aria-label={t('back') || 'Back'} size="small">
+          <IconButton onClick={() => navigate(-1)} aria-label={t('back') || 'بازگشت'} size="small">
             <ArrowBackIcon fontSize="small" />
           </IconButton>
           <Typography variant="h4" sx={{ fontSize: { xs: '1.5rem', sm: '2rem' }, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
             <SmsIcon fontSize="medium" />
-            {t('sms_management_title') || 'SMS Management'}
+            {t('sms_management_title') || 'مدیریت پیامک'}
           </Typography>
         </Box>
 
@@ -144,7 +144,7 @@ const AdminSmsPage: React.FC = () => {
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: { xs: 2, sm: 3 } }}>
             <SettingsRoundedIcon fontSize="small" color="action" />
             <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' }, fontWeight: 600 }}>
-              {t('sms_configuration_title') || 'SMS Configuration'}
+              {t('sms_configuration_title') || 'پیکربندی پیامک'}
             </Typography>
           </Box>
 
@@ -157,11 +157,11 @@ const AdminSmsPage: React.FC = () => {
                 <TextField
                   size="small"
                   fullWidth
-                  label={t('sms_provider') || 'Provider'}
+                  label={t('sms_provider') || 'تامین کننده'}
                   value={provider}
                   onChange={(e) => setProvider(e.target.value)}
                   disabled={configLoading}
-                  placeholder={t('sms_provider_placeholder') || 'e.g. twilio, aws'}
+                  placeholder={t('sms_provider_placeholder') || 'مثلاً twilio, aws, ippanel'}
                   InputLabelProps={{ shrink: true }}
                 />
               </Grid>
@@ -170,7 +170,7 @@ const AdminSmsPage: React.FC = () => {
                 <TextField
                   size="small"
                   fullWidth
-                  label={t('sms_api_key') || 'API Key'}
+                  label={t('sms_api_key') || 'کلید API'}
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
                   disabled={configLoading}
@@ -182,7 +182,7 @@ const AdminSmsPage: React.FC = () => {
                 <TextField
                   size="small"
                   fullWidth
-                  label={t('sms_api_secret') || 'API Secret'}
+                  label={t('sms_api_secret') || 'راز API'}
                   type="password"
                   value={apiSecret}
                   onChange={(e) => setApiSecret(e.target.value)}
@@ -196,7 +196,7 @@ const AdminSmsPage: React.FC = () => {
                 <TextField
                   size="small"
                   fullWidth
-                  label={t('sms_from_number') || 'From Number / Sender ID'}
+                  label={t('sms_from_number') || 'شماره فرستنده / شناسه فرستنده'}
                   value={fromNumber || senderId}
                   onChange={(e) => {
                     const v = e.target.value;
@@ -204,7 +204,7 @@ const AdminSmsPage: React.FC = () => {
                     setSenderId(v);
                   }}
                   disabled={configLoading}
-                  placeholder={t('sms_from_number_placeholder') || 'Enter phone number or sender ID'}
+                  placeholder={t('sms_from_number_placeholder') || 'شماره تلفن یا شناسه فرستنده را وارد کنید'}
                   InputLabelProps={{ shrink: true }}
                 />
               </Grid>
@@ -213,13 +213,13 @@ const AdminSmsPage: React.FC = () => {
                 <TextField
                   size="small"
                   fullWidth
-                  label={t('sms_pattern_code') || 'Pattern Code'}
+                  label={t('sms_pattern_code') || 'کد الگو'}
                   value={patternCode}
                   onChange={(e) => setPatternCode(e.target.value)}
                   disabled={configLoading}
-                  placeholder={t('sms_pattern_code_placeholder') || 'e.g. abc123def456'}
+                  placeholder={t('sms_pattern_code_placeholder') || 'مثلاً abc123def456'}
                   InputLabelProps={{ shrink: true }}
-                  helperText={t('sms_pattern_code_helper') || 'Required for pattern-based SMS (OTP, verification codes)'}
+                  helperText={t('sms_pattern_code_helper') || 'لازم برای ارسال پیامک مبتنی بر الگو (OTP، کدهای تایید)'}
                 />
               </Grid>
 
@@ -231,7 +231,7 @@ const AdminSmsPage: React.FC = () => {
                     disabled={configLoading}
                   />
                   <Typography variant="body2">
-                    {t('sms_enabled') || 'Enable SMS'}
+                    {t('sms_enabled') || 'فعال‌سازی پیامک'}
                   </Typography>
                 </Box>
               </Grid>
@@ -244,7 +244,7 @@ const AdminSmsPage: React.FC = () => {
                     disabled={configLoading}
                     sx={{ order: { xs: 1, sm: 0 } }}
                   >
-                    {configLoading ? <CircularProgress size={24} /> : t('save') || 'Save SMS Configuration'}
+                    {configLoading ? <CircularProgress size={24} /> : t('save') || 'ذخیره پیکربندی پیامک'}
                   </Button>
                 </Box>
               </Grid>
@@ -254,7 +254,7 @@ const AdminSmsPage: React.FC = () => {
 
         <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
           <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' }, fontWeight: 600, mb: { xs: 2, sm: 3 } }}>
-            {t('sms_test_title') || 'Send Test SMS'}
+            {t('sms_test_title') || 'ارسال پیامک تستی'}
           </Typography>
 
           <Box component="form" onSubmit={(e) => { e.preventDefault(); handleSend(); }}>
@@ -263,7 +263,7 @@ const AdminSmsPage: React.FC = () => {
                 <TextField
                   size="small"
                   fullWidth
-                  label={t('sms_recipient') || 'Recipient Phone Number'}
+                  label={t('sms_recipient') || 'شماره تلفن گیرنده'}
                   value={to}
                   onChange={(e) => setTo(e.target.value)}
                   disabled={loading}
@@ -275,14 +275,14 @@ const AdminSmsPage: React.FC = () => {
                 <TextField
                   size="small"
                   fullWidth
-                  label={t('sms_message') || 'Message'}
+                  label={t('sms_message') || 'پیام'}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   disabled={loading}
                   multiline
                   rows={4}
                   InputLabelProps={{ shrink: true }}
-                  helperText={text.length > 0 ? `${text.length} ${t('sms_characters') || 'characters'}` : ''}
+                  helperText={text.length > 0 ? `${text.length} ${t('sms_characters') || 'کاراکتر'}` : ''}
                 />
               </Grid>
 
@@ -295,7 +295,7 @@ const AdminSmsPage: React.FC = () => {
                     sx={{ order: { xs: 1, sm: 0 } }}
                   >
                     {loading ? <CircularProgress size={24} /> : <SendIcon fontSize="small" sx={{ mr: 1 }} />}
-                    {loading ? t('sending') || 'Sending...' : t('send_sms') || 'Send SMS'}
+                    {loading ? t('sending') || 'در حال ارسال...' : t('send_sms') || 'ارسال پیامک'}
                   </Button>
                 </Box>
               </Grid>
@@ -306,7 +306,7 @@ const AdminSmsPage: React.FC = () => {
         {logs.length > 0 && (
           <Paper sx={{ p: { xs: 2, sm: 3 } }}>
             <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' }, fontWeight: 600, mb: { xs: 2, sm: 3 } }}>
-              {t('sms_recent_activity') || 'Recent Activity'}
+              {t('sms_recent_activity') || 'فعالیت‌های اخیر'}
             </Typography>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 1.5, sm: 2 } }}>
               {logs.map((log, idx) => (
@@ -321,7 +321,7 @@ const AdminSmsPage: React.FC = () => {
                 >
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1, flexWrap: 'wrap', gap: 1 }}>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                      {t('sms_to') || 'To'}: {log.to}
+                      {t('sms_to') || 'به'}: {log.to}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
                       {log.time}

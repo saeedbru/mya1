@@ -6,6 +6,7 @@ import { CreateProjectData, ProjectFilters } from '../types/project.types';
 import assignmentService from '@shared/services/assignment.service';
 import permissionService from '@shared/services/permission.service';
 import { getRequestLocale } from '@shared/middleware/locale.middleware';
+import { i18nService } from '@shared/i18n/i18n.service';
 import { sendEmail } from '../services/email.service';
 
 class ProjectController {

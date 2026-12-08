@@ -119,7 +119,7 @@ const AppBar: React.FC = () => {
           {!isGuest ? (
             <IconButton
               size="large"
-              aria-label="t('account_of_current_user')"
+              aria-label={t('account_of_current_user') || 'حساب کاربر فعلی'}
               aria-controls="user-menu-appbar"
               aria-haspopup="true"
               onClick={handleUserMenuClick}
@@ -132,7 +132,7 @@ const AppBar: React.FC = () => {
           ) : (
             <IconButton
               size="large"
-              aria-label="guest"
+              aria-label={t('guest') || 'مهمان'}
               color="inherit"
               disabled
             >

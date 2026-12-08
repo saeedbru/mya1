@@ -57,7 +57,7 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
     : user;
 
   const displayName = isGuest
-    ? t('guest') || 'Guest'
+    ? t('guest') || 'مهمان'
     : user?.type === 'legal'
     ? (user?.companyName || user?.name || user?.username || user?.email)
     : `${user?.firstName || ''} ${user?.lastName || ''}`.trim() || user?.name || user?.username || user?.email;
@@ -118,7 +118,7 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
     { to: '/resources', label: t('layout_resources'), icon: <Inventory2RoundedIcon fontSize="small" /> },
   ];
   const collabItems: { to: string; label: string; icon: React.ReactNode }[] = [
-    { to: '/marketplace', label: t('marketplace_title') || 'Marketplace', icon: <StorefrontRoundedIcon fontSize="small" /> },
+    { to: '/marketplace', label: t('marketplace_title') || 'مارکت‌پلیس', icon: <StorefrontRoundedIcon fontSize="small" /> },
     { to: '/feed', label: t('feed_title'), icon: <DynamicFeedRoundedIcon fontSize="small" /> },
   ];
 

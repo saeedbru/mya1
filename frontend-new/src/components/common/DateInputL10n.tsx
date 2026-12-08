@@ -24,7 +24,7 @@ export interface DateInputL10nProps {
 const DateInputL10n: React.FC<DateInputL10nProps> = ({
   value,
   onChange,
-  label = 'Date',
+  label = 'تاریخ',
   _locale = 'en',
   disabled = false,
   error = false,

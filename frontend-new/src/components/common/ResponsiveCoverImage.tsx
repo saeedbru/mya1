@@ -15,7 +15,7 @@ interface ResponsiveCoverImageProps {
 
 const ResponsiveCoverImage: React.FC<ResponsiveCoverImageProps> = ({
   src,
-  alt = 'Cover',
+  alt = 'پوشش',
   widthPercent = 80,
   sx = {},
   imgStyle,

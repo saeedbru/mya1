@@ -27,6 +27,8 @@ import { RegisterFormData } from '../types/auth.types';
 import { useTranslation } from 'react-i18next';
 import { useRTL } from '@/contexts/RTLContext';
 import Captcha from './Captcha';
+import OtpVerifyDialog from './OtpVerifyDialog';
+import PhoneInput from '@/components/common/PhoneInput';
 import SampleTextField from '@/components/common/SampleTextField';
 
 // Must match backend auth-service registerSchema (Joi)
@@ -82,6 +84,8 @@ const Register: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [_userType, _setUserType] = useState<'individual' | 'legal'>('individual');
   const [captchaError, setCaptchaError] = useState<string>('');
+const [otpDialogOpen, setOtpDialogOpen] = useState(false);
+const [registeredEmail, setRegisteredEmail] = useState<string>('');
   const [countryCode, setCountryCode] = useState('+98');
 
   React.useEffect(() => {
@@ -134,6 +138,8 @@ const Register: React.FC = () => {
         captchaId: data.captchaId,
         captchaCode: data.captchaCode,
       });
+      setRegisteredEmail(data.email || '');
+      if (fullPhone) setOtpDialogOpen(true);
     } catch (err: any) {
       const message = err.message || 'Registration failed. Please try again.';
       setError(message);
@@ -584,6 +590,13 @@ const Register: React.FC = () => {
           </Grid>
         </Box>
       </Box>
+<OtpVerifyDialog
+        open={otpDialogOpen}
+        onClose={() => setOtpDialogOpen(false)}
+        phone={watchedPhone ? `${countryCode}${watchedPhone.replace(/[^\d]/g, '')}` : undefined}
+        email={registeredEmail || undefined}
+        onVerified={() => navigate('/login')}
+      />
     </Container>
   );
 };

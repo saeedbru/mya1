@@ -263,6 +263,13 @@ export const routes: Route[] = [
     authenticated: true
   },
   {
+    path: '/api/v1/admin/users/:id',
+    method: 'PATCH',
+    targetService: 'auth-service',
+    targetPath: '/auth/users/:id',
+    authenticated: true
+  },
+  {
     path: '/api/v1/admin/users/:id/password',
     method: 'POST',
     targetService: 'auth-service',

@@ -121,7 +121,7 @@ const EntityComments: React.FC<EntityCommentsProps> = ({ entityType, entityId, c
     try {
       const resp = await apiFetch(`${base}/${entityId}/comments`);
       if (!resp.ok) {
-        let errorMessage = 'Failed to load comments';
+        let errorMessage = t('comments_failed_to_load') || 'بارگذاری نظرات ناموفق بود';
         try {
           const errorData = await resp.json();
           errorMessage = errorData?.message || errorData?.error || errorMessage;
@@ -141,7 +141,7 @@ const EntityComments: React.FC<EntityCommentsProps> = ({ entityType, entityId, c
       const normalized = raw.map((item) => normalizeComment(item, currentEmail));
       setComments(normalized);
     } catch (err: any) {
-      setError(err?.message || 'Failed to load comments');
+      setError(err?.message || t('comments_failed_to_load') || 'بارگذاری نظرات ناموفق بود');
       setComments([]);
     } finally {
       setLoading(false);
@@ -171,7 +171,7 @@ const EntityComments: React.FC<EntityCommentsProps> = ({ entityType, entityId, c
       });
       if (!resp.ok) {
         const textBody = await resp.text().catch(() => '');
-        throw new Error(textBody || 'Failed to post comment');
+        throw new Error(textBody || t('comments_failed_to_post') || 'ارسال نظر ناموفق بود');
       }
       onCommentAdded?.();
       await loadComments();
@@ -179,7 +179,7 @@ const EntityComments: React.FC<EntityCommentsProps> = ({ entityType, entityId, c
         setCommentText('');
       }
     } catch (err: any) {
-      setError(err?.message || 'Failed to post comment');
+      setError(err?.message || t('comments_failed_to_post') || 'ارسال نظر ناموفق بود');
     } finally {
       setSubmitting(false);
     }

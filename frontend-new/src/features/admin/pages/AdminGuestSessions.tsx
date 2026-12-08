@@ -49,51 +49,6 @@ interface Order {
   direction: 'asc' | 'desc';
 }
 
-const statusOptions = [
-  { value: '', label: 'All Status' },
-  { value: 'active', label: 'Active' },
-  { value: 'expired', label: 'Expired' },
-  { value: 'converted', label: 'Converted' },
-];
-
-const getStatusColor = (status?: string) => {
-  if (!status) return 'default';
-  switch (status.toLowerCase()) {
-    case 'active':
-      return 'success';
-    case 'expired':
-      return 'warning';
-    case 'converted':
-      return 'info';
-    default:
-      return 'default';
-  }
-};
-
-const getDeviceInfo = (userAgent?: string) => {
-  if (!userAgent) return 'Unknown';
-  if (userAgent.includes('Mobile')) return 'Mobile';
-  if (userAgent.includes('Tablet')) return 'Tablet';
-  return 'Desktop';
-};
-
-const getBrowserInfo = (userAgent?: string) => {
-  if (!userAgent) return 'Unknown';
-  if (userAgent.includes('Chrome') && !userAgent.includes('Edg')) return 'Chrome';
-  if (userAgent.includes('Firefox')) return 'Firefox';
-  if (userAgent.includes('Safari') && !userAgent.includes('Chrome')) return 'Safari';
-  if (userAgent.includes('Edg')) return 'Edge';
-  if (userAgent.includes('Opera') || userAgent.includes('OPR')) return 'Opera';
-  return 'Other';
-};
-
-const getDeviceIcon = (userAgent?: string) => {
-  if (!userAgent) return <GlobeIcon fontSize="small" />;
-  if (userAgent.includes('Mobile')) return <MobileIcon fontSize="small" />;
-  if (userAgent.includes('Tablet')) return <TabletIcon fontSize="small" />;
-  return <DesktopIcon fontSize="small" />;
-};
-
 const AdminGuestSessions: React.FC = () => {
   const { t } = useTranslation();
   const tl = (key: string, fallback: string) => {
@@ -117,6 +72,44 @@ const AdminGuestSessions: React.FC = () => {
   const [order, setOrder] = useState<Order>({ key: 'first_visit', direction: 'desc' });
   const [sortLoading, setSortLoading] = useState(false);
 
+  const statusOptions = [
+    { value: '', label: t('all_statuses') || 'همه وضعیت‌ها' },
+    { value: 'active', label: t('admin_guest_sessions_status_active') || 'فعال' },
+    { value: 'expired', label: t('admin_guest_sessions_status_expired') || 'منقضی شده' },
+    { value: 'converted', label: t('admin_guest_sessions_status_converted') || 'تبدیل شده' },
+  ];
+
+  const getDeviceInfo = (userAgent?: string) => {
+    if (!userAgent) return t('unknown') || 'ناشناس';
+    if (userAgent.includes('Mobile')) return t('device_mobile') || 'موبایل';
+    if (userAgent.includes('Tablet')) return t('device_tablet') || 'تاش';
+    return t('device_desktop') || 'دسکتاپ';
+  };
+
+  const getBrowserInfo = (userAgent?: string) => {
+    if (!userAgent) return t('unknown') || 'ناشناس';
+    if (userAgent.includes('Chrome') && !userAgent.includes('Edg')) return t('browser_chrome') || 'کروم';
+    if (userAgent.includes('Firefox')) return t('browser_firefox') || 'فایرفاکس';
+    if (userAgent.includes('Safari') && !userAgent.includes('Chrome')) return t('browser_safari') || 'سفاری';
+    if (userAgent.includes('Edg')) return t('browser_edge') || 'اِیج';
+    if (userAgent.includes('Opera') || userAgent.includes('OPR')) return t('browser_opera') || 'اوپرا';
+    return t('browser_other') || 'سایر';
+  };
+
+  const getStatusColor = (status?: string) => {
+    if (!status) return 'default';
+    switch (status.toLowerCase()) {
+      case 'active':
+        return 'success';
+      case 'expired':
+        return 'warning';
+      case 'converted':
+        return 'info';
+      default:
+        return 'default';
+    }
+  };
+
   const loadSessions = async () => {
     setLoading(true);
     setError('');
@@ -132,7 +125,7 @@ const AdminGuestSessions: React.FC = () => {
       setSessions(response.data);
       setTotalCount(response.pagination.total);
     } catch (err: any) {
-      setError(err.message || 'Failed to load guest sessions');
+      setError(err.message || t('admin_guest_sessions_failed_load') || 'بارگذاری نشست‌های مهمان ناموفق بود');
     } finally {
       setLoading(false);
     }
@@ -188,10 +181,10 @@ const AdminGuestSessions: React.FC = () => {
 
   const handleExport = async () => {
     try {
-      setSuccess('Export functionality would be implemented here');
+      setSuccess(t('admin_guest_sessions_export_implemented') || 'صنعت صادر‌سازی در حال پیاده‌سازی است');
       setTimeout(() => setSuccess(''), 3000);
     } catch (err) {
-      setError('Failed to export');
+      setError(t('admin_guest_sessions_failed_export') || 'صادرسازی ناموفق بود');
     }
   };
 
@@ -199,15 +192,15 @@ const AdminGuestSessions: React.FC = () => {
     <Container maxWidth="lg" sx={{ px: { xs: 1, sm: 2, md: 3 } }}>
       <Box sx={{ mt: { xs: 2, sm: 3, md: 4 }, mb: { xs: 2, sm: 3 } }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 1.5 }, mb: { xs: 1, sm: 2 } }}>
-          <IconButton onClick={() => navigate('/settings')} aria-label={t('back') || 'Back'} size="small">
+          <IconButton onClick={() => navigate('/settings')} aria-label={t('back') || 'بازگشت'} size="small">
             <ArrowBackIcon fontSize="small" />
           </IconButton>
           <Typography variant="h4" sx={{ fontSize: { xs: '1.5rem', sm: '2rem' }, fontWeight: 700 }}>
-            {t('admin_guest_sessions_title') || 'Guest Sessions'}
+            {t('admin_guest_sessions_title') || 'نشست‌های مهمان'}
           </Typography>
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mb: { xs: 2, sm: 3 } }}>
-          {t('admin_guest_sessions_subtitle') || 'Monitor anonymous/guest user visits and sessions'}
+          {t('admin_guest_sessions_subtitle') || 'نظارت بر بازدیدها و نشست‌های کاربران ناشناس/مهمان'}
         </Typography>
 
         {error && <Alert severity="error" sx={{ mb: { xs: 1.5, sm: 2 } }} onClose={() => setError('')}>{error}</Alert>}
@@ -217,7 +210,7 @@ const AdminGuestSessions: React.FC = () => {
           <Box sx={{ display: 'flex', gap: { xs: 1.5, sm: 2 }, alignItems: 'center', flexWrap: 'wrap' }}>
             <TextField
               size="small"
-              label={t('admin_guest_sessions_search_placeholder') || 'Search by IP, session ID, page...'}
+              label={t('admin_guest_sessions_search_placeholder') || 'جستجو بر اساس IP، شناسه نشست، صفحه...'}
               value={searchQuery}
               onChange={handleSearchChange}
               InputLabelProps={{ shrink: true }}
@@ -232,7 +225,7 @@ const AdminGuestSessions: React.FC = () => {
               inputProps={{ autoComplete: 'off' }}
             />
             <FormControl size="small" sx={{ minWidth: 150 }}>
-              <Select value={statusFilter} onChange={handleStatusChange} label={tl('admin_guest_sessions_status', 'Status')} displayEmpty>
+              <Select value={statusFilter} onChange={handleStatusChange}               label={tl('admin_guest_sessions_status', 'وضعیت')} displayEmpty>
                 {statusOptions.map((option) => (
                   <MenuItem key={option.value} value={option.value}>
                     {tl(`admin_guest_sessions_status_${option.value}`, option.label)}
@@ -243,7 +236,7 @@ const AdminGuestSessions: React.FC = () => {
             <TextField
               size="small"
               type="date"
-              label={t('admin_guest_sessions_start_date') || 'Start Date'}
+              label={t('admin_guest_sessions_start_date') || 'تاریخ شروع'}
               value={startDate}
               onChange={handleStartDateChange}
               InputLabelProps={{ shrink: true }}
@@ -252,17 +245,17 @@ const AdminGuestSessions: React.FC = () => {
             <TextField
               size="small"
               type="date"
-              label={t('admin_guest_sessions_end_date') || 'End Date'}
+              label={t('admin_guest_sessions_end_date') || 'تاریخ پایان'}
               value={endDate}
               onChange={handleEndDateChange}
               InputLabelProps={{ shrink: true }}
               sx={{ minWidth: 150 }}
             />
             <Button variant="outlined" startIcon={<RefreshIcon fontSize="small" />} onClick={handleRefresh} disabled={loading} sx={{ ml: 'auto' }}>
-              {t('refresh') || 'Refresh'}
+              {t('refresh') || 'بازخوانی'}
             </Button>
             <Button variant="outlined" startIcon={<DownloadIcon fontSize="small" />} onClick={handleExport} sx={{ ml: 1 }}>
-              {t('export') || 'Export'}
+              {t('export') || 'صادرسازی'}
             </Button>
           </Box>
         </Paper>
@@ -278,7 +271,7 @@ const AdminGuestSessions: React.FC = () => {
                       direction={order.key === 'session_id' ? order.direction : 'asc'}
                       onClick={() => handleRequestSort('session_id')}
                     >
-                      {t('admin_guest_sessions_session_id') || 'Session ID'}
+                      {t('admin_guest_sessions_session_id') || 'شناسه نشست'}
                     </TableSortLabel>
                   </TableCell>
                   <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
@@ -287,7 +280,7 @@ const AdminGuestSessions: React.FC = () => {
                       direction={order.key === 'ip_address' ? order.direction : 'asc'}
                       onClick={() => handleRequestSort('ip_address')}
                     >
-                      {t('admin_guest_sessions_ip') || 'IP Address'}
+                      {t('admin_guest_sessions_ip') || 'آدرس IP'}
                     </TableSortLabel>
                   </TableCell>
                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
@@ -296,7 +289,7 @@ const AdminGuestSessions: React.FC = () => {
                       direction={order.key === 'country_code' ? order.direction : 'asc'}
                       onClick={() => handleRequestSort('country_code')}
                     >
-                      {t('admin_guest_sessions_country') || 'Country'}
+                      {t('admin_guest_sessions_country') || 'کشور'}
                     </TableSortLabel>
                   </TableCell>
                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
@@ -305,7 +298,7 @@ const AdminGuestSessions: React.FC = () => {
                       direction={order.key === 'device' ? order.direction : 'asc'}
                       onClick={() => handleRequestSort('device')}
                     >
-                      {t('admin_guest_sessions_device') || 'Device'}
+                      {t('admin_guest_sessions_device') || 'دستگاه'}
                     </TableSortLabel>
                   </TableCell>
                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
@@ -314,7 +307,7 @@ const AdminGuestSessions: React.FC = () => {
                       direction={order.key === 'browser' ? order.direction : 'asc'}
                       onClick={() => handleRequestSort('browser')}
                     >
-                      {t('admin_guest_sessions_browser') || 'Browser'}
+                      {t('admin_guest_sessions_browser') || 'مرورگر'}
                     </TableSortLabel>
                   </TableCell>
                   <TableCell>
@@ -323,7 +316,7 @@ const AdminGuestSessions: React.FC = () => {
                       direction={order.key === 'page_views' ? order.direction : 'asc'}
                       onClick={() => handleRequestSort('page_views')}
                     >
-                      {t('admin_guest_sessions_page_views') || 'Page Views'}
+                      {t('admin_guest_sessions_page_views') || 'مشاهده صفحات'}
                     </TableSortLabel>
                   </TableCell>
                   <TableCell>
@@ -341,7 +334,7 @@ const AdminGuestSessions: React.FC = () => {
                       direction={order.key === 'first_visit' ? order.direction : 'asc'}
                       onClick={() => handleRequestSort('first_visit')}
                     >
-                      {t('admin_guest_sessions_first_visit') || 'First Visit'}
+                      {t('admin_guest_sessions_first_visit') || 'اولین بازدید'}
                     </TableSortLabel>
                   </TableCell>
                   <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
@@ -350,7 +343,7 @@ const AdminGuestSessions: React.FC = () => {
                       direction={order.key === 'last_activity' ? order.direction : 'asc'}
                       onClick={() => handleRequestSort('last_activity')}
                     >
-                      {t('admin_guest_sessions_last_activity') || 'Last Activity'}
+                      {t('admin_guest_sessions_last_activity') || 'آخرین فعالیت'}
                     </TableSortLabel>
                   </TableCell>
                   <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
@@ -359,11 +352,11 @@ const AdminGuestSessions: React.FC = () => {
                       direction={order.key === 'landing_page' ? order.direction : 'asc'}
                       onClick={() => handleRequestSort('landing_page')}
                     >
-                      {t('admin_guest_sessions_landing_page') || 'Landing Page'}
+                      {t('admin_guest_sessions_landing_page') || 'صفحه ورود'}
                     </TableSortLabel>
                   </TableCell>
                   <TableCell align="right">
-                    {t('admin_guest_sessions_actions') || 'Actions'}
+                    {t('admin_guest_sessions_actions') || 'عملیات'}
                   </TableCell>
                 </TableRow>
               </TableHead>
@@ -374,7 +367,7 @@ const AdminGuestSessions: React.FC = () => {
                       <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: { xs: 3, sm: 4 } }}>
                         <CircularProgress size={32} />
                         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                          {t('loading') || 'Loading...'}
+                           {t('loading') || 'بارگذاری...'}
                         </Typography>
                       </Box>
                     </TableCell>
@@ -384,7 +377,7 @@ const AdminGuestSessions: React.FC = () => {
                     <TableCell colSpan={11} align="center">
                       <Box sx={{ py: { xs: 4, sm: 6 } }}>
                         <Typography variant="body2" color="text.secondary">
-                          {t('admin_guest_sessions_no_sessions') || 'No guest sessions found'}
+                          {t('admin_guest_sessions_no_sessions') || 'هیچ نشست مهمان یافت نشد'}
                         </Typography>
                       </Box>
                     </TableCell>
@@ -443,7 +436,7 @@ const AdminGuestSessions: React.FC = () => {
                             {session.page_views}
                           </Typography>
                           {session.is_bounce && (
-                            <Chip label={t('admin_guest_sessions_bounce') || 'Bounce'} size="small" color="warning" variant="outlined" sx={{ mt: 0.5 }} />
+                             <Chip label={t('admin_guest_sessions_bounce') || 'پرش'} size="small" color="warning" variant="outlined" sx={{ mt: 0.5 }} />
                           )}
                         </TableCell>
                         <TableCell>
@@ -465,13 +458,13 @@ const AdminGuestSessions: React.FC = () => {
                           </Typography>
                         </TableCell>
                         <TableCell align="right">
-                          <Tooltip title={t('view_details') || 'View Details'}>
+                          <Tooltip title={t('view_details') || 'مشاهده جزئیات'}>
                             <IconButton size="small" color="primary" aria-label="View Details">
                               <VisibilityRoundedIcon fontSize="small" />
                             </IconButton>
                           </Tooltip>
                           {session.status === 'active' && (
-                            <Tooltip title={t('view_session') || 'View Session'}>
+                             <Tooltip title={t('view_session') || 'مشاهده نشست'}>
                               <IconButton size="small" color="secondary" aria-label="View Session">
                                 <GlobeIcon fontSize="small" />
                               </IconButton>
@@ -493,7 +486,7 @@ const AdminGuestSessions: React.FC = () => {
             page={page}
             onPageChange={handleChangePage}
             onRowsPerPageChange={handleChangeRowsPerPage}
-            labelRowsPerPage={t('rows_per_page') || 'Rows per page'}
+            labelRowsPerPage={t('rows_per_page') || 'ردیف در هر صفحه'}
             labelDisplayedRows={(paginationInfo) => {
               const { from, to, count } = paginationInfo;
               return `${from}–${to} ${t('of') || 'of'} ${count !== -1 ? count : `${to}+`}`;

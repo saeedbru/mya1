@@ -293,6 +293,27 @@ class ResourceService {
       }
     }
 
+    // Ensure the creator is always present in the team tab as a supplier/provider
+    if (creatorId && !normalizedUsers.some((u: any) => String(u.userId || u.id || '') === String(creatorId))) {
+      normalizedUsers = [
+        ...normalizedUsers,
+        {
+          userId: creatorId,
+          role: 'provider',
+          name: creatorEmail,
+          username: creatorEmail,
+          email: creatorEmail,
+          category: 'team',
+          displayRole: 'provider',
+          addedAt: new Date().toISOString(),
+          assignment: {
+            masking: 'public',
+            updatedAt: new Date().toISOString()
+          }
+        }
+      ];
+    }
+
     const metadata: Record<string, any> = isDeliverable ? { isDeliverable: true } : {};
 
     const normalizedProjectId = project_id || null;

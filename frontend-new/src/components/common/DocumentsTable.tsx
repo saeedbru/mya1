@@ -60,7 +60,7 @@ const DocumentsTable: React.FC<DocumentsTableProps> = ({
   onVisibilityChange,
   canEdit = false,
   showActions = true,
-  emptyMessage = 'No documents found',
+  emptyMessage = 'هیچ سند یافت نشد',
 }) => {
   const { t } = useTranslation();
   const formatSize = (bytes?: number) => {
@@ -156,7 +156,7 @@ const DocumentsTable: React.FC<DocumentsTableProps> = ({
                     </FormControl>
                   ) : (
                     <Chip
-                      label={visibility}
+                      label={visibility === 'public' ? (t('visibility_public') || 'عمومی') : visibility === 'private' ? (t('visibility_private') || 'خصوصی') : visibility === 'restricted' ? (t('visibility_restricted') || 'محدود') : (t('visibility_hidden') || 'پنهان')}
                       size="small"
                       color={getVisibilityColor(visibility) as any}
                     />

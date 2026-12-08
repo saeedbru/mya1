@@ -124,6 +124,11 @@ class AdminService {
     return response.data;
   }
 
+  async updateUser(userId: string, data: { name?: string; email?: string; phone?: string; role?: string; status?: string }): Promise<any> {
+    const response = await apiClient.patch(`/api/v1/admin/users/${userId}`, data);
+    return response.data;
+  }
+
   async getAds(): Promise<AdminAd[]> {
     const response = await apiClient.get('/api/v1/admin/ads');
     return response.data;

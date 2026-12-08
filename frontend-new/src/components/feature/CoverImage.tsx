@@ -67,7 +67,7 @@ const CoverImage: React.FC<CoverImageProps> = ({
           }}
         >
           <Button variant="contained" component="label">
-            Upload
+            {t('upload')}
             <input type="file" hidden accept="image/*" onChange={handleFileChange} />
           </Button>
           {url && (

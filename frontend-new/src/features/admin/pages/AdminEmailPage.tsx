@@ -75,7 +75,7 @@ const AdminEmailPage: React.FC = () => {
         setSmtpPass(config.pass === '********' ? '' : config.pass || '');
         setSmtpFrom(config.from || '');
       } catch (err) {
-        setSmtpError(err instanceof Error ? err.message : 'Failed to load SMTP configuration');
+        setSmtpError(err instanceof Error ? err.message : t('admin_email_failed_load_config') || 'بارگذاری پیکربندی SMTP ناموفق بود');
       } finally {
         setSmtpLoading(false);
       }
@@ -85,7 +85,7 @@ const AdminEmailPage: React.FC = () => {
 
   const handleSend = async () => {
     if (!to.trim() || !subject.trim() || (!text.trim() && !html.trim())) {
-      setError('Please fill in recipient, subject, and message body');
+      setError(t('admin_email_fill_all_fields') || 'لطفاً گیرنده، متن و متن پیام را وارد کنید');
       return;
     }
     setLoading(true);
@@ -93,14 +93,14 @@ const AdminEmailPage: React.FC = () => {
     setSuccess('');
     try {
       await adminService.sendEmail({ to: to.trim(), subject: subject.trim(), text: text.trim() || undefined, html: html.trim() || undefined });
-      setSuccess('Email sent successfully');
+      setSuccess(t('admin_email_sent_successfully') || 'ایمیل با موفقیت ارسال شد');
       setLogs(prev => [{ to: to.trim(), subject: subject.trim(), text: text.trim(), time: new Date().toLocaleString(), status: 'success' } as EmailLog, ...prev].slice(0, 20));
       setTo('');
       setSubject('');
       setText('');
       setHtml('');
     } catch (err) {
-      const message = extractErrorMessage(err, 'Failed to send email');
+      const message = extractErrorMessage(err, t('admin_email_failed_send') || 'ارسال ایمیل ناموفق بود');
       setError(message);
       setLogs(prev => [{ to: to.trim(), subject: subject.trim(), text: text.trim(), time: new Date().toLocaleString(), status: 'error' } as EmailLog, ...prev].slice(0, 20));
     } finally {
@@ -110,7 +110,7 @@ const AdminEmailPage: React.FC = () => {
 
   const handleSaveSmtp = async () => {
     if (!smtpHost.trim() || !smtpUser.trim() || !smtpPass.trim()) {
-      setSmtpError('Host, user and password are required');
+      setSmtpError(t('admin_email_smtp_required') || 'میزبان، نام کاربری و رمز عبور الزامی است');
       return;
     }
     setSmtpLoading(true);
@@ -118,7 +118,7 @@ const AdminEmailPage: React.FC = () => {
     setSmtpSuccess('');
     try {
       await adminService.setSmtpConfig({ host: smtpHost.trim(), port: parseInt(smtpPort || '587', 10), user: smtpUser.trim(), pass: smtpPass, from: smtpFrom.trim() });
-      setSmtpSuccess('SMTP configuration saved');
+      setSmtpSuccess(t('admin_email_smtp_saved') || 'پیکربندی SMTP با موفقیت ذخیره شد');
       setSmtpPass('');
     } catch (err) {
       setSmtpError(extractErrorMessage(err, t('failed_to_save_smtp')));
@@ -162,7 +162,7 @@ const AdminEmailPage: React.FC = () => {
                   value={smtpHost}
                   onChange={(e) => setSmtpHost(e.target.value)}
                   disabled={smtpLoading}
-                  placeholder="e.g. smtp.gmail.com"
+                  placeholder={t('admin_email_smtp_host_placeholder') || 'مثلاً smtp.gmail.com'}
                   InputLabelProps={{ shrink: true }}
                 />
               </Grid>
@@ -216,7 +216,7 @@ const AdminEmailPage: React.FC = () => {
                   value={smtpFrom}
                   onChange={(e) => setSmtpFrom(e.target.value)}
                   disabled={smtpLoading}
-                  placeholder="noreply@example.com"
+                  placeholder={t('admin_email_smtp_from_placeholder') || 'noreply@example.com'}
                   InputLabelProps={{ shrink: true }}
                 />
               </Grid>
@@ -331,14 +331,14 @@ const AdminEmailPage: React.FC = () => {
                 >
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1, flexWrap: 'wrap', gap: 1 }}>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                      To: {log.to}
+                      {t('admin_email_to') || 'به'}: {log.to}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
                       {log.time}
                     </Typography>
                   </Box>
                   <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
-                    Subject: {log.subject}
+                    {t('admin_email_subject') || 'موضوع'}: {log.subject}
                   </Typography>
                   {log.text && (
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>

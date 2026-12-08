@@ -173,12 +173,12 @@ const MainLayout: React.FC = () => {
               </Tooltip>
             )}
 
-            <Tooltip title={t('aiAssistant') || 'AI Assistant'} arrow>
+            <Tooltip title={t('aiAssistant') || 'دستیار هوش مصنوعی'} arrow>
               <IconButton color="inherit" component={Link} to="/ai" size="small">
                 <AutoAwesomeRoundedIcon fontSize="small" />
               </IconButton>
             </Tooltip>
-            <Tooltip title={t('layout_posts') || 'Posts'} arrow>
+            <Tooltip title={t('layout_posts') || 'پست‌ها'} arrow>
               <IconButton color="inherit" component={Link} to="/posts" size="small">
                 <LibraryBooksRoundedIcon fontSize="small" />
               </IconButton>

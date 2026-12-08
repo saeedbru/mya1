@@ -161,8 +161,8 @@ class AuthController {
         await sendEmail(email, 'Welcome to A1 Platform', '<p>' + welcomeText.replace(/\n/g, '<br>') + '</p>').catch(console.error);
       }
       if (phone) {
-        await sendSms(phone, 'Your verification code: ' + code + ' (valid 10 mins)');
-        const welcomeText = i18nService.t('welcome_sms_account_created', locale as any, { phone, username });
+        await sendSms(phone, 'کد تایید شما: ' + code + ' (معتبر ۱۰ دقیقه)').catch(console.error);
+        const welcomeText = i18nService.t('welcome_sms_account_created', (phone && (phone.startsWith('+98') || phone.startsWith('98'))) ? 'fa' : locale as any, { phone, username });
         await sendSms(phone, welcomeText).catch(console.error);
       }
 
@@ -335,7 +335,7 @@ class AuthController {
         await sendEmail(userRecord.email, 'Your one-time code / کد یک‌بارمصرف', '<p>Your code: <b>' + code + '</b> (valid 10 mins) / کد شما: <b>' + code + '</b> (۱۰ دقیقه اعتبار)</p>');
       }
       if (userRecord.phone) {
-        await sendSms(userRecord.phone, 'Your code: ' + code + ' (valid 10 mins)');
+        await sendSms(userRecord.phone, 'کد شما: ' + code + ' (معتبر ۱۰ دقیقه)');
       }
       res.json({
         ok: true,
@@ -703,7 +703,7 @@ class AuthController {
           await sendEmail(user.email, 'Your password reset code / کد بازنشانی رمز', `<p>Your password reset code: <b>${otp}</b> (valid 15 mins) / کد بازنشانی رمز: <b>${otp}</b> (۱۵ دقیقه اعتبار)</p>`);
         }
         if (user.phone) {
-          await sendSms(user.phone, `Your password reset code: ${otp} (valid 15 mins)`);
+          await sendSms(user.phone, `کد بازیابی رمز عبور: ${otp} (معتبر ۱۵ دقیقه)`);
         }
       }
 

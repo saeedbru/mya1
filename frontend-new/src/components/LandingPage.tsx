@@ -109,26 +109,26 @@ const LandingPage: React.FC = () => {
   const opportunities = [
     {
       icon: <WorkIcon />,
-      title: 'Career Growth',
-      description: 'Discover job opportunities and advance your career through our network.',
+      title: t('landing_opportunity_career_growth') || 'روند پیشرفت شغلی',
+      description: t('landing_opportunity_career_growth_desc') || 'کشف فرصت‌های شغلی و پیشرفت ک careers از طریق شبکه ما.',
     },
     {
       icon: <HandshakeIcon />,
-      title: 'Business Partnerships',
-      description: 'Connect with potential partners and grow your business together.',
+      title: t('landing_opportunity_business_partnerships') || 'بازاریابی تجاری',
+      description: t('landing_opportunity_business_partnerships_desc') || 'اتصال به شركتócyan شركت و رشد کسب‌وکار خود به شکل مشترک.',
     },
     {
       icon: <SchoolIcon />,
-      title: 'Learning & Development',
-      description: 'Access resources and mentorship to continuously improve your skills.',
+      title: t('landing_opportunity_learning_development') || 'آموزش و توسعه',
+      description: t('landing_opportunity_learning_development_desc') || 'دسترسی به منابع و مربی برای بهبود مداوم مهارت‌ها.',
     },
   ];
 
   const stats = [
-    { value: '6+', label: 'Features' },
-    { value: '20+', label: 'API Endpoints' },
-    { value: '100%', label: 'TypeScript' },
-    { value: 'Modern', label: 'Stack' },
+    { value: '6+', label: t('landing_stats_features') || 'ویژگی‌ها' },
+    { value: '20+', label: t('landing_stats_api_endpoints') || 'نقطه پایگاه API' },
+    { value: '100%', label: t('landing_stats_typescript') || 'تایپ اسکریپت' },
+    { value: 'Modern', label: t('landing_stats_stack') || 'مدرن' },
   ];
 
   const steps = [

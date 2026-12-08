@@ -81,13 +81,13 @@ const LikeComments: React.FC<LikeCommentsProps> = ({
           </Tooltip>
         )}
         <Typography variant="body2" color="text.secondary">
-          {likes} {likes === 1 ? 'like' : 'likes'}
+          {likes} {likes === 1 ? t('like_singular') || 'لایک' : t('like_plural') || 'لایک‌ها'}
         </Typography>
         {showComments && (
           <>
             <ChatBubbleOutline fontSize="small" color="action" sx={{ ml: 1 }} />
             <Typography variant="body2" color="text.secondary">
-              {comments} {comments === 1 ? 'comment' : 'comments'}
+              {comments} {comments === 1 ? t('comment_singular') || 'نظر' : t('comment_plural') || 'نظرات'}
             </Typography>
           </>
         )}
@@ -110,7 +110,7 @@ const LikeComments: React.FC<LikeCommentsProps> = ({
                    const data = await onLoadComments();
                    setCommentList(Array.isArray(data) ? data : []);
                  } catch (err: any) {
-                   let errorMessage = 'Failed to load comments';
+                    let errorMessage = t('comments_failed_to_load') || 'بارگذاری نظرات ناموفق بود';
                    if (err?.message) {
                      errorMessage = err.message;
                    } else if (err?.response?.data?.message) {

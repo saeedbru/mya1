@@ -43,6 +43,7 @@ import {
 } from '@mui/icons-material';
 import { toDisplayDate } from '../../../utils/date';
 import { useUserStore } from '../../../features/users/store/user.store';
+import PhoneInput from '@/components/common/PhoneInput';
 
 interface User {
   id: string;
@@ -76,6 +77,7 @@ const AdminUsers: React.FC = () => {
   const [editName, setEditName] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editPhone, setEditPhone] = useState('');
+  const [editCountryCode, setEditCountryCode] = useState('+98');
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
@@ -113,11 +115,11 @@ const AdminUsers: React.FC = () => {
   const handleCreateUser = async () => {
     const identifier = newUserIdentifier.trim();
     if (!identifier) {
-      setError('Email or phone number is required');
+      setError(t('admin_users_email_or_phone_required') || 'لطفاً ایمیل یا شماره موبایل را وارد کنید');
       return;
     }
     if (!isEmail(identifier) && !isPhone(identifier)) {
-      setError('Invalid email or phone number');
+      setError(t('admin_users_invalid_email_or_phone') || 'ایمیل یا شماره موبایل نامعتبر است');
       return;
     }
     setCreating(true);
@@ -131,12 +133,12 @@ const AdminUsers: React.FC = () => {
         username: newUserUsername || undefined,
         role: newUserRole,
       });
-      setSuccess('User created successfully');
+      setSuccess(t('admin_users_user_created') || 'کاربر با موفقیت ایجاد شد');
       setAddUserOpen(false);
       loadUsers();
       setTimeout(() => setSuccess(''), 3000);
     } catch (err: any) {
-      setError(err.message || 'Failed to create user');
+      setError(err.message || t('admin_users_failed_to_create_user') || 'ایجاد کاربر ناموفق بود');
     } finally {
       setCreating(false);
     }
@@ -181,7 +183,7 @@ const AdminUsers: React.FC = () => {
 
       setUsers(fullUsers.flat());
     } catch (err: any) {
-      setError(err.message || 'Failed to load users');
+      setError(err.message || t('admin_users_failed_to_load_users') || 'بارگذاری کاربران ناموفق بود');
     } finally {
       setLoading(false);
     }
@@ -203,7 +205,25 @@ const AdminUsers: React.FC = () => {
     setEditRole(user.role || 'user');
     setEditName(user.name || user.username || '');
     setEditEmail(user.email && !user.email.endsWith('@phone.local') ? user.email : '');
-    setEditPhone(user.phone || (user.email && user.email.endsWith('@phone.local') ? user.email.replace(/@phone\.local$/, '') : ''));
+    const rawPhone = user.phone || (user.email && user.email.endsWith('@phone.local') ? user.email.replace(/@phone\.local$/, '') : '');
+    
+    // Parse phone: handle formats like "+989123456789", "+98 9123456789", "9123456789", "+98 (IR) 9123456789"
+    let countryCode = '+98';
+    let phoneNumber = rawPhone;
+    
+    // Try to match country code at the start
+    const match = rawPhone.match(/^(\+\d{1,4})[\s\-]*(.*)$/);
+    if (match) {
+      countryCode = match[1];
+      phoneNumber = match[2].replace(/[\s\-()]/g, '');
+    } else if (rawPhone && !rawPhone.startsWith('+')) {
+      // If no country code, assume Iran (+98)
+      countryCode = '+98';
+      phoneNumber = rawPhone.replace(/[\s\-()]/g, '');
+    }
+    
+    setEditCountryCode(countryCode);
+    setEditPhone(phoneNumber);
   };
 
   const handleSaveEdit = async () => {
@@ -211,18 +231,24 @@ const AdminUsers: React.FC = () => {
     setSaving(true);
     setError('');
     try {
-      await authService.updateUser(editUser.id, {
+      const updateData: any = {
         name: editName,
-        email: editEmail,
-        phone: editPhone,
         role: editRole,
-      });
-      setSuccess('User updated successfully');
+      };
+      if (editEmail && editEmail.trim()) {
+        updateData.email = editEmail;
+      }
+      const phoneValue = editPhone ? `${editCountryCode}${editPhone.replace(/[^\d]/g, '')}` : '';
+      if (phoneValue) {
+        updateData.phone = phoneValue;
+      }
+      await adminService.updateUser(editUser.id, updateData);
+      setSuccess(t('admin_users_user_updated') || 'کاربر با موفقیت به‌روزرسانی شد');
       setEditUser(null);
       loadUsers();
       setTimeout(() => setSuccess(''), 3000);
     } catch (err: any) {
-      setError(err.message || 'Failed to update user');
+      setError(err.message || t('admin_users_failed_to_update_user') || 'به‌روزرسانی کاربر ناموفق بود');
     } finally {
       setSaving(false);
     }
@@ -230,7 +256,7 @@ const AdminUsers: React.FC = () => {
 
   const handleDeleteClick = (user: User) => {
     if (user.id === currentUser?.id) {
-      setError('You cannot delete your own account');
+      setError(t('admin_users_cannot_delete_own') || 'نمی‌توانید اکانت خود را حذف کنید');
       return;
     }
     setUserToDelete(user);
@@ -242,14 +268,14 @@ const AdminUsers: React.FC = () => {
     setDeletingId(userToDelete.id);
     setError('');
     try {
-      await authService.deleteUser(userToDelete.id);
-      setSuccess('User deleted successfully');
+      await adminService.deleteUser(userToDelete.id);
+      setSuccess(t('admin_users_user_deleted') || 'کاربر با موفقیت حذف شد');
       setDeleteConfirm(false);
       setUserToDelete(null);
       loadUsers();
       setTimeout(() => setSuccess(''), 3000);
     } catch (err: any) {
-      setError(err.message || 'Failed to delete user');
+      setError(err.message || t('admin_users_failed_to_delete_user') || 'حذف کاربر ناموفق بود');
     } finally {
       setDeletingId(null);
     }
@@ -266,14 +292,14 @@ const AdminUsers: React.FC = () => {
     setStatusSaving(true);
     setError('');
     try {
-      await authService.updateUser(statusUser.id, { status: newStatus });
-      setSuccess(`User ${newStatus === 'active' ? 'enabled' : 'disabled'} successfully`);
+      await adminService.updateUser(statusUser.id, { status: newStatus });
+      setSuccess(newStatus === 'active' ? (t('admin_users_user_enabled') || 'کاربر فعال شد') : (t('admin_users_user_disabled') || 'کاربر غیرفعال شد'));
       setStatusConfirm(false);
       setStatusUser(null);
       loadUsers();
       setTimeout(() => setSuccess(''), 3000);
     } catch (err: any) {
-      setError(err.message || 'Failed to update user status');
+      setError(err.message || t('admin_users_failed_to_update_user_status') || 'به‌روزرسانی وضعیت کاربر ناموفق بود');
     } finally {
       setStatusSaving(false);
     }
@@ -289,20 +315,20 @@ const AdminUsers: React.FC = () => {
   const handlePasswordConfirm = async () => {
     if (!passwordUser) return;
     if (!newPassword || newPassword.length < 6) {
-      setError('Password must be at least 6 characters');
+      setError(t('admin_users_password_min_length') || 'رمز عبور باید حداقل ۶ کاراکتر باشد');
       return;
     }
     setPasswordSaving(true);
     setError('');
     try {
       await adminService.resetUserPassword(passwordUser.id, newPassword);
-      setSuccess(`Password reset successfully for ${passwordUser.email || passwordUser.name || passwordUser.id}`);
+      setSuccess(t('admin_users_password_reset_for') || 'رمز عبور برای با موفقیت بازنشانی شد');
       setPasswordOpen(false);
       setPasswordUser(null);
       setNewPassword('');
       setTimeout(() => setSuccess(''), 3000);
     } catch (err: any) {
-      setError(err.message || 'Failed to reset password');
+      setError(err.message || t('admin_users_failed_to_reset_password') || 'بازنشانی رمز عبور ناموفق بود');
     } finally {
       setPasswordSaving(false);
     }
@@ -337,15 +363,15 @@ const AdminUsers: React.FC = () => {
     <Container maxWidth="lg" sx={{ px: { xs: 1, sm: 2, md: 3 } }}>
       <Box sx={{ mt: { xs: 2, sm: 3, md: 4 }, mb: { xs: 2, sm: 3 } }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 1.5 }, mb: { xs: 1, sm: 2 } }}>
-          <IconButton onClick={() => navigate('/settings')} aria-label={t('back') || 'Back'} size="small">
+          <IconButton onClick={() => navigate('/settings')} aria-label={t('back') || 'بازگشت'} size="small">
             <ArrowBackIcon fontSize="small" />
           </IconButton>
           <Typography variant="h4" sx={{ fontSize: { xs: '1.5rem', sm: '2rem' }, fontWeight: 700 }}>
-            {t('admin_users_title') || 'User Management'}
+            {t('admin_users_title') || 'مدیریت کاربران'}
           </Typography>
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mb: { xs: 2, sm: 3 } }}>
-          {t('admin_users_subtitle') || 'Manage users, roles, and permissions'}
+          {t('admin_users_subtitle') || 'مدیریت کاربران، نقش‌ها و دسترسی‌ها'}
         </Typography>
 
         {error && <Alert severity="error" sx={{ mb: { xs: 1.5, sm: 2 } }} onClose={() => setError('')}>{error}</Alert>}
@@ -355,7 +381,7 @@ const AdminUsers: React.FC = () => {
           <Box sx={{ display: 'flex', gap: { xs: 1.5, sm: 2 }, alignItems: 'center', flexWrap: 'wrap' }}>
             <TextField
               size="small"
-              label={t('admin_users_search_placeholder') || 'ManageSearchRounded users by name, email, or username...'}
+              label={t('admin_users_search_placeholder') || 'جستجوی کاربران بر اساس نام، ایمیل یا نام کاربری...'}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               InputLabelProps={{ shrink: true }}
@@ -375,7 +401,7 @@ const AdminUsers: React.FC = () => {
               onClick={handleAddUserOpen}
               sx={{ width: { xs: '100%', sm: 'auto' } }}
             >
-              {t('admin_users_add_user') || 'AddRounded User'}
+              {t('admin_users_add_user') || 'افزودن کاربر'}
             </Button>
           </Box>
         </Paper>
@@ -385,13 +411,13 @@ const AdminUsers: React.FC = () => {
             <Table size="small">
               <TableHead>
                 <TableRow>
-                  <TableCell>{t('admin_users_user') || 'User'}</TableCell>
-                  <TableCell>{t('admin_users_email') || 'Email'}</TableCell>
-                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{t('admin_users_phone') || 'Phone'}</TableCell>
-                  <TableCell>{t('admin_users_role') || 'Role'}</TableCell>
-                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{t('admin_users_status') || 'Status'}</TableCell>
-                  <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{t('admin_users_created_at') || 'Created At'}</TableCell>
-                  <TableCell align="right">{t('admin_users_actions') || 'Actions'}</TableCell>
+                  <TableCell>{t('admin_users_user') || 'کاربر'}</TableCell>
+                  <TableCell>{t('admin_users_email') || 'ایمیل'}</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{t('admin_users_phone') || 'شماره موبایل'}</TableCell>
+                  <TableCell>{t('admin_users_role') || 'نقش'}</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{t('admin_users_status') || 'وضعیت'}</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{t('admin_users_created_at') || 'تاریخ ایجاد'}</TableCell>
+                  <TableCell align="right">{t('admin_users_actions') || 'اقدامات'}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -401,7 +427,7 @@ const AdminUsers: React.FC = () => {
                       <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: { xs: 3, sm: 4 } }}>
                         <CircularProgress size={32} />
                         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                          {t('loading') || 'Loading...'}
+                          {t('loading') || 'بارگذاری...'}
                         </Typography>
                       </Box>
                     </TableCell>
@@ -411,7 +437,7 @@ const AdminUsers: React.FC = () => {
                     <TableCell colSpan={7} align="center">
                       <Box sx={{ py: { xs: 4, sm: 6 } }}>
                         <Typography variant="body2" color="text.secondary">
-                          {t('admin_users_no_users') || 'No users found'}
+                          {t('admin_users_no_users') || 'کاربری یافت نشد'}
                         </Typography>
                       </Box>
                     </TableCell>
@@ -467,7 +493,7 @@ const AdminUsers: React.FC = () => {
                       </TableCell>
                       <TableCell align="right">
                         <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
-                          <IconButton size="small" color="primary" onClick={() => handleEditClick(user)} aria-label={t('edit') || 'EditRounded'}>
+                           <IconButton size="small" color="primary" onClick={() => handleEditClick(user)} aria-label={t('edit') || 'ویرایش'}>
                             <EditRoundedIcon fontSize="small" />
                           </IconButton>
                           <IconButton
@@ -475,8 +501,8 @@ const AdminUsers: React.FC = () => {
                             color="secondary"
                             onClick={() => handlePasswordClick(user)}
                             disabled={user.id === currentUser?.id}
-                            aria-label={t('reset_password') || 'Reset Password'}
-                            title={t('reset_password') || 'Reset Password'}
+                            aria-label={t('reset_password') || 'بازنشانی رمز عبور'}
+                            title={t('reset_password') || 'بازنشانی رمز عبور'}
                           >
                             <LockResetIcon fontSize="small" />
                           </IconButton>
@@ -485,8 +511,8 @@ const AdminUsers: React.FC = () => {
                             color={user.status === 'disabled' ? 'success' : 'warning'}
                             onClick={() => handleStatusClick(user)}
                             disabled={user.id === currentUser?.id}
-                            aria-label={user.status === 'disabled' ? t('enable') || 'Enable' : t('disable') || 'Disable'}
-                            title={user.status === 'disabled' ? t('enable') || 'Enable user' : t('disable') || 'Disable user'}
+                            aria-label={user.status === 'disabled' ? t('enable') || 'فعال‌سازی' : t('disable') || 'غیرفعال‌سازی'}
+                            title={user.status === 'disabled' ? t('enable') || 'فعال‌سازی کاربر' : t('disable') || 'غیرفعال‌سازی کاربر'}
                           >
                             <BlockIcon fontSize="small" />
                           </IconButton>
@@ -495,7 +521,7 @@ const AdminUsers: React.FC = () => {
                             color="error"
                             onClick={() => handleDeleteClick(user)}
                             disabled={user.id === currentUser?.id}
-                            aria-label={t('delete') || 'DeleteRounded'}
+                            aria-label={t('delete') || 'حذف'}
                           >
                             <DeleteRoundedIcon fontSize="small" />
                           </IconButton>
@@ -512,16 +538,16 @@ const AdminUsers: React.FC = () => {
 
       <Dialog open={Boolean(editUser)} onClose={() => setEditUser(null)} maxWidth="xs" fullWidth>
         <DialogTitle sx={{ fontWeight: 700 }}>
-          {t('admin_users_edit_user') || 'Edit User'}
+          {t('admin_users_edit_user') || 'ویرایش کاربر'}
         </DialogTitle>
         <DialogContent>
           <Box sx={{ mt: { xs: 1, sm: 2 }, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Typography variant="body2" color="text.secondary">
-              {t('admin_users_editing_for') || 'Editing'} <strong>{editUser?.email || editUser?.id}</strong>
+              {t('admin_users_editing_for') || 'در حال ویرایش'} <strong>{editUser?.email || editUser?.id}</strong>
             </Typography>
             <TextField
               fullWidth
-              label={t('full_name') || 'User'}
+              label={t('full_name') || 'نام کامل'}
               value={editName}
               onChange={(e) => setEditName(e.target.value)}
               size="small"
@@ -529,65 +555,65 @@ const AdminUsers: React.FC = () => {
             />
             <TextField
               fullWidth
-              label={t('email') || 'Email'}
+              label={t('email') || 'ایمیل'}
               value={editEmail}
               onChange={(e) => setEditEmail(e.target.value)}
               size="small"
               InputLabelProps={{ shrink: true }}
             />
-            <TextField
-              fullWidth
-              label={t('phone') || 'Phone'}
+            <PhoneInput
+              countryCode={editCountryCode}
+              onCountryCodeChange={setEditCountryCode}
               value={editPhone}
-              onChange={(e) => setEditPhone(e.target.value)}
-              size="small"
-              InputLabelProps={{ shrink: true }}
+              onChange={setEditPhone}
+              label={t('admin_users_phone') || t('auth_phone_number') || 'تلفن'}
+              fullWidth
             />
             <TextField
               select
               fullWidth
-              label={t('admin_users_role') || 'Role'}
+              label={t('admin_users_role') || 'نقش'}
               value={editRole}
               onChange={(e) => setEditRole(e.target.value)}
               size="small"
               InputLabelProps={{ shrink: true }}
             >
-              <MenuItem value="user">{t('user') || 'User'}</MenuItem>
-              <MenuItem value="admin">{t('admin') || 'Admin'}</MenuItem>
+              <MenuItem value="user">{t('user') || 'کاربر'}</MenuItem>
+              <MenuItem value="admin">{t('admin') || 'مدیر'}</MenuItem>
             </TextField>
           </Box>
         </DialogContent>
         <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: { xs: 1.5, sm: 2 } }}>
           <Button onClick={() => setEditUser(null)} disabled={saving}>
-            {t('cancel') || 'Cancel'}
+            {t('cancel') || 'لغو'}
           </Button>
           <Button onClick={handleSaveEdit} variant="contained" disabled={saving}>
-            {saving ? <CircularProgress size={20} /> : (t('save') || 'Save')}
+            {saving ? <CircularProgress size={20} /> : (t('save') || 'ذخیره')}
           </Button>
         </DialogActions>
       </Dialog>
 
       <Dialog open={addUserOpen} onClose={() => setAddUserOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>{t('admin_users_add_user') || 'AddRounded User'}</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 700 }}>{t('admin_users_add_user') || 'افزودن کاربر'}</DialogTitle>
         <DialogContent>
           <Box sx={{ mt: { xs: 1, sm: 2 }, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <TextField
-              label={t('admin_users_email_or_phone') || 'Email or Phone'}
+              label={t('admin_users_email_or_phone') || 'ایمیل یا تلفن'}
               fullWidth
               size="small"
               value={newUserIdentifier}
               onChange={(e) => setNewUserIdentifier(e.target.value)}
-              helperText={t('admin_users_email_or_phone_helper') || 'Enter a valid email or international phone number (e.g. +989123456789)'}
+              helperText={t('admin_users_email_or_phone_helper') || 'یک ایمیل یا شماره تلفن بین‌المللی معتبر وارد کنید (مثلاً +989123456789)'}
               InputLabelProps={{ shrink: true }}
             />
             <TextField
-              label={t('password') || 'Password'}
+              label={t('password') || 'رمز عبور'}
               type={showNewUserPassword ? 'text' : 'password'}
               fullWidth
               size="small"
               value={newUserPassword}
               onChange={(e) => setNewUserPassword(e.target.value)}
-              helperText={t('admin_users_password_helper') || 'Optional - a random password will be generated if left empty'}
+              helperText={t('admin_users_password_helper') || 'اختیاری - در صورت خالی گذاشتن یک رمز عبور تصادفی ایجاد می‌شود'}
               InputLabelProps={{ shrink: true }}
               InputProps={{
                 endAdornment: (
@@ -600,7 +626,7 @@ const AdminUsers: React.FC = () => {
               }}
             />
             <TextField
-              label={t('full_name') || 'Full Name'}
+              label={t('full_name') || 'نام کامل'}
               fullWidth
               size="small"
               value={newUserName}
@@ -608,7 +634,7 @@ const AdminUsers: React.FC = () => {
               InputLabelProps={{ shrink: true }}
             />
             <TextField
-              label={t('username') || 'Username'}
+              label={t('username') || 'نام کاربری'}
               fullWidth
               size="small"
               value={newUserUsername}
@@ -618,32 +644,32 @@ const AdminUsers: React.FC = () => {
             <TextField
               select
               fullWidth
-              label={t('admin_users_role') || 'Role'}
+              label={t('admin_users_role') || 'نقش'}
               value={newUserRole}
               onChange={(e) => setNewUserRole(e.target.value)}
               size="small"
               InputLabelProps={{ shrink: true }}
             >
-              <MenuItem value="user">{t('user') || 'User'}</MenuItem>
-              <MenuItem value="admin">{t('admin') || 'Admin'}</MenuItem>
+              <MenuItem value="user">{t('user') || 'کاربر'}</MenuItem>
+              <MenuItem value="admin">{t('admin') || 'مدیر'}</MenuItem>
             </TextField>
           </Box>
         </DialogContent>
         <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: { xs: 1.5, sm: 2 } }}>
           <Button onClick={() => setAddUserOpen(false)} disabled={creating}>
-            {t('cancel') || 'Cancel'}
+            {t('cancel') || 'لغو'}
           </Button>
           <Button onClick={handleCreateUser} variant="contained" disabled={creating}>
-            {creating ? <CircularProgress size={20} /> : (t('save') || 'Create')}
+            {creating ? <CircularProgress size={20} /> : (t('save') || 'ایجاد')}
           </Button>
         </DialogActions>
       </Dialog>
 
       <Dialog open={deleteConfirm} onClose={() => setDeleteConfirm(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>{t('admin_users_delete_confirm_title') || 'Confirm DeleteRounded'}</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 700 }}>{t('admin_users_delete_confirm_title') || 'تایید حذف'}</DialogTitle>
         <DialogContent>
           <Typography variant="body2" sx={{ mb: 1 }}>
-            {t('admin_users_delete_confirm_message') || 'Are you sure you want to delete this user? This action cannot be undone.'}
+            {t('admin_users_delete_confirm_message') || 'آیا مطمئن هستید که می‌خواهید این کاربر را حذف کنید؟ این عمل قابل برگشت نیست.'}
           </Typography>
           {userToDelete && (
             <Typography variant="body2" sx={{ fontWeight: 500 }}>
@@ -653,10 +679,10 @@ const AdminUsers: React.FC = () => {
         </DialogContent>
         <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: { xs: 1.5, sm: 2 } }}>
           <Button onClick={() => setDeleteConfirm(false)} disabled={deletingId !== null}>
-            {t('cancel') || 'Cancel'}
+            {t('cancel') || 'لغو'}
           </Button>
           <Button onClick={handleDeleteConfirm} color="error" variant="contained" disabled={deletingId !== null}>
-            {deletingId ? <CircularProgress size={20} /> : (t('delete') || 'DeleteRounded')}
+            {deletingId ? <CircularProgress size={20} /> : (t('delete') || 'حذف')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -664,14 +690,14 @@ const AdminUsers: React.FC = () => {
       <Dialog open={statusConfirm} onClose={() => setStatusConfirm(false)} maxWidth="xs" fullWidth>
         <DialogTitle sx={{ fontWeight: 700 }}>
           {statusUser?.status === 'disabled'
-            ? (t('admin_users_enable_confirm_title') || 'Enable User')
-            : (t('admin_users_disable_confirm_title') || 'Disable User')}
+            ? (t('admin_users_enable_confirm_title') || 'تایید فعال کردن')
+            : (t('admin_users_disable_confirm_title') || 'تایید غیرفعال کردن')}
         </DialogTitle>
         <DialogContent>
           <Typography variant="body2" sx={{ mb: 1 }}>
             {statusUser?.status === 'disabled'
-              ? (t('admin_users_enable_confirm_message') || 'Are you sure you want to enable this user? They will be able to log in again.')
-              : (t('admin_users_disable_confirm_message') || 'Are you sure you want to disable this user? They will no longer be able to log in.')}
+              ? (t('admin_users_enable_confirm_message') || 'آیا مطمئن هستید که می‌خواهید این کاربر را فعال کنید؟ کاربر خواهد توانست به سایت وارد شود.')
+              : (t('admin_users_disable_confirm_message') || 'آیا مطمئن هستید که می‌خواهید این کاربر را غیرفعال کنید؟ کاربر دیگر نمی‌تواند به سایت وارد شود.')}
           </Typography>
           {statusUser && (
             <Typography variant="body2" sx={{ fontWeight: 500 }}>
@@ -681,22 +707,22 @@ const AdminUsers: React.FC = () => {
         </DialogContent>
         <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: { xs: 1.5, sm: 2 } }}>
           <Button onClick={() => setStatusConfirm(false)} disabled={statusSaving}>
-            {t('cancel') || 'Cancel'}
+            {t('cancel') || 'لغو'}
           </Button>
           <Button onClick={handleStatusConfirm} color={statusUser?.status === 'disabled' ? 'success' : 'warning'} variant="contained" disabled={statusSaving}>
-            {statusSaving ? <CircularProgress size={20} /> : (statusUser?.status === 'disabled' ? (t('enable') || 'Enable') : (t('disable') || 'Disable'))}
+            {statusSaving ? <CircularProgress size={20} /> : (statusUser?.status === 'disabled' ? (t('enable') || 'فعال‌سازی') : (t('disable') || 'غیرفعال‌سازی'))}
           </Button>
         </DialogActions>
       </Dialog>
 
       <Dialog open={passwordOpen} onClose={() => setPasswordOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle sx={{ fontWeight: 700 }}>
-          {t('admin_users_reset_password_title') || 'Reset User Password'}
+          {t('admin_users_reset_password_title') || 'بازنشانی رمز عبور کاربر'}
         </DialogTitle>
         <DialogContent>
           <Box sx={{ mt: { xs: 1, sm: 2 }, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Typography variant="body2" color="text.secondary">
-              {t('admin_users_reset_password_for') || 'Resetting password for'}
+              {t('admin_users_reset_password_for') || 'در حال بازنشانی رمز عبور برای'}
             </Typography>
             {passwordUser && (
               <Typography variant="body2" sx={{ fontWeight: 600 }}>
@@ -709,16 +735,16 @@ const AdminUsers: React.FC = () => {
               </Typography>
             )}
             <Typography variant="caption" color="text.secondary">
-              {t('admin_users_reset_password_warning') || 'The user will be required to change this password on their next login.'}
+              {t('admin_users_reset_password_warning') || 'کاربر در ورود بعدی ملزم به تغییر رمز عبور خواهد بود.'}
             </Typography>
             <TextField
-              label={t('new_password') || 'New Password'}
+              label={t('new_password') || 'رمز عبور جدید'}
               type={showNewPassword ? 'text' : 'password'}
               fullWidth
               size="small"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              helperText={t('admin_users_password_min_helper') || 'Minimum 6 characters'}
+              helperText={t('admin_users_password_min_helper') || 'حداقل ۶ کاراکتر'}
               InputLabelProps={{ shrink: true }}
               InputProps={{
                 endAdornment: (
@@ -735,10 +761,10 @@ const AdminUsers: React.FC = () => {
         </DialogContent>
         <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: { xs: 1.5, sm: 2 } }}>
           <Button onClick={() => setPasswordOpen(false)} disabled={passwordSaving}>
-            {t('cancel') || 'Cancel'}
+            {t('cancel') || 'لغو'}
           </Button>
           <Button onClick={handlePasswordConfirm} variant="contained" disabled={passwordSaving}>
-            {passwordSaving ? <CircularProgress size={20} /> : (t('reset_password') || 'Reset Password')}
+            {passwordSaving ? <CircularProgress size={20} /> : (t('reset_password') || 'بازنشانی')}
           </Button>
         </DialogActions>
       </Dialog>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Box,
   TextField, Button,
   CircularProgress, Typography,
@@ -145,8 +146,9 @@ const MapClickHandler: React.FC<{ onPick: (lat: number, lng: number) => void }> 
 const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
   value,
   onChange,
-  label = 'Address',
+  label = 'آدرس',
 }) => {
+  const { t } = useTranslation();
   const [search, setSearch] = useState(value?.address || '');
   const [loading, setLoading] = useState(false);
   const [suggestions, setSuggestions] = useState<Array<{ display_name: string; lat: string; lon: string }>>([]);
@@ -386,7 +388,7 @@ const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
       {loading && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
           <CircularProgress size={16} />
-          <Typography variant="caption">Looking up address...</Typography>
+          <Typography variant="caption">{t('map_looking_up_address') || 'در حال جستجوی آدرس...'}</Typography>
         </Box>
       )}
     </Box>

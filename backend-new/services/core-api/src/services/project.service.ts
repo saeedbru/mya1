@@ -364,17 +364,20 @@ class ProjectService {
       return true;
     });
 
-    if (dedupedTeam.length === 0 && creatorId) {
-      dedupedTeam.push({
-        role: 'Project Owner',
-        userId: creatorId,
-        category: 'team',
-        assignment: {
-          targetUserId: creatorId,
-          masking: 'public',
-          createdAt: new Date().toISOString(),
-        },
-      });
+    if (creatorId) {
+      const creatorAlreadyInTeam = dedupedTeam.some((m: any) => String(m.userId || '') === String(creatorId));
+      if (!creatorAlreadyInTeam) {
+        dedupedTeam.push({
+          role: 'Project Owner',
+          userId: creatorId,
+          category: 'team',
+          assignment: {
+            targetUserId: creatorId,
+            masking: 'public',
+            createdAt: new Date().toISOString(),
+          },
+        });
+      }
     }
 
     console.log('ProjectService.create deduped team', {
@@ -451,7 +454,9 @@ class ProjectService {
     this.smartPostService.upsertEntityPost({
       type: 'entity_created',
       entityData: project
-    }).catch(() => {});
+    }).catch((err) => {
+      console.error('SmartPost create failed:', err);
+    });
 
     await planService.incrementUsage(creatorId, 'project');
 
@@ -752,7 +757,7 @@ class ProjectService {
 
     if (deleted) {
       try {
-          await planService.decrementUsage(existing.creatorId, 'project');
+          await planService.decrementUsage(existing.creator_id, 'project');
       } catch (planError) {
         console.error('Failed to decrement plan usage for deleted project:', planError);
       }
@@ -978,6 +983,16 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     try {
       const result = await this.db.query('SELECT phone FROM users WHERE id = $1', [userId]);
       return result.rows[0]?.phone || null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async getUserEmail(userId: string | undefined | null, locale: Locale = 'en'): Promise<string | null> {
+    if (!userId) return null;
+    try {
+      const result = await this.db.query('SELECT email FROM users WHERE id = $1', [userId]);
+      return result.rows[0]?.email || null;
     } catch {
       return null;
     }

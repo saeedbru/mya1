@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import StandardDialog from '../../../components/common/StandardDialog';
 import { useParams, Link, useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Box,
@@ -3155,23 +3156,27 @@ const ActivityDetails: React.FC = () => {
             </DialogActions>
           </Dialog>
         {showListingConfirmDialog && (
-          <Dialog open={showListingConfirmDialog} onClose={() => setShowListingConfirmDialog(false)} maxWidth="xs" fullWidth>
-            <DialogTitle>{t('marketplace_confirm_list_title') || 'Confirm Listing'}</DialogTitle>
-            <DialogContent>
-              <Typography variant="body2" color="text.secondary">
-                {t('marketplace_confirm_list_message') || 'Listing this resource will make it public. Are you sure you want to continue?'}
-              </Typography>
-            </DialogContent>
-            <DialogActions>
-              <Button onClick={() => setShowListingConfirmDialog(false)} disabled={marketplaceLoading}>
-                {t('common_cancel') || 'Cancel'}
-              </Button>
-              <Button onClick={handleConfirmListing} variant="contained" disabled={marketplaceLoading}>
-                {marketplaceLoading ? <CircularProgress size={20} /> : (t('marketplace_confirm_list') || 'Confirm')}
-              </Button>
-            </DialogActions>
-           </Dialog>
-         )}
+          <StandardDialog
+            open={showListingConfirmDialog}
+            onClose={() => setShowListingConfirmDialog(false)}
+            size="xs"
+            title={t('marketplace_confirm_list_title') || 'Confirm Listing'}
+            actions={
+              <>
+                <Button onClick={() => setShowListingConfirmDialog(false)} disabled={marketplaceLoading}>
+                  {t('common_cancel') || 'Cancel'}
+                </Button>
+                <Button onClick={handleConfirmListing} variant="contained" disabled={marketplaceLoading}>
+                  {marketplaceLoading ? <CircularProgress size={20} /> : (t('marketplace_confirm_list') || 'Confirm')}
+                </Button>
+              </>
+            }
+          >
+            <Typography variant="body2" color="text.secondary">
+              {t('marketplace_confirm_list_message') || 'Listing this resource will make it public. Are you sure you want to continue?'}
+            </Typography>
+          </StandardDialog>
+        )}
 
         <Dialog open={showTransferDialog} onClose={() => setShowTransferDialog(false)} maxWidth="sm" fullWidth>
           <DialogTitle sx={{ pb: 1 }}>{t('transfer_activity_coordinator') || 'Transfer Activity Coordinator'}</DialogTitle>

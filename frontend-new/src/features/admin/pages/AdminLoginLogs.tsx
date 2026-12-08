@@ -50,13 +50,6 @@ interface Order {
   direction: 'asc' | 'desc';
 }
 
-const statusOptions = [
-  { value: '', label: 'All Status' },
-  { value: 'active', label: 'Active' },
-  { value: 'revoked', label: 'Revoked' },
-  { value: 'expired', label: 'Expired' },
-];
-
 const getStatusColor = (status?: string) => {
   if (!status) return 'default';
   switch (status.toLowerCase()) {
@@ -100,6 +93,30 @@ const AdminLoginLogs: React.FC = () => {
   const [order, setOrder] = useState<Order>({ key: 'created_at', direction: 'desc' });
   const [sortLoading, setSortLoading] = useState(false);
 
+  const statusOptions = [
+    { value: '', label: t('all_statuses') || 'همه وضعیت‌ها' },
+    { value: 'active', label: t('admin_login_logs_status_active') || 'فعال' },
+    { value: 'revoked', label: t('admin_login_logs_status_revoked') || 'لغو شده' },
+    { value: 'expired', label: t('admin_login_logs_status_expired') || 'منقضی شده' },
+  ];
+
+  const getDeviceInfo = (userAgent?: string) => {
+    if (!userAgent) return t('unknown') || 'ناشناس';
+    if (userAgent.includes('Mobile')) return t('device_mobile') || 'موبایل';
+    if (userAgent.includes('Tablet')) return t('device_tablet') || 'تاش';
+    return t('device_desktop') || 'دسکتاپ';
+  };
+
+  const getBrowserInfo = (userAgent?: string) => {
+    if (!userAgent) return t('unknown') || 'ناشناس';
+    if (userAgent.includes('Chrome') && !userAgent.includes('Edg')) return t('browser_chrome') || 'کروم';
+    if (userAgent.includes('Firefox')) return t('browser_firefox') || 'فایرفاکس';
+    if (userAgent.includes('Safari') && !userAgent.includes('Chrome')) return t('browser_safari') || 'سفاری';
+    if (userAgent.includes('Edg')) return t('browser_edge') || 'اِیج';
+    if (userAgent.includes('Opera') || userAgent.includes('OPR')) return t('browser_opera') || 'اوپرا';
+    return t('browser_other') || 'سایر';
+  };
+
   const loadLogs = async () => {
     setLoading(true);
     setError('');
@@ -115,7 +132,7 @@ const AdminLoginLogs: React.FC = () => {
       setLogs(response.data);
       setTotalCount(response.pagination.total);
     } catch (err: any) {
-      setError(err.message || 'Failed to load login logs');
+      setError(err.message || t('admin_email_failed_load_login_logs') || 'بارگذاری لاگ‌های ورود ناموفق بود');
     } finally {
       setLoading(false);
     }
@@ -171,10 +188,10 @@ const AdminLoginLogs: React.FC = () => {
 
   const handleExport = async () => {
     try {
-      setSuccess('Export functionality would be implemented here');
+      setSuccess(t('admin_login_logs_export_implemented') || 'صنعت صادر‌سازی در حال پیاده‌سازی است');
       setTimeout(() => setSuccess(''), 3000);
     } catch (err) {
-      setError('Failed to export');
+      setError(t('admin_login_logs_failed_export') || 'صادر‌سازی ناموفق بود');
     }
   };
 
@@ -199,15 +216,15 @@ const AdminLoginLogs: React.FC = () => {
     <Container maxWidth="lg" sx={{ px: { xs: 1, sm: 2, md: 3 } }}>
       <Box sx={{ mt: { xs: 2, sm: 3, md: 4 }, mb: { xs: 2, sm: 3 } }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 1.5 }, mb: { xs: 1, sm: 2 } }}>
-          <IconButton onClick={() => navigate('/settings')} aria-label={t('back') || 'Back'} size="small">
+          <IconButton onClick={() => navigate('/settings')} aria-label={t('back') || 'بازگشت'} size="small">
             <ArrowBackIcon fontSize="small" />
           </IconButton>
           <Typography variant="h4" sx={{ fontSize: { xs: '1.5rem', sm: '2rem' }, fontWeight: 700 }}>
-            {t('admin_login_logs_title') || 'Login Logs'}
+            {t('admin_login_logs_title') || 'لاگ‌های ورود'}
           </Typography>
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mb: { xs: 2, sm: 3 } }}>
-          {t('admin_login_logs_subtitle') || 'Monitor user login sessions and activity'}
+          {t('admin_login_logs_subtitle') || 'نظارت بر نشست‌های ورود و فعالیت کاربران'}
         </Typography>
 
         {error && <Alert severity="error" sx={{ mb: { xs: 1.5, sm: 2 } }} onClose={() => setError('')}>{error}</Alert>}
@@ -217,7 +234,7 @@ const AdminLoginLogs: React.FC = () => {
           <Box sx={{ display: 'flex', gap: { xs: 1.5, sm: 2 }, alignItems: 'center', flexWrap: 'wrap' }}>
             <TextField
               size="small"
-              label={t('admin_login_logs_search_placeholder') || 'Search by user, email, IP...'}
+              label={t('admin_login_logs_search_placeholder') || 'جستجو بر اساس کاربر، ایمیل، آدرس IP...'}
               value={searchQuery}
               onChange={handleSearchChange}
               InputLabelProps={{ shrink: true }}
@@ -243,7 +260,7 @@ const AdminLoginLogs: React.FC = () => {
             <TextField
               size="small"
               type="date"
-              label={t('admin_login_logs_start_date') || 'Start Date'}
+              label={t('admin_login_logs_start_date') || 'تاریخ شروع'}
               value={startDate}
               onChange={handleStartDateChange}
               InputLabelProps={{ shrink: true }}
@@ -252,17 +269,17 @@ const AdminLoginLogs: React.FC = () => {
             <TextField
               size="small"
               type="date"
-              label={t('admin_login_logs_end_date') || 'End Date'}
+              label={t('admin_login_logs_end_date') || 'تاریخ پایان'}
               value={endDate}
               onChange={handleEndDateChange}
               InputLabelProps={{ shrink: true }}
               sx={{ minWidth: 150 }}
             />
             <Button variant="outlined" startIcon={<RefreshIcon fontSize="small" />} onClick={handleRefresh} disabled={loading} sx={{ ml: 'auto' }}>
-              {t('refresh') || 'Refresh'}
+              {t('refresh') || 'بازخوانی'}
             </Button>
             <Button variant="outlined" startIcon={<DownloadIcon fontSize="small" />} onClick={handleExport} sx={{ ml: 1 }}>
-              {t('export') || 'Export'}
+              {t('export') || 'صادرسازی'}
             </Button>
           </Box>
         </Paper>
@@ -278,7 +295,7 @@ const AdminLoginLogs: React.FC = () => {
                       direction={order.key === 'user' ? order.direction : 'asc'}
                       onClick={() => handleRequestSort('user')}
                     >
-                      {t('admin_login_logs_user') || 'User'}
+                      {t('admin_login_logs_user') || 'کاربر'}
                     </TableSortLabel>
                   </TableCell>
                   <TableCell>
@@ -287,7 +304,7 @@ const AdminLoginLogs: React.FC = () => {
                       direction={order.key === 'email' ? order.direction : 'asc'}
                       onClick={() => handleRequestSort('email')}
                     >
-                      {t('admin_login_logs_email') || 'Email'}
+                      {t('admin_login_logs_email') || 'ایمیل'}
                     </TableSortLabel>
                   </TableCell>
                   <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
@@ -296,7 +313,7 @@ const AdminLoginLogs: React.FC = () => {
                       direction={order.key === 'ip_address' ? order.direction : 'asc'}
                       onClick={() => handleRequestSort('ip_address')}
                     >
-                      {t('admin_login_logs_ip') || 'IP Address'}
+                      {t('admin_login_logs_ip') || 'آدرس IP'}
                     </TableSortLabel>
                   </TableCell>
                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
@@ -305,7 +322,7 @@ const AdminLoginLogs: React.FC = () => {
                       direction={order.key === 'device' ? order.direction : 'asc'}
                       onClick={() => handleRequestSort('device')}
                     >
-                      {t('admin_login_logs_device') || 'Device'}
+                      {t('admin_login_logs_device') || 'دستگاه'}
                     </TableSortLabel>
                   </TableCell>
                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
@@ -314,7 +331,7 @@ const AdminLoginLogs: React.FC = () => {
                       direction={order.key === 'browser' ? order.direction : 'asc'}
                       onClick={() => handleRequestSort('browser')}
                     >
-                      {t('admin_login_logs_browser') || 'Browser'}
+                      {t('admin_login_logs_browser') || 'مرورگر'}
                     </TableSortLabel>
                   </TableCell>
                   <TableCell>
@@ -332,7 +349,7 @@ const AdminLoginLogs: React.FC = () => {
                       direction={order.key === 'last_used_at' ? order.direction : 'asc'}
                       onClick={() => handleRequestSort('last_used_at')}
                     >
-                      {t('admin_login_logs_last_activity') || 'Last Activity'}
+                      {t('admin_login_logs_last_activity') || 'آخرین فعالیت'}
                     </TableSortLabel>
                   </TableCell>
                   <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
@@ -341,11 +358,11 @@ const AdminLoginLogs: React.FC = () => {
                       direction={order.key === 'created_at' ? order.direction : 'asc'}
                       onClick={() => handleRequestSort('created_at')}
                     >
-                      {t('admin_login_logs_login_time') || 'Login Time'}
+                      {t('admin_login_logs_login_time') || 'زمان ورود'}
                     </TableSortLabel>
                   </TableCell>
                   <TableCell align="right">
-                    {t('admin_login_logs_actions') || 'Actions'}
+                    {t('admin_login_logs_actions') || 'عملیات'}
                   </TableCell>
                 </TableRow>
               </TableHead>
@@ -356,7 +373,7 @@ const AdminLoginLogs: React.FC = () => {
                       <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: { xs: 3, sm: 4 } }}>
                         <CircularProgress size={32} />
                         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                          {t('loading') || 'Loading...'}
+                          {t('loading') || 'بارگذاری...'}
                         </Typography>
                       </Box>
                     </TableCell>
@@ -366,7 +383,7 @@ const AdminLoginLogs: React.FC = () => {
                     <TableCell colSpan={10} align="center">
                       <Box sx={{ py: { xs: 4, sm: 6 } }}>
                         <Typography variant="body2" color="text.secondary">
-                          {t('admin_login_logs_no_logs') || 'No login logs found'}
+                          {t('admin_login_logs_no_logs') || 'هیچ لاگ ورود یافت نشد'}
                         </Typography>
                       </Box>
                     </TableCell>
@@ -432,13 +449,13 @@ const AdminLoginLogs: React.FC = () => {
                           </Typography>
                         </TableCell>
                         <TableCell align="right">
-                          <Tooltip title={t('view_details') || 'View Details'}>
+                          <Tooltip title={t('view_details') || 'مشاهده جزئیات'}>
                             <IconButton size="small" color="primary" aria-label="View Details">
                               <VisibilityRoundedIcon fontSize="small" />
                             </IconButton>
                           </Tooltip>
                           {status === 'active' && (
-                            <Tooltip title={t('revoke_session') || 'Revoke Session'}>
+                            <Tooltip title={t('revoke_session') || 'لغو نشست'}>
                               <IconButton size="small" color="warning" aria-label="Revoke Session">
                                 <BlockIcon fontSize="small" />
                               </IconButton>
@@ -460,7 +477,7 @@ const AdminLoginLogs: React.FC = () => {
             page={page}
             onPageChange={handleChangePage}
             onRowsPerPageChange={handleChangeRowsPerPage}
-            labelRowsPerPage={t('rows_per_page') || 'Rows per page'}
+            labelRowsPerPage={t('rows_per_page') || 'ردیف در هر صفحه'}
             labelDisplayedRows={(paginationInfo) => {
               const { from, to, count } = paginationInfo;
               return `${from}–${to} ${t('of') || 'of'} ${count !== -1 ? count : `${to}+`}`;

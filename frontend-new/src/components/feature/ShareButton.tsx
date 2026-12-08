@@ -54,7 +54,7 @@ const ShareButton: React.FC<ShareButtonProps> = ({ entityType, entityId, title }
           icon={<ContentCopyIcon />}
           sx={{ borderRadius: tokens.borderRadius.md }}
         >
-          Link copied to clipboard
+          {t('link_copied_to_clipboard') || 'لینک کپی به کلیپبورد شد'}
         </Alert>
       </Snackbar>
     </>
