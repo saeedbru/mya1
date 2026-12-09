@@ -457,7 +457,7 @@ const Settings: React.FC = () => {
                   <FormControlLabel
                     control={
                       <Switch
-                        checked={localSettings?.notifications?.email.projectUpdates}
+                        checked={Boolean(localSettings?.notifications?.email?.projectUpdates)}
                         onChange={handleNotificationChange('email', 'projectUpdates')}
                       />
                     }
@@ -466,7 +466,7 @@ const Settings: React.FC = () => {
                   <FormControlLabel
                     control={
                       <Switch
-                        checked={localSettings?.notifications?.email.activityReminders}
+                        checked={Boolean(localSettings?.notifications?.email?.activityReminders)}
                         onChange={handleNotificationChange('email', 'activityReminders')}
                       />
                     }
@@ -475,7 +475,7 @@ const Settings: React.FC = () => {
                   <FormControlLabel
                     control={
                       <Switch
-                        checked={localSettings?.notifications?.email.mentions}
+                        checked={Boolean(localSettings?.notifications?.email?.mentions)}
                         onChange={handleNotificationChange('email', 'mentions')}
                       />
                     }
@@ -484,7 +484,7 @@ const Settings: React.FC = () => {
                   <FormControlLabel
                     control={
                       <Switch
-                        checked={localSettings?.notifications?.email.comments}
+                        checked={Boolean(localSettings?.notifications?.email?.comments)}
                         onChange={handleNotificationChange('email', 'comments')}
                       />
                     }
@@ -493,7 +493,7 @@ const Settings: React.FC = () => {
                   <FormControlLabel
                     control={
                       <Switch
-                        checked={localSettings?.notifications?.email.systemAlerts}
+                        checked={Boolean(localSettings?.notifications?.email?.systemAlerts)}
                         onChange={handleNotificationChange('email', 'systemAlerts')}
                       />
                     }
@@ -512,7 +512,7 @@ const Settings: React.FC = () => {
                   <FormControlLabel
                     control={
                       <Switch
-                        checked={localSettings?.notifications?.push.projectUpdates}
+                        checked={Boolean(localSettings?.notifications?.push?.projectUpdates)}
                         onChange={handleNotificationChange('push', 'projectUpdates')}
                       />
                     }
@@ -521,7 +521,7 @@ const Settings: React.FC = () => {
                   <FormControlLabel
                     control={
                       <Switch
-                        checked={localSettings?.notifications?.push.activityReminders}
+                        checked={Boolean(localSettings?.notifications?.push?.activityReminders)}
                         onChange={handleNotificationChange('push', 'activityReminders')}
                       />
                     }
@@ -530,7 +530,7 @@ const Settings: React.FC = () => {
                   <FormControlLabel
                     control={
                       <Switch
-                        checked={localSettings?.notifications?.push.mentions}
+                        checked={Boolean(localSettings?.notifications?.push?.mentions)}
                         onChange={handleNotificationChange('push', 'mentions')}
                       />
                     }
@@ -539,7 +539,7 @@ const Settings: React.FC = () => {
                   <FormControlLabel
                     control={
                       <Switch
-                        checked={localSettings?.notifications?.push.comments}
+                        checked={Boolean(localSettings?.notifications?.push?.comments)}
                         onChange={handleNotificationChange('push', 'comments')}
                       />
                     }
@@ -548,7 +548,7 @@ const Settings: React.FC = () => {
                   <FormControlLabel
                     control={
                       <Switch
-                        checked={localSettings?.notifications?.push.systemAlerts}
+                        checked={Boolean(localSettings?.notifications?.push?.systemAlerts)}
                         onChange={handleNotificationChange('push', 'systemAlerts')}
                       />
                     }
@@ -567,7 +567,7 @@ const Settings: React.FC = () => {
                   <FormControlLabel
                     control={
                       <Switch
-                        checked={localSettings?.notifications?.inApp.projectUpdates}
+                        checked={Boolean(localSettings?.notifications?.inApp?.projectUpdates)}
                         onChange={handleNotificationChange('inApp', 'projectUpdates')}
                       />
                     }
@@ -576,7 +576,7 @@ const Settings: React.FC = () => {
                   <FormControlLabel
                     control={
                       <Switch
-                        checked={localSettings?.notifications?.inApp.activityReminders}
+                        checked={Boolean(localSettings?.notifications?.inApp?.activityReminders)}
                         onChange={handleNotificationChange('inApp', 'activityReminders')}
                       />
                     }
@@ -585,7 +585,7 @@ const Settings: React.FC = () => {
                   <FormControlLabel
                     control={
                       <Switch
-                        checked={localSettings?.notifications?.inApp.mentions}
+                        checked={Boolean(localSettings?.notifications?.inApp?.mentions)}
                         onChange={handleNotificationChange('inApp', 'mentions')}
                       />
                     }
@@ -594,7 +594,7 @@ const Settings: React.FC = () => {
                   <FormControlLabel
                     control={
                       <Switch
-                        checked={localSettings?.notifications?.inApp.comments}
+                        checked={Boolean(localSettings?.notifications?.inApp?.comments)}
                         onChange={handleNotificationChange('inApp', 'comments')}
                       />
                     }
@@ -603,7 +603,7 @@ const Settings: React.FC = () => {
                   <FormControlLabel
                     control={
                       <Switch
-                        checked={localSettings?.notifications?.inApp.systemAlerts}
+                        checked={Boolean(localSettings?.notifications?.inApp?.systemAlerts)}
                         onChange={handleNotificationChange('inApp', 'systemAlerts')}
                       />
                     }

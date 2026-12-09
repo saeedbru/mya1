@@ -129,6 +129,13 @@ const PostCard: React.FC<PostCardProps> = ({ post, onClick, onBookmarkChange, on
     return isAuthor || isAdmin;
   };
 
+  const canEditThisPost = () => {
+    if (!user || !post) return false;
+    if (typeof post.canEdit === 'boolean') return post.canEdit;
+    if (post.entityId && post.entityType) return false;
+    return user.id === post.authorId || (user.role || '').toLowerCase() === 'admin';
+  };
+
   const handleEntityMediaClick = (url: string) => {
     setSelectedMediaUrl(url);
   };
@@ -148,6 +155,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, onClick, onBookmarkChange, on
   };
 
   const handleEditClick = () => {
+    if (!canEditThisPost()) return;
     if (onEdit) {
       onEdit(post);
       return;
@@ -528,7 +536,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, onClick, onBookmarkChange, on
               {[post.authorRole || post.authorUsername, post.createdAt ? formatDistanceToNow(new Date(post.createdAt), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined }) : ''].filter(Boolean).join(' · ')}
             </Typography>
           </Box>
-          {canManagePost() && !post.entityId && !post.entityType && (
+          {canEditThisPost() && (
             <Tooltip title={t('post_card_edit')}>
               <IconButton size="small" onClick={(e) => { e.stopPropagation(); handleEditClick(); }}>
                 <EditRoundedIcon sx={{ fontSize: 18 }} />

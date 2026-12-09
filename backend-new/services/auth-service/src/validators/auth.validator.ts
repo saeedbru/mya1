@@ -25,6 +25,10 @@ export const registerSchema = Joi.object({
     'string.min': 'Name must be at least 2 characters long',
     'string.max': 'Name must not exceed 100 characters'
   }),
+  companyName: Joi.string().min(2).max(255).optional().messages({
+    'string.min': 'Company name must be at least 2 characters long',
+    'string.max': 'Company name must not exceed 255 characters'
+  }),
   firstName: Joi.string().min(1).max(50).optional(),
   lastName: Joi.string().min(1).max(50).optional(),
   type: Joi.string().valid('individual', 'legal').default('individual').messages({

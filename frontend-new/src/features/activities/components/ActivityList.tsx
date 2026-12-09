@@ -391,7 +391,15 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
 
       addActivity(newActivity);
       handleClose();
-      navigate(`/activities/${newActivity.id}`);
+      const createdActivityId = newActivity?.activity?.id || newActivity?.id;
+      navigate('/posts/create', {
+        state: {
+          entityId: createdActivityId,
+          entityType: 'activity',
+          entityName: newActivity?.activity?.title || newActivity?.title || data.title.trim(),
+          returnTo: createdActivityId ? `/activities/${createdActivityId}` : '/activities',
+        },
+      });
     } catch (err: any) {
       setErrorState(isAdmin ? err.message || t('activities_failed_create_activity') : t('activities_failed_create_activity'));
     } finally {

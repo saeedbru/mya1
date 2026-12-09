@@ -388,19 +388,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const register = async (data: RegisterData) => {
     try {
-      const result = await authService.register(data);
-
-      if (result.access_token && result.refresh_token && result.user) {
-        persistSession(result.access_token, result.refresh_token, mapUser(result.user));
-        navigate('/feed');
-        return;
-      }
-
-      // Try to auto-login with either email or phone
-      const identifier = data.email || data.phone;
-      if (identifier) {
-        await login(identifier, data.password);
-      }
+      // Registration must leave the user on this page so they can verify the
+      // OTP before signing in.
+      await authService.register(data);
     } catch (error) {
       console.error('Registration error:', error);
       throw new Error(getErrorMessage(error, 'Registration failed'));

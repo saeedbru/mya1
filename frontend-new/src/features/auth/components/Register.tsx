@@ -53,12 +53,12 @@ const registerSchema = yup.object().shape({
     .oneOf([yup.ref('password')], 'Passwords must match')
     .required('Confirm password is required'),
   type: yup.string().oneOf(['individual', 'legal']).optional().default('individual'),
-  firstName: yup.string().when('type', {
+  firstName: yup.string().transform((value) => typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()).when('type', {
     is: 'individual',
     then: (schema) => schema.optional().min(2, 'First name must be at least 2 characters').notRequired(),
     otherwise: (schema) => schema.optional(),
   }),
-  lastName: yup.string().when('type', {
+  lastName: yup.string().transform((value) => typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()).when('type', {
     is: 'individual',
     then: (schema) => schema.optional().min(2, 'Last name must be at least 2 characters').notRequired(),
     otherwise: (schema) => schema.optional(),
@@ -71,13 +71,18 @@ const registerSchema = yup.object().shape({
   agreeToTerms: yup.boolean().oneOf([true], 'You must agree to the terms and conditions'),
   captchaId: import.meta.env.DEV ? yup.string().optional() : yup.string().required('CAPTCHA is required'),
   captchaCode: import.meta.env.DEV ? yup.string().optional() : yup.string().required('CAPTCHA code is required'),
-}).test('email-or-phone', 'Email or phone number is required', function (values) {
-  return !!(values.email || values.phone);
+}).test('email-or-phone', function (values) {
+  const hasEmail = !!values?.email?.trim();
+  const hasPhone = !!values?.phone?.trim();
+  return hasEmail || hasPhone || this.createError({
+    path: 'email',
+    message: 'حداقل یکی از ایمیل یا شماره تلفن را وارد کنید. / Enter at least an email address or phone number.',
+  });
 });
 
 const Register: React.FC = () => {
   const navigate = useNavigate();
-  const { register: registerUser, isAuthenticated } = useAuth();
+  const { register: registerUser, login: loginUser, isAuthenticated } = useAuth();
   const { t } = useTranslation();
   const { direction } = useRTL();
   const [error, setError] = useState<string>('');
@@ -86,6 +91,7 @@ const Register: React.FC = () => {
   const [captchaError, setCaptchaError] = useState<string>('');
 const [otpDialogOpen, setOtpDialogOpen] = useState(false);
 const [registeredEmail, setRegisteredEmail] = useState<string>('');
+const [registeredPhone, setRegisteredPhone] = useState<string>('');
   const [countryCode, setCountryCode] = useState('+98');
 
   React.useEffect(() => {
@@ -111,11 +117,27 @@ const [registeredEmail, setRegisteredEmail] = useState<string>('');
 
   const watchedType = watch('type');
   const watchedPhone = watch('phone');
+  const watchedPassword = watch('password');
 
   const handleCaptchaChange = (id: string, code: string) => {
     setValue('captchaId', id);
     setValue('captchaCode', code);
     setCaptchaError('');
+  };
+
+  const normalizeEnteredPhone = (value?: string) => {
+    if (!value?.trim()) return undefined;
+    const trimmed = value.trim();
+    const digits = trimmed.replace(/\D/g, '');
+    if (trimmed.startsWith('+')) return `+${digits}`;
+
+    const countryDigits = countryCode.replace(/\D/g, '');
+    let nationalNumber = digits;
+    if (countryCode === '+98' && nationalNumber.startsWith('0')) {
+      nationalNumber = nationalNumber.slice(1);
+    }
+    if (nationalNumber.startsWith(countryDigits)) return `+${nationalNumber}`;
+    return `${countryCode}${nationalNumber}`;
   };
 
   const onSubmit = async (data: RegisterFormData) => {
@@ -124,7 +146,7 @@ const [registeredEmail, setRegisteredEmail] = useState<string>('');
     setCaptchaError('');
 
     try {
-      const fullPhone = countryCode && data.phone ? `${countryCode}${data.phone.replace(/[^\d]/g, '')}` : data.phone;
+      const fullPhone = normalizeEnteredPhone(data.phone);
       await registerUser({
         email: data.email,
         phone: fullPhone,
@@ -139,7 +161,8 @@ const [registeredEmail, setRegisteredEmail] = useState<string>('');
         captchaCode: data.captchaCode,
       });
       setRegisteredEmail(data.email || '');
-      if (fullPhone) setOtpDialogOpen(true);
+      setRegisteredPhone(fullPhone || '');
+      if (fullPhone || data.email) setOtpDialogOpen(true);
     } catch (err: any) {
       const message = err.message || 'Registration failed. Please try again.';
       setError(message);
@@ -149,6 +172,14 @@ const [registeredEmail, setRegisteredEmail] = useState<string>('');
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleContinueWithoutVerification = async () => {
+    const identifier = registeredPhone || registeredEmail;
+    if (!identifier || !watchedPassword) {
+      throw new Error(t('auth_continue_without_verification_failed'));
+    }
+    await loginUser(identifier, watchedPassword);
   };
 
   return (
@@ -246,7 +277,7 @@ const [registeredEmail, setRegisteredEmail] = useState<string>('');
               <TextField
                 fullWidth
                 id="email"
-                label={t('auth_email_address')}
+                label={`${t('auth_email_address')} *`}
                 InputLabelProps={{ shrink: true, style: { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
                 autoComplete="email"
                 {...register('email')}
@@ -256,6 +287,9 @@ const [registeredEmail, setRegisteredEmail] = useState<string>('');
               />
             </Grid>
             <Grid item xs={12}>
+              <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block', textAlign: direction === 'rtl' ? 'right' : 'left' }}>
+                {t('auth_email_or_phone_hint')}
+              </Typography>
               <Box sx={{ display: 'flex', gap: 1 }}>
                 <FormControl sx={{ minWidth: 160 }}>
                   <InputLabel id="country-code-label" shrink>{t('country_code')}</InputLabel>
@@ -498,7 +532,7 @@ const [registeredEmail, setRegisteredEmail] = useState<string>('');
                 <SampleTextField
                   fullWidth
                   id="phone"
-                  label={t('auth_phone_number')}
+                  label={`${t('auth_phone_number')} *`}
                   InputLabelProps={{ shrink: true }}
                   autoComplete="tel"
                   sample="912***1111"
@@ -593,9 +627,10 @@ const [registeredEmail, setRegisteredEmail] = useState<string>('');
 <OtpVerifyDialog
         open={otpDialogOpen}
         onClose={() => setOtpDialogOpen(false)}
-        phone={watchedPhone ? `${countryCode}${watchedPhone.replace(/[^\d]/g, '')}` : undefined}
+        phone={normalizeEnteredPhone(watchedPhone)}
         email={registeredEmail || undefined}
         onVerified={() => navigate('/login')}
+        onSkip={handleContinueWithoutVerification}
       />
     </Container>
   );

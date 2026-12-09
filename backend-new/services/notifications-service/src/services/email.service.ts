@@ -1,6 +1,15 @@
 import { getDatabase } from '@shared/database/connection';
 import { i18nService } from '@shared/i18n/i18n.service';
 
+const getAppUrl = (): string =>
+  (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'https://a1platform.com').replace(/\/$/, '');
+
+const withTextLink = (message: string): string =>
+  /https?:\/\//i.test(message) ? message : `${message.trim()}\n${getAppUrl()}`;
+
+const withHtmlLink = (html: string): string =>
+  /https?:\/\//i.test(html) ? html : `${html}<p><a href="${getAppUrl()}">Open A1 Platform</a></p>`;
+
 class EmailService {
   private transporter: any = null;
   private smtpConfig: any = null;
@@ -72,9 +81,11 @@ class EmailService {
   async sendMail({ to, subject, text, html }: { to: string; subject: string; text?: string; html?: string }): Promise<void> {
     const transporter = await this.getTransporter();
     const from = this.smtpConfig?.from || process.env.EMAIL_FROM || 'noreply@a1platform.com';
+    const linkedText = text ? withTextLink(text) : undefined;
+    const linkedHtml = html ? withHtmlLink(html) : undefined;
 
     if (!transporter) {
-      console.log(`[EmailService] Would send email to ${to}: ${subject}`);
+      console.log(`[EmailService] Would send email to ${to}: ${subject}\n${linkedText || linkedHtml}`);
       return;
     }
 
@@ -82,8 +93,8 @@ class EmailService {
       from,
       to,
       subject,
-      text: text || html,
-      html,
+      text: linkedText || linkedHtml,
+      html: linkedHtml,
     });
     console.log(`[EmailService] Sent email to ${to}: ${subject}`);
   }
@@ -102,7 +113,7 @@ class EmailService {
         from: this.smtpConfig?.from || process.env.EMAIL_FROM || 'noreply@a1platform.com',
         to: email,
         subject,
-        text: message,
+        text: withTextLink(message),
       });
       console.log(`[EmailService] Sent inbox notification to ${email}`);
     } catch (error) {
@@ -124,7 +135,7 @@ class EmailService {
         from: this.smtpConfig?.from || process.env.EMAIL_FROM || 'noreply@a1platform.com',
         to: email,
         subject,
-        text: message,
+        text: withTextLink(message),
       });
       console.log(`[EmailService] Sent assignment email to ${email}`);
     } catch (error) {
@@ -146,7 +157,7 @@ class EmailService {
         from: this.smtpConfig?.from || process.env.EMAIL_FROM || 'noreply@a1platform.com',
         to: email,
         subject,
-        text: message,
+        text: withTextLink(message),
       });
       console.log(`[EmailService] Sent follow notification to ${email}`);
     } catch (error) {
@@ -168,7 +179,7 @@ class EmailService {
         from: this.smtpConfig?.from || process.env.EMAIL_FROM || 'noreply@a1platform.com',
         to: email,
         subject,
-        text: message,
+        text: withTextLink(message),
       });
       console.log(`[EmailService] Sent comment notification to ${email}`);
     } catch (error) {

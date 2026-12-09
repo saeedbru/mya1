@@ -11,15 +11,23 @@ import {
   Alert,
   Grid,
   IconButton,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Chip,
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
   Send as SendIcon,
   Email as EmailIcon,
   SettingsRounded as SettingsRoundedIcon,
+  Sms as SmsIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
-import adminService from '../services/admin.service';
+import adminService, { AdminSmsLog } from '../services/admin.service';
 
 interface EmailLog {
   to: string;
@@ -53,6 +61,9 @@ const AdminEmailPage: React.FC = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [logs, setLogs] = useState<EmailLog[]>([]);
+  const [smsLogs, setSmsLogs] = useState<AdminSmsLog[]>([]);
+  const [smsLogsLoading, setSmsLogsLoading] = useState(false);
+  const [smsLogsError, setSmsLogsError] = useState('');
 
   const [smtpHost, setSmtpHost] = useState('');
   const [smtpPort, setSmtpPort] = useState('587');
@@ -81,6 +92,18 @@ const AdminEmailPage: React.FC = () => {
       }
     };
     loadSmtpConfig();
+    const loadSmsLogs = async () => {
+      setSmsLogsLoading(true);
+      setSmsLogsError('');
+      try {
+        setSmsLogs(await adminService.getSmsLogs());
+      } catch (err) {
+        setSmsLogsError(extractErrorMessage(err, 'بارگذاری تاریخچهٔ پیامک‌ها ناموفق بود'));
+      } finally {
+        setSmsLogsLoading(false);
+      }
+    };
+    loadSmsLogs();
   }, []);
 
   const handleSend = async () => {
@@ -142,6 +165,46 @@ const AdminEmailPage: React.FC = () => {
 
         {error && <Alert severity="error" sx={{ mb: { xs: 1.5, sm: 2 } }} onClose={() => setError('')}>{error}</Alert>}
         {success && <Alert severity="success" sx={{ mb: { xs: 1.5, sm: 2 } }} onClose={() => setSuccess('')}>{success}</Alert>}
+
+        <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+            <SmsIcon fontSize="small" color="action" />
+            <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' }, fontWeight: 600 }}>
+              پیامک‌های ارسالی
+            </Typography>
+          </Box>
+          {smsLogsError && <Alert severity="error" sx={{ mb: 2 }}>{smsLogsError}</Alert>}
+          {smsLogsLoading ? <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}><CircularProgress size={26} /></Box> : (
+            <TableContainer>
+              <Table size="small" aria-label="تاریخچه پیامک‌های ارسالی">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>گیرنده</TableCell>
+                    <TableCell>متن پیام</TableCell>
+                    <TableCell>زمان ارسال</TableCell>
+                    <TableCell>وضعیت</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {smsLogs.map((log) => (
+                    <TableRow key={log.id} hover>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{log.recipient}</TableCell>
+                      <TableCell sx={{ minWidth: 220, maxWidth: 420, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{log.message}</TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{new Date(log.created_at).toLocaleString()}</TableCell>
+                      <TableCell>
+                        <Chip size="small"
+                          color={log.status === 'success' ? 'success' : log.status === 'failed' ? 'error' : 'warning'}
+                          label={log.status === 'success' ? 'موفق' : log.status === 'failed' ? 'ناموفق' : 'شبیه‌سازی‌شده'} />
+                        {log.error && <Typography variant="caption" color="error" display="block" sx={{ mt: 0.5 }}>{log.error}</Typography>}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {smsLogs.length === 0 && <TableRow><TableCell colSpan={4} align="center">پیامکی برای نمایش ثبت نشده است.</TableCell></TableRow>}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </Paper>
 
         <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: { xs: 2, sm: 3 } }}>

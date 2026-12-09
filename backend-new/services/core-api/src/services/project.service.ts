@@ -50,6 +50,17 @@ class ProjectService {
       });
     }
 
+    if (typeof normalized.team === 'string') {
+      try {
+        normalized.team = JSON.parse(normalized.team);
+      } catch {
+        normalized.team = [];
+      }
+    }
+    if (!Array.isArray(normalized.team)) {
+      normalized.team = [];
+    }
+
     if (Array.isArray(normalized.team)) {
       normalized.team = normalized.team.map((member: any) => {
         if (!member || typeof member !== 'object') return member;
@@ -254,6 +265,31 @@ class ProjectService {
       likedBy,
     });
 
+    const creatorId = normalized.creator_id || normalized.creatorId;
+    const hasPrimaryOwner = Array.isArray(normalized.team) && normalized.team.some((member: any) => {
+      const role = String(member?.role || member?.displayRole || '').trim().toLowerCase();
+      return role === 'project owner' || role === 'owner';
+    });
+    if (creatorId && !hasPrimaryOwner) {
+      const creatorMember = normalized.team.find(
+        (member: any) => String(member?.userId || member?.id || '') === String(creatorId)
+      );
+      if (creatorMember) {
+        creatorMember.id = creatorMember.id || creatorMember.userId || creatorId;
+        creatorMember.role = 'Project Owner';
+        creatorMember.displayRole = 'Project Owner';
+      } else {
+        normalized.team.push({
+          id: creatorId,
+          role: 'Project Owner',
+          displayRole: 'Project Owner',
+          userId: creatorId,
+          category: 'team',
+          assignment: { targetUserId: creatorId, masking: 'public' },
+        });
+      }
+    }
+
     console.log('ProjectService.getById normalized', {
       projectId: normalized.id,
       schedule: normalized.schedule,
@@ -365,18 +401,34 @@ class ProjectService {
     });
 
     if (creatorId) {
-      const creatorAlreadyInTeam = dedupedTeam.some((m: any) => String(m.userId || '') === String(creatorId));
-      if (!creatorAlreadyInTeam) {
-        dedupedTeam.push({
-          role: 'Project Owner',
-          userId: creatorId,
-          category: 'team',
-          assignment: {
-            targetUserId: creatorId,
-            masking: 'public',
-            createdAt: new Date().toISOString(),
-          },
-        });
+      const hasPrimaryOwner = dedupedTeam.some((member: any) => {
+        const role = String(member?.role || member?.displayRole || '').trim().toLowerCase();
+        return role === 'project owner' || role === 'owner';
+      });
+
+      if (!hasPrimaryOwner) {
+        const creatorMember = dedupedTeam.find(
+          (member: any) => String(member?.userId || member?.id || '') === String(creatorId)
+        );
+
+        if (creatorMember) {
+          creatorMember.id = creatorMember.id || creatorMember.userId || creatorId;
+          creatorMember.role = 'Project Owner';
+          creatorMember.displayRole = 'Project Owner';
+        } else {
+          dedupedTeam.push({
+            id: creatorId,
+            role: 'Project Owner',
+            displayRole: 'Project Owner',
+            userId: creatorId,
+            category: 'team',
+            assignment: {
+              targetUserId: creatorId,
+              masking: 'public',
+              createdAt: new Date().toISOString(),
+            },
+          });
+        }
       }
     }
 
@@ -449,13 +501,6 @@ class ProjectService {
       project_domain: project.project_domain, 
       schedule: project.schedule,
       milestones: project.schedule?.milestones 
-    });
-
-    this.smartPostService.upsertEntityPost({
-      type: 'entity_created',
-      entityData: project
-    }).catch((err) => {
-      console.error('SmartPost create failed:', err);
     });
 
     await planService.incrementUsage(creatorId, 'project');

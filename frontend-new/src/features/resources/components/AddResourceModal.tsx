@@ -38,7 +38,7 @@ interface AddResourceModalProps {
   source?: string;
   activityId?: string;
   projectId?: string;
-  onSuccess?: () => void;
+  onSuccess?: (resource?: any) => void;
   hideModeToggle?: boolean;
 }
 

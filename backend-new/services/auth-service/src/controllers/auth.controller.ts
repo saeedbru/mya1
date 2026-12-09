@@ -110,7 +110,9 @@ class AuthController {
       const email = body.email ? String(body.email).trim().toLowerCase() : null;
       const phone = normalizePhone(body.phone);
       const password = body.password;
+      const type = body.type || 'individual';
       const name =
+        (type === 'legal' ? body.companyName : null) ||
         body.name ||
         [body.firstName, body.lastName].filter(Boolean).join(' ').trim() ||
         (email ? email.split('@')[0] : `user${Date.now().toString().slice(-6)}`);
@@ -118,8 +120,6 @@ class AuthController {
         body.username ||
         (email ? String(email.split('@')[0]).replace(/[^a-zA-Z0-9]/g, '').slice(0, 30) : `user${Date.now().toString().slice(-6)}`) ||
         `user${Date.now().toString().slice(-6)}`;
-      const type = body.type || 'individual';
-
       const db = getDatabase();
 
       if (!email && !phone) {
@@ -128,7 +128,7 @@ class AuthController {
       }
 
       const existingUser = await db.query(
-        'SELECT id FROM users WHERE email = $1 OR username = $2 OR phone = $3',
+        'SELECT id FROM users WHERE deleted_at IS NULL AND (LOWER(email) = LOWER($1) OR LOWER(username) = LOWER($2) OR phone = $3)',
         [email || null, username.toLowerCase(), phone || null]
       );
 
@@ -144,34 +144,75 @@ class AuthController {
       const code = generateNumericCode(6);
       const codeHash = hashCode(code, email || phone || '');
 
-      const result = await db.query(
-        `INSERT INTO users (email, username, password_hash, password_salt, name, type, role, status, phone, otp_code_hash, otp_expires_at, otp_attempts, otp_last_sent_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-         RETURNING id, email, username, name, role, type, two_factor_enabled, email_verified, status, created_at, updated_at`,
-        [email || null, username.toLowerCase(), hash, salt, name, type || 'individual', 'user', 'active', phone || null, codeHash, ttlFromNow(10), 0, new Date().toISOString()]
-      );
+      const client = await db.connect();
+      let result;
+      try {
+        await client.query('BEGIN');
+        result = await client.query(
+          `INSERT INTO users (email, username, password_hash, password_salt, name, type, role, status, phone, otp_code_hash, otp_expires_at, otp_attempts, otp_last_sent_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+           RETURNING id, email, username, name, role, type, two_factor_enabled, email_verified, status, created_at, updated_at`,
+          [email || null, username.toLowerCase(), hash, salt, name, type, 'user', 'active', phone || null, codeHash, ttlFromNow(10), 0, new Date().toISOString()]
+        );
+
+        if (type === 'legal') {
+          const organizationResult = await client.query(
+            `INSERT INTO organizations (name, legal_name, email, phone, type)
+             VALUES ($1, $1, $2, $3, 'company')
+             RETURNING id`,
+            [name, email, phone || null]
+          );
+          const organizationId = organizationResult.rows[0].id;
+          const creatorId = result.rows[0].id;
+
+          await client.query(
+            'UPDATE users SET organization_id = $1, is_legal_representative = true WHERE id = $2',
+            [organizationId, creatorId]
+          );
+          await client.query(
+            `INSERT INTO legal_users (user_id, organization_id, role, is_primary)
+             VALUES ($1, $2, 'representative', true)`,
+            [creatorId, organizationId]
+          );
+        }
+
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
 
       const user: User = result.rows[0];
 
       const locale = getRequestLocale(req);
 
-      if (email) {
-        await sendEmail(email, 'Your verification code / کد تأیید', '<p>Your verification code: <b>' + code + '</b> (valid 10 mins) / کد تأیید: <b>' + code + '</b> (۱۰ دقیقه اعتبار)</p>');
-        const welcomeText = i18nService.t('welcome_email_account_created', locale as any, { email, username });
-        await sendEmail(email, 'Welcome to A1 Platform', '<p>' + welcomeText.replace(/\n/g, '<br>') + '</p>').catch(console.error);
-      }
-      if (phone) {
-        await sendSms(phone, 'کد تایید شما: ' + code + ' (معتبر ۱۰ دقیقه)').catch(console.error);
-        const welcomeText = i18nService.t('welcome_sms_account_created', (phone && (phone.startsWith('+98') || phone.startsWith('98'))) ? 'fa' : locale as any, { phone, username });
-        await sendSms(phone, welcomeText).catch(console.error);
-      }
-
+      // Return the registration result without waiting for external email/SMS
+      // providers. The gateway has a 5 second timeout for auth-service, and a
+      // slow provider must not turn a successfully-created account into a 503.
       res.json({
         ok: true,
         id: user.id,
         username: user.username,
         delivery: { email: !!email, phone: !!phone }
       });
+
+      if (email) {
+        const welcomeText = i18nService.t('welcome_email_account_created', locale as any, { email, username });
+        void sendEmail(email, 'Your verification code / کد تأیید', '<p>Your verification code: <b>' + code + '</b> (valid 10 mins) / کد تأیید: <b>' + code + '</b> (۱۰ دقیقه اعتبار)</p>')
+          .catch((error) => console.error('[register] Verification email failed:', error));
+        void sendEmail(email, 'Welcome to A1 Platform', '<p>' + welcomeText.replace(/\n/g, '<br>') + '</p>')
+          .catch((error) => console.error('[register] Welcome email failed:', error));
+      }
+      if (phone) {
+        const welcomeText = i18nService.t('welcome_sms_account_created', (phone && (phone.startsWith('+98') || phone.startsWith('98'))) ? 'fa' : locale as any, { phone, username });
+        // Pattern providers expect the OTP variable value, not the full SMS body.
+        void sendSms(phone, code)
+          .catch((error) => console.error('[register] Verification SMS failed:', error));
+        void sendSms(phone, welcomeText)
+          .catch((error) => console.error('[register] Welcome SMS failed:', error));
+      }
     } catch (error) {
       next(error);
     }
@@ -1138,16 +1179,16 @@ class AuthController {
 
       // Check if user already exists
       const existingUser = await db.query(
-        'SELECT id FROM users WHERE email = $1 OR username = $2 OR phone = $3',
-        [normalizedEmail, normalizedUsername, normalizedPhone]
+        'SELECT id, email, username, phone FROM users WHERE deleted_at IS NULL AND (LOWER(email) = LOWER($1) OR LOWER(username) = LOWER($2) OR phone = $3)',
+        [normalizedEmail, baseUsername, normalizedPhone]
       );
 
       if (existingUser.rows.length > 0) {
-        if (existingUser.rows[0].email === normalizedEmail) {
+        if (normalizedEmail && String(existingUser.rows[0].email || '').toLowerCase() === normalizedEmail) {
           res.status(409).json({ error: 'email_already_exists', message: 'Email already exists' });
-        } else if (existingUser.rows[0].username === normalizedUsername) {
+        } else if (baseUsername && String(existingUser.rows[0].username || '').toLowerCase() === baseUsername) {
           res.status(409).json({ error: 'username_already_exists', message: 'Username already exists' });
-        } else if (existingUser.rows[0].phone === normalizedPhone) {
+        } else if (normalizedPhone && existingUser.rows[0].phone === normalizedPhone) {
           res.status(409).json({ error: 'phone_already_exists', message: 'Phone already exists' });
         } else {
           res.status(409).json({ error: 'USER_EXISTS', message: 'User already exists' });
@@ -1314,7 +1355,7 @@ class AuthController {
 
       const db = getDatabase();
       const existingUser = await db.query(
-        'SELECT id FROM users WHERE email = $1 OR username = $2 OR phone = $3',
+        'SELECT id FROM users WHERE deleted_at IS NULL AND (LOWER(email) = LOWER($1) OR LOWER(username) = LOWER($2) OR phone = $3)',
         [normalizedEmail || null, normalizedUsername, normalizedPhone || null]
       );
 
@@ -2017,8 +2058,25 @@ class AuthController {
         res.status(400).json({ error: 'BAD_REQUEST', message: 'to and text are required' });
         return;
       }
-      const result = await sendSms(to, text);
+      // A test send should use exactly the text entered in the admin form.
+      const result = await sendSms(to, text, { appendWebsiteUrl: false });
       res.json({ success: true, ...result });
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('API Error:')) {
+        res.status(502).json({ error: 'SMS_PROVIDER_ERROR', message: error.message });
+        return;
+      }
+      next(error);
+    }
+  }
+
+  async getAdminSmsLogs(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const db = getDatabase();
+      const result = await db.query(
+        'SELECT id, recipient, message, status, error, created_at FROM sms_logs ORDER BY created_at DESC LIMIT 200'
+      );
+      res.json(result.rows);
     } catch (error) {
       next(error);
     }
@@ -2052,7 +2110,7 @@ class AuthController {
         res.status(403).json({ error: 'FORBIDDEN', message: 'Admin access required' });
         return;
       }
-      const { provider, api_key, api_secret, from_number, sender_id, enabled } = req.body || {};
+      const { provider, api_key, api_secret, from_number, sender_id, pattern_code, enabled } = req.body || {};
       if (!provider || !api_key) {
         res.status(400).json({ error: 'BAD_REQUEST', message: 'provider and api_key are required' });
         return;
@@ -2060,7 +2118,7 @@ class AuthController {
       const db = getDatabase();
       await db.query(
         `INSERT INTO system_settings (key, value) VALUES ('sms_config', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = $1::jsonb, updated_at = NOW()`,
-        [JSON.stringify({ provider, api_key, api_secret, from_number, sender_id, enabled: enabled ?? true })]
+        [JSON.stringify({ provider, api_key, api_secret, from_number, sender_id, pattern_code, enabled: enabled ?? true })]
       );
       await reloadSmsConfig();
       res.json({ success: true });

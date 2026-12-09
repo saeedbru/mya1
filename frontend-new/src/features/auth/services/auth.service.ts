@@ -2,6 +2,11 @@ import { apiClient } from '@/utils/api';
 
 const getErrorMessage = (error: any, fallback = 'An error occurred'): string => {
   const data = error?.response?.data;
+  if (Array.isArray(data?.errors) && data.errors.length > 0) {
+    return data.errors
+      .map((item: any) => [item.field, item.message].filter(Boolean).join(': '))
+      .join(' / ');
+  }
   if (data?.message) return String(data.message);
   if (data?.error && typeof data.error === 'string' && data.error !== 'VALIDATION_ERROR') {
     return data.error;
@@ -84,23 +89,29 @@ function normalizeAuthResponse(data: any): any {
 
 function toRegisterPayload(data: RegisterData) {
   const emailPrefix = data.email ? data.email.split('@')[0] : undefined;
+  const safeGeneratedName = `user${Date.now().toString().slice(-6)}`;
+  const generatedUsername = emailPrefix?.replace(/[^a-zA-Z0-9]/g, '').slice(0, 30);
   const name =
     data.name ||
     (data.type === 'legal'
-      ? data.companyName || emailPrefix
-      : [data.firstName, data.lastName].filter(Boolean).join(' ').trim() || emailPrefix);
+      ? data.companyName || (emailPrefix && emailPrefix.length >= 2 ? emailPrefix : safeGeneratedName)
+      : [data.firstName, data.lastName].filter(Boolean).join(' ').trim() ||
+        (emailPrefix && emailPrefix.length >= 2 ? emailPrefix : safeGeneratedName));
 
   const username =
     data.username ||
-    (emailPrefix ? emailPrefix.replace(/[^a-zA-Z0-9]/g, '').slice(0, 30) : undefined) ||
-    `user${Date.now().toString().slice(-6)}`;
+    (generatedUsername && generatedUsername.length >= 3 ? generatedUsername : undefined) ||
+    safeGeneratedName;
 
   return {
-    email: data.email,
-    phone: data.phone,
+    // Joi rejects empty strings for optional fields, so omit whichever
+    // contact method the user left blank.
+    email: data.email?.trim() || undefined,
+    phone: data.phone?.trim() || undefined,
     password: data.password,
     username,
     name,
+    companyName: data.type === 'legal' ? data.companyName?.trim() || name : undefined,
     type: data.type || 'individual',
   };
 }
@@ -109,8 +120,10 @@ class AuthService {
   async login(data: LoginData): Promise<LoginResponse> {
     try {
       const response = await apiClient.post<LoginResponse>('/auth/login', {
-        email: data.email,
-        phone: data.phone,
+        // The auth-service login schema accepts `user` or `email`; `phone`
+        // is not part of that schema. Send either identifier through `user`.
+        user: data.phone || data.email,
+        email: data.email || undefined,
         password: data.password,
         rememberMe: data.rememberMe,
         captchaId: data.captchaId,
@@ -294,7 +307,11 @@ class AuthService {
   }
 
   async verifyOTP(data: { phone?: string; email?: string; code: string }): Promise<any> {
-    const response = await apiClient.post('/auth/otp/verify', data);
+    // The auth-service OTP endpoint looks up accounts by the `user` field.
+    const response = await apiClient.post('/auth/otp/verify', {
+      user: data.email || data.phone,
+      code: data.code,
+    });
     return response.data;
   }
 

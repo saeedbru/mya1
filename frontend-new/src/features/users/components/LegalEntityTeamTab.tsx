@@ -66,6 +66,11 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
   const [newMemberEmail, setNewMemberEmail] = useState('');
   const [newMemberRole, setNewMemberRole] = useState('');
   const [newMemberCustomRole, setNewMemberCustomRole] = useState('');
+  const canAddMember = Boolean(
+    newMemberEmail.trim() &&
+    newMemberRole &&
+    (newMemberRole !== 'other' || newMemberCustomRole.trim()),
+  );
   const [deleteTarget, setDeleteTarget] = useState<LegalEntityTeamMember | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -433,7 +438,7 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
             <Button onClick={() => setShowAddDialog(false)} disabled={saving}>
               {t('cancel') || 'Cancel'}
             </Button>
-            <Button onClick={handleAddMember} variant="contained" disabled={saving}>
+            <Button onClick={handleAddMember} variant="contained" disabled={saving || !canAddMember}>
               {saving ? t('addingEllipsis') || 'Adding...' : t('add') || 'AddRounded'}
             </Button>
           </>

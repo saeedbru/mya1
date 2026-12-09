@@ -741,6 +741,14 @@ useEffect(() => {
       }
       setShowAddActivity(false);
       if (id) loadActivities(id);
+      navigate('/posts/create', {
+        state: {
+          entityId: createdId,
+          entityType: 'activity',
+          entityName: created.title || data.title.trim(),
+          returnTo: id ? `/projects/${id}` : '/activities',
+        },
+      });
     } catch (err: unknown) {
       const error = err as Record<string, unknown> | undefined;
       setError((error?.message as string | undefined) || 'Failed to add activity');
@@ -3571,7 +3579,16 @@ useEffect(() => {
               <Button onClick={() => setShowAddTeamMember(false)} disabled={savingTeam}>
                 {t('cancel') || 'Cancel'}
               </Button>
-              <Button onClick={handleAddTeamMember} variant="contained" disabled={savingTeam}>
+              <Button
+                onClick={handleAddTeamMember}
+                variant="contained"
+                disabled={
+                  savingTeam ||
+                  !newTeamSelectedUser ||
+                  !newTeamRole.trim() ||
+                  (newTeamRole.trim() === 'other' && !newTeamCustomRole.trim())
+                }
+              >
                 {savingTeam ? t('addingEllipsis') || 'Adding...' : t('add') || 'AddRounded'}
               </Button>
             </DialogActions>
@@ -3664,8 +3681,18 @@ useEffect(() => {
             onClose={() => setIsAddResourceModalOpen(false)}
             source={addResourceSource}
             projectId={id}
-            onSuccess={() => {
+            onSuccess={(resource) => {
               if (id) loadProjectResources(id);
+              if (resource?.id) {
+                navigate('/posts/create', {
+                  state: {
+                    entityId: resource.id,
+                    entityType: 'resource',
+                    entityName: resource.title || resource.servicename || '',
+                    returnTo: `/projects/${id}`,
+                  },
+                });
+              }
             }}
           />
 

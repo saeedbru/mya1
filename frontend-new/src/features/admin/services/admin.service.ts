@@ -93,6 +93,15 @@ export interface GuestSessionsResponse {
   };
 }
 
+export interface AdminSmsLog {
+  id: number;
+  recipient: string;
+  message: string;
+  status: 'success' | 'failed' | 'simulated';
+  error?: string | null;
+  created_at: string;
+}
+
 class AdminService {
   async getDashboardStats(): Promise<DashboardStats> {
     const response = await apiClient.get('/api/v1/admin/stats');
@@ -181,6 +190,11 @@ class AdminService {
 
   async sendSms(data: { to: string; text: string }): Promise<any> {
     const response = await apiClient.post('/api/v1/admin/sms/send', data);
+    return response.data;
+  }
+
+  async getSmsLogs(): Promise<AdminSmsLog[]> {
+    const response = await apiClient.get('/api/v1/admin/sms/logs');
     return response.data;
   }
 

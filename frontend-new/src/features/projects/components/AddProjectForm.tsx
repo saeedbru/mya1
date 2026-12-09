@@ -23,7 +23,6 @@ import { CreateProjectData } from '../types/project.types';
 import { projectDomains } from '../../../constants/projectDomains';
 import { getTranslatedDomainLabel, getTranslatedGroupLabel, getCurrentLanguage, tUI } from '../../../constants/projectDomainTranslations';
 import { useTranslation } from 'react-i18next';
-import { getStoredUser } from '../utils/authStorage';
 import { getMilestoneTemplatesForDomain } from '../../../constants/milestoneTemplates';
 import DateInputL10n from './DateInputL10n';
 
@@ -76,7 +75,6 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
   error,
   success,
   defaultValues,
-  onError,
 }) => {
   const [ownerSelectedUser, setOwnerSelectedUser] = useState<any>(null);
   const [allUsers, setAllUsers] = useState<any[]>([]);
@@ -116,24 +114,6 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
           const payload = await response.json();
           const users = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
           setAllUsers(users);
-
-          const currentUser = getStoredUser();
-          if (currentUser?.id || currentUser?._id) {
-            const userId = String(currentUser.id || currentUser._id);
-            const matched = users.find(
-              (u: any) => String(u.id || u._id) === userId
-            );
-            if (matched) {
-              setOwnerSelectedUser(matched);
-            } else if (currentUser.username || currentUser.email || currentUser.name) {
-              setOwnerSelectedUser({
-                id: userId,
-                username: currentUser.username,
-                email: currentUser.email,
-                name: currentUser.name,
-              });
-            }
-          }
         }
       } catch (error) {
         console.error('Failed to fetch users:', error);
@@ -172,12 +152,6 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
   };
 
   const handleSubmitWrapper = async (data: CreateProjectData) => {
-    if (!ownerSelectedUser) {
-      const msg = t('pickOwnerOrRegister') || 'لطفاً مالک پروژه را از لیست انتخاب کنید یا کاربر جدید ثبت نام کنید.';
-      onError?.(msg);
-      return;
-    }
-
     const team = ownerSelectedUser
       ? [
           {

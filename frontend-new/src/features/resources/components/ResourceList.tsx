@@ -615,6 +615,17 @@ const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) =>
           open={isAddModalOpen}
           onClose={() => setIsAddModalOpen(false)}
           hideModeToggle
+          onSuccess={(resource) => {
+            if (!resource?.id) return;
+            navigate('/posts/create', {
+              state: {
+                entityId: resource.id,
+                entityType: 'resource',
+                entityName: resource.title || resource.servicename || '',
+                returnTo: '/resources',
+              },
+            });
+          }}
         />
 
         <ConfirmDeleteDialog

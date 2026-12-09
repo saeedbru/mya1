@@ -8,7 +8,7 @@ import { CreateResourceData } from '../types/resource.types';
 import resourceService from '../services/resource.service';
 import { apiFetch } from '../../../utils/api';
 
-export const useCreateResource = (source?: string, activityId?: string, isOpen?: boolean, projectId?: string, onSuccess?: () => void) => {
+export const useCreateResource = (source?: string, activityId?: string, isOpen?: boolean, projectId?: string, onSuccess?: (resource: any) => void) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
@@ -174,7 +174,7 @@ export const useCreateResource = (source?: string, activityId?: string, isOpen?:
       setSuccess(t('resource_added_success'));
 
       if (onSuccess) {
-        onSuccess();
+        onSuccess(newResource);
       } else {
         setTimeout(() => {
           navigate('/resources');

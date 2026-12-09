@@ -793,7 +793,7 @@ class PostController {
         const result = await this.db.query(query, params);
         const totalResult = await this.db.query(`SELECT COUNT(*) FROM posts p ${whereClause}`, whereParams);
       const total = parseInt(totalResult.rows[0].count, 10);
-      const data = result.rows.map((row: any) => this.mapPostRow(row));
+      const data = await Promise.all(result.rows.map((row: any) => this.mapPostWithPermissions(row, viewer)));
       res.json({ data, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
     } catch (error) {
       next(error);
@@ -866,6 +866,15 @@ class PostController {
     };
   }
 
+  private async mapPostWithPermissions(row: any, user: any): Promise<any> {
+    const post = this.mapPostRow(row);
+    const [canEdit, canDelete] = await Promise.all([
+      PermissionService.canEditPost(user, post),
+      PermissionService.canDeletePost(user, post),
+    ]);
+    return { ...post, canEdit, canDelete };
+  }
+
   private resolvePostAuthor(author: any, userId?: string): any {
     if (!author || typeof author !== 'object') {
       return author ? { ...author } : undefined;
@@ -897,8 +906,8 @@ class PostController {
       const mediaUrls = Array.isArray(body.media_urls) ? body.media_urls : mediaFiles;
 
 const result = await this.db.query(
-      `INSERT INTO posts (user_id, content, media_urls, tags, visibility, allow_comments, pinned, status, metadata, likes_count, comments_count, shares_count)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12)
+      `INSERT INTO posts (user_id, content, media_urls, tags, visibility, allow_comments, pinned, status, approval_status, approved_by, approved_at, metadata, entity_id, entity_type, entity_data, content_fa, content_en, likes_count, comments_count, shares_count)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'approved', $9, NOW(), $10::jsonb, $11, $12, $13::jsonb, $14, $15, $16, $17, $18)
        RETURNING *`,
          [
             userId,
@@ -909,7 +918,13 @@ const result = await this.db.query(
             body.allow_comments !== false,
             !!body.pinned,
             'active',
+            userId,
             JSON.stringify(body.metadata || {}),
+            body.entity_id || null,
+            body.entity_type || null,
+            JSON.stringify(body.entity_id && body.entity_type ? await this.fetchEntityData(body.entity_id, body.entity_type) || {} : {}),
+            typeof body.content_fa === 'string' ? body.content_fa : content,
+            typeof body.content_en === 'string' ? body.content_en : content,
             body.likes || 0,
             body.comments || 0,
             body.shares || 0
@@ -1026,7 +1041,7 @@ const result = await this.db.query(
       const params: any[] = [];
       let idx = 1;
 
-      const allowed = ['content', 'content_fa', 'content_en', 'tags', 'visibility', 'allow_comments', 'pinned', 'privacy_level', 'entity_id', 'entity_type', 'project_id', 'project_name', 'activity_id', 'activity_name'];
+      const allowed = ['content', 'content_fa', 'content_en', 'tags', 'visibility', 'allow_comments', 'pinned', 'status', 'privacy_level', 'entity_id', 'entity_type', 'project_id', 'project_name', 'activity_id', 'activity_name'];
       for (const field of allowed) {
         if (field in body) {
           const val = body[field];
@@ -1151,7 +1166,8 @@ const result = await this.db.query(
 
    async getFeed(req: Request, res: Response, next: NextFunction): Promise<void> {
      try {
-       const userId = (req as any).user?.userId;
+       const viewer = (req as any).user || null;
+       const userId = viewer?.userId;
        const page = Math.max(1, parseInt(req.query.page as string || '1', 10) || 1);
        const limit = Math.max(1, parseInt(req.query.limit as string || '20', 10) || 20);
 
@@ -1195,7 +1211,7 @@ const result = await this.db.query(
          const totalResult = await this.db.query(`SELECT COUNT(*) FROM posts p ${whereClause}`, params.slice(0, -2));
        const total = parseInt(totalResult.rows[0].count, 10);
 
-       const data = result.rows.map((row: any) => this.mapPostRow(row));
+       const data = await Promise.all(result.rows.map((row: any) => this.mapPostWithPermissions(row, viewer)));
        res.json({
          data,
          pagination: { page, limit, total, totalPages: Math.ceil(total / limit) }
@@ -1379,7 +1395,8 @@ const result = await this.db.query(
 
   async getMyPosts(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const viewer = (req as any).user || null;
+      const userId = viewer?.userId;
       if (!userId) {
         res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
         return;
@@ -1427,7 +1444,7 @@ const result = await this.db.query(
       );
 
       const total = parseInt(totalResult.rows[0].count, 10);
-      const data = result.rows.map((row: any) => this.mapPostRow(row));
+      const data = await Promise.all(result.rows.map((row: any) => this.mapPostWithPermissions(row, viewer)));
       res.json({ data, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
     } catch (error) {
       next(error);

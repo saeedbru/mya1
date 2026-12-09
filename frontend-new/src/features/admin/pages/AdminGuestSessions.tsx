@@ -86,6 +86,12 @@ const AdminGuestSessions: React.FC = () => {
     return t('device_desktop') || 'دسکتاپ';
   };
 
+  const getDeviceIcon = (userAgent?: string) => {
+    if (userAgent?.includes('Tablet')) return <TabletIcon fontSize="small" />;
+    if (userAgent?.includes('Mobile')) return <MobileIcon fontSize="small" />;
+    return <DesktopIcon fontSize="small" />;
+  };
+
   const getBrowserInfo = (userAgent?: string) => {
     if (!userAgent) return t('unknown') || 'ناشناس';
     if (userAgent.includes('Chrome') && !userAgent.includes('Edg')) return t('browser_chrome') || 'کروم';

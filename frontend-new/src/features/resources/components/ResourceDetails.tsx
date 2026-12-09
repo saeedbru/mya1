@@ -3170,7 +3170,16 @@ useEffect(() => {
                <Button onClick={() => setShowAddUserDialog(false)} disabled={savingUser}>
                   {t('cancel')}
                </Button>
-               <Button onClick={handleAddUser} variant="contained" disabled={savingUser}>
+               <Button
+                 onClick={handleAddUser}
+                 variant="contained"
+                 disabled={
+                   savingUser ||
+                   !selectedUserForAdd ||
+                   !newUserRole.trim() ||
+                   (newUserRole.trim() === 'other' && !newUserCustomRole.trim())
+                 }
+               >
                   {savingUser ? t('addingEllipsis') : t('add')}
                </Button>
              </DialogActions>

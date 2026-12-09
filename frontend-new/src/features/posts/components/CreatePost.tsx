@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
@@ -12,7 +12,6 @@ import {
   Paper,
   IconButton,
   Chip,
-  Grid,
   CircularProgress,
   Alert,
   Dialog,
@@ -20,9 +19,13 @@ import {
   DialogContent,
   DialogActions,
   ImageList,
-  ImageListItem, } from '@mui/material';
+  ImageListItem,
+  InputAdornment,
+  useMediaQuery,
+  useTheme,
+} from '@mui/material';
 import {
-  AddPhotoAlternate as AddPhotoIcon,
+  CloudUploadOutlined as CloudUploadIcon,
   Send as SendIcon,
   CloseRounded as CloseRoundedIcon,
   Tag as TagIcon,
@@ -46,14 +49,20 @@ interface CreatePostProps {
   onClose?: () => void;
   onPostCreated?: (post: Post) => void;
   defaultContent?: string;
+  entityId?: string;
+  entityType?: 'project' | 'activity' | 'resource';
 }
 
-const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCreated, defaultContent }) => {
+const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCreated, defaultContent, entityId, entityType }) => {
   const _navigate = useNavigate();
+  const location = useLocation();
+  const routeState = location.state as { defaultContent?: string; entityName?: string; entityId?: string; entityType?: 'project' | 'activity' | 'resource'; returnTo?: string } | null;
+  const postEntityId = entityId ?? routeState?.entityId;
+  const postEntityType = entityType ?? routeState?.entityType;
   const { user } = useAuth();
   const { profile } = useUserStore();
-  const { addPost, _setLoading, _setError } = usePostStore();
-  const [internalOpen, setInternalOpen] = useState(false);
+  const { addPost } = usePostStore();
+  const [internalOpen, setInternalOpen] = useState(location.pathname === '/posts/create');
   const [images, setImages] = useState<File[]>([]);
   const [videos, setVideos] = useState<File[]>([]);
   const [imageUrls, setImageUrls] = useState<string[]>([]);
@@ -63,6 +72,19 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
   const [isLoading, setIsLoading] = useState(false);
   const [error, setErrorState] = useState('');
   const { t, i18n } = useTranslation();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+
+  const entityMessageKey = postEntityType ? `create_entity_post_${postEntityType}` : '';
+  const defaultContentFa = routeState?.entityName && entityMessageKey
+    ? t(`${entityMessageKey}_fa`, { name: routeState.entityName })
+    : defaultContent ?? routeState?.defaultContent;
+  const defaultContentEn = routeState?.entityName && entityMessageKey
+    ? t(`${entityMessageKey}_en`, { name: routeState.entityName })
+    : defaultContent ?? routeState?.defaultContent;
+  const postDefaultContent = i18n.language.toLowerCase().startsWith('fa')
+    ? defaultContentFa
+    : defaultContentEn;
 
   const isControlled = typeof open === 'boolean';
   const dialogOpen = isControlled ? open : internalOpen;
@@ -74,14 +96,22 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
     formState: { errors },
   } = useForm<any>({
     resolver: yupResolver(createPostSchema) as any,
-    defaultValues: { content: defaultContent || '' },
+    defaultValues: {
+      content: postDefaultContent || '',
+      content_fa: defaultContentFa || postDefaultContent || '',
+      content_en: defaultContentEn || postDefaultContent || '',
+    },
   });
 
   useEffect(() => {
-    if (dialogOpen && defaultContent) {
-      reset({ content: defaultContent, content_fa: defaultContent, content_en: defaultContent });
+    if (dialogOpen && (defaultContentFa || defaultContentEn)) {
+      reset({
+        content: postDefaultContent || '',
+        content_fa: defaultContentFa || '',
+        content_en: defaultContentEn || '',
+      });
     }
-  }, [dialogOpen, defaultContent, reset]);
+  }, [dialogOpen, postDefaultContent, defaultContentFa, defaultContentEn, reset]);
 
   const handleOpen = () => {
     if (isControlled && onOpen) {
@@ -103,6 +133,9 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
     setVideoUrls([]);
     setTags([]);
     setErrorState('');
+    if (location.pathname === '/posts/create') {
+      _navigate(routeState?.returnTo || '/posts');
+    }
   };
 
   const handleMediaUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -144,15 +177,18 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
 
   const handleRemoveImage = (index: number) => {
     setImages(images.filter((_, i) => i !== index));
+    setImageUrls(imageUrls.filter((_, i) => i !== index));
   };
 
   const handleRemoveVideo = (index: number) => {
     setVideos(videos.filter((_, i) => i !== index));
+    setVideoUrls(videoUrls.filter((_, i) => i !== index));
   };
 
   const handleAddTag = () => {
-    if (tagInput.trim() && !tags.includes(tagInput.trim())) {
-      setTags([...tags, tagInput.trim()]);
+    const normalizedTag = tagInput.trim().replace(/^#/, '');
+    if (normalizedTag && !tags.some((tag) => tag.toLocaleLowerCase() === normalizedTag.toLocaleLowerCase())) {
+      setTags([...tags, normalizedTag]);
       setTagInput('');
     }
   };
@@ -177,6 +213,7 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
         videos: uploadedVideos,
         media_urls: [...mediaUrls, ...uploadedVideos],
         tags,
+        ...(postEntityId && postEntityType ? { entity_id: postEntityId, entity_type: postEntityType } : {}),
       };
 
       const newPost = await postService.createPost(postData);
@@ -223,8 +260,8 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
         </Paper>
       )}
 
-      <Dialog open={dialogOpen} onClose={handleClose} maxWidth="md" fullWidth>
-        <DialogTitle>
+      <Dialog open={dialogOpen} onClose={handleClose} maxWidth="md" fullWidth fullScreen={isMobile}>
+        <DialogTitle sx={{ px: { xs: 2, sm: 3 }, py: { xs: 2, sm: 2.5 }, pr: 7 }}>
           {t('create_post_title')}
           <IconButton
             onClick={handleClose}
@@ -233,14 +270,14 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
             <CloseRoundedIcon />
           </IconButton>
         </DialogTitle>
-        <DialogContent>
+        <DialogContent sx={{ px: { xs: 2, sm: 3 }, py: { xs: 2, sm: 2.5 } }}>
           {error && (
             <Alert severity="error" sx={{ mb: 2 }}>
               {error}
             </Alert>
           )}
 
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2.5, minWidth: 0 }}>
             <UserAvatar user={{
               name: `${(profile || user)?.firstName || ''} ${(profile || user)?.lastName || ''}`.trim() || (profile || user)?.name,
               username: (profile || user)?.username,
@@ -249,7 +286,7 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
               id: (profile || user)?.id,
               email: (profile || user)?.email,
             }} size={40} />
-            <Typography variant="subtitle2">
+            <Typography variant="subtitle2" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
               {t('create_post_posting_as')} {(profile || user)?.firstName} {(profile || user)?.lastName}
             </Typography>
           </Box>
@@ -257,7 +294,7 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
           <TextField
             fullWidth
             multiline
-            rows={4}
+            rows={isMobile ? 5 : 4}
             placeholder={t('create_post_whats_on_your_mind')}
             {...register('content')}
             error={!!errors.content}
@@ -265,7 +302,7 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
             sx={{ mb: 2 }}
           />
 
-          <Box sx={{ mb: 2, display: 'flex', gap: 1 }}>
+          <Box sx={{ mb: 3, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
             <TextField
               fullWidth
               multiline
@@ -292,28 +329,29 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
             />
           </Box>
 
-          <Grid container spacing={2} sx={{ mb: 2 }}>
-            <Grid item xs={12} sm={4}>
+          <Box sx={{ mb: 2.5, p: { xs: 1.5, sm: 2 }, border: '1px solid', borderColor: 'divider', borderRadius: 2, bgcolor: 'action.hover' }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'center' }, gap: 1.5, flexDirection: { xs: 'column', sm: 'row' } }}>
+              <Box>
+                <Typography variant="subtitle2">{t('create_post_upload_media')}</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {i18n.language.toLowerCase().startsWith('fa') ? 'تصویر یا ویدیو انتخاب کنید' : 'Choose images or videos'}
+                </Typography>
+              </Box>
               <Button
                 variant="outlined"
                 component="label"
-                fullWidth
-                startIcon={<AddPhotoIcon />}
+                fullWidth={isMobile}
+                startIcon={<CloudUploadIcon />}
+                sx={{ minHeight: 44, px: 2, whiteSpace: 'nowrap', bgcolor: 'background.paper' }}
               >
                 {t('create_post_upload_media')}
-                <input
-                  type="file"
-                  accept="image/*,video/*"
-                  multiple
-                  hidden
-                  onChange={handleMediaUpload}
-                />
+                <input type="file" accept="image/*,video/*" multiple hidden onChange={handleMediaUpload} />
               </Button>
-            </Grid>
-          </Grid>
+            </Box>
+          </Box>
 
           {images.length > 0 && (
-            <ImageList sx={{ mb: 2 }} cols={3} rowHeight={140}>
+            <ImageList sx={{ mb: 2 }} cols={isMobile ? 2 : 3} rowHeight={isMobile ? 120 : 140}>
               {images.map((image, index) => (
                 <ImageListItem key={index}>
                   <img
@@ -345,22 +383,39 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
             </Box>
           )}
 
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-            <TagIcon fontSize="small" />
-            <TextField
-              size="small"
-              placeholder={t('create_post_add_tags')}
-              value={tagInput}
-              onChange={(e) => setTagInput(e.target.value)}
-              onKeyPress={(e) => e.key === 'Enter' && handleAddTag()}
-            />
-            <Button size="small" onClick={handleAddTag}>
-              {t('add')}
-            </Button>
+          <Box sx={{ mb: 1.5 }}>
+            <Typography variant="subtitle2" sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 0.75 }}>
+              <TagIcon fontSize="small" /> {t('create_post_add_tags')}
+            </Typography>
+            <Box sx={{ display: 'flex', alignItems: 'stretch', gap: 1 }}>
+              <TextField
+                fullWidth
+                size="small"
+                placeholder={t('create_post_add_tags')}
+                value={tagInput}
+                onChange={(e) => setTagInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddTag();
+                  }
+                }}
+                InputProps={{ startAdornment: <InputAdornment position="start">#</InputAdornment> }}
+              />
+              <Button
+                variant="outlined"
+                onClick={handleAddTag}
+                disabled={!tagInput.trim()}
+                sx={{ minWidth: { xs: 48, sm: 88 }, px: { xs: 1, sm: 2 }, flexShrink: 0 }}
+                aria-label={t('addTag')}
+              >
+                {t('add')}
+              </Button>
+            </Box>
           </Box>
 
           {tags.length > 0 && (
-            <Box sx={{ mb: 2, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+            <Box sx={{ mb: 2.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
               {tags.map((tag) => (
                 <Chip
                   key={tag}
@@ -372,7 +427,7 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
             </Box>
           )}
         </DialogContent>
-        <DialogActions>
+        <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: { xs: 1.5, sm: 2 }, flexDirection: { xs: 'column-reverse', sm: 'row' }, alignItems: 'stretch', gap: 1 }}>
           <Button onClick={handleClose} disabled={isLoading}>
             {t('create_post_cancel')}
           </Button>
@@ -380,6 +435,7 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
             onClick={handleSubmit(onSubmit)}
             variant="contained"
             disabled={isLoading}
+            fullWidth={isMobile}
           >
             {isLoading ? <CircularProgress size={24} /> : t('create_post_post')}
           </Button>

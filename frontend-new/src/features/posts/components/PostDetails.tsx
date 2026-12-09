@@ -314,7 +314,7 @@ const PostDetails: React.FC = () => {
   };
 
   const handleEditClick = () => {
-    if (!post || !id) return;
+    if (!post || !id || !canEdit) return;
     navigate(`/posts/${id}/edit`);
     handleMenuClose();
   };
@@ -463,7 +463,7 @@ const PostDetails: React.FC = () => {
                 </Box>
               </Box>
               <Box>
-                {canManagePost() && !post.entityId && !post.entityType && (
+                {canManagePost() && (
                   <IconButton onClick={handleMenuClick}>
                     <MoreVertIcon />
                   </IconButton>
@@ -709,17 +709,17 @@ const PostDetails: React.FC = () => {
         </Card>
 
         <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={handleMenuClose}>
-          {!post.entityId && !post.entityType && (
-            <>
+          {canEdit && (
               <MenuItem onClick={handleEditClick}>
                 <EditRoundedIcon fontSize="small" sx={{ mr: 1 }} />
                 {t('post_card_edit')}
               </MenuItem>
+          )}
+          {canDelete && (
               <MenuItem onClick={() => setDeleteOpen(true)} sx={{ color: 'error.main' }}>
                 <DeleteRoundedIcon fontSize="small" sx={{ mr: 1 }} />
                 {t('post_card_delete')}
               </MenuItem>
-            </>
           )}
         </Menu>
 

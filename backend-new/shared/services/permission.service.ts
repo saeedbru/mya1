@@ -91,6 +91,9 @@ class PermissionService {
     const userId = user?.userId || user?.id || null;
     const userEmail = user?.email || null;
 
+    const coordinatorId = activity?.coordinator_id || activity?.coordinatorId || activity?.coordinator?.id;
+    if (userId && coordinatorId && String(userId) === String(coordinatorId)) return true;
+
     const assignments = Array.isArray(activity?.assignments) ? activity.assignments : [];
     return assignments.some((assignment: any) => {
       const assignmentUserId = String(assignment.targetUserId || assignment.user_id || '');
@@ -539,7 +542,27 @@ class PermissionService {
     if (!tableName) return null;
 
     const result = await db.query(`SELECT * FROM ${tableName} WHERE id = $1 AND deleted_at IS NULL LIMIT 1`, [entityId]);
-    return result.rows?.[0] || null;
+    const entity = result.rows?.[0];
+    if (!entity) return null;
+
+    if (entityType === 'activity') {
+      let metadata = entity.metadata;
+      if (typeof metadata === 'string') {
+        try {
+          metadata = JSON.parse(metadata);
+        } catch {
+          metadata = {};
+        }
+      }
+      return {
+        ...entity,
+        coordinator_id: entity.coordinator_id || metadata?.coordinator_id,
+        assignments: Array.isArray(metadata?.assignments) ? metadata.assignments : [],
+        acl: entity.acl || metadata?.acl || {},
+      };
+    }
+
+    return entity;
   }
 
   canViewActivity(user: any, activity: any): boolean {

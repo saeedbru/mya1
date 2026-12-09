@@ -45,6 +45,18 @@ const normalizeProject = (project: any) => {
     }
   }
 
+  if (typeof normalized.team === 'string') {
+    try {
+      normalized.team = JSON.parse(normalized.team);
+    } catch {
+      normalized.team = [];
+    }
+  }
+
+  if (!Array.isArray(normalized.team)) {
+    normalized.team = [];
+  }
+
   if (!Array.isArray(normalized.documents)) {
     normalized.documents = [];
   }

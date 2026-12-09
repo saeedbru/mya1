@@ -52,6 +52,7 @@ router.post('/users', authMiddleware.authenticate(), authMiddleware.requireRole(
 router.get('/admin/login-logs', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.getLoginLogs.bind(authController));
 router.get('/admin/guest-sessions', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.getGuestSessions.bind(authController));
 router.post('/admin/sms/send', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.adminSendSms.bind(authController));
+router.get('/admin/sms/logs', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.getAdminSmsLogs.bind(authController));
 router.get('/admin/sms/config', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.getSmsConfig.bind(authController));
 router.post('/admin/sms/config', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.setSmsConfig.bind(authController));
 router.get('/users/me/assignments', authMiddleware.authenticate(), authController.getMyAssignments.bind(authController));

@@ -26,7 +26,6 @@ import DateInputL10n from '../../../components/common/DateInputL10n';
 import { getAPIBaseURL, apiFetch } from '../../../utils/api';
 import { useAuth } from '../../../features/auth/context/AuthContext';
 import { tokens } from '../../../styles/tokens';
-import CreatePost from '../../../features/posts/components/CreatePost';
 
 interface Project {
   id: string;
@@ -59,8 +58,6 @@ function CreateActivity() {
   const [errors, setErrors] = useState<{ submit?: string }>({});
   const [success, setSuccess] = useState('');
   const [savedActivityName, setSavedActivityName] = useState('');
-  const [createPostOpen, setCreatePostOpen] = useState(false);
-  const [createdActivity, setCreatedActivity] = useState<any>(null);
 
   const [allUsers, setAllUsers] = useState<any[]>([]);
   const [coordinatorName, setCoordinatorName] = useState('');
@@ -241,10 +238,16 @@ function CreateActivity() {
         }
       }
 
-      setCreatedActivity(created);
       setSuccess(t('activityCreatedSuccess') || 'Activity created successfully');
       setSavedActivityName(title.trim());
-      setCreatePostOpen(true);
+      navigate('/posts/create', {
+        state: {
+          entityId: newId,
+          entityType: 'activity',
+          entityName: created?.activity?.title || created?.title || title.trim(),
+          returnTo: `/activities/${newId}`,
+        },
+      });
     } catch (error: any) {
       console.error('Error submitting activity data:', error);
       const isAdmin = String(user?.role || '').toLowerCase() === 'admin';
@@ -256,22 +259,6 @@ function CreateActivity() {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const handlePostCreated = () => {
-    setCreatedActivity(null);
-    setCreatePostOpen(false);
-    setTimeout(() => {
-      navigate('/activities');
-    }, 500);
-  };
-
-  const handlePostClose = () => {
-    setCreatedActivity(null);
-    setCreatePostOpen(false);
-    setTimeout(() => {
-      navigate('/activities');
-    }, 500);
   };
 
   const handleReset = () => {
@@ -290,11 +277,7 @@ function CreateActivity() {
     setErrors({});
     setSuccess('');
     setSavedActivityName('');
-    setCreatedActivity(null);
-    setCreatePostOpen(false);
   };
-
-  const defaultContent = createdActivity ? `Created a new activity: ${createdActivity?.activity?.title || createdActivity?.title || title.trim()}` : '';
 
   return (
     <Container maxWidth="md" sx={{ px: { xs: 1, sm: 2, md: 3 } }}>
@@ -473,12 +456,6 @@ function CreateActivity() {
           </form>
         </Paper>
       </Box>
-      <CreatePost
-        open={createPostOpen}
-        onClose={handlePostClose}
-        onPostCreated={handlePostCreated}
-        defaultContent={defaultContent}
-      />
     </Container>
   );
 }

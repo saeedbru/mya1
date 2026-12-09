@@ -246,7 +246,14 @@ const { t, i18n } = useTranslation();
 
       addProject(newProject);
       handleClose();
-      navigate(`/projects/${newProject.id}`);
+      navigate('/posts/create', {
+        state: {
+          entityId: newProject.id,
+          entityType: 'project',
+          entityName: newProject.projectname || newProject.name || '',
+          returnTo: `/projects/${newProject.id}`,
+        },
+      });
     } catch (err: any) {
       setErrorState(err.message || t('projects_failed_create_project'));
     } finally {

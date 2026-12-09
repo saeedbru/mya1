@@ -160,7 +160,7 @@ const ActivityDetails: React.FC = () => {
    
    // TaskAltRounded states
    const [assignmentDialogOpen, setAssignmentDialogOpen] = useState(false);
-    const [newAssignmentRole, setNewAssignmentRole] = useState<string>('contributor');
+   const [newAssignmentRole, setNewAssignmentRole] = useState<string>('');
    const [newAssignmentCustomRole, setNewAssignmentCustomRole] = useState('');
    const [selectedAssignmentUser, setSelectedAssignmentUser] = useState<EntityItem | null>(null);
    const [savingAssignment, setSavingAssignment] = useState(false);
@@ -2883,7 +2883,16 @@ const ActivityDetails: React.FC = () => {
             <Button onClick={() => setAssignmentDialogOpen(false)} disabled={savingAssignment}>
               {t('cancel') || 'Cancel'}
             </Button>
-            <Button onClick={handleAddAssignment} variant="contained" disabled={savingAssignment}>
+            <Button
+              onClick={handleAddAssignment}
+              variant="contained"
+              disabled={
+                savingAssignment ||
+                !selectedAssignmentUser ||
+                !newAssignmentRole.trim() ||
+                (newAssignmentRole.trim() === 'other' && !newAssignmentCustomRole.trim())
+              }
+            >
               {savingAssignment ? t('addingEllipsis') || 'Adding...' : t('add') || 'AddRounded'}
             </Button>
           </DialogActions>
@@ -3077,6 +3086,17 @@ const ActivityDetails: React.FC = () => {
           onClose={() => setIsAddResourceModalOpen(false)}
           source={addResourceSource}
           activityId={activity?.id?.toString()}
+          onSuccess={(resource) => {
+            if (!resource?.id) return;
+            navigate('/posts/create', {
+              state: {
+                entityId: resource.id,
+                entityType: 'resource',
+                entityName: resource.title || resource.servicename || '',
+                returnTo: activity?.id ? `/activities/${activity.id}` : '/activities',
+              },
+            });
+          }}
         />
 
         <ConfirmDeleteDialog

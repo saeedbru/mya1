@@ -11,6 +11,14 @@ import {
   Grid,
   IconButton,
   Switch,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Chip,
+  Tooltip,
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
@@ -20,14 +28,7 @@ import {
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import adminService from '../services/admin.service';
-
-interface SmsLog {
-  to: string;
-  text: string;
-  time: string;
-  status: 'success' | 'error';
-}
+import adminService, { AdminSmsLog } from '../services/admin.service';
 
 const AdminSmsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -38,7 +39,22 @@ const AdminSmsPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [logs, setLogs] = useState<SmsLog[]>([]);
+  const [logs, setLogs] = useState<AdminSmsLog[]>([]);
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [logsError, setLogsError] = useState('');
+  const [copiedLogId, setCopiedLogId] = useState<number | null>(null);
+
+  const loadSmsLogs = async () => {
+    setLogsLoading(true);
+    setLogsError('');
+    try {
+      setLogs(await adminService.getSmsLogs());
+    } catch (err) {
+      setLogsError(err instanceof Error ? err.message : t('sms_failed_load_logs'));
+    } finally {
+      setLogsLoading(false);
+    }
+  };
 
   const [provider, setProvider] = useState('');
   const [apiKey, setApiKey] = useState('');
@@ -73,6 +89,10 @@ const AdminSmsPage: React.FC = () => {
     loadSmsConfig();
   }, []);
 
+  useEffect(() => {
+    void loadSmsLogs();
+  }, []);
+
   const handleSend = async () => {
     if (!to.trim() || !text.trim()) {
       setError(t('sms_fill_all_fields') || 'لطفاً تمام فیلدها را پر کنید');
@@ -82,15 +102,21 @@ const AdminSmsPage: React.FC = () => {
     setError('');
     setSuccess('');
     try {
-      await adminService.sendSms({ to: to.trim(), text: text.trim() });
+      const result = await adminService.sendSms({ to: to.trim(), text: text.trim() });
+      if (result?.dev || result?.queued === false) {
+        const message = t('sms_test_logged_only') || 'پیامک واقعاً ارسال نشد و فقط در لاگ ثبت شد. ارائه‌دهنده، فعال‌بودن سرویس و کلید API را بررسی کنید. / SMS was not sent; it was only logged. Check the provider, enabled setting, and API key.';
+        setError(message);
+        void loadSmsLogs();
+        return;
+      }
       setSuccess(t('sms_sent_successfully') || 'پیامک با موفقیت ارسال شد');
-      setLogs(prev => [{ to: to.trim(), text: text.trim(), time: new Date().toLocaleString(), status: 'success' } as SmsLog, ...prev].slice(0, 20));
+      void loadSmsLogs();
       setTo('');
       setText('');
     } catch (err) {
       const message = err instanceof Error ? err.message : t('sms_failed_send') || 'ارسال پیامک ناموفق بود';
       setError(message);
-      setLogs(prev => [{ to: to.trim(), text: text.trim(), time: new Date().toLocaleString(), status: 'error' } as SmsLog, ...prev].slice(0, 20));
+      void loadSmsLogs();
     } finally {
       setLoading(false);
     }
@@ -303,38 +329,52 @@ const AdminSmsPage: React.FC = () => {
           </Box>
         </Paper>
 
-        {logs.length > 0 && (
-          <Paper sx={{ p: { xs: 2, sm: 3 } }}>
+        <Paper sx={{ p: { xs: 2, sm: 3 } }}>
             <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' }, fontWeight: 600, mb: { xs: 2, sm: 3 } }}>
               {t('sms_recent_activity') || 'فعالیت‌های اخیر'}
             </Typography>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 1.5, sm: 2 } }}>
-              {logs.map((log, idx) => (
-                <Paper
-                  key={idx}
-                  variant="outlined"
-                  sx={{
-                    p: { xs: 1.5, sm: 2 },
-                    borderColor: log.status === 'success' ? 'success.main' : 'error.main',
-                    borderWidth: 1,
-                  }}
-                >
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1, flexWrap: 'wrap', gap: 1 }}>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                      {t('sms_to') || 'به'}: {log.to}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {log.time}
-                    </Typography>
-                  </Box>
-                  <Typography variant="body2" color="text.secondary">
-                    {log.text}
-                  </Typography>
-                </Paper>
-              ))}
-            </Box>
+            {logsError && <Alert severity="error" sx={{ mb: 2 }}>{logsError}</Alert>}
+            {logsLoading ? <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}><CircularProgress size={26} /></Box> : (
+              <TableContainer sx={{ overflowX: 'auto' }}>
+                <Table size="small">
+                  <TableHead><TableRow>
+                    <TableCell>{t('sms_recipient') || 'گیرنده'}</TableCell>
+                    <TableCell>{t('sms_message') || 'پیام'}</TableCell>
+                    <TableCell>{t('sms_sent_at') || 'زمان ارسال'}</TableCell>
+                    <TableCell>{t('status') || 'وضعیت'}</TableCell>
+                  </TableRow></TableHead>
+                  <TableBody>
+                    {logs.length ? logs.map(log => (
+                      <TableRow key={log.id} hover>
+                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{log.recipient}</TableCell>
+                        <TableCell sx={{ minWidth: 240, maxWidth: 480, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{log.message}</TableCell>
+                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{new Date(log.created_at).toLocaleString()}</TableCell>
+                        <TableCell>
+                          <Tooltip title={log.error ? (copiedLogId === log.id ? (t('copied') || 'کپی شد') : (t('sms_copy_error_hint') || 'برای کپی خطا کلیک کنید')) : ''}>
+                            <Chip
+                              size="small"
+                              color={log.status === 'success' ? 'success' : log.status === 'failed' ? 'error' : 'warning'}
+                              label={t(`sms_status_${log.status}`) || log.status}
+                              onClick={log.error ? async () => {
+                                try {
+                                  await navigator.clipboard.writeText(log.error || '');
+                                  setCopiedLogId(log.id);
+                                  window.setTimeout(() => setCopiedLogId(current => current === log.id ? null : current), 1800);
+                                } catch {
+                                  setLogsError(t('sms_copy_error_failed') || 'کپی خطا انجام نشد؛ دسترسی کلیپ‌بورد مرورگر را بررسی کنید.');
+                                }
+                              } : undefined}
+                              sx={log.error ? { cursor: 'copy' } : undefined}
+                            />
+                          </Tooltip>
+                        </TableCell>
+                      </TableRow>
+                    )) : <TableRow><TableCell colSpan={4} align="center">{t('sms_logs_empty') || 'هنوز پیامکی ثبت نشده است'}</TableCell></TableRow>}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
           </Paper>
-        )}
       </Box>
     </Container>
   );

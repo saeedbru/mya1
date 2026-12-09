@@ -12,6 +12,17 @@ export interface SmsConfig {
 
 let smsConfig: SmsConfig | null = null;
 
+async function recordSms(to: string, text: string, status: 'success' | 'failed' | 'simulated', error?: unknown): Promise<void> {
+  try {
+    await getDatabase().query(
+      'INSERT INTO sms_logs (recipient, message, status, error) VALUES ($1, $2, $3, $4)',
+      [to, text, status, error ? String(error instanceof Error ? error.message : error).slice(0, 1000) : null]
+    );
+  } catch (logError) {
+    console.error('[sms] Failed to save SMS log:', logError);
+  }
+}
+
 export async function loadSmsConfig(): Promise<SmsConfig | null> {
   try {
     const result = await getDatabase().query("SELECT value FROM system_settings WHERE key = 'sms_config' LIMIT 1");
@@ -50,27 +61,63 @@ export async function reloadSmsConfig(): Promise<void> {
   await getSmsConfig();
 }
 
-export async function sendSms(to: string, text: string): Promise<{ queued: boolean; dev?: boolean }> {
-  const config = await getSmsConfig();
+function normalizeRecipientPhone(value: string): string {
+  const trimmed = String(value || '').trim();
+  const compact = trimmed.replace(/[\s()-]/g, '');
+  let normalized = compact;
 
-  if (!config || !config.enabled || !config.api_key) {
-    console.log(`[sms/dev] to=${to}: ${text}`);
-    return { queued: true, dev: true };
+  if (normalized.startsWith('00')) normalized = `+${normalized.slice(2)}`;
+  if (/^09\d{9}$/.test(normalized)) normalized = `+98${normalized.slice(1)}`;
+  else if (/^9\d{9}$/.test(normalized)) normalized = `+98${normalized}`;
+  else if (/^989\d{9}$/.test(normalized)) normalized = `+${normalized}`;
+
+  if (!/^\+[1-9]\d{7,14}$/.test(normalized)) {
+    throw new Error('شماره گیرنده باید با فرمت بین‌المللی وارد شود؛ برای نمونه +989123456789.');
   }
+  return normalized;
+}
+
+export async function sendSms(
+  to: string,
+  text: string,
+  options: { appendWebsiteUrl?: boolean } = {}
+): Promise<{ queued: boolean; dev?: boolean }> {
+  const appUrl = process.env.FRONTEND_URL?.trim().replace(/\/$/, '');
+  const body = text.trim();
+  const message = options.appendWebsiteUrl !== false && appUrl && !/https?:\/\//i.test(body)
+    ? `${body}\n${appUrl}`
+    : body;
+  let recipient = to;
 
   try {
+    recipient = normalizeRecipientPhone(to);
+    const config = await getSmsConfig();
+
+    if (!config || !config.enabled || !config.api_key) {
+      console.log(`[sms/dev] to=${recipient}: ${message}`);
+      await recordSms(recipient, message, 'simulated');
+      return { queued: true, dev: true };
+    }
+
     switch (config.provider) {
       case 'twilio':
-        return await sendTwilioSms(config, to, text);
       case 'aws':
-        return await sendAwsSms(config, to, text);
-      case 'ippanel':
-        return await sendIppanelSms(config, to, text);
+      case 'ippanel': {
+        const result = config.provider === 'twilio'
+          ? await sendTwilioSms(config, recipient, message)
+          : config.provider === 'aws'
+            ? await sendAwsSms(config, recipient, message)
+            : await sendIppanelSms(config, recipient, message);
+        await recordSms(recipient, message, 'success');
+        return result;
+      }
       default:
-        console.log(`[sms/dev] Unknown provider ${config.provider || 'none'}, logging only. to=${to}: ${text}`);
+        console.log(`[sms/dev] Unknown provider ${config.provider || 'none'}, logging only. to=${recipient}: ${message}`);
+        await recordSms(recipient, message, 'simulated');
         return { queued: true, dev: true };
     }
   } catch (error) {
+    await recordSms(recipient, message, 'failed', error);
     console.error('[sms] Failed to send SMS:', error);
     throw error;
   }

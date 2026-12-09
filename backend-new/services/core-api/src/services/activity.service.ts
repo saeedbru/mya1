@@ -466,11 +466,6 @@ class ActivityService {
       await this.updateProjectScheduleWithActivity(activity.project_id, activity);
     }
 
-    this.smartPostService.upsertEntityPost({
-      type: 'entity_created',
-      entityData: activity
-    }).catch(() => {});
-
     return activity;
   }
 

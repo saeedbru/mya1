@@ -364,11 +364,6 @@ class ResourceService {
 
     const resource = this.normalizeResourceRecord(result.rows[0]);
 
-    this.smartPostService.upsertEntityPost({
-      type: 'entity_created',
-      entityData: resource
-    }).catch(() => {});
-
     return await this.enrichWithInteractions(resource);
   }
 
