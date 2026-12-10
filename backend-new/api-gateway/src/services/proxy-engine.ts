@@ -51,9 +51,24 @@ class ProxyEngine {
 
       // Public endpoints should not receive client auth headers;
       // drop them so backend does not try to validate a token on CAPTCHA etc.
-      if (route.authenticated !== true) {
+      // Optional-auth routes keep Authorization so the downstream service can
+      // apply per-user ACL when a valid token is present.
+      if (route.authenticated !== true && route.optionalAuth !== true) {
         delete proxyRequest.headers['authorization'];
         delete proxyRequest.headers['Authorization'];
+      }
+
+      for (const headerName of Object.keys(proxyRequest.headers)) {
+        const lower = headerName.toLowerCase();
+        if (lower === 'x-user-id' || lower === 'x-user-email' || lower === 'x-user-role' || lower === 'x-user-username') {
+          delete proxyRequest.headers[headerName];
+        }
+      }
+      if (req.user) {
+        proxyRequest.headers['X-User-Id'] = req.user.userId;
+        if (req.user.email) proxyRequest.headers['X-User-Email'] = req.user.email;
+        if (req.user.role) proxyRequest.headers['X-User-Role'] = req.user.role;
+        if (req.user.username) proxyRequest.headers['X-User-Username'] = req.user.username;
       }
 
       // Add query string

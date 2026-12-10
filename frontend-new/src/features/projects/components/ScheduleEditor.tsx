@@ -17,6 +17,8 @@ import {
 import { useTranslation } from 'react-i18next';
 import DateInputL10n from './DateInputL10n';
 import { toYmd } from '../../../utils/date';
+import { DetailFieldLabel } from '../../../components/common/detailEditForm';
+import { detailEditFieldSx, detailEditHeadingSx, detailEditSaveButtonSx, detailEditCancelButtonSx, detailEditTriggerButtonSx } from '../../../components/common/detailEditStyles';
 
 interface Milestone {
   id?: string;
@@ -75,7 +77,7 @@ const ScheduleEditor: React.FC<ScheduleEditorProps> = ({
     const projectEnd = getDateValue(draftSchedule.plannedFinishDate || undefined);
 
     if (projectStart && projectEnd && projectStart.getTime() > projectEnd.getTime()) {
-      msgs.push(t('schedule_warning_project_start_after_end') || 'Project start date is after finish date.');
+      msgs.push(t('schedule_warning_project_start_after_end'));
     }
 
     const milestones = draftSchedule.milestones || [];
@@ -83,10 +85,10 @@ const ScheduleEditor: React.FC<ScheduleEditorProps> = ({
       const mDate = getDateValue(m.plannedDate || m.endDate || m.date || undefined);
       if (!mDate) continue;
       if (projectStart && mDate.getTime() < projectStart.getTime()) {
-        msgs.push(t('schedule_warning_milestone_before_project_start', { name: m.name || m.title || 'Milestone' }) || `Milestone "${m.name || m.title}" is before project start.`);
+        msgs.push(t('schedule_warning_milestone_before_project_start', { name: m.name || m.title || t('milestone') }));
       }
       if (projectEnd && mDate.getTime() > projectEnd.getTime()) {
-        msgs.push(t('schedule_warning_milestone_after_project_end', { name: m.name || m.title || 'Milestone' }) || `Milestone "${m.name || m.title}" is after project end.`);
+        msgs.push(t('schedule_warning_milestone_after_project_end', { name: m.name || m.title || t('milestone') }));
       }
     }
 
@@ -160,17 +162,18 @@ const ScheduleEditor: React.FC<ScheduleEditorProps> = ({
   };
 
   return (
-    <Card sx={{ mb: 1.5 }}>
+    <Card variant="outlined" sx={{ mb: 1.5, borderColor: 'divider' }}>
       <CardContent sx={{ '&:last-child': { pb: 2 } }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
-          <Typography variant="h6">{t('schedule_editor_title')}</Typography>
-          <Box sx={{ display: 'flex', gap: 1 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: { xs: 'stretch', sm: 'center' }, flexDirection: { xs: 'column', sm: 'row' }, flexWrap: 'wrap', gap: 1.5, mb: 1.5 }}>
+          <Typography variant="h6" sx={detailEditHeadingSx}>{t('schedule_editor_title')}</Typography>
+          <Box sx={{ display: 'flex', flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1, width: { xs: '100%', sm: 'auto' } }}>
             <Button
               variant="contained"
               size="small"
               startIcon={<SaveIcon />}
               onClick={handleSave}
               disabled={saving}
+              sx={detailEditSaveButtonSx}
             >
               {saving ? t('schedule_editor_saving') : t('schedule_editor_save')}
             </Button>
@@ -180,6 +183,7 @@ const ScheduleEditor: React.FC<ScheduleEditorProps> = ({
               startIcon={<CancelIcon />}
               onClick={onCancel}
               disabled={saving}
+              sx={detailEditCancelButtonSx}
             >
               {t('schedule_editor_cancel')}
             </Button>
@@ -200,7 +204,7 @@ const ScheduleEditor: React.FC<ScheduleEditorProps> = ({
 
         {warnings.length > 0 && (
           <Alert severity="warning" sx={{ mb: 1.5 }}>
-            <Box component="ul" sx={{ pl: 2, my: 0 }}>
+            <Box component="ul" sx={{ ps: 2, my: 0 }}>
               {warnings.map((w, i) => (
                 <li key={i}>{w}</li>
               ))}
@@ -209,9 +213,9 @@ const ScheduleEditor: React.FC<ScheduleEditorProps> = ({
         )}
 
         {/* Project Dates */}
-        <Typography variant="subtitle1" gutterBottom sx={{ mt: 1.5, mb: 1 }}>
+        <DetailFieldLabel sx={{ mt: 1.5, mb: 1, fontSize: { xs: '0.9375rem', sm: '1rem' } }}>
           {t('schedule_editor_project_timeline')}
-        </Typography>
+        </DetailFieldLabel>
         <Grid container spacing={1.5} sx={{ mb: 2 }}>
           <Grid item xs={12} sm={6}>
             <DateInputL10n
@@ -268,23 +272,24 @@ const ScheduleEditor: React.FC<ScheduleEditorProps> = ({
          </Grid>
 
          {/* Milestones */}
-        <Typography variant="subtitle1" gutterBottom sx={{ mb: 1 }}>
+        <DetailFieldLabel sx={{ mb: 1, fontSize: { xs: '0.9375rem', sm: '1rem' } }}>
           {t('schedule_editor_milestones', { count: draftSchedule.milestones?.length || 0 })}
-        </Typography>
+        </DetailFieldLabel>
         <Box sx={{ mb: 2 }}>
           {draftSchedule.milestones?.map((milestone, index) => (
-            <Box key={milestone.id || index} sx={{ mb: 1.5, p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+            <Box key={milestone.id || index} sx={{ mb: 1.5, p: { xs: 1.25, sm: 1.5 }, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
               <Grid container spacing={2} alignItems="center">
-                <Grid item xs={12} sm={4}>
+                <Grid item xs={12} sm={5} sx={{ minWidth: 0 }}>
                   <TextField
                     fullWidth
                     label={t('schedule_editor_name_label')}
                     size="small"
                     value={milestone.name || ''}
                     onChange={(e) => handleMilestoneChange(index, 'name', e.target.value)}
+                    sx={detailEditFieldSx}
                   />
                 </Grid>
-                <Grid item xs={12} sm={3}>
+                <Grid item xs={10} sm={5} sx={{ minWidth: 0 }}>
                   <DateInputL10n
                     label={t('schedule_editor_date_label')}
                     value={toYmd(milestone.plannedDate || milestone.endDate || milestone.date || '')}
@@ -292,11 +297,13 @@ const ScheduleEditor: React.FC<ScheduleEditorProps> = ({
                     sx={{ width: '100%' }}
                   />
                  </Grid>
-                 <Grid item xs={12} sm={2}>
+                 <Grid item xs={2} sm={2} sx={{ display: 'flex', justifyContent: { xs: 'flex-end', sm: 'center' } }}>
                   <IconButton
                     color="error"
                     onClick={() => handleDeleteMilestone(index)}
                     disabled={saving}
+                    aria-label={t('delete')}
+                    sx={{ minWidth: 40, minHeight: 40 }}
                   >
                     <DeleteRoundedIcon />
                   </IconButton>
@@ -310,6 +317,8 @@ const ScheduleEditor: React.FC<ScheduleEditorProps> = ({
             onClick={handleAddMilestone}
             disabled={saving}
             fullWidth
+            size="small"
+            sx={[detailEditTriggerButtonSx, { minHeight: 44 }]}
           >
             {t('schedule_editor_add_milestone')}
           </Button>

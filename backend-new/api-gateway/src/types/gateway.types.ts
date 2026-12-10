@@ -16,6 +16,7 @@ export interface Route {
   targetService: string;
   targetPath: string;
   authenticated: boolean;
+  optionalAuth?: boolean;
   requiredRoles?: string[];
   rateLimit?: {
     windowMs: number;

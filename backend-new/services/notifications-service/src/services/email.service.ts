@@ -13,6 +13,42 @@ const withHtmlLink = (html: string): string =>
 class EmailService {
   private transporter: any = null;
   private smtpConfig: any = null;
+  private emailLogsTablePromise: Promise<void> | null = null;
+
+  async ensureEmailLogsTable(): Promise<void> {
+    if (!this.emailLogsTablePromise) {
+      this.emailLogsTablePromise = (async () => {
+        await getDatabase().query(
+          `CREATE TABLE IF NOT EXISTS email_logs (
+            id BIGSERIAL PRIMARY KEY,
+            recipient VARCHAR(320) NOT NULL,
+            subject TEXT,
+            message TEXT NOT NULL DEFAULT '',
+            status VARCHAR(20) NOT NULL CHECK (status IN ('success', 'failed', 'simulated')),
+            error TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          )`
+        );
+        await getDatabase().query('CREATE INDEX IF NOT EXISTS idx_email_logs_created_at ON email_logs (created_at DESC)');
+      })().catch((error) => {
+        this.emailLogsTablePromise = null;
+        throw error;
+      });
+    }
+    return this.emailLogsTablePromise;
+  }
+
+  private async recordEmail(to: string, subject: string | undefined, message: string, status: 'success' | 'failed' | 'simulated', error?: unknown): Promise<void> {
+    try {
+      await this.ensureEmailLogsTable();
+      await getDatabase().query(
+        'INSERT INTO email_logs (recipient, subject, message, status, error) VALUES ($1, $2, $3, $4, $5)',
+        [String(to || '').slice(0, 320), subject ? String(subject).slice(0, 1000) : null, String(message || '').slice(0, 10000), status, error ? String(error instanceof Error ? error.message : error).slice(0, 1000) : null]
+      );
+    } catch (logError) {
+      console.error('[email] Failed to save email log:', logError);
+    }
+  }
 
   private async loadSmtpConfig(): Promise<any> {
     try {
@@ -86,16 +122,23 @@ class EmailService {
 
     if (!transporter) {
       console.log(`[EmailService] Would send email to ${to}: ${subject}\n${linkedText || linkedHtml}`);
+      await this.recordEmail(to, subject, text || html || '', 'simulated');
       return;
     }
 
-    await transporter.sendMail({
-      from,
-      to,
-      subject,
-      text: linkedText || linkedHtml,
-      html: linkedHtml,
-    });
+    try {
+      await transporter.sendMail({
+        from,
+        to,
+        subject,
+        text: linkedText || linkedHtml,
+        html: linkedHtml,
+      });
+    } catch (error) {
+      await this.recordEmail(to, subject, text || html || '', 'failed', error);
+      throw error;
+    }
+    await this.recordEmail(to, subject, text || html || '', 'success');
     console.log(`[EmailService] Sent email to ${to}: ${subject}`);
   }
 
@@ -105,6 +148,7 @@ class EmailService {
 
     if (!(await this.getTransporter())) {
       console.log(`[EmailService] Would send inbox notification to ${email}: ${subject}`);
+      await this.recordEmail(email, subject, message, 'simulated');
       return;
     }
 
@@ -115,8 +159,10 @@ class EmailService {
         subject,
         text: withTextLink(message),
       });
+      await this.recordEmail(email, subject, message, 'success');
       console.log(`[EmailService] Sent inbox notification to ${email}`);
     } catch (error) {
+      await this.recordEmail(email, subject, message, 'failed', error);
       console.error('[EmailService] Failed to send inbox notification:', error);
     }
   }
@@ -127,6 +173,7 @@ class EmailService {
 
     if (!(await this.getTransporter())) {
       console.log(`[EmailService] Would send assignment email to ${email}: ${subject}`);
+      await this.recordEmail(email, subject, message, 'simulated');
       return;
     }
 
@@ -137,8 +184,10 @@ class EmailService {
         subject,
         text: withTextLink(message),
       });
+      await this.recordEmail(email, subject, message, 'success');
       console.log(`[EmailService] Sent assignment email to ${email}`);
     } catch (error) {
+      await this.recordEmail(email, subject, message, 'failed', error);
       console.error('[EmailService] Failed to send assignment email:', error);
     }
   }
@@ -149,6 +198,7 @@ class EmailService {
 
     if (!(await this.getTransporter())) {
       console.log(`[EmailService] Would send follow notification to ${email}: ${subject}`);
+      await this.recordEmail(email, subject, message, 'simulated');
       return;
     }
 
@@ -159,8 +209,10 @@ class EmailService {
         subject,
         text: withTextLink(message),
       });
+      await this.recordEmail(email, subject, message, 'success');
       console.log(`[EmailService] Sent follow notification to ${email}`);
     } catch (error) {
+      await this.recordEmail(email, subject, message, 'failed', error);
       console.error('[EmailService] Failed to send follow notification:', error);
     }
   }
@@ -171,6 +223,7 @@ class EmailService {
 
     if (!(await this.getTransporter())) {
       console.log(`[EmailService] Would send comment notification to ${email}: ${subject}`);
+      await this.recordEmail(email, subject, message, 'simulated');
       return;
     }
 
@@ -181,8 +234,10 @@ class EmailService {
         subject,
         text: withTextLink(message),
       });
+      await this.recordEmail(email, subject, message, 'success');
       console.log(`[EmailService] Sent comment notification to ${email}`);
     } catch (error) {
+      await this.recordEmail(email, subject, message, 'failed', error);
       console.error('[EmailService] Failed to send comment notification:', error);
     }
   }

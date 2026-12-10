@@ -55,6 +55,10 @@ const authMiddleware = (req: Request, res: Response, next: NextFunction): void =
 
   if (route?.authenticated) {
     authProxyMiddleware.authenticate()(req, res, next);
+  } else if (route?.optionalAuth) {
+    authProxyMiddleware.optionalAuth()(req, res, () => {
+      authProxyMiddleware.forwardAuth()(req, res, next);
+    });
   } else {
     next();
   }

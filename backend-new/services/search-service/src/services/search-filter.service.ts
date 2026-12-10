@@ -1,4 +1,7 @@
 import { Pool } from 'pg';
+import { SEARCH_TYPES } from './search.service';
+import { SearchFiltersResponse } from '../types/search.types';
+import { isUuid } from '../utils/normalize';
 
 let pool: Pool | null = null;
 
@@ -15,70 +18,199 @@ function getDatabase(): Pool {
 }
 
 interface FilterOptions {
-  created_after?: Date;
-  created_before?: Date;
+  created_after?: string;
+  created_before?: string;
   author_id?: string;
   tags?: string[];
-  visibility?: string;
   status?: string;
-  project_domain?: string;
+}
+
+const columnCache = new Map<string, Promise<Set<string>>>();
+
+function getColumns(db: Pool, table: string): Promise<Set<string>> {
+  let pending = columnCache.get(table);
+  if (!pending) {
+    pending = db
+      .query(`SELECT column_name FROM information_schema.columns WHERE table_name = $1`, [table])
+      .then((res) => new Set(res.rows.map((row: any) => String(row.column_name))))
+      .catch(() => new Set<string>());
+    columnCache.set(table, pending);
+  }
+  return pending;
+}
+
+function contentAcl(table: string, uidUuid: string, uidText: string, columns: Set<string>): string {
+  if (table === 'users') {
+    return uidUuid
+      ? `(profile_visibility = 'public' OR id = ${uidUuid}::uuid)`
+      : `profile_visibility = 'public'`;
+  }
+  const parts: string[] = [`visibility = 'public'`];
+  if (uidUuid) {
+    parts.push(`creator_id = ${uidUuid}::uuid`);
+    if (table === 'projects' && columns.has('team')) {
+      parts.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(team) = 'array' THEN team ELSE '[]'::jsonb END) elem WHERE elem->>'id' = ${uidText} OR elem->>'userId' = ${uidText} OR elem->>'user_id' = ${uidText})`);
+    }
+    if ((table === 'activities' || table === 'resources') && columns.has('acl')) {
+      parts.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(acl->'view') = 'array' THEN acl->'view' ELSE '[]'::jsonb END) elem WHERE elem->>'id' = ${uidText} OR elem->>'userId' = ${uidText} OR elem->>'user_id' = ${uidText} OR elem#>>'{}' = ${uidText})`);
+    }
+    if (table === 'resources' && columns.has('users')) {
+      parts.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(users) = 'array' THEN users ELSE '[]'::jsonb END) elem WHERE elem->>'id' = ${uidText} OR elem->>'userId' = ${uidText} OR elem->>'user_id' = ${uidText} OR elem#>>'{}' = ${uidText})`);
+    }
+    if (table === 'activities' || table === 'resources') {
+      parts.push(`project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL AND (visibility = 'public' OR creator_id = ${uidUuid}::uuid))`);
+    }
+  }
+  return `(${parts.join(' OR ')})`;
 }
 
 class SearchFilterService {
-  async getFilters(type: string): Promise<any> {
+  async getFilters(type: string, requesterId?: string): Promise<SearchFiltersResponse> {
     const db = getDatabase();
-    const filters: any = {
+    const safeType = SEARCH_TYPES.includes(type as any) ? type : 'all';
+    const uid = isUuid(requesterId) ? requesterId : undefined;
+
+    const filters: SearchFiltersResponse = {
       types: {},
-      dateRange: { from: new Date(), to: new Date() },
+      dateRange: { from: null, to: null },
       authors: [],
       tags: [],
       statuses: []
     };
 
-    if (type === 'all' || type === 'project') {
-      const projectResult = await db.query(`
-        SELECT status, COUNT(*) as count FROM projects 
-        WHERE deleted_at IS NULL GROUP BY status
-      `);
-      filters.statuses = projectResult.rows.map((row: any) => ({
-        value: row.status,
-        label: row.status,
-        count: parseInt(row.count)
-      }));
+    const statusCounts = new Map<string, number>();
+    const authorCounts = new Map<string, { id: string; name: string; count: number }>();
+    const tagCounts = new Map<string, number>();
+    let minDate: Date | null = null;
+    let maxDate: Date | null = null;
 
-      const authorResult = await db.query(`
-        SELECT creator_id as id, creator_email as name, COUNT(*) as count 
-        FROM projects 
-        WHERE deleted_at IS NULL AND creator_id IS NOT NULL 
-        GROUP BY creator_id, creator_email
-        LIMIT 20
-      `);
-      filters.authors = authorResult.rows;
+    const allEntries: Array<{ table: string; kind: 'user' | 'project' | 'activity' | 'resource' }> = [
+      { table: 'users', kind: 'user' },
+      { table: 'projects', kind: 'project' },
+      { table: 'activities', kind: 'activity' },
+      { table: 'resources', kind: 'resource' }
+    ];
+    const wanted = allEntries.filter((entry) => safeType === 'all' || safeType === entry.kind);
+    for (const entry of wanted) {
+      const columns = await getColumns(db, entry.table);
+      const params: any[] = [];
+      const uidUuid = uid ? `$${params.push(uid)}` : '';
+      const uidText = uid ? `$${params.push(uid)}` : '';
+      const acl = contentAcl(entry.table, uidUuid, uidText, columns);
+      const statusAcl = entry.table === 'users'
+        ? `status = 'active'`
+        : (uid ? `(status NOT IN ('draft', 'archived') OR creator_id = ${uidUuid}::uuid)` : `status NOT IN ('draft', 'archived')`);
+      const where = `deleted_at IS NULL AND ${acl} AND ${statusAcl}`;
+
+      try {
+        const statusResult = await db.query(
+          `SELECT status, COUNT(*)::int AS count FROM ${entry.table} WHERE ${where} GROUP BY status`,
+          params
+        );
+        for (const row of statusResult.rows) {
+          if (row.status) {
+            statusCounts.set(String(row.status), (statusCounts.get(String(row.status)) || 0) + Number(row.count || 0));
+          }
+        }
+      } catch (error) {
+        console.error('Filter status error:', error);
+      }
+
+      try {
+        const rangeResult = await db.query(
+          `SELECT MIN(created_at) AS min_date, MAX(created_at) AS max_date FROM ${entry.table} WHERE ${where}`,
+          params
+        );
+        const row = rangeResult.rows[0];
+        if (row?.min_date && (!minDate || new Date(row.min_date) < minDate)) minDate = new Date(row.min_date);
+        if (row?.max_date && (!maxDate || new Date(row.max_date) > maxDate)) maxDate = new Date(row.max_date);
+      } catch (error) {
+        console.error('Filter date range error:', error);
+      }
+
+      if (entry.table !== 'users') {
+        try {
+          const authorResult = await db.query(
+            `WITH visible AS (
+               SELECT id, creator_id FROM ${entry.table}
+               WHERE deleted_at IS NULL AND ${acl} AND ${statusAcl}
+             )
+             SELECT v.creator_id AS id, COALESCE(u.name, u.username, '') AS name, COUNT(*)::int AS count
+             FROM visible v
+             LEFT JOIN users u ON u.id = v.creator_id
+             WHERE v.creator_id IS NOT NULL
+             GROUP BY v.creator_id, u.name, u.username
+             LIMIT 50`,
+            params
+          );
+          for (const row of authorResult.rows) {
+            const existing = authorCounts.get(String(row.id));
+            const name = row.name ? String(row.name) : '—';
+            if (existing) {
+              existing.count += Number(row.count || 0);
+            } else {
+              authorCounts.set(String(row.id), { id: String(row.id), name, count: Number(row.count || 0) });
+            }
+          }
+        } catch (error) {
+          console.error('Filter authors error:', error);
+        }
+
+        try {
+          if (entry.table === 'resources' && columns.has('tags')) {
+            const tagResult = await db.query(
+              `SELECT tag AS name, COUNT(*)::int AS count FROM resources, unnest(tags) AS tag
+               WHERE deleted_at IS NULL AND ${acl} AND ${statusAcl} GROUP BY tag ORDER BY count DESC LIMIT 50`,
+              params
+            );
+            for (const row of tagResult.rows) {
+              tagCounts.set(String(row.name), (tagCounts.get(String(row.name)) || 0) + Number(row.count || 0));
+            }
+          }
+          const metaTagResult = await db.query(
+            `SELECT tag AS name, COUNT(*)::int AS count FROM ${entry.table}, jsonb_array_elements_text(
+               CASE WHEN jsonb_typeof(metadata->'tags') = 'array' THEN metadata->'tags' ELSE '[]'::jsonb END
+             ) AS tag
+             WHERE deleted_at IS NULL AND ${acl} AND ${statusAcl} GROUP BY tag ORDER BY count DESC LIMIT 50`,
+            params
+          );
+          for (const row of metaTagResult.rows) {
+            tagCounts.set(String(row.name), (tagCounts.get(String(row.name)) || 0) + Number(row.count || 0));
+          }
+        } catch (error) {
+          console.error('Filter tags error:', error);
+        }
+      }
+
+      if (entry.table === 'resources') {
+        try {
+          const resourceTypeResult = await db.query(
+            `SELECT type, COUNT(*)::int AS count FROM resources
+             WHERE deleted_at IS NULL AND type IS NOT NULL AND type != '' AND ${acl} AND ${statusAcl}
+             GROUP BY type`,
+            params
+          );
+          for (const row of resourceTypeResult.rows) {
+            filters.types[String(row.type)] = Number(row.count || 0);
+          }
+        } catch (error) {
+          console.error('Filter resource types error:', error);
+        }
+      }
     }
 
-    if (type === 'all' || type === 'user') {
-      const userResult = await db.query(`
-        SELECT status, COUNT(*) as count FROM users 
-        WHERE deleted_at IS NULL GROUP BY status
-      `);
-      filters.statuses.push(...userResult.rows.map((row: any) => ({
-        value: row.status,
-        label: row.status,
-        count: parseInt(row.count)
-      })));
-    }
-
-    if (type === 'all' || type === 'resource') {
-      const resourceTypeResult = await db.query(`
-        SELECT type, COUNT(*) as count FROM resources 
-        WHERE deleted_at IS NULL AND type IS NOT NULL AND type != ''
-        GROUP BY type
-      `);
-      filters.types = resourceTypeResult.rows.reduce((acc: Record<string, number>, row: any) => {
-        acc[row.type] = parseInt(row.count);
-        return acc;
-      }, {});
-    }
+    filters.statuses = Array.from(statusCounts.entries())
+      .map(([value, count]) => ({ value, label: value, count }))
+      .sort((a, b) => b.count - a.count);
+    filters.authors = Array.from(authorCounts.values()).sort((a, b) => b.count - a.count).slice(0, 20);
+    filters.tags = Array.from(tagCounts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 50);
+    filters.dateRange = {
+      from: minDate ? minDate.toISOString() : null,
+      to: maxDate ? maxDate.toISOString() : null
+    };
 
     return filters;
   }
@@ -98,9 +230,9 @@ class SearchFilterService {
       params.push(filters.created_before);
     }
 
-    if (filters.visibility) {
-      conditions.push(`visibility = $${paramIndex++}`);
-      params.push(filters.visibility);
+    if (filters.author_id) {
+      conditions.push(`creator_id = $${paramIndex++}`);
+      params.push(filters.author_id);
     }
 
     if (filters.status) {

@@ -1,4 +1,4 @@
-import { Route, Service } from '../types/gateway.types';
+﻿import { Route, Service } from '../types/gateway.types';
 
 export const services: Service[] = [
   {
@@ -355,6 +355,13 @@ export const routes: Route[] = [
     method: 'POST',
     targetService: 'notifications-service',
     targetPath: '/notifications/admin/email/send',
+    authenticated: true
+  },
+  {
+    path: '/api/v1/admin/email/logs',
+    method: 'GET',
+    targetService: 'notifications-service',
+    targetPath: '/notifications/admin/email/logs',
     authenticated: true
   },
   {
@@ -2471,49 +2478,56 @@ export const routes: Route[] = [
     method: 'GET',
     targetService: 'search-service',
     targetPath: '/search',
-    authenticated: false
+    authenticated: false,
+    optionalAuth: true
   },
   {
     path: '/search/users',
     method: 'GET',
     targetService: 'search-service',
     targetPath: '/search/users',
-    authenticated: false
+    authenticated: false,
+    optionalAuth: true
   },
   {
     path: '/search/projects',
     method: 'GET',
     targetService: 'search-service',
     targetPath: '/search/projects',
-    authenticated: false
+    authenticated: false,
+    optionalAuth: true
   },
   {
     path: '/search/activities',
     method: 'GET',
     targetService: 'search-service',
     targetPath: '/search/activities',
-    authenticated: false
+    authenticated: false,
+    optionalAuth: true
   },
   {
     path: '/search/resources',
     method: 'GET',
     targetService: 'search-service',
     targetPath: '/search/resources',
-    authenticated: false
+    authenticated: false,
+    optionalAuth: true
   },
   {
     path: '/search/autocomplete',
     method: 'GET',
     targetService: 'search-service',
     targetPath: '/search/autocomplete',
-    authenticated: false
+    authenticated: false,
+    optionalAuth: true
   },
   {
     path: '/search/popular',
     method: 'GET',
     targetService: 'search-service',
     targetPath: '/search/popular',
-    authenticated: false
+    authenticated: false,
+    optionalAuth: true
   },
   {
     path: '/search/recent',
@@ -2534,7 +2548,8 @@ export const routes: Route[] = [
     method: 'GET',
     targetService: 'search-service',
     targetPath: '/search/filters',
-    authenticated: false
+    authenticated: false,
+    optionalAuth: true
   },
 
   // Ads Public Routes
@@ -3455,14 +3470,15 @@ export const routes: Route[] = [
     method: 'GET',
     targetService: 'search-service',
     targetPath: '/search/suggestions',
-    authenticated: false
+    authenticated: false,
+    optionalAuth: true
   },
   {
     path: '/search/analytics',
     method: 'GET',
     targetService: 'search-service',
     targetPath: '/search/analytics',
-    authenticated: false
+    authenticated: true
   },
 
   // Notifications Service - Home Notification Routes
@@ -3496,7 +3512,7 @@ export function findRoute(path: string, method: string): Route | null {
 
 /**
  * Extract named path params from a matched route pattern.
- * e.g. pattern `/api/v1/projects/:id` + path `/api/v1/projects/abc` → { id: 'abc' }
+ * e.g. pattern `/api/v1/projects/:id` + path `/api/v1/projects/abc` â†’ { id: 'abc' }
  */
 export function extractPathParams(routePath: string, actualPath: string): Record<string, string> {
   const paramNames: string[] = [];

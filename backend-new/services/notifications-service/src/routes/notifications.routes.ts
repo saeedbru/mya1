@@ -28,6 +28,7 @@ router.get('/network/following', notificationsController.getFollowing.bind(notif
 router.get('/network/suggestions', notificationsController.getSuggestions.bind(notificationsController));
 router.get('/network/:userId/profile', notificationsController.getUserProfile.bind(notificationsController));
 router.post('/admin/email/send', notificationsController.adminSendEmail.bind(notificationsController));
+router.get('/admin/email/logs', notificationsController.getAdminEmailLogs.bind(notificationsController));
 router.get('/admin/email/smtp', notificationsController.getSmtpConfig.bind(notificationsController));
 router.post('/admin/email/smtp', notificationsController.setSmtpConfig.bind(notificationsController));
 

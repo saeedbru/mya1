@@ -158,7 +158,7 @@ const MainLayout: React.FC = () => {
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, flexShrink: 0 }}>
             <Tooltip title={t('layout_search_placeholder')} arrow>
-              <IconButton color="inherit" onClick={() => setShowQuickSearch(true)} sx={{ display: { sm: 'none' } }}>
+              <IconButton color="inherit" onClick={() => setShowQuickSearch(true)} aria-label={t('layout_search_placeholder')} sx={{ display: { sm: 'none' }, minWidth: 44, minHeight: 44 }}>
                 <ManageSearchRoundedIcon fontSize="small" />
               </IconButton>
             </Tooltip>

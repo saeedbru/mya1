@@ -1,150 +1,336 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Box, Container, Paper, Typography, Alert, CircularProgress } from '@mui/material';
+import { Box, Container, Paper, Typography, Alert, CircularProgress, Button, Pagination, Grid } from '@mui/material';
+import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import { SearchBar } from '../components/SearchBar';
 import { SearchResults } from '../components/SearchResults';
 import { SearchFilters } from '../components/SearchFilters';
-import { searchService, SearchResult, SearchResponse } from '../services/search.service';
+import {
+  searchService,
+  SearchResult,
+  SearchResponse,
+  SearchFilters as SearchFiltersState,
+  SearchTypeFilter,
+  AvailableFilters,
+  resultPath
+} from '../services/search.service';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+
+const PAGE_SIZE = 20;
+const SEARCH_TYPES: SearchTypeFilter[] = ['all', 'user', 'project', 'activity', 'resource'];
+
+function parseFilters(params: URLSearchParams): SearchFiltersState {
+  const filters: SearchFiltersState = {};
+  const createdAfter = params.get('after') || params.get('created_after');
+  const createdBefore = params.get('before') || params.get('created_before');
+  const authorId = params.get('author');
+  const status = params.get('status');
+  const resourceType = params.get('resource_type') || params.get('rtype');
+  const tagsRaw = params.get('tags');
+  if (createdAfter) filters.created_after = createdAfter;
+  if (createdBefore) filters.created_before = createdBefore;
+  if (authorId) filters.author_id = authorId;
+  if (status) filters.status = status;
+  if (resourceType) filters.resource_type = resourceType;
+  if (tagsRaw) {
+    const tags = tagsRaw.split(',').map((tag) => tag.trim()).filter(Boolean);
+    if (tags.length > 0) filters.tags = tags;
+  }
+  return filters;
+}
+
+function filtersToParams(filters: SearchFiltersState): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (filters.created_after) out.after = filters.created_after;
+  if (filters.created_before) out.before = filters.created_before;
+  if (filters.author_id) out.author = filters.author_id;
+  if (filters.status) out.status = filters.status;
+  if (filters.resource_type) out.resource_type = filters.resource_type;
+  if (filters.tags && filters.tags.length > 0) out.tags = filters.tags.join(',');
+  return out;
+}
+
+function hasFilters(filters: SearchFiltersState): boolean {
+  return Object.values(filters).some((value) => {
+    if (Array.isArray(value)) return value.length > 0;
+    return Boolean(value);
+  });
+}
 
 const SearchPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [results, setResults] = useState<SearchResult[]>([]);
   const [total, setTotal] = useState(0);
   const [took, setTook] = useState(0);
-  const [currentQuery, setCurrentQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [filters, setFilters] = useState<any>({});
-  const [availableFilters, setAvailableFilters] = useState<any>(null);
-  const [searchType, setSearchType] = useState('all');
+  const [availableFilters, setAvailableFilters] = useState<AvailableFilters | null>(null);
+  const [retryCounter, setRetryCounter] = useState(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const requestSeq = useRef(0);
 
   const urlQuery = searchParams.get('q') || '';
-  const searchedUrlQueryRef = useRef<string | null>(null);
+  const urlTypeRaw = searchParams.get('type') || 'all';
+  const searchType: SearchTypeFilter = SEARCH_TYPES.includes(urlTypeRaw as SearchTypeFilter)
+    ? (urlTypeRaw as SearchTypeFilter)
+    : 'all';
+  const page = Math.max(parseInt(searchParams.get('page') || '1', 10) || 1, 1);
+  const filters = parseFilters(searchParams);
+  const filtersKey = JSON.stringify(filters);
+  const activeFilters = hasFilters(filters);
+
+  const updateParams = useCallback(
+    (patch: { q?: string; type?: SearchTypeFilter; filters?: SearchFiltersState; page?: number }) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+
+          if (patch.q !== undefined) {
+            if (patch.q.trim()) next.set('q', patch.q.trim());
+            else next.delete('q');
+          }
+          if (patch.type !== undefined) {
+            if (patch.type === 'all') next.delete('type');
+            else next.set('type', patch.type);
+          }
+          if (patch.filters !== undefined) {
+            for (const key of ['after', 'before', 'created_after', 'created_before', 'author', 'author_id', 'status', 'resource_type', 'rtype', 'tags']) {
+              next.delete(key);
+            }
+            const filterParams = filtersToParams(patch.filters);
+            for (const [key, value] of Object.entries(filterParams)) {
+              next.set(key, value);
+            }
+          }
+          if (patch.page !== undefined) {
+            if (patch.page <= 1) next.delete('page');
+            else next.set('page', String(patch.page));
+          } else if (patch.q !== undefined || patch.type !== undefined || patch.filters !== undefined) {
+            next.delete('page');
+          }
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
 
   useEffect(() => {
-    const loadFilters = async () => {
-      try {
-        const data = await searchService.getFilters(searchType);
-        setAvailableFilters(data);
-      } catch {
-        // ignore
-      }
-    };
-    loadFilters();
+    const controller = new AbortController();
+    searchService
+      .getFilters(searchType, controller.signal)
+      .then((data) => setAvailableFilters(data))
+      .catch(() => {});
+    return () => controller.abort();
   }, [searchType]);
 
-  const handleSearch = useCallback(async (query: string, type?: string) => {
-    if (!query.trim()) {
+  useEffect(() => {
+    if (!urlQuery.trim()) {
       setResults([]);
       setTotal(0);
-      setCurrentQuery('');
+      setTook(0);
       setError('');
+      setLoading(false);
       return;
     }
 
-    if (type) {
-      setSearchType(type);
-    }
-
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const seq = ++requestSeq.current;
     setLoading(true);
-    setCurrentQuery(query);
     setError('');
 
-    try {
-      const response: SearchResponse = await searchService.search({
-        query,
-        type: (type || searchType) as any,
-        limit: 50,
-        offset: 0,
-        filters: Object.keys(filters).length > 0 ? filters : undefined
+    const currentFilters = JSON.parse(filtersKey) as SearchFiltersState;
+    searchService
+      .search({
+        query: urlQuery,
+        type: searchType,
+        limit: PAGE_SIZE,
+        offset: (page - 1) * PAGE_SIZE,
+        filters: Object.keys(currentFilters).length > 0 ? currentFilters : undefined,
+        signal: controller.signal
+      })
+      .then((response: SearchResponse) => {
+        if (seq !== requestSeq.current) return;
+        setResults(response.results || []);
+        setTotal(response.total || 0);
+        setTook(response.took || 0);
+      })
+      .catch(() => {
+        if (seq !== requestSeq.current) return;
+        setResults([]);
+        setTotal(0);
+        setError(t('search_failed'));
+      })
+      .finally(() => {
+        if (seq === requestSeq.current) setLoading(false);
       });
 
-      setResults(response.results || []);
-      setTotal(response.total || 0);
-      setTook(response.took || 0);
-    } catch (error) {
-      console.error('ManageSearchRounded error:', error);
-      setResults([]);
-      setTotal(0);
-      setError(t('search_failed'));
-    } finally {
-      setLoading(false);
-    }
-  }, [filters, searchType, t]);
+    return () => {
+      controller.abort();
+    };
+  }, [urlQuery, searchType, page, filtersKey, retryCounter, t]);
 
-  const handleFilterChange = (newFilters: any) => {
-    setFilters(newFilters);
-    if (currentQuery) {
-      handleSearch(currentQuery, searchType);
-    }
-  };
+  const handleSearch = useCallback(
+    (query: string, type?: SearchTypeFilter) => {
+      updateParams({ q: query, type: type || searchType, page: 1 });
+    },
+    [updateParams, searchType]
+  );
+
+  const handleTypeChange = useCallback(
+    (type: SearchTypeFilter) => {
+      updateParams({ type, page: 1 });
+    },
+    [updateParams]
+  );
+
+  const handleFilterChange = useCallback(
+    (patch: Partial<SearchFiltersState>) => {
+      const nextFilters: SearchFiltersState = { ...parseFilters(searchParams) };
+      const assignable = nextFilters as Record<string, string | string[] | undefined>;
+      for (const [key, value] of Object.entries(patch)) {
+        if (value === undefined || (Array.isArray(value) && value.length === 0) || value === '') {
+          delete assignable[key];
+        } else {
+          assignable[key] = value as string | string[];
+        }
+      }
+      updateParams({ filters: nextFilters, page: 1 });
+    },
+    [updateParams, searchParams]
+  );
+
+  const handleClearFilters = useCallback(() => {
+    updateParams({ filters: {}, page: 1 });
+  }, [updateParams]);
 
   const handleResultClick = (result: SearchResult) => {
-    switch (result.type) {
-      case 'user':
-        navigate(`/users/${result.id}`);
-        break;
-      case 'project':
-        navigate(`/projects/${result.id}`);
-        break;
-      case 'resource':
-        navigate(`/resources/${result.id}`);
-        break;
-      default:
-        navigate('/home');
-    }
+    navigate(resultPath(result));
   };
 
-  useEffect(() => {
-    if (urlQuery && urlQuery !== searchedUrlQueryRef.current) {
-      searchedUrlQueryRef.current = urlQuery;
-      handleSearch(urlQuery);
-    }
-  }, [urlQuery, handleSearch]);
+  const totalPages = Math.max(Math.ceil(total / PAGE_SIZE), 1);
 
   return (
-    <Container maxWidth="lg" sx={{ px: { xs: 1, sm: 2, md: 3 }, py: { xs: 3, sm: 4, md: 5 } }}>
-      <Box sx={{ mb: { xs: 2, sm: 3, md: 4 } }}>
+    <Container maxWidth="lg" sx={{ px: { xs: 1, sm: 2, md: 3 }, py: { xs: 2, sm: 4, md: 5 } }}>
+      <Box sx={{ mb: { xs: 2, sm: 3 } }}>
         <Typography variant="h4" sx={{ fontSize: { xs: '1.5rem', sm: '2rem' }, fontWeight: 700 }} gutterBottom>
           {t('search_title')}
         </Typography>
+        <Typography variant="body2" color="text.secondary">
+          {t('search_hint_types')}
+        </Typography>
       </Box>
 
-      <SearchBar key={urlQuery} onSearch={handleSearch} placeholder={t('search_placeholder')} defaultValue={urlQuery} />
+      <SearchBar
+        onSearch={handleSearch}
+        onTypeChange={handleTypeChange}
+        placeholder={t('search_placeholder')}
+        defaultValue={urlQuery}
+        defaultType={searchType}
+      />
 
-      <SearchFilters filters={filters} onFilterChange={handleFilterChange} availableFilters={availableFilters} />
+      <Grid container spacing={{ xs: 2, md: 3 }} alignItems="flex-start">
+        <Grid item xs={12} md={4} lg={3}>
+          <SearchFilters
+            filters={filters}
+            onFilterChange={handleFilterChange}
+            onClearFilters={handleClearFilters}
+            availableFilters={availableFilters}
+            searchType={searchType}
+          />
+        </Grid>
 
-      {error && (
-        <Alert severity="error" sx={{ mb: { xs: 2, sm: 3 } }} onClose={() => setError('')}>
-          {error}
-        </Alert>
-      )}
+        <Grid item xs={12} md={8} lg={9} sx={{ minWidth: 0 }}>
+          {error && (
+            <Alert
+              severity="error"
+              sx={{ mb: { xs: 2, sm: 3 } }}
+              action={
+                <Button
+                  color="inherit"
+                  size="small"
+                  startIcon={<RefreshRoundedIcon />}
+                  onClick={() => {
+                    setError('');
+                    setRetryCounter((value) => value + 1);
+                  }}
+                  sx={{ minHeight: 36 }}
+                >
+                  {t('search_retry')}
+                </Button>
+              }
+            >
+              {error}
+            </Alert>
+          )}
 
-      {loading && (
-        <Box sx={{ py: { xs: 4, sm: 6 }, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.5 }}>
-          <CircularProgress size={24} />
-          <Typography variant="body2" color="text.secondary">
-            {t('search_searching')}
-          </Typography>
-        </Box>
-      )}
+          {loading && (
+            <Box
+              aria-busy="true"
+              sx={{
+                py: { xs: 4, sm: 6 },
+                textAlign: 'center',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 1.5
+              }}
+            >
+              <CircularProgress size={28} />
+              <Typography variant="body2" color="text.secondary">
+                {t('search_searching')}
+              </Typography>
+            </Box>
+          )}
 
-      {!loading && currentQuery && (
-        <Paper sx={{ mt: { xs: 2, sm: 3 }, p: { xs: 1.5, sm: 2 } }}>
-          <SearchResults results={results} total={total} query={currentQuery} took={took} onResultClick={handleResultClick} />
-        </Paper>
-      )}
+          {!loading && urlQuery && (
+            <Paper sx={{ p: { xs: 1.5, sm: 2 } }}>
+              <SearchResults
+                results={results}
+                total={total}
+                query={urlQuery}
+                took={took}
+                onResultClick={handleResultClick}
+                hasActiveFilters={activeFilters}
+                onClearFilters={handleClearFilters}
+              />
+              {total > PAGE_SIZE && (
+                <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, mt: 3, pb: 1 }}>
+                  <Pagination
+                    count={totalPages}
+                    page={page}
+                    onChange={(_event, value) => updateParams({ page: value })}
+                    color="primary"
+                    aria-label={t('search_results')}
+                    showFirstButton
+                    showLastButton
+                  />
+                  <Typography variant="caption" color="text.secondary">
+                    {t('search_showing_range', {
+                      from: total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1,
+                      to: Math.min(page * PAGE_SIZE, total),
+                      total
+                    })}
+                  </Typography>
+                </Box>
+              )}
+            </Paper>
+          )}
 
-      {!loading && !currentQuery && (
-        <Box sx={{ py: { xs: 4, sm: 6 }, textAlign: 'center' }}>
-          <Typography variant="h6" sx={{ fontSize: { xs: '1.1rem', sm: '1.25rem' }, color: 'text.secondary', mb: 1 }}>
-            {t('search_enter_query')}
-          </Typography>
-        </Box>
-      )}
+          {!loading && !urlQuery && (
+            <Box sx={{ py: { xs: 4, sm: 6 }, textAlign: 'center' }}>
+              <Typography variant="h6" sx={{ fontSize: { xs: '1.1rem', sm: '1.25rem' }, color: 'text.secondary', mb: 1 }}>
+                {t('search_enter_query')}
+              </Typography>
+            </Box>
+          )}
+        </Grid>
+      </Grid>
     </Container>
   );
 };

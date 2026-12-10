@@ -380,6 +380,23 @@ class NotificationsController {
     }
   }
 
+  async getAdminEmailLogs(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const user = (req as any).user;
+      if (!user || user.role !== 'admin') {
+        res.status(403).json({ error: 'FORBIDDEN', message: 'Admin access required' });
+        return;
+      }
+      await emailService.ensureEmailLogsTable();
+      const result = await getDatabase().query(
+        'SELECT id, recipient, subject, message, status, error, created_at FROM email_logs ORDER BY created_at DESC LIMIT 200'
+      );
+      res.json(result.rows);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getSmtpConfig(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const user = (req as any).user;

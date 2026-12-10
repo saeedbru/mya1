@@ -1,5 +1,8 @@
+export type SearchContentType = 'user' | 'project' | 'activity' | 'resource';
+export type SearchTypeFilter = 'all' | SearchContentType;
+
 export interface SearchResult {
-  type: 'user' | 'project' | 'activity' | 'resource';
+  type: SearchContentType;
   id: string;
   title: string;
   description?: string;
@@ -10,7 +13,7 @@ export interface SearchResult {
 
 export interface SearchQuery {
   query: string;
-  type?: 'all' | 'user' | 'project' | 'activity' | 'resource';
+  type?: SearchTypeFilter;
   limit?: number;
   offset?: number;
   filters?: SearchFilters;
@@ -18,13 +21,12 @@ export interface SearchQuery {
 }
 
 export interface SearchFilters {
-  created_after?: Date;
-  created_before?: Date;
+  created_after?: string;
+  created_before?: string;
   author_id?: string;
   tags?: string[];
-  visibility?: string;
   status?: string;
-  project_domain?: string;
+  resource_type?: string;
 }
 
 export interface SearchResponse {
@@ -32,18 +34,19 @@ export interface SearchResponse {
   total: number;
   query: string;
   took: number;
+  counts?: Record<SearchContentType, number>;
 }
 
 export interface SearchSuggestion {
   id: string;
   text: string;
-  type: 'user' | 'project' | 'activity' | 'resource';
+  type: SearchContentType | 'query';
   count?: number;
 }
 
 export interface SearchFiltersResponse {
   types: Record<string, number>;
-  dateRange: { from: Date; to: Date };
+  dateRange: { from: string | null; to: string | null };
   authors: Array<{ id: string; name: string; count: number }>;
   tags: Array<{ name: string; count: number }>;
   statuses: Array<{ value: string; label: string; count: number }>;

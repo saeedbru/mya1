@@ -87,6 +87,8 @@ import AddActivityDialog from '../../../components/common/AddActivityDialog';
 import ScheduleEditor from './ScheduleEditor';
 import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog';
 import { useRTL } from '../../../contexts/RTLContext';
+import { DetailEditActions, DetailFieldLabel } from '../../../components/common/detailEditForm';
+import { detailEditActionsSx, detailEditCancelButtonSx, detailEditCoverBoxSx, detailEditFieldSx, detailEditGridSx, detailEditHeadingSx, detailEditSaveButtonSx, detailEditSectionSx, detailEditTextareaSx, detailEditTriggerButtonSx } from '../../../components/common/detailEditStyles';
 interface ProjectDocument {
   id: string;
   name?: string;
@@ -533,7 +535,7 @@ useEffect(() => {
     try {
       const price = Number(marketplacePrice);
       if (!Number.isFinite(price) || price <= 0) {
-        setProjectResourcesError(t('marketplace_invalid_price') || 'Please enter a valid price');
+        setProjectResourcesError(t('marketplace_invalid_price'));
         setMarketplaceLoading(false);
         return;
       }
@@ -544,7 +546,7 @@ useEffect(() => {
       const error = err as Record<string, unknown> | undefined;
       const response = error?.response as Record<string, unknown> | undefined;
       const data = response?.data as Record<string, unknown> | undefined;
-      const message = (typeof data?.message === 'string' ? data.message : undefined) || (error?.message as string | undefined) || t('marketplace_list_failed') || 'Failed to list resource for sale';
+      const message = (typeof data?.message === 'string' ? data.message : undefined) || (error?.message as string | undefined) || t('marketplace_list_failed');
       setProjectResourcesError(message);
       setMarketplaceLoading(false);
     }
@@ -566,7 +568,7 @@ useEffect(() => {
       const error = err as Record<string, unknown> | undefined;
       const response = error?.response as Record<string, unknown> | undefined;
       const data = response?.data as Record<string, unknown> | undefined;
-      const message = (typeof data?.message === 'string' ? data.message : undefined) || (error?.message as string | undefined) || t('marketplace_list_failed') || 'Failed to list resource for sale';
+      const message = (typeof data?.message === 'string' ? data.message : undefined) || (error?.message as string | undefined) || t('marketplace_list_failed');
       setProjectResourcesError(message);
     } finally {
       setMarketplaceLoading(false);
@@ -616,7 +618,7 @@ useEffect(() => {
     } catch (err: unknown) {
       const error = err as Record<string, unknown> | undefined;
       setError(
-        (error?.message as string | undefined) || t('activities_failed_delete_activity') || 'Failed to delete activity'
+        (error?.message as string | undefined) || t('activities_failed_delete_activity')
       );
     } finally {
       setDeleteLoading(false);
@@ -651,20 +653,19 @@ useEffect(() => {
         }
         const backendMessage = (err.message as string | undefined) || text;
         if (resp.status === 401)
-          setError(t('unauthorized') || 'Unauthorized. Please login again.');
+          setError(t('unauthorized'));
         else if (resp.status === 403)
           setError(
-            t('forbiddenEditProject') ||
-              "You don't have permission to edit this project."
+            t('forbiddenEditProject')
           );
         else if (resp.status === 404)
           setError(
-            (t('projectNotFound') || 'Project not found.') +
+            (t('projectNotFound')) +
               (backendMessage ? ': ' + backendMessage : '')
           );
         else
           setError(
-            (t('saveFailed') || 'Failed to save.') +
+            (t('saveFailed')) +
               (backendMessage ? ': ' + backendMessage : '')
           );
         console.error('delete document failed:', {
@@ -927,20 +928,20 @@ useEffect(() => {
     const roleSel = newTeamRole.trim();
     const finalRole = roleSel === 'other' ? newTeamCustomRole.trim() : roleMap[roleSel] || roleSel;
     if (!newTeamSelectedUser) {
-      setError(t('enterNameAndRole') || 'Please select or create a user and select a role.');
+      setError(t('enterNameAndRole'));
       return;
     }
     if (!roleSel) {
-      setError(t('enterNameAndRole') || 'Please enter username/email and select a role.');
+      setError(t('enterNameAndRole'));
       return;
     }
     if (roleSel === 'other' && !finalRole) {
-      setError(t('enterCustomRole') || 'Please enter a custom role.');
+      setError(t('enterCustomRole'));
       return;
     }
     const ownerRoleLower = String('Project Owner').toLowerCase();
     if (String(finalRole || '').toLowerCase() === ownerRoleLower || String(roleSel || '').toLowerCase() === ownerRoleLower) {
-      setError(t('ownerAlreadyExists') || 'Only one Project Owner is allowed.');
+      setError(t('ownerAlreadyExists'));
       return;
     }
     const nameForApi =
@@ -978,27 +979,27 @@ useEffect(() => {
         const code = err.error;
         const backendMessage = (err.message as string | undefined) || text;
         if (code === 'name_and_role_required')
-          setError(t('enterNameAndRole') || 'Please select or create a user and select a role.');
+          setError(t('enterNameAndRole'));
         else if (code === 'project_not_found')
-          setError(t('projectNotFound') || 'Project not found.');
+          setError(t('projectNotFound'));
         else if (code === 'owner_already_exists')
-          setError(t('ownerAlreadyExists') || 'Only one Project Owner is allowed.');
+          setError(t('ownerAlreadyExists'));
         else if (code === 'system_role_not_assignable')
-          setError(t('systemRoleNotAssignable') || 'System role cannot be assigned manually.');
+          setError(t('systemRoleNotAssignable'));
         else if (code === 'duplicate_role_for_user')
-          setError(t('duplicateRoleForUser') || 'This user already has this role.');
+          setError(t('duplicateRoleForUser'));
         else if (code === 'cannot_remove_owner_role')
-          setError(t('cannotRemoveOwnerRole') || 'Project Owner role cannot be removed except through ownership transfer.');
+          setError(t('cannotRemoveOwnerRole'));
         else if (code === 'cannot_assign_owner_role')
-          setError(t('cannotAssignOwnerRole') || 'Project Owner role can only be assigned through ownership transfer.');
+          setError(t('cannotAssignOwnerRole'));
         else if (resp.status === 401)
-          setError(t('unauthorized') || 'Unauthorized. Please login again.');
+          setError(t('unauthorized'));
         else if (resp.status === 403)
-          setError(t('forbiddenEditProject') || "You don't have permission to edit this project.");
-        else if (resp.status === 404) setError(t('projectNotFound') || 'Project not found.');
+          setError(t('forbiddenEditProject'));
+        else if (resp.status === 404) setError(t('projectNotFound'));
         else
           setError(
-            (t('saveFailed') || 'Failed to save.') + (backendMessage ? ': ' + backendMessage : '')
+            (t('saveFailed')) + (backendMessage ? ': ' + backendMessage : '')
           );
         console.error('add team member failed:', { status: resp.status, body: text || err });
         return;
@@ -1048,20 +1049,20 @@ useEffect(() => {
           /* ignore non-JSON error body */
         }
         const backendMessage = (err.message as string | undefined) || text;
-        if (resp.status === 401) setError(t('unauthorized') || 'Unauthorized. Please login again.');
+        if (resp.status === 401) setError(t('unauthorized'));
         else if (resp.status === 403)
-          setError(t('forbiddenEditProject') || "You don't have permission to edit this project.");
+          setError(t('forbiddenEditProject'));
         else if (resp.status === 404)
           setError(
-            (t('projectNotFound') || 'Project not found.') +
+            (t('projectNotFound')) +
               (backendMessage ? ': ' + backendMessage : '')
           );
-        else setError(backendMessage || t('failedToDeleteTeamMember') || 'Failed to delete team member');
+        else setError(backendMessage || t('failedToDeleteTeamMember'));
       }
       if (id) loadProject(id);
     } catch (err: unknown) {
       const error = err as Record<string, unknown> | undefined;
-      setError((error?.message as string | undefined) || t('failedToDeleteTeamMember') || 'Failed to delete team member');
+      setError((error?.message as string | undefined) || t('failedToDeleteTeamMember'));
     } finally {
       setDeleteLoading(false);
       setDeleteConfirmOpen(false);
@@ -1129,7 +1130,7 @@ useEffect(() => {
     const displayRole = getRoleLabelForDisplay(role, currentProject?.projectDomain || currentProject?.project_domain);
     const ownerRoleLower = String('Project Owner').toLowerCase();
     if (String(role || '').toLowerCase() === ownerRoleLower) {
-      setError(t('ownerAlreadyExists') || 'Only one Project Owner is allowed.');
+      setError(t('ownerAlreadyExists'));
       setEditingRoleMemberId(null);
       setEditingRoleValue('');
       editingOtherRef.current = false;
@@ -1214,11 +1215,11 @@ useEffect(() => {
     if (!id || !canEditProject) return;
     const title = documentTitle.trim();
     if (!title) {
-      setError(t('enterDocumentTitle') || 'Please enter a document title.');
+      setError(t('enterDocumentTitle'));
       return;
     }
     if (!editingDocumentId && !documentFile) {
-      setError(t('select_file') || 'Please select a document file.');
+      setError(t('select_file'));
       return;
     }
     try {
@@ -1259,13 +1260,13 @@ useEffect(() => {
           /* ignore non-JSON error body */
         }
         const backendMessage = (err.message as string | undefined) || text;
-        if (resp.status === 401) setError(t('unauthorized') || 'Unauthorized. Please login again.');
+        if (resp.status === 401) setError(t('unauthorized'));
         else if (resp.status === 403)
-          setError(t('forbiddenEditProject') || "You don't have permission to edit this project.");
-        else if (resp.status === 404) setError(t('projectNotFound') || 'Project not found.');
+          setError(t('forbiddenEditProject'));
+        else if (resp.status === 404) setError(t('projectNotFound'));
         else
           setError(
-            (t('saveFailed') || 'Failed to save.') + (backendMessage ? ': ' + backendMessage : '')
+            (t('saveFailed')) + (backendMessage ? ': ' + backendMessage : '')
           );
         console.error('add document failed:', { status: resp.status, body: text || err });
         return;
@@ -1300,16 +1301,16 @@ useEffect(() => {
     }
     if (!name) name = editTeamName.trim();
     if (!name || !roleSel) {
-      setError(t('enterNameAndRole') || 'Please enter username/email and select a role.');
+      setError(t('enterNameAndRole'));
       return;
     }
     if (roleSel === 'other' && !finalRole) {
-      setError(t('enterCustomRole') || 'Please enter a custom role.');
+      setError(t('enterCustomRole'));
       return;
     }
     const ownerRoleLower = String('Project Owner').toLowerCase();
     if (String(finalRole || '').toLowerCase() === ownerRoleLower || String(roleSel || '').toLowerCase() === ownerRoleLower) {
-      setError(t('ownerAlreadyExists') || 'Only one Project Owner is allowed.');
+      setError(t('ownerAlreadyExists'));
       return;
     }
     try {
@@ -1346,23 +1347,23 @@ useEffect(() => {
         }
         const code = err.error;
         const backendMessage = (err.message as string | undefined) || text;
-        if (resp.status === 401) setError(t('unauthorized') || 'Unauthorized. Please login again.');
+        if (resp.status === 401) setError(t('unauthorized'));
         else if (resp.status === 403)
-          setError(t('forbiddenEditProject') || "You don't have permission to edit this project.");
+          setError(t('forbiddenEditProject'));
         else if (resp.status === 404)
           setError(
-            (t('projectNotFound') || 'Project not found.') +
+            (t('projectNotFound')) +
               (backendMessage ? ': ' + backendMessage : '')
           );
         else if (code === 'owner_already_exists')
-          setError(t('ownerAlreadyExists') || 'Only one project owner is allowed.');
+          setError(t('ownerAlreadyExists'));
         else if (code === 'cannot_remove_owner_role')
-          setError(t('cannotRemoveOwnerRole') || 'Project Owner role cannot be removed except through ownership transfer.');
+          setError(t('cannotRemoveOwnerRole'));
         else if (code === 'cannot_assign_owner_role')
-          setError(t('cannotAssignOwnerRole') || 'Project Owner role can only be assigned through ownership transfer.');
+          setError(t('cannotAssignOwnerRole'));
         else
           setError(
-            (t('saveFailed') || 'Failed to save.') + (backendMessage ? ': ' + backendMessage : '')
+            (t('saveFailed')) + (backendMessage ? ': ' + backendMessage : '')
           );
         console.error('update team member failed:', { status: resp.status, body: text || err });
         return;
@@ -1506,8 +1507,13 @@ useEffect(() => {
                 alt={currentProject.projectname || 'Project cover'}
               >
                 {canEditProject && isEditing && (
-                  <>
-                    <Button size="small" variant="contained" component="label">
+                  <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', p: { xs: 1, sm: 1.5 } }}>
+                    <Button
+                      size="small"
+                      variant="contained"
+                      component="label"
+                      sx={{ minHeight: { xs: 40, sm: 32 }, flex: { xs: '1 1 140px', sm: '0 0 auto' } }}
+                    >
                       {t('project_detail_change_cover')}
                       <input type="file" accept="image/*" hidden onChange={handleCoverFileChange} />
                     </Button>
@@ -1516,18 +1522,17 @@ useEffect(() => {
                       variant="outlined"
                       color="error"
                       onClick={handleRemoveCover}
+                      sx={{ minHeight: { xs: 40, sm: 32 }, flex: { xs: '1 1 140px', sm: '0 0 auto' } }}
                     >
                       {t('project_detail_delete_cover')}
                     </Button>
-                  </>
+                  </Box>
                 )}
               </ResponsiveCoverImage>
             )}
             {canEditProject && isEditing && !currentProject.coverimage && !coverPreview && (
-              <Box
-                sx={{ p: 2, border: '2px dashed', borderColor: 'divider', textAlign: 'center' }}
-              >
-                <Button size="small" variant="outlined" component="label">
+              <Box sx={detailEditCoverBoxSx}>
+                <Button size="small" variant="outlined" component="label" sx={detailEditTriggerButtonSx}>
                   {t('project_detail_upload_cover_image')}
                   <input type="file" accept="image/*" hidden onChange={handleCoverFileChange} />
                 </Button>
@@ -1535,27 +1540,30 @@ useEffect(() => {
             )}
             <CardContent>
               <Box
-                sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}
+                sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2, flexWrap: 'wrap', minWidth: 0 }}
               >
-                <Box sx={{ flexGrow: 1 }}>
+                <Box sx={{ flexGrow: 1, minWidth: 0, width: '100%' }}>
                   {isEditing ? (
                     <Box
                       sx={{
-                        display: 'flex',
-                        gap: 2,
-                        alignItems: 'center',
+                        display: 'grid',
+                        gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+                        gap: { xs: 1.5, sm: 2 },
+                        alignItems: 'start',
                         mb: 2,
-                        flexDirection: 'column',
+                        width: '100%',
                       }}
                     >
                       <TextField
                         fullWidth
+                        size="small"
                         label={t('projectName')}
                         value={newProjectName}
                         onChange={(e) => setNewProjectName(e.target.value)}
                         disabled={savingProject}
+                        sx={detailEditFieldSx}
                       />
-                      <FormControl fullWidth size="small">
+                      <FormControl fullWidth size="small" sx={detailEditFieldSx}>
                         <InputLabel id="edit-project-domain-label">
                           {tUI('projectDomain')}
                         </InputLabel>
@@ -1564,6 +1572,7 @@ useEffect(() => {
                           value={newProjectDomain}
                           label={tUI('projectDomain')}
                           onChange={(e) => setNewProjectDomain(e.target.value)}
+                          disabled={savingProject}
                         >
                           <MenuItem value="">{tUI('selectDomain')}</MenuItem>
                           {projectDomains.map((group) =>
@@ -1602,6 +1611,8 @@ useEffect(() => {
                     <Button
                       size="small"
                       variant="outlined"
+                      startIcon={<EditRoundedIcon />}
+                      sx={detailEditTriggerButtonSx}
                       onClick={() => {
                         setIsEditing(true);
                         setNewProjectName(getProjectDisplayName(currentProject));
@@ -1631,7 +1642,7 @@ useEffect(() => {
                   }}
                   onClick={() => setShowDescription((v) => !v)}
                 >
-                  <Typography variant="h6" gutterBottom sx={{ mb: 0, fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>
+                  <Typography variant="h6" sx={[detailEditHeadingSx, { mb: 0 }]}>
                     {t('project_detail_description')}
                   </Typography>
                   <Box
@@ -1662,13 +1673,7 @@ useEffect(() => {
                 <Collapse in={showDescription}>
                   <Box sx={{ p: 2, pt: 0 }}>
                     {isEditing ? (
-                      <Box
-                        sx={{
-                          display: 'grid',
-                          gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
-                          gap: 2,
-                        }}
-                      >
+                      <Box sx={detailEditGridSx}>
                         {[
                           { key: 'Objectives', label: t('objectives') },
                           { key: 'Scope', label: t('scope') },
@@ -1677,10 +1682,8 @@ useEffect(() => {
                           { key: 'RisksAssumptions', label: t('risksAssumptions') },
                           { key: 'OtherInformation', label: t('otherInformation') },
                         ].map((section) => (
-                          <Box key={section.key}>
-                            <Typography variant="subtitle2" gutterBottom>
-                              {section.label}
-                            </Typography>
+                          <Box key={section.key} sx={{ minWidth: 0 }}>
+                            <DetailFieldLabel>{section.label}</DetailFieldLabel>
                             <TextField
                               value={descriptionDraft?.[section.key] || ''}
                               onChange={(e) =>
@@ -1690,10 +1693,13 @@ useEffect(() => {
                                 }))
                               }
                               multiline
+                              minRows={3}
                               variant="outlined"
                               size="small"
                               fullWidth
+                              disabled={savingProject}
                               InputLabelProps={{ shrink: true }}
+                              sx={detailEditTextareaSx}
                             />
                           </Box>
                         ))}
@@ -1723,9 +1729,7 @@ useEffect(() => {
                           if (!value) return null;
                           return (
                             <Box key={section.key}>
-                              <Typography variant="subtitle2" gutterBottom>
-                                {section.label}
-                              </Typography>
+                              <DetailFieldLabel>{section.label}</DetailFieldLabel>
                               <Typography
                                 variant="body2"
                                 color="text.secondary"
@@ -1753,35 +1757,26 @@ useEffect(() => {
               </Box>
                   <Divider sx={{ my: 1 }} />
                 {isEditing && (
-                  <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', mt: 2 }}>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      onClick={() => {
-                        setIsEditing(false);
-                        setNewProjectName('');
-                        setNewProjectDomain('');
-                        setCoverRemoved(false);
-                        setCoverFile(null);
-                        setCoverPreview('');
-                        setCurrentProject((prev: Project | null) =>
-                          prev ? { ...prev, coverimage: originalCoverUrl } : prev
-                        );
-                        setDescriptionDraft((currentProject.description as Project['description']) || {});
-                        setShowDescription(false);
-                      }}
-                    >
-                      {t('cancel')}
-                    </Button>
-                    <Button
-                      size="small"
-                      variant="contained"
-                      onClick={handleSaveScheduleProject}
-                      disabled={savingProject}
-                    >
-                      {savingProject ? t('savingEllipsis') : t('save')}
-                    </Button>
-                  </Box>
+                  <DetailEditActions
+                    saving={savingProject}
+                    cancelLabel={t('cancel')}
+                    saveLabel={t('save')}
+                    savingLabel={t('savingEllipsis')}
+                    onSave={handleSaveScheduleProject}
+                    onCancel={() => {
+                      setIsEditing(false);
+                      setNewProjectName('');
+                      setNewProjectDomain('');
+                      setCoverRemoved(false);
+                      setCoverFile(null);
+                      setCoverPreview('');
+                      setCurrentProject((prev: Project | null) =>
+                        prev ? { ...prev, coverimage: originalCoverUrl } : prev
+                      );
+                      setDescriptionDraft((currentProject.description as Project['description']) || {});
+                      setShowDescription(false);
+                    }}
+                  />
                 )}
                {/* Likes & Comments Row */}
                <Box sx={{ mt: 2, display: 'flex', gap: 2, alignItems: 'center' }}>
@@ -1896,13 +1891,13 @@ useEffect(() => {
             >
               <Tab label={t('project_detail_activities_tab')} />
               <Tab label={t('schedulePmp')} />
-              <Tab label={t('project_detail_team_tab') || 'Team'} />
+              <Tab label={t('project_detail_team_tab')} />
               <Tab label={t('documents_section')} />
-              <Tab label={t('project_detail_media_tab') || 'Media'} />
-              <Tab label="In & Out" />
-              <Tab label={t('project_detail_location') || 'Location'} />
+              <Tab label={t('project_detail_media_tab')} />
+               <Tab label={t('in_and_out')} />
+              <Tab label={t('project_detail_location')} />
               {canEditProject && (
-                <Tab label={t('content_access_tab') || 'Access Settings'} />
+                <Tab label={t('content_access_tab')} />
               )}
             </Tabs>
             <Divider />
@@ -1929,7 +1924,7 @@ useEffect(() => {
                       component="label"
                       disabled={savingAlbum}
                     >
-                      {t('project_detail_add_media') || 'AddRounded Media'}
+                      {t('project_detail_add_media')}
                       <input
                         type="file"
                         accept="image/*,video/*"
@@ -1982,7 +1977,7 @@ useEffect(() => {
                         onClick={handleAddAlbumImage}
                         disabled={savingAlbum}
                       >
-                        {savingAlbum ? t('saving') || 'Saving...' : t('save') || 'Save'}
+                        {savingAlbum ? t('saving') : t('save')}
                       </Button>
                       <Button
                         size="small"
@@ -1992,7 +1987,7 @@ useEffect(() => {
                           setAlbumPreviews([]);
                         }}
                       >
-                        {t('cancel') || 'Cancel'}
+                        {t('cancel')}
                       </Button>
                     </Box>
                   </Box>
@@ -2035,7 +2030,7 @@ useEffect(() => {
                             size="small"
                             color="error"
                             onClick={() => handleRemoveAlbumImage(src)}
-                            aria-label={t('delete') || 'Remove'}
+                            aria-label={t('delete')}
                             sx={{
                               position: 'absolute',
                               top: 4,
@@ -2053,7 +2048,7 @@ useEffect(() => {
                   </Box>
                 ) : (
                   <Typography variant="body2" color="text.secondary">
-                    {t('project_detail_no_media') || 'No media in album.'}
+                    {t('project_detail_no_media')}
                   </Typography>
                 )}
               </Box>
@@ -2061,21 +2056,25 @@ useEffect(() => {
 <TabPanel value={tabValue} index={6}>
                 {/* Location */}
                 <Box>
-                 <Box
+                  <Box
                    sx={{
                      display: 'flex',
                      justifyContent: 'space-between',
                      alignItems: 'center',
+                     flexWrap: 'wrap',
+                     gap: 1.5,
                      mb: { xs: 2, sm: 3 },
                    }}
                  >
-                   <Typography variant="h6" gutterBottom sx={{ mb: 0, fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>
+                   <Typography variant="h6" sx={[detailEditHeadingSx, { mb: 0 }]}>
                      {t('project_detail_location')}
                    </Typography>
                   {canEditProject && !editingLocation && (
                     <Button
                       size="small"
                       variant="outlined"
+                      startIcon={<EditRoundedIcon />}
+                      sx={detailEditTriggerButtonSx}
                     onClick={() => {
                       const structured = currentProject?.structuredAddress || {};
                       const address = currentProject?.address?.trim();
@@ -2103,7 +2102,7 @@ useEffect(() => {
                   )}
                 </Box>
                 {editingLocation ? (
-                  <Box>
+                  <Box sx={detailEditSectionSx}>
                     <MapAddressPicker
                       value={{
                         address: locationDraft?.address ?? currentProject?.address ?? '',
@@ -2127,12 +2126,14 @@ useEffect(() => {
                         });
                       }}
                     />
-                  <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end', mt: 2 }}>
-                      <Button variant="outlined" onClick={() => setEditingLocation(false)}>
+                  <Box sx={detailEditActionsSx}>
+                      <Button size="small" variant="outlined" sx={detailEditCancelButtonSx} disabled={savingLocation} onClick={() => setEditingLocation(false)}>
                         {t('cancel')}
                       </Button>
                       <Button
+                        size="small"
                         variant="contained"
+                        sx={detailEditSaveButtonSx}
                         onClick={async () => {
                           if (!currentProject || !id || !locationDraft) return;
                           setSavingLocation(true);
@@ -2151,7 +2152,7 @@ useEffect(() => {
                             const response = error?.response as Record<string, unknown> | undefined;
                             const data = response?.data as Record<string, unknown> | undefined;
                             const detail =
-                              (typeof data !== 'undefined' ? data : undefined) || (error?.message as string | undefined) || 'Failed to save location';
+                              (typeof data !== 'undefined' ? data : undefined) || (error?.message as string | undefined) || t('saveFailed');
                             setError(typeof detail === 'string' ? detail : JSON.stringify(detail));
                           } finally {
                             setSavingLocation(false);
@@ -2341,7 +2342,7 @@ useEffect(() => {
                               </TableCell>
                                <TableCell>
                                  {editingRoleMemberId === member.id ? (
-                                   <FormControl size="small" variant="standard">
+                                   <FormControl size="small" variant="standard" sx={{ minWidth: { xs: 130, sm: 150 } }}>
                                      {editingRoleValue !== 'other' ? (
                                        <Select
                                          value={editingRoleValue}
@@ -2361,7 +2362,7 @@ useEffect(() => {
                                           }}
                                          autoFocus
                                          displayEmpty
-                                         inputProps={{ 'aria-label': 'Without label' }}
+                                         inputProps={{ 'aria-label': t('role') }}
                      >
                        {getDomainRoles(currentProject.projectDomain || currentProject.project_domain)
                          .filter((role) => role.value.toLowerCase() !== 'owner')
@@ -2394,10 +2395,11 @@ useEffect(() => {
                                             }
                                           }}
                                           autoFocus
-                                          label={t('customRole') || 'Custom Role'}
-                                          placeholder={t('customRolePlaceholder') || 'Enter custom role'}
+                                          label={t('customRole')}
+                                          placeholder={t('customRolePlaceholder')}
                                           size="small"
                                           fullWidth
+                                          sx={detailEditFieldSx}
                                           InputLabelProps={{ shrink: true }}
                                         />
                                      )}
@@ -2432,9 +2434,9 @@ useEffect(() => {
                                       displayEmpty
                                       inputProps={{ 'aria-label': 'Without label' }}
                                     >
-                                      <MenuItem value="public">{t('masking_public') || 'Public'}</MenuItem>
-                                      <MenuItem value="private">{t('masking_private') || 'Private'}</MenuItem>
-                                      <MenuItem value="rejected">{t('masking_rejected') || 'Rejected'}</MenuItem>
+                                      <MenuItem value="public">{t('masking_public')}</MenuItem>
+                                      <MenuItem value="private">{t('masking_private')}</MenuItem>
+                                      <MenuItem value="rejected">{t('masking_rejected')}</MenuItem>
                                     </Select>
                                   </FormControl>
                                 ) : (
@@ -2454,7 +2456,7 @@ useEffect(() => {
                                        size="small"
                                        color="warning"
                                        onClick={() => setShowTransferDialog(true)}
-                                       title={t('transfer_ownership') || 'Transfer Ownership'}
+                                       title={t('transfer_ownership')}
                                      >
                                        <WorkspacesRoundedIcon fontSize="small" />
                                      </IconButton>
@@ -2463,7 +2465,7 @@ useEffect(() => {
                                       size="small"
                                       color="error"
                                       onClick={() => handleDeleteTeamMember(member.id)}
-                                      aria-label={t('delete') || 'DeleteRounded'}
+                                      aria-label={t('delete')}
                                     >
                                       <DeleteRoundedIcon fontSize="small" />
                                     </IconButton>
@@ -2488,7 +2490,7 @@ useEffect(() => {
                  contentType="project"
                  contentId={currentProject.id}
                  contentName={currentProject.projectname || ''}
-                 heading={t('content_access_tab') || 'Access Settings'}
+                 heading={t('content_access_tab')}
                  acl={normalizeAcl(currentProject.acl)}
                  canEdit={!!canEditProject}
                  allUsers={allUsers}
@@ -2543,7 +2545,7 @@ useEffect(() => {
                     {t('deliverables')}
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
-                    {t('deliverablesDescription') || 'Outputs and results produced by completing this project'}
+                    {t('deliverablesDescription')}
                   </Typography>
                 </Box>
                     {canEditProject && (
@@ -2553,7 +2555,7 @@ useEffect(() => {
                         startIcon={<AddRoundedIcon />}
                         onClick={() => { setAddResourceSource('deliverables'); setIsAddResourceModalOpen(true); }}
                       >
-                         {t('deliverables_add') || 'AddRounded New Deliverables'}
+                         {t('deliverables_add')}
                        </Button>
                  )}
              </Box>
@@ -2655,7 +2657,7 @@ useEffect(() => {
                                     size="small"
                                     color="secondary"
                                     onClick={() => handleOpenMarketplaceDialog(resource)}
-                                    title={t('marketplace_list_for_sale') || 'AddRounded to Marketplace'}
+                                    title={t('marketplace_list_for_sale')}
                                   >
                                     <MarketplaceIcon fontSize="small" />
                                   </IconButton>
@@ -2687,7 +2689,7 @@ useEffect(() => {
                 </TableContainer>
               ) : (
                 <Typography variant="body2" color="text.secondary">
-                  {t('noDeliverables') || 'No deliverables yet. These are the outputs and results produced by this project.'}
+                  {t('noDeliverables')}
                 </Typography>
               )}
               <Divider sx={{ my: 3 }} />
@@ -2703,10 +2705,10 @@ useEffect(() => {
                 >
                   <Box>
                     <Typography variant="h6" gutterBottom sx={{ mb: 0, fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>
-                      {t('resources') || 'Resources'}
+                      {t('resources')}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                      {t('resourcesDescription') || 'Inputs and resources required to perform this project'}
+                      {t('resourcesDescription')}
                     </Typography>
                   </Box>
                   {canEditProject && (
@@ -2839,7 +2841,7 @@ useEffect(() => {
                   </TableContainer>
                 ) : (
                   <Typography variant="body2" color="text.secondary">
-                    {t('noResourcesInput') || 'No resources yet. These are the inputs and resources required to perform this project.'}
+                    {t('noResourcesInput')}
                   </Typography>
                 )}
               </Box>
@@ -2906,17 +2908,18 @@ useEffect(() => {
                 ) : (
                   <>
                      <Box
-                       sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: { xs: 2, sm: 3 } }}
+                       sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1.5, mb: { xs: 2, sm: 3 } }}
                      >
-                       <Typography variant="h6" sx={{ fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>{t('schedulePmp')}</Typography>
+                       <Typography variant="h6" sx={detailEditHeadingSx}>{t('schedulePmp')}</Typography>
                       {canEditProject && (
                         <Button
                           size="small"
                           variant="outlined"
                           startIcon={<EditRoundedIcon />}
+                          sx={detailEditTriggerButtonSx}
                           onClick={() => setEditingSchedule(true)}
                         >
-                          {t('edit') || 'EditRounded'}
+                          {t('edit')}
                         </Button>
                       )}
                     </Box>
@@ -3245,13 +3248,13 @@ useEffect(() => {
                     startIcon={<AddRoundedIcon />}
                     onClick={() => {
                       if (!currentProject || !Array.isArray(currentProject?.schedule?.milestones)) {
-                        setError(t('project_detail_schedule_not_ready') || 'Project schedule is not ready yet.');
+                        setError(t('project_detail_schedule_not_ready'));
                         return;
                       }
                       setShowAddActivity(true);
                     }}
                   >
-                    {t('project_detail_add_activity') || 'AddRounded Activity'}
+                    {t('project_detail_add_activity')}
                   </Button>
                 )}
               </Box>
@@ -3275,11 +3278,11 @@ useEffect(() => {
                     <TableHead>
                       <TableRow>
                         <TableCell>#</TableCell>
-                        <TableCell>{t('project_detail_activity_name') || 'Name'}</TableCell>
-                        <TableCell>{t('project_detail_activity_start') || 'Start'}</TableCell>
-                        <TableCell>{t('project_detail_activity_end') || 'End'}</TableCell>
-                        <TableCell>{t('activity_coordinator') || 'Coordinator'}</TableCell>
-                        <TableCell>{t('actions') || 'Actions'}</TableCell>
+                        <TableCell>{t('project_detail_activity_name')}</TableCell>
+                        <TableCell>{t('project_detail_activity_start')}</TableCell>
+                        <TableCell>{t('project_detail_activity_end')}</TableCell>
+                        <TableCell>{t('activity_coordinator')}</TableCell>
+                        <TableCell>{t('actions')}</TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
@@ -3323,7 +3326,7 @@ useEffect(() => {
                                     size="small"
                                     color="error"
                                     onClick={() => handleDeleteActivity(activity.id)}
-                                    aria-label={t('delete') || 'DeleteRounded'}
+                                    aria-label={t('delete')}
                                   >
                                     <DeleteRoundedIcon fontSize="small" />
                                   </IconButton>
@@ -3338,7 +3341,7 @@ useEffect(() => {
                 </TableContainer>
               ) : (
                 <Typography variant="body2" color="text.secondary">
-                  {t('project_detail_no_activities') || 'No activities yet.'}
+                  {t('project_detail_no_activities')}
                 </Typography>
               )}
             </TabPanel>
@@ -3346,11 +3349,11 @@ useEffect(() => {
           {/* Marketplace Listing Dialog */}
           {showMarketplaceDialog && (
             <Dialog open={showMarketplaceDialog} onClose={handleCloseMarketplaceDialog} maxWidth="xs" fullWidth>
-              <DialogTitle>{t('marketplace_list_dialog_title') || 'List Resource for Sale'}</DialogTitle>
+              <DialogTitle>{t('marketplace_list_dialog_title')}</DialogTitle>
               <DialogContent>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
                   <TextField
-                    label={t('marketplace_price_label') || 'Price'}
+                    label={t('marketplace_price_label')}
                     type="number"
                     value={marketplacePrice}
                     onChange={(e) => setMarketplacePrice(e.target.value)}
@@ -3358,10 +3361,10 @@ useEffect(() => {
                     required
                   />
                   <FormControl>
-                    <InputLabel shrink>{t('marketplace_currency_label') || 'Currency'}</InputLabel>
+                    <InputLabel shrink>{t('marketplace_currency_label')}</InputLabel>
                     <Select
                       value={marketplaceCurrency}
-                      label={t('marketplace_currency_label') || 'Currency'}
+                      label={t('marketplace_currency_label')}
                       onChange={(e) => setMarketplaceCurrency(e.target.value)}
                     >
                       <MenuItem value="USD">USD</MenuItem>
@@ -3372,7 +3375,7 @@ useEffect(() => {
                     </Select>
                   </FormControl>
                   <TextField
-                    label={t('marketplace_listing_notes_label') || 'Notes (optional)'}
+                    label={t('marketplace_listing_notes_label')}
                     value={marketplaceNotes}
                     onChange={(e) => setMarketplaceNotes(e.target.value)}
                     multiline
@@ -3380,30 +3383,30 @@ useEffect(() => {
                   />
                 </Box>
               </DialogContent>
-              <DialogActions>
+              <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
                 <Button onClick={handleCloseMarketplaceDialog} disabled={marketplaceLoading}>
-                  {t('common_cancel') || 'Cancel'}
+                  {t('common_cancel')}
                 </Button>
                 <Button onClick={handleListForSale} variant="contained" disabled={marketplaceLoading}>
-                  {marketplaceLoading ? <CircularProgress size={20} /> : (t('marketplace_list_for_sale') || 'List for Sale')}
+                  {marketplaceLoading ? <CircularProgress size={20} /> : (t('marketplace_list_for_sale'))}
                 </Button>
             </DialogActions>
           </Dialog>
         )}
         {showListingConfirmDialog && (
           <Dialog open={showListingConfirmDialog} onClose={() => setShowListingConfirmDialog(false)} maxWidth="xs" fullWidth>
-            <DialogTitle>{t('marketplace_confirm_list_title') || 'Confirm Listing'}</DialogTitle>
+            <DialogTitle>{t('marketplace_confirm_list_title')}</DialogTitle>
             <DialogContent>
               <Typography variant="body2" color="text.secondary">
-                {t('marketplace_confirm_list_message') || 'Listing this resource will make it public. Are you sure you want to continue?'}
+                {t('marketplace_confirm_list_message')}
               </Typography>
             </DialogContent>
-            <DialogActions>
+            <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
               <Button onClick={() => setShowListingConfirmDialog(false)} disabled={marketplaceLoading}>
-                {t('common_cancel') || 'Cancel'}
+                {t('common_cancel')}
               </Button>
               <Button onClick={handleConfirmListing} variant="contained" disabled={marketplaceLoading}>
-                {marketplaceLoading ? <CircularProgress size={20} /> : (t('marketplace_confirm_list') || 'Confirm')}
+                {marketplaceLoading ? <CircularProgress size={20} /> : (t('marketplace_confirm_list'))}
               </Button>
             </DialogActions>
           </Dialog>
@@ -3417,45 +3420,47 @@ useEffect(() => {
           >
             <DialogTitle>
               {editingDocumentId
-                ? t('project_detail_edit_document') || 'EditRounded Document'
-                : t('project_detail_add_document') || 'AddRounded Document'}
+                ? t('project_detail_edit_document')
+                : t('project_detail_add_document')}
             </DialogTitle>
             <DialogContent>
               <Box sx={{ pt: 2 }}>
                 <Box sx={{ mb: 2 }}>
                   <TextField
-                    label={t('document_title') || 'Document Title'}
+                    label={t('document_title')}
                     fullWidth
+                    size="small"
                     value={documentTitle}
                     onChange={(e) => setDocumentTitle(e.target.value)}
-                    placeholder={t('document_title_placeholder') || 'Enter document title'}
+                    placeholder={t('document_title_placeholder')}
+                    sx={detailEditFieldSx}
                   />
                 </Box>
                 <Box sx={{ mb: 2 }}>
                   <TextField
-                    label={t('document_description') || 'DescriptionRounded'}
+                    label={t('document_description')}
                     fullWidth
                     multiline
-                    rows={2}
+                    minRows={3}
+                    size="small"
                     value={documentDescription}
                     onChange={(e) => setDocumentDescription(e.target.value)}
-                    placeholder={
-                      t('document_description_placeholder') || 'Enter document description'
-                    }
+                    placeholder={t('document_description_placeholder')}
+                    sx={detailEditTextareaSx}
                   />
                 </Box>
                 <Box sx={{ mb: 2 }}>
-                  <FormControl fullWidth size="small">
-                    <InputLabel>{t('visibility') || 'VisibilityRounded'}</InputLabel>
+                  <FormControl fullWidth size="small" sx={detailEditFieldSx}>
+                    <InputLabel>{t('visibility')}</InputLabel>
                     <Select
                       value={documentVisibility}
-                      label={t('visibility') || 'VisibilityRounded'}
+                      label={t('visibility')}
                       onChange={(e) => setDocumentVisibility(e.target.value)}
                     >
-                      <MenuItem value="public">{t('public') || 'Public'}</MenuItem>
-                      <MenuItem value="private">{t('private') || 'Private'}</MenuItem>
-                      <MenuItem value="restricted">{t('restricted') || 'Restricted'}</MenuItem>
-                      <MenuItem value="hidden">{t('hidden') || 'Hidden'}</MenuItem>
+                      <MenuItem value="public">{t('public')}</MenuItem>
+                      <MenuItem value="private">{t('private')}</MenuItem>
+                      <MenuItem value="restricted">{t('restricted')}</MenuItem>
+                      <MenuItem value="hidden">{t('hidden')}</MenuItem>
                     </Select>
                   </FormControl>
                 </Box>
@@ -3479,15 +3484,17 @@ useEffect(() => {
                       fullWidth
                       startIcon={<AddRoundedIcon />}
                       disabled={!!editingDocumentId}
+                      sx={[detailEditTriggerButtonSx, { minHeight: 44 }]}
                     >
-                      {documentFileName || t('select_file') || 'Select File'}
+                      {documentFileName || t('select_file')}
                     </Button>
                   </label>
                 </Box>
               </Box>
             </DialogContent>
-            <DialogActions>
+            <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
               <Button
+                sx={detailEditCancelButtonSx}
                 onClick={() => {
                   setShowAddDocument(false);
                   setEditingDocumentId(null);
@@ -3500,10 +3507,10 @@ useEffect(() => {
                 }}
                 disabled={savingDocument}
               >
-                {t('cancel') || 'Cancel'}
+                {t('cancel')}
               </Button>
-              <Button onClick={handleAddDocument} variant="contained" disabled={savingDocument}>
-                {savingDocument ? t('savingEllipsis') || 'Saving...' : t('save') || 'Save'}
+              <Button onClick={handleAddDocument} variant="contained" disabled={savingDocument} sx={detailEditSaveButtonSx}>
+                {savingDocument ? t('savingEllipsis') : t('save')}
               </Button>
             </DialogActions>
           </Dialog>
@@ -3514,7 +3521,7 @@ useEffect(() => {
             maxWidth="sm"
             fullWidth
           >
-            <DialogTitle>{t('project_detail_add_team_member') || 'AddRounded Team Member'}</DialogTitle>
+            <DialogTitle>{t('project_detail_add_team_member')}</DialogTitle>
             <DialogContent>
               <Box sx={{ pt: 2 }}>
                  <Box sx={{ mb: 2 }}>
@@ -3525,24 +3532,24 @@ useEffect(() => {
                         }}
                         onValueChange={(_val) => {}}
                        inputName="no-autofill-team-member"
-                        placeholder={t('searchUserPlaceholder') || 'ManageSearchRounded user by name or email'}
+                        placeholder={t('searchUserPlaceholder')}
                         showAllOnFocus={true}
                         allowCreate={true}
                         showSecondaryText={true}
-                       roleLabel={t('role') || 'Role'}
+                       roleLabel={t('role')}
                        allUsers={allUsers}
                        createEndpoint="/users/create-placeholder"
                        createPayload={{ role: 'user' }}
-                       label={t('name') || 'Name/Email/Phone'}
+                       label={t('name')}
                        variant="outlined"
                      />
                   </Box>
                 <Box sx={{ mb: 2 }}>
-                  <FormControl fullWidth>
-                     <InputLabel shrink>{t('role') || 'Role'}</InputLabel>
+                  <FormControl fullWidth size="small" sx={detailEditFieldSx}>
+                     <InputLabel shrink>{t('role')}</InputLabel>
                     <Select
                       value={newTeamRole}
-                      label={t('role') || 'Role'}
+                      label={t('role')}
                       onChange={(e) => {
                         setNewTeamRole(e.target.value);
                         if (e.target.value !== 'other') {
@@ -3563,25 +3570,27 @@ useEffect(() => {
                   {newTeamRole === 'other' && (
                     <TextField
                       margin="dense"
-                      label={t('customRole') || 'Custom Role'}
+                      label={t('customRole')}
                       fullWidth
                       size="small"
                       value={newTeamCustomRole}
                       onChange={(e) => setNewTeamCustomRole(e.target.value)}
-                      placeholder={t('customRolePlaceholder') || 'Enter custom role'}
+                      placeholder={t('customRolePlaceholder')}
+                      sx={detailEditFieldSx}
                       InputLabelProps={{ shrink: true }}
                     />
                   )}
                 </Box>
               </Box>
             </DialogContent>
-            <DialogActions>
-              <Button onClick={() => setShowAddTeamMember(false)} disabled={savingTeam}>
-                {t('cancel') || 'Cancel'}
+            <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
+              <Button onClick={() => setShowAddTeamMember(false)} disabled={savingTeam} sx={detailEditCancelButtonSx}>
+                {t('cancel')}
               </Button>
               <Button
                 onClick={handleAddTeamMember}
                 variant="contained"
+                sx={detailEditSaveButtonSx}
                 disabled={
                   savingTeam ||
                   !newTeamSelectedUser ||
@@ -3589,7 +3598,7 @@ useEffect(() => {
                   (newTeamRole.trim() === 'other' && !newTeamCustomRole.trim())
                 }
               >
-                {savingTeam ? t('addingEllipsis') || 'Adding...' : t('add') || 'AddRounded'}
+                {savingTeam ? t('addingEllipsis') : t('add')}
               </Button>
             </DialogActions>
           </Dialog>
@@ -3600,13 +3609,11 @@ useEffect(() => {
             maxWidth="sm"
             fullWidth
           >
-            <DialogTitle>{t('project_detail_edit_team_member') || 'EditRounded Team Member'}</DialogTitle>
+            <DialogTitle>{t('project_detail_edit_team_member')}</DialogTitle>
             <DialogContent>
               <Box sx={{ pt: 2 }}>
                 <Box sx={{ mb: 2 }}>
-                  <Typography variant="subtitle2" gutterBottom>
-                    {t('name') || 'Name'}
-                  </Typography>
+                  <DetailFieldLabel>{t('name')}</DetailFieldLabel>
                   <EntityAutocomplete
                     entityType="user"
                     onSelect={(user) => {
@@ -3618,10 +3625,10 @@ useEffect(() => {
                       setEditTeamSelectedUser(null);
                     }}
                     inputName="no-autofill-edit-team-member"
-                    placeholder={t('searchUserPlaceholder') || 'ManageSearchRounded user by name or email'}
+                    placeholder={t('searchUserPlaceholder')}
                     showAllOnFocus={true}
                     allowCreate={true}
-                    roleLabel={t('role') || 'Role'}
+                    roleLabel={t('role')}
                     allUsers={allUsers}
                     initialValue={editTeamName}
                     selectedItemId={editTeamSelectedUser?.id}
@@ -3630,11 +3637,11 @@ useEffect(() => {
                   />
                 </Box>
                 <Box sx={{ mb: 2 }}>
-                  <FormControl fullWidth>
-                     <InputLabel shrink>{t('role') || 'Role'}</InputLabel>
+                  <FormControl fullWidth size="small" sx={detailEditFieldSx}>
+                     <InputLabel shrink>{t('role')}</InputLabel>
                     <Select
                       value={editTeamRole}
-                      label={t('role') || 'Role'}
+                      label={t('role')}
                       onChange={(e) => setEditTeamRole(e.target.value)}
                     >
                       {getDomainRoles(currentProject.projectDomain || currentProject.project_domain)
@@ -3650,28 +3657,30 @@ useEffect(() => {
                   {editTeamRole === 'other' && (
                     <TextField
                       margin="dense"
-                      label={t('customRole') || 'Custom Role'}
+                      label={t('customRole')}
                       fullWidth
                       size="small"
                       value={editTeamCustomRole}
                       onChange={(e) => setEditTeamCustomRole(e.target.value)}
-                      placeholder={t('customRolePlaceholder') || 'Enter custom role'}
+                      placeholder={t('customRolePlaceholder')}
+                      sx={detailEditFieldSx}
                       InputLabelProps={{ shrink: true }}
                     />
                   )}
                 </Box>
               </Box>
             </DialogContent>
-            <DialogActions>
-              <Button onClick={() => setShowEditTeamMember(false)} disabled={savingEditTeam}>
-                {t('cancel') || 'Cancel'}
+            <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5, alignItems: 'stretch' }}>
+              <Button onClick={() => setShowEditTeamMember(false)} disabled={savingEditTeam} sx={detailEditCancelButtonSx}>
+                {t('cancel')}
               </Button>
               <Button
                 onClick={handleSaveScheduleTeamMemberEdit}
                 variant="contained"
+                sx={detailEditSaveButtonSx}
                 disabled={savingEditTeam}
               >
-                {savingEditTeam ? t('savingEllipsis') || 'Saving...' : t('save') || 'Save'}
+                {savingEditTeam ? t('savingEllipsis') : t('save')}
               </Button>
             </DialogActions>
           </Dialog>
@@ -3719,17 +3728,17 @@ useEffect(() => {
                   break;
               }
             }}
-            title={t('confirmDeleteTitle') || 'Confirm DeleteRounded'}
+            title={t('confirmDeleteTitle')}
             message={
               deleteTarget?.type === 'resource'
-                ? t('confirmDeleteResource') || 'Are you sure you want to delete this resource? This action cannot be undone.'
+                ? t('confirmDeleteResource')
                 : deleteTarget?.type === 'activity'
-                  ? t('confirmDeleteActivity') || 'Are you sure you want to delete this activity? This action cannot be undone.'
+                  ? t('confirmDeleteActivity')
                   : deleteTarget?.type === 'teamMember'
-                    ? t('confirmDelete') || 'Are you sure you want to delete this team member?'
+                    ? t('confirmDelete')
                     : deleteTarget?.type === 'document'
-                      ? t('confirmDelete') || 'Are you sure you want to delete this document?'
-                      : t('confirmDelete') || 'Are you sure you want to delete this item?'
+                      ? t('confirmDelete')
+                      : t('confirmDelete')
             }
             loading={deleteLoading}
             entityName={deleteTarget?.name}
@@ -3737,11 +3746,11 @@ useEffect(() => {
         </Box>
 
         <Dialog open={showTransferDialog} onClose={() => setShowTransferDialog(false)} maxWidth="sm" fullWidth>
-          <DialogTitle sx={{ pb: 1 }}>{t('transfer_ownership') || 'Transfer Project Ownership'}</DialogTitle>
+          <DialogTitle sx={{ pb: 1 }}>{t('transfer_ownership')}</DialogTitle>
           <DialogContent>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mt: 1 }}>
               <Typography variant="body2" color="text.secondary">
-                {t('transfer_ownership_warning') || 'This action will transfer the owner role to another user. The previous owner will lose all owner privileges.'}
+                {t('transfer_ownership_warning')}
               </Typography>
               <EntityAutocomplete
                 entityType="user"
@@ -3750,7 +3759,7 @@ useEffect(() => {
                   if (entity?.email) setTransferTargetUserId(entity.id || entity.email);
                 }}
                 inputName="no-autofill-transfer-project"
-                placeholder={t('searchUserPlaceholder') || 'ManageSearchRounded user by name or email'}
+                placeholder={t('searchUserPlaceholder')}
                 showAllOnFocus={true}
                 allowCreate={true}
                 allUsers={allUsers}
@@ -3758,10 +3767,10 @@ useEffect(() => {
               />
             </Box>
           </DialogContent>
-          <DialogActions>
-            <Button onClick={() => { setShowTransferDialog(false); setTransferTargetUserId(''); }}>{t('cancel') || 'Cancel'}</Button>
+          <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
+            <Button onClick={() => { setShowTransferDialog(false); setTransferTargetUserId(''); }}>{t('cancel')}</Button>
             <Button variant="contained" onClick={handleTransferOwnership} disabled={isTransferring || !transferTargetUserId}>
-              {isTransferring ? <CircularProgress size={20} /> : t('transfer') || 'Transfer'}
+              {isTransferring ? <CircularProgress size={20} /> : t('transfer')}
             </Button>
           </DialogActions>
         </Dialog>

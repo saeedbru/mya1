@@ -53,15 +53,11 @@ class SearchAnalyticsService {
       const total = await redis.get('search:total');
       const zeroResults = await redis.get('search:zero_results');
 
-      const popularRaw = await redis.zrevrange('search:popular', 0, 9);
-      const popularQueries = popularRaw.map((item: string) => {
-        try {
-          const parsed = JSON.parse(item);
-          return parsed;
-        } catch {
-          return { query: item, count: 0 };
-        }
-      });
+      const popularRaw = await redis.zrevrange('search:popular', 0, 9, 'WITHSCORES');
+      const popularQueries: Array<{ query: string; count: number }> = [];
+      for (let i = 0; i + 1 < popularRaw.length; i += 2) {
+        popularQueries.push({ query: String(popularRaw[i]), count: Number(popularRaw[i + 1]) || 0 });
+      }
 
       const dailyStats: any[] = [];
       for (let i = 6; i >= 0; i--) {
@@ -100,16 +96,12 @@ class SearchAnalyticsService {
   async getPopularSearches(limit: number = 10): Promise<any[]> {
     try {
       const results = await redis.zrevrange('search:popular', 0, limit - 1, 'WITHSCORES');
-      return results.map((item: any, _index: number) => {
-        if (typeof item === 'string') {
-          try {
-            return JSON.parse(item);
-          } catch {
-            return { query: item, count: 0 };
-          }
-        }
-        return { query: '', count: 0 };
-      }).filter((item: any) => item.query);
+      const parsed: Array<{ query: string; count: number }> = [];
+      for (let i = 0; i + 1 < results.length; i += 2) {
+        const query = String(results[i]);
+        if (query) parsed.push({ query, count: Number(results[i + 1]) || 0 });
+      }
+      return parsed;
     } catch (error) {
       console.error('Analytics popular error:', error);
       return [];

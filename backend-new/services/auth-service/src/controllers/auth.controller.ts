@@ -429,9 +429,20 @@ class AuthController {
         res.status(429).json({ error: 'OTP_RESEND_TOO_SOON', message: 'Please wait before requesting another code', retryAfterSeconds: Math.ceil(resendWaitMs / 1000) });
         return;
       }
-      const sendBoth = Boolean(isPendingRegistration && initial && userRecord.email && userRecord.phone?.startsWith('+98'));
-      const sendPhone = isPhoneChannel || sendBoth;
-      const sendEmailCode = !isPhoneChannel || sendBoth;
+      const hasEmail = Boolean(userRecord.email);
+      const hasIranPhone = Boolean(userRecord.phone?.startsWith('+98'));
+      const sendBoth = Boolean(hasEmail && hasIranPhone);
+
+      let sendPhone: boolean;
+      let sendEmailCode: boolean;
+      if (initial) {
+        sendPhone = isPhoneChannel || sendBoth;
+        sendEmailCode = !isPhoneChannel || sendBoth;
+      } else {
+        // Resend: when both email and phone exist, send email only
+        sendPhone = isPhoneChannel && !sendBoth;
+        sendEmailCode = !isPhoneChannel || sendBoth;
+      }
       if (sendPhone && !userRecord.phone?.startsWith('+98')) {
         res.status(400).json({ error: 'SMS_NOT_AVAILABLE', message: 'SMS verification is only available for Iranian numbers' });
         return;
@@ -522,11 +533,27 @@ class AuthController {
         res.status(429).json({ error: 'TOO_MANY_ATTEMPTS', message: 'Too many attempts' });
         return;
       }
-      const verifiedViaPhone = userRecord.phone === normalizedIdentifier;
-      const hasSmsCode = verifiedViaPhone && Boolean(userRecord.sms_otp_code_hash);
-      const expectedOtpHash = hasSmsCode ? userRecord.sms_otp_code_hash : userRecord.otp_code_hash;
-      const otpSalt = hasSmsCode ? userRecord.phone : userRecord.email || userRecord.phone || userRecord.id;
-      const match = expectedOtpHash === hashCode(String(code || ''), otpSalt);
+      const emailCodeHash = userRecord.otp_code_hash;
+      const smsCodeHash = userRecord.sms_otp_code_hash;
+      const emailSalt = userRecord.email || userRecord.phone || userRecord.id;
+      const phoneSalt = userRecord.phone;
+
+      let match = false;
+      let verifiedViaPhone = false;
+
+      // Try email code first
+      if (emailCodeHash && emailCodeHash === hashCode(String(code || ''), emailSalt)) {
+        match = true;
+        verifiedViaPhone = false;
+      }
+
+      // Try SMS code if phone matches identifier
+      if (!match && smsCodeHash && userRecord.phone && String(userRecord.phone).trim().toLowerCase() === String(normalizedIdentifier).trim().toLowerCase()) {
+        if (smsCodeHash === hashCode(String(code || ''), phoneSalt)) {
+          match = true;
+          verifiedViaPhone = true;
+        }
+      }
       const newAttempts = (userRecord.otp_attempts || 0) + 1;
       if (!match) {
         await db.query(

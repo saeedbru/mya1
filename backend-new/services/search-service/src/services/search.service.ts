@@ -1,6 +1,7 @@
 import { Pool } from 'pg';
-import { SearchResult, SearchQuery, SearchResponse, SearchSuggestion, SearchFilters } from '../types/search.types';
+import { SearchResult, SearchQuery, SearchResponse, SearchSuggestion, SearchFilters, SearchContentType, SearchTypeFilter } from '../types/search.types';
 import searchCacheService from '../cache/search.cache';
+import { normalizeText, escapeLike, sqlNormalizeExpr, isUuid } from '../utils/normalize';
 
 let pool: Pool | null = null;
 
@@ -19,77 +20,165 @@ function getDatabase(): Pool {
   return pool;
 }
 
+export const SEARCH_TYPES: SearchTypeFilter[] = ['all', 'user', 'project', 'activity', 'resource'];
+export const CONTENT_TYPES: SearchContentType[] = ['user', 'project', 'activity', 'resource'];
+
+const STATUS_RE = /^[a-z][a-z_]{0,29}$/;
+const RESOURCE_TYPE_RE = /^[a-z0-9][a-z0-9_-]{0,49}$/;
+
+export function sanitizeSearchFilters(raw: any): SearchFilters {
+  const filters: SearchFilters = {};
+  if (!raw || typeof raw !== 'object') return filters;
+
+  if (typeof raw.created_after === 'string' && !Number.isNaN(Date.parse(raw.created_after))) {
+    filters.created_after = new Date(raw.created_after).toISOString();
+  }
+  if (typeof raw.created_before === 'string' && !Number.isNaN(Date.parse(raw.created_before))) {
+    filters.created_before = new Date(raw.created_before).toISOString();
+  }
+  if (isUuid(raw.author_id)) {
+    filters.author_id = raw.author_id;
+  }
+  if (Array.isArray(raw.tags)) {
+    const tags = raw.tags
+      .filter((tag: any) => typeof tag === 'string')
+      .map((tag: string) => tag.trim().slice(0, 50))
+      .filter((tag: string) => tag.length > 0)
+      .slice(0, 10);
+    if (tags.length > 0) filters.tags = tags;
+  }
+  if (typeof raw.status === 'string' && STATUS_RE.test(raw.status)) {
+    filters.status = raw.status;
+  }
+  const resourceType = raw.resource_type ?? raw.type;
+  if (typeof resourceType === 'string' && RESOURCE_TYPE_RE.test(resourceType)) {
+    filters.resource_type = resourceType;
+  }
+  return filters;
+}
+
+class ParamBuilder {
+  params: any[] = [];
+  add(value: any): string {
+    this.params.push(value);
+    return `$${this.params.length}`;
+  }
+}
+
+const columnCache = new Map<string, Promise<Set<string>>>();
+
+function getColumns(db: Pool, table: string): Promise<Set<string>> {
+  const key = table;
+  let pending = columnCache.get(key);
+  if (!pending) {
+    pending = db
+      .query(`SELECT column_name FROM information_schema.columns WHERE table_name = $1`, [table])
+      .then((res) => new Set(res.rows.map((row: any) => String(row.column_name))))
+      .catch(() => new Set<string>());
+    columnCache.set(key, pending);
+  }
+  return pending;
+}
+
+interface TypeSearchOutcome {
+  results: SearchResult[];
+  total: number;
+}
+
 class SearchService {
   async search(query: SearchQuery): Promise<SearchResponse> {
     const startTime = Date.now();
     const db = getDatabase();
-    const { query: searchQuery, type = 'all', limit = 50, offset = 0, filters = {}, requesterId } = query;
+    const type: SearchTypeFilter = SEARCH_TYPES.includes(query.type as SearchTypeFilter)
+      ? (query.type as SearchTypeFilter)
+      : 'all';
+    const limit = Math.min(Math.max(Math.floor(query.limit || 20), 1), 100);
+    const offset = Math.max(Math.floor(query.offset || 0), 0);
+    const filters = sanitizeSearchFilters(query.filters);
+    const requesterId = isUuid(query.requesterId) ? query.requesterId : undefined;
+    const normalizedQuery = normalizeText(query.query || '');
 
-    if (!searchQuery || searchQuery.trim().length < 2) {
-      return { results: [], total: 0, query: searchQuery, took: 0 };
+    if (normalizedQuery.length < 2) {
+      return { results: [], total: 0, query: query.query, took: 0, counts: { user: 0, project: 0, activity: 0, resource: 0 } };
     }
 
-    const normalizedLimit = Math.min(limit, 100);
-    const searchTerm = searchQuery.trim();
-
-    const cachedResults = await searchCacheService.getCachedResults(searchTerm, type, filters);
-    if (cachedResults && offset === 0) {
+    const cached = await searchCacheService.getCachedResults(normalizedQuery, type, filters, requesterId, limit, offset);
+    if (cached) {
       return {
-        results: cachedResults.slice(0, normalizedLimit),
-        total: cachedResults.length,
-        query: searchQuery,
-        took: 0
+        results: cached.results,
+        total: cached.total,
+        query: query.query,
+        took: 0,
+        counts: cached.counts as SearchResponse['counts']
       };
     }
 
-    const results: SearchResult[] = [];
+    const fetchLimit = offset + limit;
+    const outcomes = new Map<SearchContentType, TypeSearchOutcome>();
 
+    const jobs: Array<Promise<void>> = [];
     if (type === 'all' || type === 'user') {
-      const userResults = await this.searchUsers(db, searchTerm, normalizedLimit, offset, filters, requesterId);
-      results.push(...userResults);
+      jobs.push(this.searchUsers(db, normalizedQuery, fetchLimit, filters, requesterId).then((o) => { outcomes.set('user', o); }));
     }
-
     if (type === 'all' || type === 'project') {
-      const projectResults = await this.searchProjects(db, searchTerm, normalizedLimit, offset, filters);
-      results.push(...projectResults);
+      jobs.push(this.searchProjects(db, normalizedQuery, fetchLimit, filters, requesterId).then((o) => { outcomes.set('project', o); }));
     }
-
     if (type === 'all' || type === 'activity') {
-      const activityResults = await this.searchActivities(db, searchTerm, normalizedLimit, offset, filters);
-      results.push(...activityResults);
+      jobs.push(this.searchActivities(db, normalizedQuery, fetchLimit, filters, requesterId).then((o) => { outcomes.set('activity', o); }));
     }
-
     if (type === 'all' || type === 'resource') {
-      const resourceResults = await this.searchResources(db, searchTerm, normalizedLimit, offset, filters);
-      results.push(...resourceResults);
+      jobs.push(this.searchResources(db, normalizedQuery, fetchLimit, filters, requesterId).then((o) => { outcomes.set('resource', o); }));
+    }
+    await Promise.all(jobs);
+
+    const counts: Record<SearchContentType, number> = { user: 0, project: 0, activity: 0, resource: 0 };
+    const merged: SearchResult[] = [];
+    for (const contentType of CONTENT_TYPES) {
+      const outcome = outcomes.get(contentType);
+      if (outcome) {
+        counts[contentType] = outcome.total;
+        merged.push(...outcome.results);
+      }
     }
 
-    results.sort((a, b) => b.relevance_score - a.relevance_score);
+    merged.sort((a, b) => {
+      if (b.relevance_score !== a.relevance_score) return b.relevance_score - a.relevance_score;
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
 
-    const total = results.length;
-    const paginatedResults = results.slice(offset, offset + normalizedLimit);
+    const total = CONTENT_TYPES.reduce((sum, t) => sum + counts[t], 0);
+    const paginatedResults = merged.slice(offset, offset + limit);
 
-    if (offset === 0 && results.length > 0) {
-      await searchCacheService.setCachedResults(searchTerm, type, filters, results, 300);
-    }
+    await searchCacheService.setCachedResults(
+      normalizedQuery,
+      type,
+      filters,
+      { results: paginatedResults, total, counts },
+      requesterId,
+      limit,
+      offset,
+      300
+    );
 
     return {
       results: paginatedResults,
       total,
-      query: searchQuery,
-      took: Date.now() - startTime
+      query: query.query,
+      took: Date.now() - startTime,
+      counts
     };
   }
 
-  async autocomplete(query: string, type: string = 'all', limit: number = 8): Promise<SearchResult[]> {
-    if (!query || query.trim().length < 2) {
+  async autocomplete(query: string, type: string = 'all', limit: number = 8, requesterId?: string): Promise<SearchResult[]> {
+    if (!query || normalizeText(query).length < 2) {
       return [];
     }
     const response = await this.search({
       query: query.trim(),
       type: type as SearchQuery['type'],
       limit: Math.min(limit, 20),
-      offset: 0
+      offset: 0,
+      requesterId
     });
     return response.results;
   }
@@ -126,161 +215,314 @@ class SearchService {
     }
   }
 
-  async searchWithFilters(query: string, filters: SearchFilters, type: string = 'all', limit: number = 50, offset: number = 0): Promise<SearchResponse> {
+  async searchWithFilters(query: string, filters: SearchFilters, type: string = 'all', limit: number = 50, offset: number = 0, requesterId?: string): Promise<SearchResponse> {
     return this.search({
       query,
       type: type as SearchQuery['type'],
       limit,
       offset,
-      filters
+      filters,
+      requesterId
     });
   }
 
-  private async searchUsers(db: Pool, query: string, limit: number, offset: number, _filters: any, requesterId?: string): Promise<SearchResult[]> {
-    try {
-      const isGuest = !requesterId;
-      const visibilityCondition = isGuest ? "AND profile_visibility = 'public'" : "";
-      const result = await db.query(`
-        SELECT 
-          id, 
-          email, 
-          username, 
-          name,
-          ts_rank(search_vector, websearch_to_tsquery('english', $1)) as rank,
-          created_at
-        FROM users
-        WHERE deleted_at IS NULL
-          AND status = 'active'
-          ${visibilityCondition}
-          AND search_vector @@ websearch_to_tsquery('english', $1)
-        ORDER BY rank DESC
-        LIMIT $2 OFFSET $3
-      `, [query, limit, offset]);
-      
-      return result.rows.map((row: any) => ({
-        type: 'user' as const,
-        id: row.id,
-        title: row.name || row.username,
-        description: row.email,
-        relevance_score: row.rank || 0.1,
-        created_at: row.created_at
-      }));
-    } catch (error) {
-      console.error('User search error:', error);
-      return [];
+  private applyCommonFilters(conditions: string[], builder: ParamBuilder, filters: SearchFilters, creatorColumn: string): void {
+    if (filters.created_after) {
+      conditions.push(`created_at >= ${builder.add(filters.created_after)}::timestamptz`);
+    }
+    if (filters.created_before) {
+      conditions.push(`created_at <= ${builder.add(filters.created_before)}::timestamptz`);
+    }
+    if (filters.author_id) {
+      conditions.push(`${creatorColumn} = ${builder.add(filters.author_id)}::uuid`);
     }
   }
 
-  private async searchProjects(db: Pool, query: string, limit: number, offset: number, _filters: any): Promise<SearchResult[]> {
+  private matchAndRank(builder: ParamBuilder, normalizedQuery: string, titleCol: string, descCol: string) {
+    const qParam = builder.add(normalizedQuery);
+    const likeParam = builder.add(`%${escapeLike(normalizedQuery)}%`);
+    const titleNorm = sqlNormalizeExpr(titleCol);
+    const descNorm = sqlNormalizeExpr(descCol);
+    const match = `(
+      search_vector @@ websearch_to_tsquery('simple', ${qParam})
+      OR search_vector @@ websearch_to_tsquery('english', ${qParam})
+      OR ${titleNorm} ILIKE ${likeParam}
+      OR ${descNorm} ILIKE ${likeParam}
+    )`;
+    const rank = `(
+      ts_rank(search_vector, websearch_to_tsquery('simple', ${qParam}))
+      + ts_rank(search_vector, websearch_to_tsquery('english', ${qParam}))
+      + (CASE WHEN ${titleNorm} ILIKE ${likeParam} THEN 0.5 ELSE 0 END)
+      + (CASE WHEN ${descNorm} ILIKE ${likeParam} THEN 0.2 ELSE 0 END)
+    )`;
+    return { match, rank, qParam, likeParam };
+  }
+
+  private async runTypeQuery(
+    db: Pool,
+    table: string,
+    selectSql: string,
+    conditions: string[],
+    builder: ParamBuilder,
+    rankSql: string,
+    fetchLimit: number,
+    mapRow: (row: any) => SearchResult
+  ): Promise<TypeSearchOutcome> {
     try {
-      const result = await db.query(`
-        SELECT 
-          id, 
-          title, 
-          description,
-          visibility,
-          status,
-          ts_rank(search_vector, websearch_to_tsquery('english', $1)) as rank,
-          created_at
-        FROM projects
-        WHERE deleted_at IS NULL
-          AND status = 'active'
-          AND search_vector @@ websearch_to_tsquery('english', $1)
-        ORDER BY rank DESC
-        LIMIT $2 OFFSET $3
-      `, [query, limit, offset]);
-      
-      return result.rows.map((row: any) => ({
+      const whereClause = conditions.join(' AND ');
+      const limitParam = builder.add(fetchLimit);
+      const countPromise = db.query(
+        `SELECT COUNT(*)::int AS total FROM ${table} WHERE ${whereClause}`,
+        builder.params.slice(0, builder.params.length - 1)
+      );
+      const fetchPromise = db.query(
+        `SELECT ${selectSql}, ${rankSql} AS rank FROM ${table} WHERE ${whereClause} ORDER BY rank DESC, created_at DESC LIMIT ${limitParam}`,
+        builder.params
+      );
+      const [countRes, fetchRes] = await Promise.all([countPromise, fetchPromise]);
+      return {
+        results: fetchRes.rows.map(mapRow),
+        total: Number(countRes.rows[0]?.total || 0)
+      };
+    } catch (error) {
+      console.error(`${table} search error:`, error);
+      return { results: [], total: 0 };
+    }
+  }
+
+  private async searchUsers(db: Pool, normalizedQuery: string, fetchLimit: number, filters: SearchFilters, requesterId?: string): Promise<TypeSearchOutcome> {
+    const builder = new ParamBuilder();
+    const qParam = builder.add(normalizedQuery);
+    const likeParam = builder.add(`%${escapeLike(normalizedQuery)}%`);
+    const nameNorm = sqlNormalizeExpr('name');
+    const usernameNorm = sqlNormalizeExpr('username');
+    const bioNorm = sqlNormalizeExpr('bio');
+
+    const conditions: string[] = ['deleted_at IS NULL'];
+    if (filters.status) {
+      conditions.push(`status = ${builder.add(filters.status)}`);
+    } else {
+      conditions.push(`status = 'active'`);
+    }
+
+    let uidUuidParam = '';
+    if (requesterId) {
+      uidUuidParam = builder.add(requesterId);
+      conditions.push(`(profile_visibility = 'public' OR id = ${uidUuidParam}::uuid)`);
+    } else {
+      conditions.push(`profile_visibility = 'public'`);
+    }
+
+    const selfEmailMatch = requesterId
+      ? `OR (id = ${uidUuidParam}::uuid AND ${sqlNormalizeExpr('email')} ILIKE ${likeParam})`
+      : '';
+    conditions.push(`(
+      ${nameNorm} ILIKE ${likeParam}
+      OR ${usernameNorm} ILIKE ${likeParam}
+      OR ${bioNorm} ILIKE ${likeParam}
+      OR search_vector @@ websearch_to_tsquery('simple', ${qParam})
+      ${selfEmailMatch}
+    )`);
+
+    this.applyCommonFilters(conditions, builder, { ...filters, author_id: filters.author_id }, 'id');
+
+    const rank = `(
+      (CASE WHEN ${nameNorm} ILIKE ${likeParam} THEN 0.6 ELSE 0 END)
+      + (CASE WHEN ${usernameNorm} ILIKE ${likeParam} THEN 0.4 ELSE 0 END)
+      + (CASE WHEN ${bioNorm} ILIKE ${likeParam} THEN 0.1 ELSE 0 END)
+      + ts_rank(search_vector, websearch_to_tsquery('simple', ${qParam})) * 0.5
+    )`;
+
+    return this.runTypeQuery(
+      db,
+      'users',
+      `id, name, username, email, bio, profile_visibility, created_at`,
+      conditions,
+      builder,
+      rank,
+      fetchLimit,
+      (row: any) => {
+        const isSelf = Boolean(requesterId && row.id === requesterId);
+        return {
+          type: 'user' as const,
+          id: row.id,
+          title: row.name || row.username,
+          description: isSelf ? row.email : (row.bio ? String(row.bio).slice(0, 300) : undefined),
+          metadata: { username: row.username },
+          relevance_score: Number(row.rank) || 0.1,
+          created_at: row.created_at
+        };
+      }
+    );
+  }
+
+  private async searchProjects(db: Pool, normalizedQuery: string, fetchLimit: number, filters: SearchFilters, requesterId?: string): Promise<TypeSearchOutcome> {
+    const columns = await getColumns(db, 'projects');
+    const builder = new ParamBuilder();
+    const { match, rank } = this.matchAndRank(builder, normalizedQuery, 'title', 'description');
+
+    const conditions: string[] = ['deleted_at IS NULL', match];
+    let uidUuid = '';
+    let uidText = '';
+    if (requesterId) {
+      uidUuid = builder.add(requesterId);
+      uidText = builder.add(requesterId);
+    }
+    const aclParts: string[] = [`visibility = 'public'`];
+    if (requesterId) {
+      aclParts.push(`creator_id = ${uidUuid}::uuid`);
+      if (columns.has('team')) {
+        aclParts.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(team) = 'array' THEN team ELSE '[]'::jsonb END) elem WHERE elem->>'id' = ${uidText} OR elem->>'userId' = ${uidText} OR elem->>'user_id' = ${uidText})`);
+      }
+    }
+    conditions.push(`(${aclParts.join(' OR ')})`);
+    if (filters.status) {
+      conditions.push(`status = ${builder.add(filters.status)}`);
+    }
+    conditions.push(requesterId
+      ? `(status NOT IN ('draft', 'archived') OR creator_id = ${uidUuid}::uuid)`
+      : `status NOT IN ('draft', 'archived')`);
+    this.applyCommonFilters(conditions, builder, filters, 'creator_id');
+    if (filters.tags && filters.tags.length > 0) {
+      const tagsParam = builder.add(filters.tags);
+      conditions.push(`(jsonb_typeof(metadata->'tags') IN ('array', 'object') AND metadata->'tags' ?| ${tagsParam})`);
+    }
+
+    return this.runTypeQuery(
+      db,
+      'projects',
+      `id, title, description, visibility, status, created_at`,
+      conditions,
+      builder,
+      rank,
+      fetchLimit,
+      (row: any) => ({
         type: 'project' as const,
         id: row.id,
         title: row.title,
-        description: row.description,
-        metadata: { visibility: row.visibility, status: row.status },
-        relevance_score: row.rank || 0.1,
+        description: row.description ? String(row.description).slice(0, 300) : undefined,
+        metadata: { status: row.status },
+        relevance_score: Number(row.rank) || 0.1,
         created_at: row.created_at
-      }));
-    } catch (error) {
-      console.error('Project search error:', error);
-      return [];
-    }
+      })
+    );
   }
 
-  private async searchActivities(db: Pool, query: string, limit: number, offset: number, _filters: any): Promise<SearchResult[]> {
-    try {
-      const result = await db.query(`
-        SELECT 
-          id, 
-          title, 
-          description,
-          visibility,
-          status,
-          ts_rank(search_vector, websearch_to_tsquery('english', $1)) as rank,
-          created_at
-        FROM activities
-        WHERE deleted_at IS NULL
-          AND status = 'active'
-          AND search_vector @@ websearch_to_tsquery('english', $1)
-        ORDER BY rank DESC
-        LIMIT $2 OFFSET $3
-      `, [query, limit, offset]);
-      
-      return result.rows.map((row: any) => ({
+  private async searchActivities(db: Pool, normalizedQuery: string, fetchLimit: number, filters: SearchFilters, requesterId?: string): Promise<TypeSearchOutcome> {
+    const columns = await getColumns(db, 'activities');
+    const builder = new ParamBuilder();
+    const { match, rank } = this.matchAndRank(builder, normalizedQuery, 'title', 'description');
+
+    const conditions: string[] = ['deleted_at IS NULL', match];
+    let uidUuid = '';
+    let uidText = '';
+    if (requesterId) {
+      uidUuid = builder.add(requesterId);
+      uidText = builder.add(requesterId);
+    }
+    const aclParts: string[] = [`visibility = 'public'`];
+    if (requesterId) {
+      aclParts.push(`creator_id = ${uidUuid}::uuid`);
+      if (columns.has('acl')) {
+        aclParts.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(acl->'view') = 'array' THEN acl->'view' ELSE '[]'::jsonb END) elem WHERE elem->>'id' = ${uidText} OR elem->>'userId' = ${uidText} OR elem->>'user_id' = ${uidText} OR elem#>>'{}' = ${uidText})`);
+      }
+      aclParts.push(`project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL AND (visibility = 'public' OR creator_id = ${uidUuid}::uuid))`);
+    }
+    conditions.push(`(${aclParts.join(' OR ')})`);
+    if (filters.status) {
+      conditions.push(`status = ${builder.add(filters.status)}`);
+    }
+    conditions.push(requesterId
+      ? `(status NOT IN ('draft', 'archived') OR creator_id = ${uidUuid}::uuid)`
+      : `status NOT IN ('draft', 'archived')`);
+    this.applyCommonFilters(conditions, builder, filters, 'creator_id');
+    if (filters.tags && filters.tags.length > 0) {
+      const tagsParam = builder.add(filters.tags);
+      conditions.push(`(jsonb_typeof(metadata->'tags') IN ('array', 'object') AND metadata->'tags' ?| ${tagsParam})`);
+    }
+
+    return this.runTypeQuery(
+      db,
+      'activities',
+      `id, title, description, visibility, status, created_at`,
+      conditions,
+      builder,
+      rank,
+      fetchLimit,
+      (row: any) => ({
         type: 'activity' as const,
         id: row.id,
         title: row.title,
-        description: row.description,
-        metadata: { visibility: row.visibility, status: row.status },
-        relevance_score: row.rank || 0.1,
+        description: row.description ? String(row.description).slice(0, 300) : undefined,
+        metadata: { status: row.status },
+        relevance_score: Number(row.rank) || 0.1,
         created_at: row.created_at
-      }));
-    } catch (error) {
-      console.error('Activity search error:', error);
-      return [];
-    }
+      })
+    );
   }
 
-  private async searchResources(db: Pool, query: string, limit: number, offset: number, filters: any): Promise<SearchResult[]> {
-    try {
-      const typeCondition = filters.type ? `AND type = $3` : '';
-      const params = filters.type
-        ? [query, limit, filters.type, offset]
-        : [query, limit, offset];
-      const typeParamIndex = filters.type ? 3 : 2;
+  private async searchResources(db: Pool, normalizedQuery: string, fetchLimit: number, filters: SearchFilters, requesterId?: string): Promise<TypeSearchOutcome> {
+    const columns = await getColumns(db, 'resources');
+    const builder = new ParamBuilder();
+    const { match, rank } = this.matchAndRank(builder, normalizedQuery, 'title', 'description');
 
-      const result = await db.query(`
-        SELECT 
-          id, 
-          title, 
-          description,
-          type,
-          visibility,
-          status,
-          ts_rank(search_vector, websearch_to_tsquery('english', $1)) as rank,
-          created_at
-        FROM resources
-        WHERE deleted_at IS NULL
-          AND status = 'active'
-          AND search_vector @@ websearch_to_tsquery('english', $1)
-          ${typeCondition}
-        ORDER BY rank DESC
-        LIMIT $2 OFFSET $${typeParamIndex}
-      `, params);
-      
-      return result.rows.map((row: any) => ({
+    const conditions: string[] = ['deleted_at IS NULL', match];
+    let uidUuid = '';
+    let uidText = '';
+    if (requesterId) {
+      uidUuid = builder.add(requesterId);
+      uidText = builder.add(requesterId);
+    }
+    const aclParts: string[] = [`visibility = 'public'`];
+    if (requesterId) {
+      aclParts.push(`creator_id = ${uidUuid}::uuid`);
+      if (columns.has('acl')) {
+        aclParts.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(acl->'view') = 'array' THEN acl->'view' ELSE '[]'::jsonb END) elem WHERE elem->>'id' = ${uidText} OR elem->>'userId' = ${uidText} OR elem->>'user_id' = ${uidText} OR elem#>>'{}' = ${uidText})`);
+      }
+      if (columns.has('users')) {
+        aclParts.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(users) = 'array' THEN users ELSE '[]'::jsonb END) elem WHERE elem->>'id' = ${uidText} OR elem->>'userId' = ${uidText} OR elem->>'user_id' = ${uidText} OR elem#>>'{}' = ${uidText})`);
+      }
+      aclParts.push(`project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL AND (visibility = 'public' OR creator_id = ${uidUuid}::uuid))`);
+    }
+    conditions.push(`(${aclParts.join(' OR ')})`);
+    if (filters.status) {
+      conditions.push(`status = ${builder.add(filters.status)}`);
+    }
+    conditions.push(requesterId
+      ? `(status NOT IN ('draft', 'archived') OR creator_id = ${uidUuid}::uuid)`
+      : `status NOT IN ('draft', 'archived')`);
+    if (filters.resource_type) {
+      conditions.push(`type = ${builder.add(filters.resource_type)}`);
+    }
+    this.applyCommonFilters(conditions, builder, filters, 'creator_id');
+    if (filters.tags && filters.tags.length > 0) {
+      if (columns.has('tags')) {
+        conditions.push(`tags && ${builder.add(filters.tags)}::varchar[]`);
+      } else {
+        const tagsParam = builder.add(filters.tags);
+        conditions.push(`(jsonb_typeof(metadata->'tags') IN ('array', 'object') AND metadata->'tags' ?| ${tagsParam})`);
+      }
+    }
+
+    return this.runTypeQuery(
+      db,
+      'resources',
+      `id, title, description, type, visibility, status, created_at`,
+      conditions,
+      builder,
+      rank,
+      fetchLimit,
+      (row: any) => ({
         type: 'resource' as const,
         id: row.id,
         title: row.title,
-        description: row.description,
-        metadata: { type: row.type, visibility: row.visibility, status: row.status },
-        relevance_score: row.rank || 0.1,
+        description: row.description ? String(row.description).slice(0, 300) : undefined,
+        metadata: { status: row.status, ...(row.type ? { resource_type: row.type } : {}) },
+        relevance_score: Number(row.rank) || 0.1,
         created_at: row.created_at
-      }));
-    } catch (error) {
-      console.error('Resource search error:', error);
-      return [];
-    }
+      })
+    );
   }
-
 }
 
 export { SearchService };

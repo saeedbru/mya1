@@ -52,9 +52,12 @@ import {
    Cancel as CancelIcon,
     DynamicFeedRounded as PostIcon,
     Schedule as PendingIcon,
-  WorkspacesRounded as WorkspacesRoundedIcon,
-  Storefront as StorefrontIcon,
-} from '@mui/icons-material';
+   WorkspacesRounded as WorkspacesRoundedIcon,
+   Storefront as StorefrontIcon,
+   EditRounded as EditRoundedIcon,
+   ExpandMore as ExpandMoreIcon,
+   ExpandLess as ExpandLessIcon,
+ } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../../i18n';
 import resourceService from '../services/resource.service';
@@ -74,6 +77,8 @@ import projectService from '../../../features/projects/services/project.service'
 import { getProjectDisplayName } from '../../../features/projects/utils/projectName';
 import ResponsiveCoverImage from '../../../components/common/ResponsiveCoverImage';
 import { useRTL } from '../../../contexts/RTLContext';
+import { DetailEditActions } from '../../../components/common/detailEditForm';
+import { detailEditCoverBoxSx, detailEditFieldSx, detailEditHeadingSx, detailEditSectionSx, detailEditTextareaSx, detailEditTriggerButtonSx } from '../../../components/common/detailEditStyles';
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -483,7 +488,7 @@ const ResourceDetails: React.FC = () => {
       }
     } catch (err: any) {
       if (err?.response?.status === 404) {
-        setError(t('resourceNotFound') || 'Resource not found');
+        setError(t('resourceNotFound'));
       } else {
         setError(err instanceof Error ? err.message : t('resources_failed_load_resource'));
       }
@@ -902,7 +907,7 @@ useEffect(() => {
         }
         const backendMessage = typeof err.message === 'string' ? err.message : text;
         setError(
-          (t('saveFailed') || 'Failed to save.') +
+          (t('saveFailed')) +
             (backendMessage ? ': ' + backendMessage : '')
         );
         console.error('delete resource document failed:', resp.status, text || err);
@@ -1125,7 +1130,7 @@ useEffect(() => {
     if (!id || !resource) return;
     const nextAvailableCount = Number(availableCountDraft);
     if (!Number.isInteger(nextAvailableCount) || nextAvailableCount < 0) {
-      alert(t('marketplace_invalid_available_count', { defaultValue: 'Enter a whole number of 0 or more.' }));
+      alert(t('marketplace_invalid_available_count'));
       return;
     }
     setSavingAvailableCount(true);
@@ -1220,7 +1225,7 @@ useEffect(() => {
   const handleDeleteTransaction = async (transactionId: string) => {
     if (!id) return;
     const currentId = id;
-    if (!window.confirm(t('marketplace_delete_transaction_confirm', { defaultValue: 'DeleteRounded this transaction row?' }))) return;
+    if (!window.confirm(t('marketplace_delete_transaction_confirm'))) return;
     setSavingSoldItem(transactionId);
     try {
       const result = await resourceService.deleteTransaction(transactionId);
@@ -1242,10 +1247,7 @@ useEffect(() => {
   const handleDeleteTransactionGroup = async (buyerTransactions: ResourceTransaction[]) => {
     if (!id || buyerTransactions.length === 0) return;
     const currentId = id;
-    if (!window.confirm(t('marketplace_delete_buyer_transactions_confirm', {
-      defaultValue: 'DeleteRounded all {{count}} transaction(s) for this buyer?',
-      count: buyerTransactions.length,
-    }))) return;
+    if (!window.confirm(t('marketplace_delete_buyer_transactions_confirm', { count: buyerTransactions.length }))) return;
     setSavingSoldItem(buyerTransactions[0].id);
     try {
       let updatedResource: any = null;
@@ -1471,7 +1473,7 @@ useEffect(() => {
     console.log('[handleTransferOwnership] called with id:', id, 'transferTargetUserId:', transferTargetUserId);
     if (!transferTargetUserId || !String(transferTargetUserId).trim() || !id) {
       console.error('[handleTransferOwnership] validation failed:', { transferTargetUserId, id });
-      setError(t('enterNameAndRole') || 'Please select a user');
+      setError(t('enterNameAndRole'));
       return;
     }
     const targetId = String(transferTargetUserId).trim();
@@ -1620,7 +1622,7 @@ useEffect(() => {
   const handleUploadDocuments = async () => {
     if (!id || selectedFiles.length === 0) return;
     if (!documentTitle.trim()) {
-      setDocumentTitleError(t('enterDocumentTitle') || 'Please enter a document title.');
+      setDocumentTitleError(t('enterDocumentTitle'));
       return;
     }
     setDocumentTitleError('');
@@ -1733,8 +1735,13 @@ useEffect(() => {
                   widthPercent={75}
                 >
                   {canEditResource && isEditing && (
-                    <>
-                      <Button size="small" variant="contained" component="label">
+                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', p: { xs: 1, sm: 1.5 } }}>
+                      <Button
+                        size="small"
+                        variant="contained"
+                        component="label"
+                        sx={{ minHeight: { xs: 40, sm: 32 }, flex: { xs: '1 1 140px', sm: '0 0 auto' } }}
+                      >
                         {t('project_detail_change_cover')}
                         <input type="file" accept="image/*" hidden onChange={handleCoverFileChange} />
                       </Button>
@@ -1743,18 +1750,17 @@ useEffect(() => {
                         variant="outlined"
                         color="error"
                         onClick={handleRemoveCover}
+                        sx={{ minHeight: { xs: 40, sm: 32 }, flex: { xs: '1 1 140px', sm: '0 0 auto' } }}
                       >
                         {t('project_detail_delete_cover')}
                       </Button>
-                    </>
+                    </Box>
                   )}
                 </ResponsiveCoverImage>
               )}
               {canEditResource && isEditing && !resource?.cover_image_url && !coverPreview && (
-                <Box
-                  sx={{ p: 2, border: '2px dashed', borderColor: 'divider', textAlign: 'center' }}
-                >
-                  <Button size="small" variant="outlined" component="label">
+                <Box sx={detailEditCoverBoxSx}>
+                  <Button size="small" variant="outlined" component="label" sx={detailEditTriggerButtonSx}>
                     {t('project_detail_upload_cover_image')}
                     <input type="file" accept="image/*" hidden onChange={handleCoverFileChange} />
                   </Button>
@@ -1770,95 +1776,105 @@ useEffect(() => {
               >
                 <Box sx={{ flexGrow: 1, minWidth: 0, width: '100%' }}>
                      {isEditing ? (
-                       <Grid container spacing={2}>
-                         <Grid item xs={12} sm={12} md={5}>
-                           <FormControl size="small" fullWidth>
-                             <TextField
-                               label={t('resourceTitle')}
-                               value={editTitle}
-                               onChange={(e) => setEditTitle(e.target.value)}
-                               disabled={savingResource}
-                             />
-                           </FormControl>
-                         </Grid>
-                         <Grid item xs={12} sm={12} md={showCustomType ? 3 : 7}>
-                           <FormControl size="small" fullWidth>
-                             <InputLabel>{t('resourceType') || 'Type'}</InputLabel>
-                             <Select
-                               value={['material', 'equipment', 'service'].includes(editType) ? editType : 'OTHER'}
-                               onChange={(e) => {
-                                 const val = e.target.value;
-                                 if (val === 'OTHER') {
-                                   setEditType('');
-                                 } else {
-                                   setEditType(val);
-                                 }
-                               }}
-                               label={t('resourceType') || 'Type'}
-                               disabled={savingResource}
-                             >
-                               <MenuItem value="material">{t('resource_type_material') || 'Material'}</MenuItem>
-                               <MenuItem value="equipment">{t('resource_type_equipment') || 'Equipment'}</MenuItem>
-                               <MenuItem value="service">{t('resource_type_service') || 'Service'}</MenuItem>
-                               <MenuItem value="OTHER">{t('resources_other') || 'Other'}</MenuItem>
-                             </Select>
-                           </FormControl>
-                         </Grid>
-                         {showCustomType && (
-                           <Grid item xs={12} sm={12} md={4}>
-                             <FormControl size="small" fullWidth>
-                                 <TextField
-                                   value={editType}
-                                   onChange={(e) => {
-                                     const next = e.target.value;
-                                     setEditType(next);
-                                   }}
-                                   placeholder={t('resource_type_placeholder') || 'Select or enter a type'}
-                                   label={t('resourceType') || 'Type'}
-                                   InputLabelProps={{ shrink: true }}
-                                   inputProps={{ maxLength: 50 }}
-                                   disabled={savingResource}
-                                 />
-                             </FormControl>
-                           </Grid>
-                         )}
-                         <Grid item xs={12} sm={12} md={showCustomType ? 3 : 7}>
-                           <FormControl size="small" fullWidth>
-                             <TextField
-                               label={t('project') || 'Project'}
-                               value={projectSearch}
-                               onChange={(e) => {
-                                 const val = e.target.value;
-                                 setProjectSearch(val);
-                                 const found = projects.find(
-                                   (p) => (p.projectname || p.name || '').toLowerCase() === val.toLowerCase()
-                                 );
-                                 if (found) {
-                                   setEditProjectId(found.id);
-                                 }
-                               }}
-                               inputProps={{ list: 'edit-resource-projects', autoComplete: 'off' }}
-                               placeholder={t('create_resource_search_project') || 'Select or search project'}
-                               InputLabelProps={{ shrink: true }}
-                             />
-                             <datalist id="edit-resource-projects">
-                               {projects.map((p) => (
-                                 <option key={p.id} value={p.projectname || p.name} />
-                               ))}
-                             </datalist>
-                           </FormControl>
-                         </Grid>
-                       </Grid>
+                       <Box sx={detailEditSectionSx}>
+                        <Grid container spacing={{ xs: 1.5, sm: 2 }}>
+                          <Grid item xs={12} sm={12} md={5} sx={{ minWidth: 0 }}>
+                            <FormControl size="small" fullWidth>
+                              <TextField
+                                label={t('resourceTitle')}
+                                size="small"
+                                value={editTitle}
+                                onChange={(e) => setEditTitle(e.target.value)}
+                                disabled={savingResource}
+                                sx={detailEditFieldSx}
+                              />
+                            </FormControl>
+                          </Grid>
+                          <Grid item xs={12} sm={6} md={showCustomType ? 4 : 7} sx={{ minWidth: 0 }}>
+                            <FormControl size="small" fullWidth sx={detailEditFieldSx}>
+                              <InputLabel>{t('resourceType')}</InputLabel>
+                              <Select
+                                value={['material', 'equipment', 'service'].includes(editType) ? editType : 'OTHER'}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  if (val === 'OTHER') {
+                                    setEditType('');
+                                  } else {
+                                    setEditType(val);
+                                  }
+                                }}
+                                label={t('resourceType')}
+                                disabled={savingResource}
+                              >
+                                <MenuItem value="material">{t('resource_type_material')}</MenuItem>
+                                <MenuItem value="equipment">{t('resource_type_equipment')}</MenuItem>
+                                <MenuItem value="service">{t('resource_type_service')}</MenuItem>
+                                <MenuItem value="OTHER">{t('resources_other')}</MenuItem>
+                              </Select>
+                            </FormControl>
+                          </Grid>
+                          {showCustomType && (
+                            <Grid item xs={12} sm={6} md={3} sx={{ minWidth: 0 }}>
+                              <FormControl size="small" fullWidth>
+                                  <TextField
+                                    value={editType}
+                                    onChange={(e) => {
+                                      const next = e.target.value;
+                                      setEditType(next);
+                                    }}
+                                    placeholder={t('resource_type_placeholder')}
+                                    label={t('resourceType')}
+                                    size="small"
+                                    InputLabelProps={{ shrink: true }}
+                                    inputProps={{ maxLength: 50 }}
+                                    disabled={savingResource}
+                                    sx={detailEditFieldSx}
+                                  />
+                              </FormControl>
+                            </Grid>
+                          )}
+                          <Grid item xs={12} sm={12} md={12} sx={{ minWidth: 0 }}>
+                            <FormControl size="small" fullWidth>
+                              <TextField
+                                label={t('project')}
+                                size="small"
+                                value={projectSearch}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setProjectSearch(val);
+                                  const found = projects.find(
+                                    (p) => (p.projectname || p.name || '').toLowerCase() === val.toLowerCase()
+                                  );
+                                  if (found) {
+                                    setEditProjectId(found.id);
+                                  }
+                                }}
+                                inputProps={{ list: 'edit-resource-projects', autoComplete: 'off' }}
+                                placeholder={t('create_resource_search_project')}
+                                InputLabelProps={{ shrink: true }}
+                                disabled={savingResource}
+                                sx={detailEditFieldSx}
+                              />
+                              <datalist id="edit-resource-projects">
+                                {projects.map((p) => (
+                                  <option key={p.id} value={p.projectname || p.name} />
+                                ))}
+                              </datalist>
+                            </FormControl>
+                          </Grid>
+                        </Grid>
+                       </Box>
                           ) : (
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
                             {canEditResource && (
                               <Button
                                 size="small"
                                 variant="outlined"
+                                startIcon={<EditRoundedIcon />}
                                 onClick={handleStartEdit}
-                                sx={{ ml: 'auto' }}
+                                sx={[detailEditTriggerButtonSx, { ms: 'auto' }]}
                               >
-                                {t('edit') || 'EditRounded'}
+                                {t('edit')}
                               </Button>
                             )}
                           </Box>
@@ -1870,8 +1886,8 @@ useEffect(() => {
                       <IconButton
                         size="small"
                         onClick={() => navigate(`/feed?entityType=resource&entityId=${id}`)}
-                        aria-label={t('posts') || 'Posts'}
-                        title={t('posts') || 'Posts'}
+                        aria-label={t('posts')}
+                        title={t('posts')}
                       >
                         <PostIcon fontSize="small" />
                       </IconButton>
@@ -1883,21 +1899,22 @@ useEffect(() => {
 
                    {/* Collapsible DescriptionRounded */}
                   <Box sx={{ mt: { xs: 1.5, sm: 2 }, width: '100%' }}>
-                   <Box
+                    <Box
                     sx={{
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
                       cursor: 'pointer',
+                      gap: 1,
                     }}
                     onClick={() => setShowDescription((v) => !v)}
                   >
-                    <Typography variant="h6" sx={{ fontSize: { xs: '1.1rem', sm: '1.25rem' }, mb: 0 }}>
+                    <Typography variant="h6" sx={[detailEditHeadingSx, { mb: 0 }]}>
                        {t('resources_description')}
                     </Typography>
-                      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                        <IconButton size="small" title={showDescription ? (t('resources_collapse_description') || 'Collapse') : (t('resources_expand_description') || 'Expand')} aria-label={showDescription ? (t('resources_collapse_description') || 'Collapse') : (t('resources_expand_description') || 'Expand')}>
-                          {showDescription ? '?' : '?'}
+                      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexShrink: 0 }}>
+                        <IconButton size="small" title={showDescription ? t('resources_collapse_description') : t('resources_expand_description')} aria-label={showDescription ? t('resources_collapse_description') : t('resources_expand_description')} aria-expanded={showDescription} sx={{ minWidth: 40, minHeight: 40 }}>
+                          {showDescription ? <ExpandLessIcon /> : <ExpandMoreIcon />}
                         </IconButton>
                       </Box>
                   </Box>
@@ -1906,7 +1923,7 @@ useEffect(() => {
                           sx={{
                             mt: { xs: 1, sm: 1.5 },
                             ...(isEditing
-                              ? {}
+                              ? { ...detailEditSectionSx }
                               : {
                                   border: 1,
                                   borderColor: 'divider',
@@ -1919,12 +1936,15 @@ useEffect(() => {
                             <TextField
                               value={editDescription}
                               onChange={(e) => setEditDescription(e.target.value)}
+                              label={t('resources_description')}
                               multiline
                               rows={4}
                               fullWidth
                               variant="outlined"
                               size="small"
+                              disabled={savingResource}
                               InputLabelProps={{ shrink: true }}
+                              sx={detailEditTextareaSx}
                             />
                            ) : (
                              getLocalizedDescription(resource) ? (
@@ -1941,14 +1961,14 @@ useEffect(() => {
                       </Collapse>
                 </Box>
                 {isEditing && (
-                  <Box sx={{ display: 'flex', gap: 2, justifyContent: { xs: 'stretch', md: 'flex-end' }, mt: { xs: 1.5, md: 2 }, flexDirection: { xs: 'column-reverse', md: 'row' } }}>
-                    <Button size="small" variant="outlined" onClick={handleCancelEdit} sx={{ justifyContent: 'center' }}>
-                      {t('cancel')}
-                    </Button>
-                    <Button size="small" variant="contained" onClick={handleSaveResource} disabled={savingResource} sx={{ justifyContent: 'center' }}>
-                      {savingResource ? t('savingEllipsis') : t('save')}
-                    </Button>
-                  </Box>
+                  <DetailEditActions
+                    saving={savingResource}
+                    cancelLabel={t('cancel')}
+                    saveLabel={t('save')}
+                    savingLabel={t('savingEllipsis')}
+                    onSave={handleSaveResource}
+                    onCancel={handleCancelEdit}
+                  />
                 )}
 
                      {/* Likes & Comments Row */}
@@ -1998,7 +2018,7 @@ useEffect(() => {
                     sx={{ display: 'flex', alignItems: 'center', gap: 0.5, cursor: 'pointer' }}
                     onClick={() => setShowComments((v) => !v)}
                   >
-                    <IconButton size="small" title={t('comments') || 'Comments'} aria-label={t('comments') || 'Comments'}>
+                    <IconButton size="small" title={t('comments')} aria-label={t('comments')}>
                       <CommentIcon />
                     </IconButton>
                    <Typography variant="body2" color="text.secondary">
@@ -2009,11 +2029,11 @@ useEffect(() => {
                   <IconButton
                     size="small"
                     title={resource?.listing_status === 'for_sale'
-                      ? t('marketplace_status_for_sale') || 'For Sale'
-                      : t('marketplace_status_not_for_sale') || 'Not For Sale'}
+                      ? t('marketplace_status_for_sale')
+                      : t('marketplace_status_not_for_sale')}
                     aria-label={resource?.listing_status === 'for_sale'
-                      ? t('marketplace_status_for_sale') || 'For Sale'
-                      : t('marketplace_status_not_for_sale') || 'Not For Sale'}
+                      ? t('marketplace_status_for_sale')
+                      : t('marketplace_status_not_for_sale')}
                     color={resource?.listing_status === 'for_sale' ? 'success' : 'primary'}
                     onClick={handleMarketplaceToggle}
                     disabled={savingListing}
@@ -2051,13 +2071,13 @@ useEffect(() => {
                   sx={{ minWidth: { xs: 'max-content', sm: '100%' } }}
                 >
                    <Tab label={t('resource_details_documents')} />
-                   <Tab label={t('project_detail_media_tab') || 'Media'} />
+                   <Tab label={t('project_detail_media_tab')} />
                     <Tab label={t('resource_details_team')} />
                     {(canManageResourceUsers || resource?.listing_status === 'for_sale' || marketplaceTabOpened) && (
-                      <Tab label={t('marketplace_tab') || 'Marketplace'} />
+                      <Tab label={t('marketplace_tab')} />
                     )}
                     {canManageResourceUsers && (
-                      <Tab label={t('content_access_tab') || 'Access Settings'} />
+                      <Tab label={t('content_access_tab')} />
                     )}
                   </Tabs>
                </Box>
@@ -2067,11 +2087,11 @@ useEffect(() => {
                    <Box sx={{ mt: 2 }}>
                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                        <Typography variant="subtitle1" fontWeight={600}>
-                         {t('documents') || 'Documents'}
+                         {t('documents')}
                        </Typography>
                        {canManageResourceUsers && (
                          <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => { setShowUploadDocsDialog(true); setEditingDocumentId(null); }} size="small">
-                           {t('project_detail_add_document') || 'AddRounded Document'}
+                           {t('project_detail_add_document')}
                          </Button>
                        )}
                      </Box>
@@ -2233,7 +2253,7 @@ useEffect(() => {
                                 size="small"
                                 color="error"
                                 onClick={() => handleRemoveAlbumImage(src)}
-                                aria-label={t('delete') || 'Remove'}
+                                aria-label={t('delete')}
                                 sx={{
                                   position: 'absolute',
                                   top: 4,
@@ -2251,7 +2271,7 @@ useEffect(() => {
                       </Box>
                     ) : (
                       <Typography variant="body2" color="text.secondary">
-                        {t('project_detail_no_media') || 'No media in album.'}
+                        {t('project_detail_no_media')}
                       </Typography>
                     )}
                   </Box>
@@ -2416,15 +2436,15 @@ useEffect(() => {
                                   </Box>
                                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                     <Typography variant="caption" color="text.secondary" sx={{ minWidth: 70, fontWeight: 500 }}>
-                                      {t('masking') || 'Masking'}
+                                      {t('masking')}
                                     </Typography>
                                     <Box sx={{ flexGrow: 1 }}>
                                         <FormControl size="small" sx={{ minWidth: 120 }} disabled={!canChangeMasking}>
-                                          <InputLabel>{t('masking') || 'Masking'}</InputLabel>
+                                          <InputLabel>{t('masking')}</InputLabel>
                                           <Select
                                             size="small"
                                             value={member.assignment?.masking || 'private'}
-                                            label={t('masking') || 'Masking'}
+                                            label={t('masking')}
                                             onChange={(e) => handleMaskingChange(member.userId, e.target.value)}
                                           >
                                             <MenuItem value="public">
@@ -2459,10 +2479,10 @@ useEffect(() => {
                           <Table size="small">
                             <TableHead>
                               <TableRow>
-                                <TableCell align={isRTL ? 'right' : 'left'}>{t('team_member') || 'Team Member'}</TableCell>
+                                <TableCell align={isRTL ? 'right' : 'left'}>{t('team_member')}</TableCell>
                                 <TableCell>{t('role')}</TableCell>
-                                <TableCell>{t('masking') || 'Masking'}</TableCell>
-                                {canManageResourceUsers && <TableCell align="right">{t('actions') || 'Actions'}</TableCell>}
+                                <TableCell>{t('masking')}</TableCell>
+                                {canManageResourceUsers && <TableCell align="right">{t('actions')}</TableCell>}
                               </TableRow>
                             </TableHead>
                             <TableBody>
@@ -2567,9 +2587,9 @@ useEffect(() => {
                                             displayEmpty
                                             inputProps={{ 'aria-label': 'Without label' }}
                                           >
-                                            <MenuItem value="public">{t('masking_public') || 'Public'}</MenuItem>
-                                            <MenuItem value="private">{t('masking_private') || 'Private'}</MenuItem>
-                                            <MenuItem value="rejected">{t('masking_rejected') || 'Rejected'}</MenuItem>
+                                            <MenuItem value="public">{t('masking_public')}</MenuItem>
+                                            <MenuItem value="private">{t('masking_private')}</MenuItem>
+                                            <MenuItem value="rejected">{t('masking_rejected')}</MenuItem>
                                           </Select>
                                         </FormControl>
                                       ) : (
@@ -2639,102 +2659,129 @@ useEffect(() => {
                             gap: { xs: 1.5, md: 0 },
                           }}
                         >
-                          <Typography variant="h6" sx={{ fontSize: { xs: '1.125rem', md: '1.25rem' } }}>
-                            {t('marketplace_tab') || 'Marketplace'}
+                          <Typography variant="h6" sx={detailEditHeadingSx}>
+                            {t('marketplace_tab')}
                            </Typography>
 
                            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: { xs: 'stretch', md: 'flex-end' } }}>
-                             {editingListing ? (
-                               <>
-                                 <Button size="small" variant="outlined" onClick={handleCancelEditListing} sx={{ justifyContent: 'center' }}>
-                                   {t('cancel')}
-                                 </Button>
-                                 <Button size="small" variant="contained" onClick={handleSaveListing} disabled={savingListing} sx={{ justifyContent: 'center' }}>
-                                   {savingListing ? t('savingEllipsis') : t('save')}
-                                 </Button>
-                               </>
-) : (
-                                <>
-                                  {canManageResourceUsers && (
-                                    <Button size="small" variant="outlined" onClick={handleStartEditListing}>
-                                      {t('edit') || 'EditRounded'}
-                                    </Button>
-                                  )}
-                                </>
-                              )}
+                             {!editingListing && canManageResourceUsers && (
+                               <Button
+                                 size="small"
+                                 variant="outlined"
+                                 startIcon={<EditRoundedIcon />}
+                                 onClick={handleStartEditListing}
+                                 sx={detailEditTriggerButtonSx}
+                               >
+                                 {t('edit')}
+                               </Button>
+                             )}
                            </Box>
                          </Box>
 
                        {editingListing ? (
-                        <Card variant="outlined" sx={{ maxWidth: 700 }}>
+                        <Card variant="outlined" sx={{ width: '100%', maxWidth: { xs: '100%', md: 700 }, borderColor: 'divider' }}>
                           <CardContent>
-                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                              <FormControl size="small">
-                                <InputLabel>{t('marketplace_status_label') || 'Status'}</InputLabel>
-                                <Select
-                                  value={editListingStatus}
-                                  label={t('marketplace_status_label') || 'Status'}
-                                  onChange={(e) => setEditListingStatus(e.target.value)}
-                                >
-                                  <MenuItem value="for_sale">{t('marketplace_status_for_sale') || 'For Sale'}</MenuItem>
-                                  <MenuItem value="not_for_sale">{t('marketplace_status_not_for_sale') || 'Not For Sale'}</MenuItem>
-                                </Select>
-                              </FormControl>
-                              <TextField
-                                label={t('marketplace_price') || 'Price'}
-                                type="number"
-                                size="small"
-                                value={editListingPrice ?? ''}
-                                onChange={(e) => setEditListingPrice(e.target.value ? Number(e.target.value) : null)}
-                                inputProps={{ min: 0, step: 'any' }}
-                              />
-                              <FormControl size="small">
-                                <InputLabel>{t('marketplace_currency') || 'Currency'}</InputLabel>
-                                <Select
-                                  value={editListingCurrency}
-                                  label={t('marketplace_currency') || 'Currency'}
-                                  onChange={(e) => setEditListingCurrency(e.target.value)}
-                                >
-                                  <MenuItem value="USD">USD</MenuItem>
-                                  <MenuItem value="EUR">EUR</MenuItem>
-                                  <MenuItem value="GBP">GBP</MenuItem>
-                                  <MenuItem value="IRR">IRR</MenuItem>
-                                  <MenuItem value="USDT">USDT</MenuItem>
-                                </Select>
-                              </FormControl>
-                              <TextField
-                                label={t('marketplace_listing_notes_label') || 'Notes'}
-                                size="small"
-                                value={editListingNotes}
-                                onChange={(e) => setEditListingNotes(e.target.value)}
-                                multiline
-                                minRows={2}
-                              />
-                              <TextField
-                                label={t('marketplace_offered_count_label') || 'Offered Count'}
-                                type="number"
-                                size="small"
-                                value={editOfferedCount}
-                                onChange={(e) => {
-                                  const offered = e.target.value ? Number(e.target.value) : 0;
-                                  setEditOfferedCount(offered);
-                                  setEditAvailableCount(Math.max(0, offered - (resource.sold_count ?? 0) - (resource.reserved_count ?? 0)));
-                                }}
-                                inputProps={{ min: 0, step: 1 }}
-                              />
-                              <TextField
-                                label={t('marketplace_available_count_label') || 'Available Count'}
-                                type="number"
-                                size="small"
-                                value={editAvailableCount}
-                                onChange={(e) => {
-                                  const available = e.target.value ? Number(e.target.value) : 0;
-                                  setEditAvailableCount(available);
-                                  setEditOfferedCount(available + (resource.sold_count ?? 0) + (resource.reserved_count ?? 0));
-                                }}
-                                inputProps={{ min: 0, step: 1 }}
-                              />
-                            </Box>
+                            <Grid container spacing={{ xs: 1.5, sm: 2 }}>
+                              <Grid item xs={12} sm={6} sx={{ minWidth: 0 }}>
+                                <FormControl size="small" fullWidth sx={detailEditFieldSx}>
+                                  <InputLabel>{t('marketplace_status_label')}</InputLabel>
+                                  <Select
+                                    value={editListingStatus}
+                                    label={t('marketplace_status_label')}
+                                    onChange={(e) => setEditListingStatus(e.target.value)}
+                                    disabled={savingListing}
+                                  >
+                                    <MenuItem value="for_sale">{t('marketplace_status_for_sale')}</MenuItem>
+                                    <MenuItem value="not_for_sale">{t('marketplace_status_not_for_sale')}</MenuItem>
+                                  </Select>
+                                </FormControl>
+                              </Grid>
+                              <Grid item xs={12} sm={6} sx={{ minWidth: 0 }}>
+                                <TextField
+                                  label={t('marketplace_price')}
+                                  type="number"
+                                  size="small"
+                                  fullWidth
+                                  value={editListingPrice ?? ''}
+                                  onChange={(e) => setEditListingPrice(e.target.value ? Number(e.target.value) : null)}
+                                  inputProps={{ min: 0, step: 'any' }}
+                                  disabled={savingListing}
+                                  sx={detailEditFieldSx}
+                                />
+                              </Grid>
+                              <Grid item xs={12} sm={6} sx={{ minWidth: 0 }}>
+                                <FormControl size="small" fullWidth sx={detailEditFieldSx}>
+                                  <InputLabel>{t('marketplace_currency')}</InputLabel>
+                                  <Select
+                                    value={editListingCurrency}
+                                    label={t('marketplace_currency')}
+                                    onChange={(e) => setEditListingCurrency(e.target.value)}
+                                    disabled={savingListing}
+                                  >
+                                    <MenuItem value="USD">USD</MenuItem>
+                                    <MenuItem value="EUR">EUR</MenuItem>
+                                    <MenuItem value="GBP">GBP</MenuItem>
+                                    <MenuItem value="IRR">IRR</MenuItem>
+                                    <MenuItem value="USDT">USDT</MenuItem>
+                                  </Select>
+                                </FormControl>
+                              </Grid>
+                              <Grid item xs={12} sm={6} sx={{ minWidth: 0 }}>
+                                <TextField
+                                  label={t('marketplace_offered_count_label')}
+                                  type="number"
+                                  size="small"
+                                  fullWidth
+                                  value={editOfferedCount}
+                                  onChange={(e) => {
+                                    const offered = e.target.value ? Number(e.target.value) : 0;
+                                    setEditOfferedCount(offered);
+                                    setEditAvailableCount(Math.max(0, offered - (resource.sold_count ?? 0) - (resource.reserved_count ?? 0)));
+                                  }}
+                                  inputProps={{ min: 0, step: 1 }}
+                                  disabled={savingListing}
+                                  sx={detailEditFieldSx}
+                                />
+                              </Grid>
+                              <Grid item xs={12} sm={6} sx={{ minWidth: 0 }}>
+                                <TextField
+                                  label={t('marketplace_available_count_label')}
+                                  type="number"
+                                  size="small"
+                                  fullWidth
+                                  value={editAvailableCount}
+                                  onChange={(e) => {
+                                    const available = e.target.value ? Number(e.target.value) : 0;
+                                    setEditAvailableCount(available);
+                                    setEditOfferedCount(available + (resource.sold_count ?? 0) + (resource.reserved_count ?? 0));
+                                  }}
+                                  inputProps={{ min: 0, step: 1 }}
+                                  disabled={savingListing}
+                                  sx={detailEditFieldSx}
+                                />
+                              </Grid>
+                              <Grid item xs={12} sx={{ minWidth: 0 }}>
+                                <TextField
+                                  label={t('marketplace_listing_notes_label')}
+                                  size="small"
+                                  fullWidth
+                                  value={editListingNotes}
+                                  onChange={(e) => setEditListingNotes(e.target.value)}
+                                  multiline
+                                  minRows={3}
+                                  disabled={savingListing}
+                                  sx={detailEditTextareaSx}
+                                />
+                              </Grid>
+                            </Grid>
+                            <DetailEditActions
+                              saving={savingListing}
+                              cancelLabel={t('cancel')}
+                              saveLabel={t('save')}
+                              savingLabel={t('savingEllipsis')}
+                              onSave={handleSaveListing}
+                              onCancel={handleCancelEditListing}
+                            />
                           </CardContent>
                         </Card>
                       ) : (
@@ -2763,22 +2810,22 @@ useEffect(() => {
                                 <Chip
                                   size="small"
                                   variant="outlined"
-                                  label={`${t('marketplace_offered_label', { defaultValue: 'Offered' })}: ${marketplaceOfferedCount}`}
+                                  label={`${t('marketplace_offered_label')}: ${marketplaceOfferedCount}`}
                                 />
                                 <Chip
                                   size="small"
                                   variant="outlined"
-                                  label={`${t('marketplace_available_label', { defaultValue: 'Available' })}: ${marketplaceAvailableCount}`}
+                                  label={`${t('marketplace_available_label')}: ${marketplaceAvailableCount}`}
                                 />
                                 <Chip
                                   size="small"
                                   variant="outlined"
-                                  label={`${t('marketplace_sold_label', { defaultValue: 'Sold' })}: ${transactionSoldCount}`}
+                                  label={`${t('marketplace_sold_label')}: ${transactionSoldCount}`}
                                 />
                                 <Chip
                                   size="small"
                                   variant="outlined"
-                                  label={`${t('marketplace_reserved_label', { defaultValue: 'Reserved' })}: ${transactionReservedCount}`}
+                                  label={`${t('marketplace_reserved_label')}: ${transactionReservedCount}`}
                                 />
                               </Box>
                               {/* Transaction History Section */}
@@ -2786,7 +2833,7 @@ useEffect(() => {
                                 <CardContent>
                                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
 <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-                                        {t('marketplace_transaction_history') || 'Transaction History'} ({transactions.length})
+                                        {t('marketplace_transaction_history')} ({transactions.length})
                                       </Typography>
 </Box>
 {transactions.length > 0 ? (
@@ -2795,15 +2842,15 @@ useEffect(() => {
                                         <TableHead>
                                            <TableRow>
                                              <TableCell>
-                                               {t('marketplace_buyer') || 'Buyer'}
+                                               {t('marketplace_buyer')}
                                              </TableCell>
                                              <TableCell>{t('masking', { defaultValue: 'Name masking' })}</TableCell>
-                                             <TableCell>{t('marketplace_status') || 'Status'}</TableCell>
-                                             <TableCell>{t('marketplace_quantity') || 'Quantity'}</TableCell>
-                                             <TableCell>{t('marketplace_price') || 'Price'}</TableCell>
-                                             <TableCell>{t('marketplace_notes') || 'Notes'}</TableCell>
-                                             <TableCell>{t('marketplace_created_at') || 'Date'}</TableCell>
-                                             {canManageResourceUsers ? <TableCell>{t('actions') || 'Actions'}</TableCell> : null}
+                                             <TableCell>{t('marketplace_status')}</TableCell>
+                                             <TableCell>{t('marketplace_quantity')}</TableCell>
+                                             <TableCell>{t('marketplace_price')}</TableCell>
+                                             <TableCell>{t('marketplace_notes')}</TableCell>
+                                             <TableCell>{t('marketplace_created_at')}</TableCell>
+                                             {canManageResourceUsers ? <TableCell>{t('actions')}</TableCell> : null}
                                            </TableRow>
                                          </TableHead>
                                          <TableBody>
@@ -2819,17 +2866,17 @@ useEffect(() => {
                                               const canViewBuyerName = txMasking === 'public' || isCurrentBuyer || viewerIsAdmin ||
                                                 (['private'].includes(txMasking) && canManageResourceUsers);
                                               const buyerMaskPlaceholder = txMasking === 'private'
-                                               ? t('pending') || 'Pending'
+                                               ? t('pending')
                                                : txMasking === 'rejected'
-                                                 ? t('rejected') || 'Rejected'
-                                                 : t('marketplace_buyer') || 'Buyer';
+                                                 ? t('rejected')
+                                                 : t('marketplace_buyer');
                                              const buyerName = tx.buyer_id
                                                ? canViewBuyerName
                                                  ? buyerUser?.name || buyerUser?.username || buyerUser?.email || tx.buyer_id
                                                  : buyerMaskPlaceholder
                                                : tx.status === 'reserved'
-                                                 ? t('marketplace_reserved_item') || 'Reserved item'
-                                                 : t('marketplace_direct_sale') || 'Direct sale';
+                                                 ? t('marketplace_reserved_item')
+                                                 : t('marketplace_direct_sale');
                                              const isSold = ['accepted', 'completed'].includes(tx.status);
                                              const isEditing = editingSoldItem === tx.id;
                                              const edits = soldItemEdits[tx.id] || {};
@@ -2871,10 +2918,10 @@ useEffect(() => {
                                                           <TextField autoFocus size="small" type="number" value={edits.reservedQuantity ?? Number(tx.quantity ?? 1)}
                                                             onChange={(event) => setSoldItemEdits((prev) => ({ ...prev, [tx.id]: { ...prev[tx.id], reservedQuantity: event.target.value ? Number(event.target.value) : 0 } }))}
                                                             inputProps={{ min: 1, step: 1 }} sx={{ width: 100 }} />
-                                                          <IconButton size="small" color="primary" aria-label={t('save') || 'Save'} onClick={() => handleUpdateSoldItem(tx.id)} disabled={savingSoldItem === tx.id}>
+                                                          <IconButton size="small" color="primary" aria-label={t('save')} onClick={() => handleUpdateSoldItem(tx.id)} disabled={savingSoldItem === tx.id}>
                                                             {savingSoldItem === tx.id ? <CircularProgress size={16} /> : <CheckIcon fontSize="small" />}
                                                           </IconButton>
-                                                          <IconButton size="small" aria-label={t('cancel') || 'Cancel'} onClick={() => handleCancelEditSoldItem(tx.id)} disabled={savingSoldItem === tx.id}><CloseRoundedIcon fontSize="small" /></IconButton>
+                                                          <IconButton size="small" aria-label={t('cancel')} onClick={() => handleCancelEditSoldItem(tx.id)} disabled={savingSoldItem === tx.id}><CloseRoundedIcon fontSize="small" /></IconButton>
                                                         </Box>
                                                       ) : Number(tx.quantity ?? 1).toLocaleString() }
                                                     </TableCell>
@@ -2889,10 +2936,10 @@ useEffect(() => {
                                                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
                                                        <TextField autoFocus size="small" fullWidth value={edits.notes ?? getTransactionNote(tx.notes)}
                                                          onChange={(event) => setSoldItemEdits((prev) => ({ ...prev, [tx.id]: { ...prev[tx.id], notes: event.target.value } }))} />
-                                                       <IconButton size="small" color="primary" aria-label={t('save') || 'Save'} onClick={() => handleUpdateSoldItem(tx.id)} disabled={savingSoldItem === tx.id}>
+                                                       <IconButton size="small" color="primary" aria-label={t('save')} onClick={() => handleUpdateSoldItem(tx.id)} disabled={savingSoldItem === tx.id}>
                                                          {savingSoldItem === tx.id ? <CircularProgress size={16} /> : <CheckIcon fontSize="small" />}
                                                        </IconButton>
-                                                       <IconButton size="small" aria-label={t('cancel') || 'Cancel'} onClick={() => handleCancelEditSoldItem(tx.id)} disabled={savingSoldItem === tx.id}><CloseRoundedIcon fontSize="small" /></IconButton>
+                                                       <IconButton size="small" aria-label={t('cancel')} onClick={() => handleCancelEditSoldItem(tx.id)} disabled={savingSoldItem === tx.id}><CloseRoundedIcon fontSize="small" /></IconButton>
                                                      </Box>
                                                    ) : getTransactionNote(tx.notes) || '-' }
                                                  </TableCell>
@@ -2901,7 +2948,7 @@ useEffect(() => {
                                                   </TableCell>
                                                   {canManageResourceUsers ? (
                                     <TableCell align={isRTL ? 'right' : 'left'}>
-                                                      <IconButton size="small" color="error" aria-label={t('delete') || 'DeleteRounded'} onClick={() => handleDeleteTransaction(tx.id)} disabled={savingSoldItem === tx.id}>
+                                                      <IconButton size="small" color="error" aria-label={t('delete')} onClick={() => handleDeleteTransaction(tx.id)} disabled={savingSoldItem === tx.id}>
                                                         {savingSoldItem === tx.id ? <CircularProgress size={16} /> : <DeleteRoundedIcon fontSize="small" />}
                                                       </IconButton>
                                                     </TableCell>
@@ -2914,7 +2961,7 @@ useEffect(() => {
                                      </TableContainer>
                                    ) : (
                                     <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
-                                      {t('no_items') || 'No items'}
+                                      {t('no_items')}
                                     </Typography>
                                   )}
                                 </CardContent>
@@ -2927,7 +2974,7 @@ useEffect(() => {
                                 <CardContent>
                                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                                     <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-                                      {t('marketplace_available') || 'Available'}
+                                      {t('marketplace_available')}
                                     </Typography>
                                   </Box>
                                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap' }}>
@@ -2948,10 +2995,10 @@ useEffect(() => {
                                           disabled={savingAvailableCount}
                                           sx={{ width: 110 }}
                                         />
-                                        <IconButton size="small" color="primary" aria-label={t('save') || 'Save'} onClick={handleSaveAvailableCount} disabled={savingAvailableCount}>
+                                        <IconButton size="small" color="primary" aria-label={t('save')} onClick={handleSaveAvailableCount} disabled={savingAvailableCount}>
                                           {savingAvailableCount ? <CircularProgress size={16} /> : <CheckIcon fontSize="small" />}
                                         </IconButton>
-                                        <IconButton size="small" aria-label={t('cancel') || 'Cancel'} onClick={() => setEditingAvailableCount(false)} disabled={savingAvailableCount}>
+                                        <IconButton size="small" aria-label={t('cancel')} onClick={() => setEditingAvailableCount(false)} disabled={savingAvailableCount}>
                                           <CloseRoundedIcon fontSize="small" />
                                         </IconButton>
                                       </>
@@ -2964,13 +3011,13 @@ useEffect(() => {
                                           setAvailableCountDraft(String(Math.max(0, Number(resource.available_count ?? 0))));
                                           setEditingAvailableCount(true);
                                         }}
-                                        title={canManageResourceUsers ? t('double_click_to_edit', { defaultValue: 'Double-click to edit' }) : undefined}
+                                        title={canManageResourceUsers ? t('double_click_to_edit') : undefined}
                                       >
-                                        {t('amount', { defaultValue: 'Amount' })}: {Math.max(0, Number(resource.available_count ?? 0))}
+                                        {t('amount')}: {Math.max(0, Number(resource.available_count ?? 0))}
                                       </Typography>
                                     )}
                                     {canManageResourceUsers && !editingAvailableCount && (
-                                      <IconButton size="small" aria-label={t('add') || 'AddRounded'} title={t('add') || 'AddRounded'} onClick={handleAddToAvailable} disabled={savingListing}>
+                                      <IconButton size="small" aria-label={t('add')} title={t('add')} onClick={handleAddToAvailable} disabled={savingListing}>
                                         <AddRoundedIcon fontSize="small" />
                                       </IconButton>
                                     )}
@@ -2987,7 +3034,7 @@ useEffect(() => {
                                           setAvailableActionQuantity('1');
                                         }}
                                       >
-                                        {t('marketplace_reserve', { defaultValue: 'Reserve' })}
+                                        {t('marketplace_reserve')}
                                       </Button>
                                     )}
                                     {resource.listing_status === 'for_sale' && Number(resource.available_count ?? 0) > 0 && canManageResourceUsers && (
@@ -3003,7 +3050,7 @@ useEffect(() => {
                                             setAvailableActionAmount('1');
                                           }}
                                         >
-                                          {t('marketplace_buy') || 'Buy'}
+                                          {t('marketplace_buy')}
                                         </Button>
                                       </>
                                     )}
@@ -3031,7 +3078,7 @@ useEffect(() => {
                     contentType="resource"
                     contentId={resource.id}
                     contentName={resource.title || ''}
-                    heading={t('content_access_tab') || 'Access Settings'}
+                    heading={t('content_access_tab')}
                     showMembersTab={false}
                     visibility={resource.visibility}
                     onVisibilityChanged={handleVisibilityChange}
@@ -3124,7 +3171,7 @@ useEffect(() => {
                       {newUserRole === 'other' && (
                       <TextField
                         margin="dense"
-                        label={t('customRole') || 'Custom Role'}
+                        label={t('customRole')}
                         fullWidth
                         size="small"
                         value={newUserCustomRole}
@@ -3136,7 +3183,7 @@ useEffect(() => {
                   </Box>
                </Box>
              </DialogContent>
-             <DialogActions>
+             <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
                <Button onClick={() => setShowAddUserDialog(false)} disabled={savingUser}>
                   {t('cancel')}
                </Button>
@@ -3167,7 +3214,7 @@ useEffect(() => {
                <Box sx={{ pt: 2 }}>
                   <Box sx={{ mb: 2 }}>
                     <TextField
-                      label={t('document_title') || 'Document Title'}
+                      label={t('document_title')}
                       size="small"
                       fullWidth
                       value={documentTitle}
@@ -3234,7 +3281,7 @@ useEffect(() => {
                   </Box>
                </Box>
              </DialogContent>
-             <DialogActions>
+             <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
                 <Button
                   onClick={() => {
                     setShowUploadDocsDialog(false);
@@ -3271,7 +3318,7 @@ useEffect(() => {
                   </Typography>
                 </Box>
               </DialogContent>
-             <DialogActions>
+             <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
                <Button onClick={() => setShowUploadImagesDialog(false)}>{t("cancel")}</Button>
                <Button onClick={handleUploadImages} variant="contained">{t("upload")}</Button>
              </DialogActions>
@@ -3310,7 +3357,7 @@ useEffect(() => {
               />
             </Box>
           </DialogContent>
-          <DialogActions>
+          <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
              <Button onClick={() => { setShowTransferDialog(false); setTransferTargetUserId(''); }}>{t('cancel')}</Button>
             <Button variant="contained" onClick={handleTransferOwnership} disabled={isTransferring || !transferTargetUserId}>
               {isTransferring ? <CircularProgress size={20} /> : t('transfer')}
@@ -3325,7 +3372,7 @@ useEffect(() => {
                 {deleteTarget?.name ? ` ${deleteTarget.name}` : ''}
                </Typography>
             </DialogContent>
-           <DialogActions>
+           <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
              <Button onClick={() => { setDeleteConfirmOpen(false); setDeleteTarget(null); }} disabled={deleteLoading}>
                 {t('common_cancel')}
              </Button>
@@ -3349,17 +3396,17 @@ useEffect(() => {
           >
             <DialogTitle>
               {availableActionTarget?.action === 'reserve'
-                ? t('marketplace_reserve', { defaultValue: 'Reserve' })
-                : t('marketplace_sell') || 'Sell'}
+                ? t('marketplace_reserve')
+                : t('marketplace_sell')}
             </DialogTitle>
             <DialogContent>
               {availableActionTarget && (
                 <FormControl fullWidth size="small" sx={{ mt: 1 }}>
-                  <InputLabel id="available-item-buyer-label">{t('marketplace_buyer') || 'Buyer'}</InputLabel>
+                  <InputLabel id="available-item-buyer-label">{t('marketplace_buyer')}</InputLabel>
                   <Select
                     labelId="available-item-buyer-label"
                     value={availableActionBuyerId}
-                    label={t('marketplace_buyer') || 'Buyer'}
+                    label={t('marketplace_buyer')}
                     disabled={availableActionTarget.action === 'reserve' && !canManageResourceUsers}
                     onChange={(event) => setAvailableActionBuyerId(event.target.value)}
                   >
@@ -3385,7 +3432,7 @@ useEffect(() => {
                   fullWidth
                   type="number"
                   size="small"
-                  label={t('amount', { defaultValue: 'Amount' })}
+                  label={t('amount')}
                   value={availableActionQuantity}
                   onChange={(event) => setAvailableActionQuantity(event.target.value)}
                   required
@@ -3398,7 +3445,7 @@ useEffect(() => {
                   fullWidth
                   type="number"
                   size="small"
-                  label={t('amount', { defaultValue: 'Amount' })}
+                  label={t('amount')}
                   value={availableActionAmount}
                   onChange={(event) => setAvailableActionAmount(event.target.value)}
                   required
@@ -3411,11 +3458,11 @@ useEffect(() => {
                 String(candidate.id) !== String(getProviderId(resource as Resource) || '')
               ).length === 0 && (
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                  {t('marketplace_no_buyers', { defaultValue: 'No buyers are available to select.' })}
+                  {t('marketplace_no_buyers')}
                 </Typography>
               )}
             </DialogContent>
-            <DialogActions>
+            <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
               <Button
                 onClick={() => {
                   setAvailableActionTarget(null);
@@ -3425,7 +3472,7 @@ useEffect(() => {
                 }}
                 disabled={savingAvailableItem !== null}
               >
-                {t('cancel') || 'Cancel'}
+                {t('cancel')}
               </Button>
               <Button
                 variant="contained"
@@ -3456,8 +3503,8 @@ useEffect(() => {
                 {savingAvailableItem !== null
                   ? <CircularProgress size={18} />
                   : availableActionTarget?.action === 'reserve'
-                    ? t('marketplace_reserve', { defaultValue: 'Reserve' })
-                    : t('marketplace_sell') || 'Sell'}
+                    ? t('marketplace_reserve')
+                    : t('marketplace_sell')}
               </Button>
             </DialogActions>
           </Dialog>

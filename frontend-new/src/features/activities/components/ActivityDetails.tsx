@@ -78,6 +78,8 @@ import ViewCount from '../../../components/common/ViewCount';
 import DocumentsTable, { DocumentRow } from '../../../components/common/DocumentsTable';
 import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog';
 import ResponsiveCoverImage from '../../../components/common/ResponsiveCoverImage';
+import { DetailEditActions, DetailFieldLabel } from '../../../components/common/detailEditForm';
+import { detailEditCoverBoxSx, detailEditFieldSx, detailEditGridSx, detailEditHeadingSx, detailEditTextareaSx, detailEditTriggerButtonSx } from '../../../components/common/detailEditStyles';
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -533,7 +535,7 @@ const ActivityDetails: React.FC = () => {
   };
 
   const getListingStatusLabel = (status?: string) => {
-    if (!status) return t('marketplace_status_not_for_sale') || 'Not For Sale';
+    if (!status) return t('marketplace_status_not_for_sale');
     return t(`marketplace_status_${status}`) || status;
   };
 
@@ -763,15 +765,15 @@ const ActivityDetails: React.FC = () => {
     const roleSel = newAssignmentRole.trim();
     const finalRole = roleSel === 'other' ? newAssignmentCustomRole.trim() : roleSel;
     if (!selectedAssignmentUser) {
-      setError(t('enterNameAndRole') || 'Please select or create a user and select a role.');
+      setError(t('enterNameAndRole'));
       return;
     }
     if (!roleSel) {
-      setError(t('enterNameAndRole') || 'Please select a user and select a role.');
+      setError(t('enterNameAndRole'));
       return;
     }
     if (roleSel === 'other' && !finalRole) {
-      setError(t('enterCustomRole') || 'Please enter a custom role.');
+      setError(t('enterCustomRole'));
       return;
     }
     const nameForApi = selectedAssignmentUser.username || selectedAssignmentUser.email || selectedAssignmentUser.name || '';
@@ -804,20 +806,20 @@ const ActivityDetails: React.FC = () => {
          const code = err.error as string | undefined;
          const backendMessage = (err.message as string | undefined) || text;
         if (code === 'NAME_AND_ROLE_REQUIRED')
-          setError(t('enterNameAndRole') || 'Please select or create a user and select a role.');
+          setError(t('enterNameAndRole'));
         else if (code === 'ACTIVITY_NOT_FOUND')
-          setError(t('activityNotFound') || 'Activity not found.');
+          setError(t('activityNotFound'));
         else if (code === 'FORBIDDEN')
-          setError(t('forbiddenEditActivity') || "You don't have permission to edit this activity.");
+          setError(t('forbiddenEditActivity'));
         else if (resp.status === 401)
-          setError(t('unauthorized') || 'Unauthorized. Please login again.');
+          setError(t('unauthorized'));
         else if (resp.status === 403)
-          setError(t('forbiddenEditActivity') || "You don't have permission to edit this activity.");
+          setError(t('forbiddenEditActivity'));
         else if (resp.status === 404)
-          setError(t('activityNotFound') || 'Activity not found.');
+          setError(t('activityNotFound'));
         else
           setError(
-            (t('saveFailed') || 'Failed to save.') + (isAdmin && backendMessage ? ': ' + backendMessage : '')
+            (t('saveFailed')) + (isAdmin && backendMessage ? ': ' + backendMessage : '')
           );
         console.error('add assignment to activity failed:', { status: resp.status, body: text || err });
         return;
@@ -1176,7 +1178,7 @@ const ActivityDetails: React.FC = () => {
          }
          const backendMessage = (err.message as string | undefined) || text;
          setError(
-           (t('saveFailed') || 'Failed to save.') +
+           (t('saveFailed')) +
              (isAdmin && backendMessage ? ': ' + backendMessage : '')
          );
          console.error('delete activity document failed:', resp.status, text || err);
@@ -1280,7 +1282,7 @@ const ActivityDetails: React.FC = () => {
     if (!activity?.id || documentFiles.length === 0) return;
     const title = documentTitle.trim();
     if (!title) {
-      setDocumentTitleError(t('enterDocumentTitle') || 'Please enter a document title.');
+      setDocumentTitleError(t('enterDocumentTitle'));
       return;
     }
     setDocumentTitleError('');
@@ -1309,7 +1311,7 @@ const ActivityDetails: React.FC = () => {
           }
           const backendMessage = (err.message as string | undefined) || text;
           setError(
-            (t('saveFailed') || 'Failed to upload file.') +
+            (t('saveFailed')) +
               (isAdmin && backendMessage ? ': ' + backendMessage : '')
           );
           console.error('activity document upload failed:', upRes.status, text || err);
@@ -1318,7 +1320,7 @@ const ActivityDetails: React.FC = () => {
         const uploadData = await upRes.json().catch(() => ({}));
         const fileUrl = uploadData.file_url || '';
         if (!fileUrl) {
-          setError(t('saveFailed') || 'Failed to get file URL from upload.');
+          setError(t('saveFailed'));
           return;
         }
       }
@@ -1389,9 +1391,14 @@ const ActivityDetails: React.FC = () => {
               alt={activity?.title || 'Activity cover'}
             >
               {canEditActivity && isEditing && (
-                <>
-                  <Button size="small" variant="contained" component="label">
-                    Change Cover
+                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', p: { xs: 1, sm: 1.5 } }}>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    component="label"
+                    sx={{ minHeight: { xs: 40, sm: 32 }, flex: { xs: '1 1 140px', sm: '0 0 auto' } }}
+                  >
+                    {t('project_detail_change_cover')}
                     <input type="file" accept="image/*" hidden onChange={handleCoverFileChange} />
                   </Button>
                   <Button
@@ -1399,59 +1406,66 @@ const ActivityDetails: React.FC = () => {
                     variant="outlined"
                     color="error"
                     onClick={handleRemoveCover}
+                    sx={{ minHeight: { xs: 40, sm: 32 }, flex: { xs: '1 1 140px', sm: '0 0 auto' } }}
                   >
-                    DeleteRounded Cover
+                    {t('project_detail_delete_cover')}
                   </Button>
-                </>
+                </Box>
               )}
             </ResponsiveCoverImage>
           )}
           {canEditActivity && isEditing && !activity?.cover_image_url && !coverPreview && (
-            <Box
-              sx={{ p: 2, border: '2px dashed', borderColor: 'divider', textAlign: 'center' }}
-            >
-              <Button size="small" variant="outlined" component="label">
-                Upload Cover CloudUploadRounded
+            <Box sx={detailEditCoverBoxSx}>
+              <Button size="small" variant="outlined" component="label" sx={detailEditTriggerButtonSx}>
+                {t('project_detail_upload_cover_image')}
                 <input type="file" accept="image/*" hidden onChange={handleCoverFileChange} />
               </Button>
             </Box>
           )}
           <CardContent>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <Box sx={{ flexGrow: 1 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2, flexWrap: 'wrap', minWidth: 0 }}>
+              <Box sx={{ flexGrow: 1, minWidth: 0, width: '100%' }}>
                 {isEditing ? (
-                  <Box>
+                  <Box sx={{ width: '100%', minWidth: 0 }}>
                      <TextField
                        value={tempTitle}
                        onChange={(e) => setTempTitle(e.target.value)}
                        fullWidth
                        variant="outlined"
                        size="small"
-                       label={t('activities_title_label') || 'Title'}
-                       sx={{ mb: 2 }}
-                      />
-                     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2, mb: 2 }}>
-                       <Box>
-                         <Typography variant="subtitle2" gutterBottom>
-                           {t('project') || 'Project'}
-                         </Typography>
-                         <Typography variant="body2" color="text.secondary">
-                           {activity.projectName || activity.projectID || t('noProject') || 'No project'}
-                         </Typography>
+                       label={t('activities_title_label')}
+                       sx={{ ...detailEditFieldSx, mb: 2 }}
+                     />
+                     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: { xs: 1.5, sm: 2 }, mb: 2, minWidth: 0 }}>
+                       <Box sx={{ minWidth: 0 }}>
+                         <DetailFieldLabel>{t('project')}</DetailFieldLabel>
+                         <Box
+                           sx={{
+                             border: '1px solid',
+                             borderColor: 'divider',
+                             borderRadius: 1,
+                             bgcolor: 'action.hover',
+                             px: 1.5,
+                             py: 1,
+                             minHeight: 40,
+                             display: 'flex',
+                             alignItems: 'center',
+                           }}
+                         >
+                           <Typography variant="body2" color="text.secondary" sx={{ wordBreak: 'break-word' }}>
+                             {activity.projectName || activity.projectID || t('noProject')}
+                           </Typography>
+                         </Box>
                        </Box>
-                       <Box>
-                         <Typography variant="subtitle2" gutterBottom>
-                           {t('milestone') || 'Milestone'}
-                         </Typography>
-                         <FormControl size="small" fullWidth>
-                           <InputLabel id="activity-milestone-select-label">{t('milestone') || 'Milestone'}</InputLabel>
+                       <Box sx={{ minWidth: 0 }}>
+                         <DetailFieldLabel>{t('milestone')}</DetailFieldLabel>
+                         <FormControl size="small" fullWidth sx={detailEditFieldSx}>
                            <Select
-                             labelId="activity-milestone-select-label"
                              value={tempMilestoneId}
-                             label={t('milestone') || 'Milestone'}
+                             inputProps={{ 'aria-label': t('milestone') }}
                              onChange={(e) => setTempMilestoneId(e.target.value)}
                            >
-                             <MenuItem value="">{t('none') || 'None'}</MenuItem>
+                             <MenuItem value="">{t('none')}</MenuItem>
                               {(() => {
                                 const currentProject = projectOptions.find((p) => String(p.id) === String(activity.projectID));
                                 const projectMilestones = (currentProject?.schedule?.milestones || []) as Record<string, any>[];
@@ -1482,13 +1496,7 @@ const ActivityDetails: React.FC = () => {
                          </FormControl>
                        </Box>
                      </Box>
-                     <Box
-                       sx={{
-                         display: 'grid',
-                         gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
-                         gap: 2,
-                       }}
-                     >
+                     <Box sx={detailEditGridSx}>
                       {[
                         { key: 'Objectives', label: t('objectives') },
                         { key: 'Scope', label: t('scope') },
@@ -1497,10 +1505,8 @@ const ActivityDetails: React.FC = () => {
                         { key: 'RisksAssumptions', label: t('risksAssumptions') },
                         { key: 'OtherInformation', label: t('otherInformation') },
                       ].map((section) => (
-                        <Box key={section.key}>
-                          <Typography variant="subtitle2" gutterBottom>
-                            {section.label}
-                          </Typography>
+                        <Box key={section.key} sx={{ minWidth: 0 }}>
+                          <DetailFieldLabel>{section.label}</DetailFieldLabel>
                            <TextField
                              value={descriptionDraft?.[section.key] || ''}
                              onChange={(e) =>
@@ -1510,22 +1516,22 @@ const ActivityDetails: React.FC = () => {
                                }))
                              }
                              multiline
+                             minRows={3}
                              variant="outlined"
                              size="small"
                              fullWidth
                              InputLabelProps={{ shrink: true }}
+                             sx={detailEditTextareaSx}
                            />
                         </Box>
                       ))}
                      </Box>
-                     <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end', mt: 2 }}>
-                      <Button onClick={handleSaveHeader} variant="contained" size="small">
-                        {t('save')}
-                      </Button>
-                       <Button onClick={() => { setIsEditing(false); setRemoveCoverPending(false); setCoverFile(null); setCoverPreview(''); setActivity((prev) => prev ? { ...prev, cover_image_url: originalCoverUrl } : prev); }} variant="outlined" size="small">
-                        {t('cancel')}
-                      </Button>
-                    </Box>
+                    <DetailEditActions
+                      cancelLabel={t('cancel')}
+                      saveLabel={t('save')}
+                      onSave={handleSaveHeader}
+                      onCancel={() => { setIsEditing(false); setRemoveCoverPending(false); setCoverFile(null); setCoverPreview(''); setActivity((prev) => prev ? { ...prev, cover_image_url: originalCoverUrl } : prev); }}
+                    />
                     </Box>
                      ) : null}
                     {!isEditing && (
@@ -1624,7 +1630,7 @@ const ActivityDetails: React.FC = () => {
                                !Object.values(activity.description as Record<string, string>).some((v) => v)) && (
                                <Box sx={{ gridColumn: '1 / -1' }}>
                                  <Typography variant="body2" color="text.secondary">
-                                   {t('noDescriptionYet') || 'No description yet'}
+                                   {t('noDescriptionYet')}
                                  </Typography>
                                </Box>
                              )}
@@ -1677,11 +1683,13 @@ const ActivityDetails: React.FC = () => {
                       </Box>
                    </Box>
               </Box>
-              <Box>
+               <Box sx={{ flexShrink: 0 }}>
                 {canEditActivity && !isEditing && (
                   <Button
                     size="small"
                     variant="outlined"
+                    startIcon={<EditRoundedIcon />}
+                    sx={detailEditTriggerButtonSx}
                     onClick={() => {
                       setIsEditing(true);
                       setTempTitle(activity.title || '');
@@ -1724,12 +1732,12 @@ const ActivityDetails: React.FC = () => {
           <Tabs value={tabValue} onChange={(e, newValue) => setTabValue(newValue)} variant="scrollable" allowScrollButtonsMobile>
             <Tab label={t('tasks')} />
             <Tab label={t('schedulePmp')} />
-            <Tab label={t('project_detail_team_tab') || 'Team'} />
+            <Tab label={t('project_detail_team_tab')} />
             <Tab label={t('activity_documents')} />
-<Tab label={t('activity_media') || 'Media'} />
-              <Tab label="In & Out" />
+<Tab label={t('activity_media')} />
+               <Tab label={t('in_and_out')} />
               {canEditActivity && (
-              <Tab label={t('content_access_tab') || 'Access Settings'} />
+              <Tab label={t('content_access_tab')} />
             )}
           </Tabs>
           <Divider />
@@ -1739,7 +1747,7 @@ const ActivityDetails: React.FC = () => {
                 contentType="activity"
                 contentId={activity.id}
                 contentName={activity.title || ''}
-                heading={t('content_access_tab') || 'Access Settings'}
+                heading={t('content_access_tab')}
                 acl={{
                   view: activity.acl?.view || [],
                   edit: activity.acl?.edit || [],
@@ -1883,7 +1891,7 @@ const ActivityDetails: React.FC = () => {
                                        <MenuItem value="editor">{t('editor_role')}</MenuItem>
                                        <MenuItem value="member">{t('member_role')}</MenuItem>
                                        <MenuItem value="viewer">{t('viewer_role')}</MenuItem>
-                                      <MenuItem value="other">{t('other') || 'Other'}</MenuItem>
+                                      <MenuItem value="other">{t('other')}</MenuItem>
                                     </Select>
                                   </FormControl>
                                 )
@@ -1940,7 +1948,7 @@ const ActivityDetails: React.FC = () => {
                                        size="small"
                                        color="warning"
                                        onClick={() => setShowTransferDialog(true)}
-                                       title={t('transfer_ownership') || 'Transfer Ownership'}
+                                       title={t('transfer_ownership')}
                                      >
                                        <WorkspacesRoundedIcon fontSize="small" />
                                      </IconButton>
@@ -1999,7 +2007,7 @@ const ActivityDetails: React.FC = () => {
                   }}
                   disabled={savingDocument}
                 >
-                  {t('add_document') || 'AddRounded Document'}
+                  {t('add_document')}
                 </Button>
               )}
             </Box>
@@ -2011,7 +2019,7 @@ const ActivityDetails: React.FC = () => {
               onDelete={handleDeleteDocument}
               onView={handleViewDocument}
               onDownload={handleDownloadDocument}
-              emptyMessage={t('no_documents_yet') || 'No documents yet'}
+              emptyMessage={t('no_documents_yet')}
             />
           </TabPanel>
 
@@ -2036,7 +2044,7 @@ const ActivityDetails: React.FC = () => {
                     component="label"
                     disabled={savingAlbum}
                   >
-                      {t('project_detail_add_media') || 'AddRounded Media'}
+                      {t('project_detail_add_media')}
                     <input
                       type="file"
                         accept="image/*,video/*"
@@ -2089,7 +2097,7 @@ const ActivityDetails: React.FC = () => {
                       onClick={handleAddAlbumImage}
                       disabled={savingAlbum}
                     >
-                      {savingAlbum ? t('saving') || 'Saving...' : t('save') || 'Save'}
+                      {savingAlbum ? t('saving') : t('save')}
                     </Button>
                     <Button
                       size="small"
@@ -2099,7 +2107,7 @@ const ActivityDetails: React.FC = () => {
                         setAlbumPreviews([]);
                       }}
                     >
-                      {t('cancel') || 'Cancel'}
+                      {t('cancel')}
                     </Button>
                   </Box>
                 </Box>
@@ -2159,7 +2167,7 @@ const ActivityDetails: React.FC = () => {
                 </Box>
               ) : (
                 <Typography variant="body2" color="text.secondary">
-                  {t('project_detail_no_media') || 'No media in album.'}
+                  {t('project_detail_no_media')}
                 </Typography>
 )}
                   </Box>
@@ -2167,30 +2175,32 @@ const ActivityDetails: React.FC = () => {
 
              <TabPanel value={tabValue} index={1}>
                {/* Schedule (PMP) */}
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                 <Box
-                  sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                  sx={{ display: 'flex', justifyContent: 'space-between', alignItems: { xs: 'stretch', sm: 'center' }, flexDirection: { xs: 'column', sm: 'row' }, flexWrap: 'wrap', gap: 1.5 }}
                 >
-                   <Typography variant="h6" sx={{ fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>{t('schedulePmp')}</Typography>
+                   <Typography variant="h6" sx={detailEditHeadingSx}>{t('schedulePmp')}</Typography>
                   {editingSchedule ? (
-                    <Box sx={{ display: 'flex', gap: 1 }}>
+                    <Box sx={{ display: 'flex', flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1, width: { xs: '100%', sm: 'auto' } }}>
                       <Button
                         variant="contained"
                         size="small"
+                        sx={{ width: { xs: '100%', sm: 'auto' }, minWidth: { sm: 120 }, minHeight: 40, justifyContent: 'center' }}
                         onClick={async () => {
                           if (!activity?.id) return;
                           try {
                             await handleSaveSchedule();
                           } catch (err: unknown) {
-                            setError(isAdmin ? (err as Error).message || 'Failed to save schedule' : 'Failed to save schedule');
+                            setError(isAdmin ? (err as Error).message || t('saveFailed') : t('saveFailed'));
                           }
                         }}
                       >
-                        {t('schedule_editor_save') || 'Save'}
+                        {t('schedule_editor_save')}
                       </Button>
                       <Button
                         variant="outlined"
                         size="small"
+                        sx={{ width: { xs: '100%', sm: 'auto' }, minWidth: { sm: 120 }, minHeight: 40, justifyContent: 'center' }}
                         onClick={() => {
                           setDraftSchedule({
                             plannedStartDate: toYmd(activity?.schedule?.plannedStartDate ?? activity?.start_date ?? ''),
@@ -2199,7 +2209,7 @@ const ActivityDetails: React.FC = () => {
                           setEditingSchedule(false);
                         }}
                       >
-                        {t('schedule_editor_cancel') || 'Cancel'}
+                        {t('schedule_editor_cancel')}
                       </Button>
                     </Box>
                   ) : (
@@ -2208,6 +2218,7 @@ const ActivityDetails: React.FC = () => {
                         size="small"
                         variant="outlined"
                         startIcon={<EditRoundedIcon />}
+                        sx={detailEditTriggerButtonSx}
                         onClick={() => {
                           setDraftSchedule({
                             plannedStartDate: toYmd(activity?.schedule?.plannedStartDate ?? activity?.start_date ?? ''),
@@ -2216,25 +2227,25 @@ const ActivityDetails: React.FC = () => {
                           setEditingSchedule(true);
                         }}
                       >
-                        {t('edit') || 'EditRounded'}
+                        {t('edit')}
                       </Button>
                     )
                   )}
                 </Box>
 
                 {editingSchedule ? (
-                  <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
-                    <Box sx={{ flex: '1 1 280px' }}>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: { xs: 1.5, sm: 2 }, minWidth: 0 }}>
+                    <Box sx={{ minWidth: 0 }}>
                       <DateInputL10n
-                        label={t('schedule_editor_planned_start_date') || 'Planned Start Date'}
+                        label={t('schedule_editor_planned_start_date')}
                         value={draftSchedule.plannedStartDate}
                         onChange={(val) => setDraftSchedule((prev) => ({ ...prev, plannedStartDate: val }))}
                         inputProps={{ id: 'schedule-planned-start-date', name: 'schedule-planned-start-date' }}
                       />
                     </Box>
-                    <Box sx={{ flex: '1 1 280px' }}>
+                    <Box sx={{ minWidth: 0 }}>
                       <DateInputL10n
-                        label={t('schedule_editor_planned_finish_date') || 'Planned Finish Date'}
+                        label={t('schedule_editor_planned_finish_date')}
                         value={draftSchedule.plannedFinishDate}
                         onChange={(val) => setDraftSchedule((prev) => ({ ...prev, plannedFinishDate: val }))}
                         inputProps={{ id: 'schedule-planned-finish-date', name: 'schedule-planned-finish-date' }}
@@ -2539,10 +2550,10 @@ const ActivityDetails: React.FC = () => {
                                              id={`task-status-${task.id}`}
                                              name={`task-status-${task.id}`}
                                            >
-                                            <MenuItem value="pending">{t('status_pending') || 'Pending'}</MenuItem>
-                                           <MenuItem value="in_progress">{t('status_in_progress') || 'In Progress'}</MenuItem>
-                                           <MenuItem value="completed">{t('status_done') || 'Completed'}</MenuItem>
-                                           <MenuItem value="blocked">{t('status_blocked') || 'Blocked'}</MenuItem>
+                                            <MenuItem value="pending">{t('status_pending')}</MenuItem>
+                                           <MenuItem value="in_progress">{t('status_in_progress')}</MenuItem>
+                                           <MenuItem value="completed">{t('status_done')}</MenuItem>
+                                           <MenuItem value="blocked">{t('status_blocked')}</MenuItem>
                                         </Select>
                                       </FormControl>
                                     ) : (
@@ -2632,10 +2643,10 @@ const ActivityDetails: React.FC = () => {
                   >
                     <Box>
                        <Typography variant="h6" sx={{ fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>
-                         {t('deliverables') || 'Deliverables'}
+                         {t('deliverables')}
                       </Typography>
                       <Typography variant="body2" color="text.secondary">
-                        {t('deliverablesDescription') || 'Outputs and results produced by completing this activity'}
+                        {t('deliverablesDescription')}
                       </Typography>
                     </Box>
                    {canEditActivity && (
@@ -2648,7 +2659,7 @@ const ActivityDetails: React.FC = () => {
                           setIsAddResourceModalOpen(true);
                         }}
                       >
-                        {t('deliverables_add') || 'AddRounded New Deliverables'}
+                        {t('deliverables_add')}
                       </Button>
                     )}
                  </Box>
@@ -2658,7 +2669,7 @@ const ActivityDetails: React.FC = () => {
                    </Box>
                  ) : activityDeliverables.length === 0 ? (
                    <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
-                     {t('noDeliverables') || 'No deliverables yet. These are the outputs and results produced by this activity.'}
+                     {t('noDeliverables')}
                    </Typography>
                   ) : (
                      <TableContainer component={Paper} variant="outlined" sx={{ overflowX: 'auto' }}>
@@ -2690,7 +2701,7 @@ const ActivityDetails: React.FC = () => {
                                        size="small"
                                        color="secondary"
                                        onClick={() => handleOpenMarketplaceDialog(resource)}
-                                       title={t('marketplace_list_for_sale') || 'List for Sale'}
+                                       title={t('marketplace_list_for_sale')}
                                      >
                                        <MarketplaceIcon fontSize="small" />
                                      </IconButton>
@@ -2719,10 +2730,10 @@ const ActivityDetails: React.FC = () => {
                      >
                        <Box>
                           <Typography variant="h6" sx={{ fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>
-                            {t('resources') || 'Resources'}
+                            {t('resources')}
                          </Typography>
                          <Typography variant="body2" color="text.secondary">
-                           {t('resourcesDescription') || 'Inputs and resources required to perform this activity'}
+                           {t('resourcesDescription')}
                          </Typography>
                        </Box>
                        {canEditActivity && (
@@ -2735,7 +2746,7 @@ const ActivityDetails: React.FC = () => {
                              setIsAddResourceModalOpen(true);
                            }}
                          >
-                           {t('addResource') || 'AddRounded Resource'}
+                           {t('addResource')}
                          </Button>
                        )}
                      </Box>
@@ -2745,7 +2756,7 @@ const ActivityDetails: React.FC = () => {
                        </Box>
                      ) : activityResources.length === 0 ? (
                        <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
-                         {t('noResourcesInput') || 'No resources yet. These are the inputs and resources required to perform this activity.'}
+                         {t('noResourcesInput')}
                        </Typography>
                      ) : (
                         <TableContainer component={Paper} variant="outlined" sx={{ overflowX: 'auto' }}>
@@ -2755,7 +2766,7 @@ const ActivityDetails: React.FC = () => {
                                 <TableCell>Name</TableCell>
                                 <TableCell>Type</TableCell>
                                 <TableCell>Provider</TableCell>
-                                <TableCell>Status</TableCell>
+                                 <TableCell>{t('activities_status')}</TableCell>
                                 <TableCell align="right">Actions</TableCell>
                               </TableRow>
                             </TableHead>
@@ -2792,7 +2803,7 @@ const ActivityDetails: React.FC = () => {
           maxWidth="sm"
           fullWidth
         >
-          <DialogTitle>{t('project_detail_add_member') || 'AddRounded Member'}</DialogTitle>
+          <DialogTitle>{t('project_detail_add_member')}</DialogTitle>
           <DialogContent>
             <Box sx={{ pt: 2 }}>
               <Box sx={{ mb: 2 }}>
@@ -2805,23 +2816,23 @@ const ActivityDetails: React.FC = () => {
                      setSelectedAssignmentUser(null);
                    }}
                   inputName="no-autofill-activity-assignment"
-                  placeholder={t('searchUserPlaceholder') || 'ManageSearchRounded user by name or email'}
+                  placeholder={t('searchUserPlaceholder')}
                   showAllOnFocus={true}
                   allowCreate={true}
-                  roleLabel={t('role') || 'Role'}
+                  roleLabel={t('role')}
                   allUsers={allUsers}
                   createEndpoint="/users/create-placeholder"
                   createPayload={{ role: 'user' }}
-                  label={t('name') || 'Name'}
+                  label={t('name')}
                   variant="outlined"
                 />
               </Box>
                <Box sx={{ mb: 2 }}>
                    <FormControl size="small" fullWidth>
-                   <InputLabel shrink>{t('role') || 'Role'}</InputLabel>
+                   <InputLabel shrink>{t('role')}</InputLabel>
                     <Select
                       value={newAssignmentRole}
-                      label={t('role') || 'Role'}
+                      label={t('role')}
                       onChange={(e) => {
                         setNewAssignmentRole(e.target.value as string);
                         if (e.target.value !== 'other') {
@@ -2840,21 +2851,21 @@ const ActivityDetails: React.FC = () => {
                 {newAssignmentRole === 'other' && (
                    <TextField
                      margin="dense"
-                     label={t('customRole') || 'Custom Role'}
+                     label={t('customRole')}
                      size="small"
                      fullWidth
                      InputLabelProps={{ shrink: true }}
                      value={newAssignmentCustomRole}
                     onChange={(e) => setNewAssignmentCustomRole(e.target.value)}
-                    placeholder={t('customRolePlaceholder') || 'Enter custom role'}
+                    placeholder={t('customRolePlaceholder')}
                   />
                 )}
               </Box>
             </Box>
           </DialogContent>
-          <DialogActions>
+          <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
             <Button onClick={() => setAssignmentDialogOpen(false)} disabled={savingAssignment}>
-              {t('cancel') || 'Cancel'}
+              {t('cancel')}
             </Button>
             <Button
               onClick={handleAddAssignment}
@@ -2866,7 +2877,7 @@ const ActivityDetails: React.FC = () => {
                 (newAssignmentRole.trim() === 'other' && !newAssignmentCustomRole.trim())
               }
             >
-              {savingAssignment ? t('addingEllipsis') || 'Adding...' : t('add') || 'AddRounded'}
+              {savingAssignment ? t('addingEllipsis') : t('add')}
             </Button>
           </DialogActions>
         </Dialog>
@@ -2939,10 +2950,10 @@ const ActivityDetails: React.FC = () => {
                 name="new-task-notes"
               />
           </DialogContent>
-          <DialogActions>
+          <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
             <Button onClick={() => setTaskDialogOpen(false)}>{t('cancel')}</Button>
             <Button onClick={handleAddTask} variant="contained" disabled={savingTask || !newTask.title}>
-              {savingTask ? t('saving') || 'Saving...' : t('add') || 'AddRounded'}
+              {savingTask ? t('saving') : t('add')}
             </Button>
           </DialogActions>
         </Dialog>
@@ -2951,14 +2962,14 @@ const ActivityDetails: React.FC = () => {
         <Dialog open={showAddDocumentDialog} onClose={() => { setShowAddDocumentDialog(false); setDocumentFiles([]); setDocumentTitle(''); setDocumentDescription(''); setDocumentVisibility('public'); setDocumentTitleError(''); }} maxWidth="sm" fullWidth>
           <DialogTitle>
             {editingDocumentId
-              ? t('project_detail_edit_document') || 'EditRounded Document'
-              : t('add_document') || 'AddRounded Document'}
+              ? t('project_detail_edit_document')
+              : t('add_document')}
           </DialogTitle>
           <DialogContent>
               <Box sx={{ pt: 2 }}>
               <Box sx={{ mb: 2 }}>
                 <TextField
-                  label={t('document_title') || 'Document Title'}
+                  label={t('document_title')}
                   size="small"
                   fullWidth
                   InputLabelProps={{ shrink: true }}
@@ -2967,7 +2978,7 @@ const ActivityDetails: React.FC = () => {
                     setDocumentTitle(e.target.value);
                     if (documentTitleError) setDocumentTitleError('');
                   }}
-                  placeholder={t('document_title_placeholder') || 'Enter document title'}
+                  placeholder={t('document_title_placeholder')}
                   error={!!documentTitleError}
                   helperText={documentTitleError || ' '}
                   id="activity-document-title"
@@ -2976,7 +2987,7 @@ const ActivityDetails: React.FC = () => {
               </Box>
               <Box sx={{ mb: 2 }}>
                 <TextField
-                  label={t('document_description') || 'DescriptionRounded'}
+                  label={t('document_description')}
                   size="small"
                   fullWidth
                   InputLabelProps={{ shrink: true }}
@@ -2984,23 +2995,23 @@ const ActivityDetails: React.FC = () => {
                   rows={2}
                   value={documentDescription || ''}
                   onChange={(e) => setDocumentDescription(e.target.value)}
-                  placeholder={t('document_description_placeholder') || 'Enter document description'}
+                  placeholder={t('document_description_placeholder')}
                   id="activity-document-description"
                   name="activity-document-description"
                 />
                </Box>
                <Box sx={{ mb: 2 }}>
                  <FormControl fullWidth size="small">
-                   <InputLabel>{t('visibility') || 'VisibilityRounded'}</InputLabel>
+                   <InputLabel>{t('visibility')}</InputLabel>
                    <Select
                      value={documentVisibility}
-                     label={t('visibility') || 'VisibilityRounded'}
+                     label={t('visibility')}
                      onChange={(e) => setDocumentVisibility(e.target.value)}
                    >
-                     <MenuItem value="public">{t('public') || 'Public'}</MenuItem>
-                     <MenuItem value="private">{t('private') || 'Private'}</MenuItem>
-                     <MenuItem value="restricted">{t('restricted') || 'Restricted'}</MenuItem>
-                     <MenuItem value="hidden">{t('hidden') || 'Hidden'}</MenuItem>
+                     <MenuItem value="public">{t('public')}</MenuItem>
+                     <MenuItem value="private">{t('private')}</MenuItem>
+                     <MenuItem value="restricted">{t('restricted')}</MenuItem>
+                     <MenuItem value="hidden">{t('hidden')}</MenuItem>
                    </Select>
                  </FormControl>
                </Box>
@@ -3023,13 +3034,13 @@ const ActivityDetails: React.FC = () => {
                      fullWidth
                      startIcon={<AddRoundedIcon />}
                    >
-                     {documentFiles.length > 0 ? `${documentFiles.length} file(s) selected` : (t('select_file') || 'Select File')}
+                     {documentFiles.length > 0 ? `${documentFiles.length} file(s) selected` : (t('select_file'))}
                    </Button>
                  </label>
                </Box>
             </Box>
           </DialogContent>
-          <DialogActions>
+          <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
               <Button
                 onClick={() => {
                   setShowAddDocumentDialog(false);
@@ -3045,10 +3056,10 @@ const ActivityDetails: React.FC = () => {
                 }}
                 disabled={savingDocument}
               >
-              {t('cancel') || 'Cancel'}
+              {t('cancel')}
             </Button>
             <Button onClick={handleAddDocument} variant="contained" disabled={savingDocument || documentFiles.length === 0 || !(documentTitle || '').trim()}>
-              {savingDocument ? t('saving') || 'Saving...' : t('save') || 'Save'}
+              {savingDocument ? t('saving') : t('save')}
             </Button>
           </DialogActions>
         </Dialog>
@@ -3089,24 +3100,24 @@ const ActivityDetails: React.FC = () => {
                 break;
             }
           }}
-          title={t('confirmDeleteTitle') || 'Confirm DeleteRounded'}
+          title={t('confirmDeleteTitle')}
           message={
             deleteTarget?.type === 'task'
-              ? t('confirmDelete') || 'Are you sure you want to delete this task?'
+              ? t('confirmDelete')
               : deleteTarget?.type === 'document'
-                ? t('confirmDelete') || 'Are you sure you want to delete this document?'
-                : t('confirmDelete') || 'Are you sure you want to delete this item?'
+                ? t('confirmDelete')
+                : t('confirmDelete')
           }
           loading={deleteLoading}
           entityName={deleteTarget?.name}
         />
 
         <Dialog open={showMarketplaceDialog} onClose={handleCloseMarketplaceDialog} maxWidth="sm" fullWidth>
-          <DialogTitle>{t('marketplace_list_dialog_title') || 'List Resource for Sale'}</DialogTitle>
+          <DialogTitle>{t('marketplace_list_dialog_title')}</DialogTitle>
           <DialogContent>
             <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
               <TextField
-                label={t('marketplace_price_label') || 'Price'}
+                label={t('marketplace_price_label')}
                 size="small"
                 type="number"
                 value={marketplacePrice}
@@ -3116,19 +3127,19 @@ const ActivityDetails: React.FC = () => {
                 inputProps={{ min: 0, step: '0.01' }}
               />
               <FormControl fullWidth>
-                <InputLabel shrink>{t('marketplace_currency_label') || 'Currency'}</InputLabel>
+                <InputLabel shrink>{t('marketplace_currency_label')}</InputLabel>
                 <Select
                   value={marketplaceCurrency}
-                  label={t('marketplace_currency_label') || 'Currency'}
+                  label={t('marketplace_currency_label')}
                   onChange={(e) => setMarketplaceCurrency(e.target.value)}
                 >
-                  <MenuItem value="USD">{t('marketplace_currency_usd') || 'USD'}</MenuItem>
-                  <MenuItem value="EUR">{t('marketplace_currency_eur') || 'EUR'}</MenuItem>
-                  <MenuItem value="GBP">{t('marketplace_currency_gbp') || 'GBP'}</MenuItem>
+                  <MenuItem value="USD">{t('marketplace_currency_usd')}</MenuItem>
+                  <MenuItem value="EUR">{t('marketplace_currency_eur')}</MenuItem>
+                  <MenuItem value="GBP">{t('marketplace_currency_gbp')}</MenuItem>
                 </Select>
               </FormControl>
               <TextField
-                label={t('marketplace_listing_notes_label') || 'Notes (optional)'}
+                label={t('marketplace_listing_notes_label')}
                 size="small"
                 value={marketplaceNotes}
                 onChange={(e) => setMarketplaceNotes(e.target.value)}
@@ -3139,12 +3150,12 @@ const ActivityDetails: React.FC = () => {
               />
             </Box>
           </DialogContent>
-          <DialogActions>
+          <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
             <Button onClick={handleCloseMarketplaceDialog} disabled={marketplaceLoading}>
-              {t('common_cancel') || 'Cancel'}
+              {t('common_cancel')}
             </Button>
             <Button onClick={handleListForSale} variant="contained" disabled={marketplaceLoading}>
-              {marketplaceLoading ? <CircularProgress size={20} /> : (t('marketplace_list_for_sale') || 'List for Sale')}
+              {marketplaceLoading ? <CircularProgress size={20} /> : (t('marketplace_list_for_sale'))}
             </Button>
             </DialogActions>
           </Dialog>
@@ -3153,30 +3164,30 @@ const ActivityDetails: React.FC = () => {
             open={showListingConfirmDialog}
             onClose={() => setShowListingConfirmDialog(false)}
             size="xs"
-            title={t('marketplace_confirm_list_title') || 'Confirm Listing'}
+            title={t('marketplace_confirm_list_title')}
             actions={
               <>
                 <Button onClick={() => setShowListingConfirmDialog(false)} disabled={marketplaceLoading}>
-                  {t('common_cancel') || 'Cancel'}
+                  {t('common_cancel')}
                 </Button>
                 <Button onClick={handleConfirmListing} variant="contained" disabled={marketplaceLoading}>
-                  {marketplaceLoading ? <CircularProgress size={20} /> : (t('marketplace_confirm_list') || 'Confirm')}
+                  {marketplaceLoading ? <CircularProgress size={20} /> : (t('marketplace_confirm_list'))}
                 </Button>
               </>
             }
           >
             <Typography variant="body2" color="text.secondary">
-              {t('marketplace_confirm_list_message') || 'Listing this resource will make it public. Are you sure you want to continue?'}
+              {t('marketplace_confirm_list_message')}
             </Typography>
           </StandardDialog>
         )}
 
         <Dialog open={showTransferDialog} onClose={() => setShowTransferDialog(false)} maxWidth="sm" fullWidth>
-          <DialogTitle sx={{ pb: 1 }}>{t('transfer_activity_coordinator') || 'Transfer Activity Coordinator'}</DialogTitle>
+          <DialogTitle sx={{ pb: 1 }}>{t('transfer_activity_coordinator')}</DialogTitle>
           <DialogContent>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mt: 1 }}>
               <Typography variant="body2" color="text.secondary">
-                {t('transfer_ownership_warning') || 'This action will transfer the owner role to another user. The previous owner will lose all owner privileges.'}
+                {t('transfer_ownership_warning')}
               </Typography>
               <EntityAutocomplete
                 entityType="user"
@@ -3185,7 +3196,7 @@ const ActivityDetails: React.FC = () => {
                   if (entity?.email) setTransferTargetUserId(entity.id || entity.email);
                 }}
                 inputName="no-autofill-transfer-activity"
-                placeholder={t('searchUserPlaceholder') || 'ManageSearchRounded user by name or email'}
+                placeholder={t('searchUserPlaceholder')}
                 showAllOnFocus={true}
                 allowCreate={true}
                 allUsers={allUsers}
@@ -3193,10 +3204,10 @@ const ActivityDetails: React.FC = () => {
               />
             </Box>
           </DialogContent>
-          <DialogActions>
-            <Button onClick={() => { setShowTransferDialog(false); setTransferTargetUserId(''); }}>{t('cancel') || 'Cancel'}</Button>
+          <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
+            <Button onClick={() => { setShowTransferDialog(false); setTransferTargetUserId(''); }}>{t('cancel')}</Button>
             <Button variant="contained" onClick={handleTransferOwnership} disabled={isTransferring || !transferTargetUserId}>
-              {isTransferring ? <CircularProgress size={20} /> : t('transfer') || 'Transfer'}
+              {isTransferring ? <CircularProgress size={20} /> : t('transfer')}
             </Button>
           </DialogActions>
         </Dialog>

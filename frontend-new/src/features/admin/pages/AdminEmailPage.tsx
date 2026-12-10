@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Box,
@@ -24,18 +24,9 @@ import {
   Send as SendIcon,
   Email as EmailIcon,
   SettingsRounded as SettingsRoundedIcon,
-  Sms as SmsIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
-import adminService, { AdminSmsLog } from '../services/admin.service';
-
-interface EmailLog {
-  to: string;
-  subject: string;
-  text?: string;
-  time: string;
-  status: 'success' | 'error';
-}
+import adminService, { AdminEmailLog } from '../services/admin.service';
 
 const extractErrorMessage = (err: unknown, fallback: string): string => {
   if (err && typeof err === 'object') {
@@ -60,10 +51,9 @@ const AdminEmailPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [logs, setLogs] = useState<EmailLog[]>([]);
-  const [smsLogs, setSmsLogs] = useState<AdminSmsLog[]>([]);
-  const [smsLogsLoading, setSmsLogsLoading] = useState(false);
-  const [smsLogsError, setSmsLogsError] = useState('');
+  const [emailLogs, setEmailLogs] = useState<AdminEmailLog[]>([]);
+  const [emailLogsLoading, setEmailLogsLoading] = useState(false);
+  const [emailLogsError, setEmailLogsError] = useState('');
 
   const [smtpHost, setSmtpHost] = useState('');
   const [smtpPort, setSmtpPort] = useState('587');
@@ -73,6 +63,18 @@ const AdminEmailPage: React.FC = () => {
   const [smtpLoading, setSmtpLoading] = useState(false);
   const [smtpError, setSmtpError] = useState('');
   const [smtpSuccess, setSmtpSuccess] = useState('');
+
+  const loadEmailLogs = useCallback(async () => {
+    setEmailLogsLoading(true);
+    setEmailLogsError('');
+    try {
+      setEmailLogs(await adminService.getEmailLogs());
+    } catch (err) {
+      setEmailLogsError(extractErrorMessage(err, 'بارگذاری تاریخچهٔ ایمیل‌ها ناموفق بود'));
+    } finally {
+      setEmailLogsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     const loadSmtpConfig = async () => {
@@ -92,19 +94,11 @@ const AdminEmailPage: React.FC = () => {
       }
     };
     loadSmtpConfig();
-    const loadSmsLogs = async () => {
-      setSmsLogsLoading(true);
-      setSmsLogsError('');
-      try {
-        setSmsLogs(await adminService.getSmsLogs());
-      } catch (err) {
-        setSmsLogsError(extractErrorMessage(err, 'بارگذاری تاریخچهٔ پیامک‌ها ناموفق بود'));
-      } finally {
-        setSmsLogsLoading(false);
-      }
-    };
-    loadSmsLogs();
   }, []);
+
+  useEffect(() => {
+    void loadEmailLogs();
+  }, [loadEmailLogs]);
 
   const handleSend = async () => {
     if (!to.trim() || !subject.trim() || (!text.trim() && !html.trim())) {
@@ -117,7 +111,7 @@ const AdminEmailPage: React.FC = () => {
     try {
       await adminService.sendEmail({ to: to.trim(), subject: subject.trim(), text: text.trim() || undefined, html: html.trim() || undefined });
       setSuccess(t('admin_email_sent_successfully') || 'ایمیل با موفقیت ارسال شد');
-      setLogs(prev => [{ to: to.trim(), subject: subject.trim(), text: text.trim(), time: new Date().toLocaleString(), status: 'success' } as EmailLog, ...prev].slice(0, 20));
+      void loadEmailLogs();
       setTo('');
       setSubject('');
       setText('');
@@ -125,7 +119,7 @@ const AdminEmailPage: React.FC = () => {
     } catch (err) {
       const message = extractErrorMessage(err, t('admin_email_failed_send') || 'ارسال ایمیل ناموفق بود');
       setError(message);
-      setLogs(prev => [{ to: to.trim(), subject: subject.trim(), text: text.trim(), time: new Date().toLocaleString(), status: 'error' } as EmailLog, ...prev].slice(0, 20));
+      void loadEmailLogs();
     } finally {
       setLoading(false);
     }
@@ -165,46 +159,6 @@ const AdminEmailPage: React.FC = () => {
 
         {error && <Alert severity="error" sx={{ mb: { xs: 1.5, sm: 2 } }} onClose={() => setError('')}>{error}</Alert>}
         {success && <Alert severity="success" sx={{ mb: { xs: 1.5, sm: 2 } }} onClose={() => setSuccess('')}>{success}</Alert>}
-
-        <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-            <SmsIcon fontSize="small" color="action" />
-            <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' }, fontWeight: 600 }}>
-              پیامک‌های ارسالی
-            </Typography>
-          </Box>
-          {smsLogsError && <Alert severity="error" sx={{ mb: 2 }}>{smsLogsError}</Alert>}
-          {smsLogsLoading ? <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}><CircularProgress size={26} /></Box> : (
-            <TableContainer>
-              <Table size="small" aria-label="تاریخچه پیامک‌های ارسالی">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>گیرنده</TableCell>
-                    <TableCell>متن پیام</TableCell>
-                    <TableCell>زمان ارسال</TableCell>
-                    <TableCell>وضعیت</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {smsLogs.map((log) => (
-                    <TableRow key={log.id} hover>
-                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{log.recipient}</TableCell>
-                      <TableCell sx={{ minWidth: 220, maxWidth: 420, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{log.message}</TableCell>
-                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{new Date(log.created_at).toLocaleString()}</TableCell>
-                      <TableCell>
-                        <Chip size="small"
-                          color={log.status === 'success' ? 'success' : log.status === 'failed' ? 'error' : 'warning'}
-                          label={log.status === 'success' ? 'موفق' : log.status === 'failed' ? 'ناموفق' : 'شبیه‌سازی‌شده'} />
-                        {log.error && <Typography variant="caption" color="error" display="block" sx={{ mt: 0.5 }}>{log.error}</Typography>}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                  {smsLogs.length === 0 && <TableRow><TableCell colSpan={4} align="center">پیامکی برای نمایش ثبت نشده است.</TableCell></TableRow>}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          )}
-        </Paper>
 
         <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: { xs: 2, sm: 3 } }}>
@@ -376,43 +330,47 @@ const AdminEmailPage: React.FC = () => {
           </Box>
         </Paper>
 
-        {logs.length > 0 && (
-          <Paper sx={{ p: { xs: 2, sm: 3 } }}>
-          <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' }, fontWeight: 600, mb: { xs: 2, sm: 3 } }}>
-            {t('recent_activity')}
-          </Typography>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 1.5, sm: 2 } }}>
-              {logs.map((log, idx) => (
-                <Paper
-                  key={idx}
-                  variant="outlined"
-                  sx={{
-                    p: { xs: 1.5, sm: 2 },
-                    borderColor: log.status === 'success' ? 'success.main' : 'error.main',
-                    borderWidth: 1,
-                  }}
-                >
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1, flexWrap: 'wrap', gap: 1 }}>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                      {t('admin_email_to') || 'به'}: {log.to}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {log.time}
-                    </Typography>
-                  </Box>
-                  <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
-                    {t('admin_email_subject') || 'موضوع'}: {log.subject}
-                  </Typography>
-                  {log.text && (
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                      {log.text}
-                    </Typography>
-                  )}
-                </Paper>
-              ))}
-            </Box>
-          </Paper>
-        )}
+        <Paper sx={{ p: { xs: 2, sm: 3 } }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: { xs: 2, sm: 3 } }}>
+            <EmailIcon fontSize="small" color="action" />
+            <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' }, fontWeight: 600 }}>
+              {t('admin_email_latest_emails') || 'آخرین ایمیل‌های ارسالی'}
+            </Typography>
+          </Box>
+          {emailLogsError && <Alert severity="error" sx={{ mb: 2 }}>{emailLogsError}</Alert>}
+          {emailLogsLoading ? <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}><CircularProgress size={26} /></Box> : (
+            <TableContainer sx={{ overflowX: 'auto' }}>
+              <Table size="small" aria-label={t('admin_email_latest_emails') || 'آخرین ایمیل‌های ارسالی'}>
+                <TableHead>
+                  <TableRow>
+                    <TableCell>{t('recipient_email') || 'گیرنده'}</TableCell>
+                    <TableCell>{t('email_subject') || 'موضوع'}</TableCell>
+                    <TableCell>{t('admin_email_message') || 'متن پیام'}</TableCell>
+                    <TableCell>{t('sms_sent_at') || 'زمان ارسال'}</TableCell>
+                    <TableCell>{t('status') || 'وضعیت'}</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {emailLogs.slice(0, 20).map((log) => (
+                    <TableRow key={log.id} hover>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{log.recipient}</TableCell>
+                      <TableCell sx={{ minWidth: 140, maxWidth: 260, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{log.subject || '—'}</TableCell>
+                      <TableCell sx={{ minWidth: 220, maxWidth: 420, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{log.message}</TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{new Date(log.created_at).toLocaleString()}</TableCell>
+                      <TableCell>
+                        <Chip size="small"
+                          color={log.status === 'success' ? 'success' : log.status === 'failed' ? 'error' : 'warning'}
+                          label={t(`email_status_${log.status}`) || log.status} />
+                        {log.error && <Typography variant="caption" color="error" display="block" sx={{ mt: 0.5 }}>{log.error}</Typography>}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {emailLogs.length === 0 && <TableRow><TableCell colSpan={5} align="center">{t('admin_email_logs_empty') || 'ایمیلی برای نمایش ثبت نشده است.'}</TableCell></TableRow>}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </Paper>
       </Box>
     </Container>
   );

@@ -102,6 +102,16 @@ export interface AdminSmsLog {
   created_at: string;
 }
 
+export interface AdminEmailLog {
+  id: number;
+  recipient: string;
+  subject?: string | null;
+  message: string;
+  status: 'success' | 'failed' | 'simulated';
+  error?: string | null;
+  created_at: string;
+}
+
 class AdminService {
   async getDashboardStats(): Promise<DashboardStats> {
     const response = await apiClient.get('/api/v1/admin/stats');
@@ -195,6 +205,11 @@ class AdminService {
 
   async getSmsLogs(): Promise<AdminSmsLog[]> {
     const response = await apiClient.get('/api/v1/admin/sms/logs');
+    return response.data;
+  }
+
+  async getEmailLogs(): Promise<AdminEmailLog[]> {
+    const response = await apiClient.get('/api/v1/admin/email/logs');
     return response.data;
   }
 
