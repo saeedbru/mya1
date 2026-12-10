@@ -12,6 +12,7 @@ import { toYmd } from '../../../utils/date';
 
 export interface DateInputL10nProps {
   value?: string | null;
+  size?: 'small' | 'medium';
   onChange?: (value: string) => void;
   label?: string;
   disabled?: boolean;
@@ -25,6 +26,7 @@ export interface DateInputL10nProps {
 
 const DateInputL10n: React.FC<DateInputL10nProps> = ({
   value,
+  size = 'small',
   onChange,
   label,
   disabled = false,

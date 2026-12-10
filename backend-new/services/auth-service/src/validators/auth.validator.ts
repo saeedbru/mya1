@@ -1,19 +1,19 @@
 import Joi from 'joi';
 
 export const registerSchema = Joi.object({
-  email: Joi.string().email().optional().messages({
+  email: Joi.string().email().optional().allow('', null).messages({
     'string.email': 'Please provide a valid email address'
   }),
-  phone: Joi.string().optional().messages({
+  phone: Joi.string().pattern(/^\+[1-9]\d{7,14}$/).optional().messages({
     'string.pattern.base': 'Invalid phone number format'
   }),
   password: Joi.string()
     .min(8)
-    .pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*(),.?":{}|<>])/)
+    .pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
     .required()
     .messages({
       'string.min': 'Password must be at least 8 characters long',
-      'string.pattern.base': 'Password must contain uppercase, lowercase, number, and special character',
+      'string.pattern.base': 'Password must contain uppercase, lowercase, and number',
       'any.required': 'Password is required'
     }),
   username: Joi.string().alphanum().min(3).max(30).optional().messages({
@@ -31,14 +31,27 @@ export const registerSchema = Joi.object({
   }),
   firstName: Joi.string().min(1).max(50).optional(),
   lastName: Joi.string().min(1).max(50).optional(),
+  locale: Joi.string().valid('fa', 'en').optional(),
   type: Joi.string().valid('individual', 'legal').default('individual').messages({
     'any.only': 'Type must be either individual or legal'
   }),
   role: Joi.string().optional(),
   captchaId: process.env.NODE_ENV === 'development' ? Joi.string().optional() : Joi.string().required().messages({ 'any.required': 'CAPTCHA is required' }),
   captchaCode: process.env.NODE_ENV === 'development' ? Joi.string().optional() : Joi.string().required().messages({ 'any.required': 'CAPTCHA code is required' })
-}).or('email', 'phone').messages({
-  'object.missing': 'Email or phone is required'
+}).custom((value, helpers) => {
+  const hasEmail = Boolean(value.email);
+  const hasIranianPhone = typeof value.phone === 'string' && value.phone.startsWith('+98');
+  if (!hasEmail && !hasIranianPhone) return helpers.error('object.emailOrIranPhone');
+  return value;
+}).messages({
+  'object.emailOrIranPhone': 'Email is required unless an Iranian mobile number is provided'
+});
+
+export const changePendingEmailSchema = Joi.object({
+  email: Joi.string().email().required(),
+  newEmail: Joi.string().email().required(),
+  password: Joi.string().required(),
+  locale: Joi.string().valid('fa', 'en').optional()
 });
 
 // Frontend (and legacy a1-backend) send { user, password } where user may be

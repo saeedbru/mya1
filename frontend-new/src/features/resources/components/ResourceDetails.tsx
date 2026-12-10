@@ -2220,7 +2220,7 @@ useEffect(() => {
                                 src={mediaSrc}
                                 controls
                                 preload="metadata"
-                                style={{ height: { xs: 150, sm: 180 }, width: { xs: 200, sm: 320 }, borderRadius: 1, objectFit: 'cover', background: '#000' }}
+                                style={{ height: 180, width: 320, borderRadius: 8, objectFit: 'cover', background: '#000' }}
                                 onError={(e) => {
                                   const target = e.target as HTMLVideoElement;
                                   target.style.display = 'none';

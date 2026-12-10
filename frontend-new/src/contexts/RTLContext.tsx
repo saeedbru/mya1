@@ -9,8 +9,8 @@ interface RTLContextValue {
 }
 
 const RTLContext = createContext<RTLContextValue>({
-  isRTL: false,
-  direction: 'ltr',
+  isRTL: true,
+  direction: 'rtl',
   toggleDirection: () => {},
 });
 
@@ -28,7 +28,7 @@ interface RTLProviderProps {
 
 const RTLProvider: React.FC<RTLProviderProps> = ({ children }) => {
   const { i18n } = useTranslation();
-  const [isRTL, setIsRTL] = useState(() => String(i18n.language || 'en').toLowerCase() === 'fa');
+  const [isRTL, setIsRTL] = useState(() => String(i18n.language || 'fa').toLowerCase() === 'fa');
   const direction = isRTL ? 'rtl' : 'ltr';
   const parentTheme = useTheme();
 
@@ -38,7 +38,7 @@ const RTLProvider: React.FC<RTLProviderProps> = ({ children }) => {
 
   useEffect(() => {
     const applyRtl = (lng: string) => {
-      const loc = String(lng || i18n.language || 'en').toLowerCase();
+      const loc = String(lng || i18n.language || 'fa').toLowerCase();
       setIsRTL(loc === 'fa');
     };
     applyRtl(i18n.language || 'en');

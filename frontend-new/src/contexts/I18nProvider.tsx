@@ -6,19 +6,19 @@ const I18nContext = createContext<{
   t: (key?: string) => any;
   setLocale: (locale: string) => void;
 }>({
-  locale: 'en',
+  locale: 'fa',
   t: (key?: string) => key,
   setLocale: () => {},
 });
 
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   const { i18n } = useTranslation();
-  const [locale, setLocaleState] = useState(i18n.language || 'en');
+  const [locale, setLocaleState] = useState(i18n.language || 'fa');
 
   useEffect(() => {
     const applyDir = () => {
       try {
-        const loc = String(i18n.language || locale || 'en').toLowerCase();
+        const loc = String(i18n.language || locale || 'fa').toLowerCase();
         const isRtl = loc === 'fa';
         const html = document.documentElement;
         if (html) {
@@ -54,7 +54,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo(
     () => ({
       locale,
-      t: (key?: string) => i18n.t(key),
+      t: (key?: string) => key ? i18n.t(key) : '',
       setLocale,
     }),
     [locale, i18n]

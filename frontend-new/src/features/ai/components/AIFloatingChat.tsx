@@ -20,7 +20,7 @@ import {
   AutoAwesomeRounded as AIIcon,
   CloseRounded as CloseRoundedIcon,
   Send as SendIcon,
-  ExpandIcon as ExpandIcon,
+  ExpandMore as ExpandIcon,
   Minimize as MinimizeIcon,
 } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';

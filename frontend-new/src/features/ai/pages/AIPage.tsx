@@ -222,7 +222,7 @@ const AIPage: React.FC = () => {
               <AIIcon sx={{ fontSize: { xs: 48, sm: 64 }, color: 'white' }} />
             </Avatar>
             <Box>
-              <Typography variant="h3" sx={{ fontSize: { xs: '1.75rem', sm: '2.25rem', md: '3rem' }, fontWeight: 700, color: 'white', gutterBottom: true }}>
+              <Typography variant="h3" gutterBottom sx={{ fontSize: { xs: '1.75rem', sm: '2.25rem', md: '3rem' }, fontWeight: 700, color: 'white' }}>
                 {t('ai_platform_title') || 'AI-Powered Platform'}
               </Typography>
               <Typography variant="subtitle1" sx={{ color: 'rgba(255,255,255,0.9)', maxWidth: 700 }}>
@@ -317,7 +317,7 @@ const AIPage: React.FC = () => {
                                   {t(feature.title) || feature.titleFa}
                                 </Typography>
                                 <Chip
-                                  label={t(feature.statusText)}
+                                  label={t(feature.statusText || '')}
                                   color={feature.status === 'active' ? 'success' : 'warning'}
                                   size="small"
                                 />

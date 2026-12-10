@@ -82,6 +82,7 @@ interface RegisterData {
   agreeToTerms?: boolean;
   captchaId?: string;
   captchaCode?: string;
+  locale?: 'fa' | 'en';
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);

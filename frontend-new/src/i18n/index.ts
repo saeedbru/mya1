@@ -3,7 +3,7 @@ import { initReactI18next } from 'react-i18next';
 import en from './locales/en.json';
 import fa from './locales/fa.json';
 
-const DEFAULT_LOCALE = 'en';
+const DEFAULT_LOCALE = 'fa';
 
 const savedLocale = (() => {
   try {

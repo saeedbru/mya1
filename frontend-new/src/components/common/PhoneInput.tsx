@@ -119,4 +119,3 @@ const PhoneInput: React.FC<PhoneInputProps> = ({
 
 export default PhoneInput;
 export { COUNTRY_CODES };
-PhoneInput.tsx

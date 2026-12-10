@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "powershell -ExecutionPolicy Bypass -File \"../backend-new/scripts/kill-port.ps1\" -Port 3007 && vite",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build --config vite.config.prod.ts",
     "preview": "vite preview",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",

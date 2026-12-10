@@ -9,7 +9,7 @@ interface Translations {
 
 class I18nService {
   private translations: Map<Locale, Translations> = new Map();
-  private defaultLocale: Locale = 'en';
+  private defaultLocale: Locale = 'fa';
 
   constructor() {
     this.loadTranslations();

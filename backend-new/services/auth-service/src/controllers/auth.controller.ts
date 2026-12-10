@@ -122,8 +122,8 @@ class AuthController {
         `user${Date.now().toString().slice(-6)}`;
       const db = getDatabase();
 
-      if (!email && !phone) {
-        res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Email or phone is required' });
+      if (!email && !phone?.startsWith('+98')) {
+        res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Email or Iranian phone is required' });
         return;
       }
 
@@ -141,18 +141,21 @@ class AuthController {
       }
 
       const { hash, salt } = passwordService.hashPassword(password || Math.random().toString(36).slice(-10));
-      const code = generateNumericCode(6);
-      const codeHash = hashCode(code, email || phone || '');
+      const emailCode = email ? generateNumericCode(6) : null;
+      const smsCode = phone?.startsWith('+98') ? generateNumericCode(6) : null;
+      const code = emailCode || smsCode || generateNumericCode(6);
+      const codeHash = hashCode(emailCode || code, email || phone || '');
+      const smsCodeHash = smsCode && phone ? hashCode(smsCode, phone) : null;
 
       const client = await db.connect();
       let result;
       try {
         await client.query('BEGIN');
         result = await client.query(
-          `INSERT INTO users (email, username, password_hash, password_salt, name, type, role, status, phone, otp_code_hash, otp_expires_at, otp_attempts, otp_last_sent_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+          `INSERT INTO users (email, username, password_hash, password_salt, name, type, role, status, phone, otp_code_hash, otp_expires_at, otp_attempts, otp_last_sent_at, sms_otp_code_hash)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
            RETURNING id, email, username, name, role, type, two_factor_enabled, email_verified, status, created_at, updated_at`,
-          [email || null, username.toLowerCase(), hash, salt, name, type, 'user', 'active', phone || null, codeHash, ttlFromNow(10), 0, new Date().toISOString()]
+          [email || null, username.toLowerCase(), hash, salt, name, type, 'user', 'pending_verification', phone || null, codeHash, ttlFromNow(10), 0, new Date().toISOString(), smsCodeHash]
         );
 
         if (type === 'legal') {
@@ -186,7 +189,7 @@ class AuthController {
 
       const user: User = result.rows[0];
 
-      const locale = getRequestLocale(req);
+      const locale = body.locale === 'en' ? 'en' : body.locale === 'fa' ? 'fa' : phone ? (phone.startsWith('+98') ? 'fa' : 'en') : 'fa';
 
       // Return the registration result without waiting for external email/SMS
       // providers. The gateway has a 5 second timeout for auth-service, and a
@@ -195,24 +198,61 @@ class AuthController {
         ok: true,
         id: user.id,
         username: user.username,
-        delivery: { email: !!email, phone: !!phone }
+        delivery: { email: !!email, phone: !!phone && phone.startsWith('+98') }
       });
 
       if (email) {
         const welcomeText = i18nService.t('welcome_email_account_created', locale as any, { email, username });
-        void sendEmail(email, 'Your verification code / کد تأیید', '<p>Your verification code: <b>' + code + '</b> (valid 10 mins) / کد تأیید: <b>' + code + '</b> (۱۰ دقیقه اعتبار)</p>')
+        void sendEmail(email, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید شما: <b>' + emailCode + '</b> (۱۰ دقیقه اعتبار)</p>' : '<p>Your verification code: <b>' + emailCode + '</b> (valid for 10 minutes)</p>')
           .catch((error) => console.error('[register] Verification email failed:', error));
-        void sendEmail(email, 'Welcome to A1 Platform', '<p>' + welcomeText.replace(/\n/g, '<br>') + '</p>')
+        void sendEmail(email, locale === 'fa' ? 'به A1 خوش آمدید' : 'Welcome to A1 Platform', '<p>' + welcomeText.replace(/\n/g, '<br>') + '</p>')
           .catch((error) => console.error('[register] Welcome email failed:', error));
       }
-      if (phone) {
+      if (phone && phone.startsWith('+98')) {
         const welcomeText = i18nService.t('welcome_sms_account_created', (phone && (phone.startsWith('+98') || phone.startsWith('98'))) ? 'fa' : locale as any, { phone, username });
         // Pattern providers expect the OTP variable value, not the full SMS body.
-        void sendSms(phone, code)
+        void sendSms(phone, smsCode || code)
           .catch((error) => console.error('[register] Verification SMS failed:', error));
         void sendSms(phone, welcomeText)
           .catch((error) => console.error('[register] Welcome SMS failed:', error));
       }
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async changePendingEmail(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { email, newEmail, password, locale: requestedLocale } = req.body || {};
+      const db = getDatabase();
+      const result = await db.query(
+        "SELECT * FROM users WHERE LOWER(email) = LOWER($1) AND status = 'pending_verification' AND deleted_at IS NULL LIMIT 1",
+        [String(email || '').trim()]
+      );
+      const user = result.rows[0];
+      if (!user || !this.verifyPassword(password, user)) {
+        res.status(401).json({ error: 'INVALID_CREDENTIALS', message: 'Could not update the email for this registration' });
+        return;
+      }
+      const duplicate = await db.query(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER($1) AND deleted_at IS NULL AND id <> $2 LIMIT 1',
+        [String(newEmail).trim(), user.id]
+      );
+      if (duplicate.rows.length) {
+        res.status(409).json({ error: 'USER_EXISTS', message: 'This email is already in use' });
+        return;
+      }
+      const normalizedEmail = String(newEmail).trim().toLowerCase();
+      const code = generateNumericCode(6);
+      const codeHash = hashCode(code, normalizedEmail);
+      await db.query(
+        'UPDATE users SET email = $1, email_verified = false, otp_code_hash = $2, sms_otp_code_hash = NULL, otp_expires_at = $3, otp_attempts = 0, otp_last_sent_at = NOW() WHERE id = $4',
+        [normalizedEmail, codeHash, ttlFromNow(10), user.id]
+      );
+      const locale = requestedLocale === 'en' ? 'en' : 'fa';
+      void sendEmail(normalizedEmail, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید شما: <b>' + code + '</b> (۱۰ دقیقه اعتبار)</p>' : '<p>Your verification code: <b>' + code + '</b> (valid for 10 minutes)</p>')
+        .catch((error) => console.error('[register] Updated email verification failed:', error));
+      res.json({ ok: true });
     } catch (error) {
       next(error);
     }
@@ -239,14 +279,14 @@ class AuthController {
 
       const result = await db.query(
         `SELECT * FROM users
-         WHERE status = $2
+         WHERE status IN ('active', 'pending_verification')
            AND (
              LOWER(email) = LOWER($1)
              OR LOWER(username) = LOWER($1)
              OR phone = $1
            )
          LIMIT 1`,
-        [identifier, 'active']
+        [identifier]
       );
 
       if (result.rows.length > 0) {
@@ -270,7 +310,16 @@ class AuthController {
         return;
       }
 
-      // Check MFA if enabled
+      if (user.status === 'pending_verification') {
+        const locale = getRequestLocale(req);
+        res.status(403).json({
+          error: 'EMAIL_NOT_VERIFIED',
+          message: locale === 'fa' ? 'ابتدا ایمیل خود را تأیید کنید.' : 'Please verify your email before signing in.'
+        });
+        return;
+      }
+
+            // Check MFA if enabled
       if (user.two_factor_enabled) {
         if (!mfaToken) {
           res.status(200).json({
@@ -365,22 +414,32 @@ class AuthController {
         return;
       }
       const userRecord = result.rows[0];
-      const code = generateNumericCode(6);
-      const codeHash = hashCode(code, userRecord.email || userRecord.phone || userRecord.id);
+      const lastSentAt = userRecord.otp_last_sent_at ? new Date(userRecord.otp_last_sent_at).getTime() : 0;
+      const resendWaitMs = 60_000 - (Date.now() - lastSentAt);
+      if (resendWaitMs > 0) {
+        res.status(429).json({ error: 'OTP_RESEND_TOO_SOON', message: 'Please wait before requesting another code', retryAfterSeconds: Math.ceil(resendWaitMs / 1000) });
+        return;
+      }
+      const emailCode = userRecord.email ? generateNumericCode(6) : null;
+      const smsCode = userRecord.phone?.startsWith('+98') ? generateNumericCode(6) : null;
+      const code = emailCode || smsCode || generateNumericCode(6);
+      const codeHash = hashCode(emailCode || code, userRecord.email || userRecord.phone || userRecord.id);
+      const smsCodeHash = smsCode && userRecord.phone ? hashCode(smsCode, userRecord.phone) : null;
       const expiresAt = ttlFromNow(10);
       await db.query(
-        'UPDATE users SET otp_code_hash = $1, otp_expires_at = $2, otp_attempts = 0, otp_last_sent_at = NOW() WHERE id = $3',
-        [codeHash, expiresAt, userRecord.id]
+        'UPDATE users SET otp_code_hash = $1, sms_otp_code_hash = $2, otp_expires_at = $3, otp_attempts = 0, otp_last_sent_at = NOW() WHERE id = $4',
+        [codeHash, smsCodeHash, expiresAt, userRecord.id]
       );
       if (userRecord.email) {
-        await sendEmail(userRecord.email, 'Your one-time code / کد یک‌بارمصرف', '<p>Your code: <b>' + code + '</b> (valid 10 mins) / کد شما: <b>' + code + '</b> (۱۰ دقیقه اعتبار)</p>');
+        const locale = req.body?.locale === 'en' ? 'en' : (userRecord.phone ? (userRecord.phone.startsWith('+98') ? 'fa' : 'en') : 'fa');
+        await sendEmail(userRecord.email, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید شما: <b>' + emailCode + '</b> (۱۰ دقیقه اعتبار)</p>' : '<p>Your verification code: <b>' + emailCode + '</b> (valid for 10 minutes)</p>');
       }
-      if (userRecord.phone) {
-        await sendSms(userRecord.phone, 'کد شما: ' + code + ' (معتبر ۱۰ دقیقه)');
+      if (userRecord.phone && userRecord.phone.startsWith('+98')) {
+        await sendSms(userRecord.phone, 'کد شما: ' + (smsCode || code) + ' (معتبر ۱۰ دقیقه)');
       }
       res.json({
         ok: true,
-        delivery: { email: !!userRecord.email, phone: !!userRecord.phone }
+        delivery: { email: !!userRecord.email, phone: !!userRecord.phone && userRecord.phone.startsWith('+98') }
       });
     } catch (error) {
       next(error);
@@ -414,24 +473,23 @@ class AuthController {
         res.status(429).json({ error: 'TOO_MANY_ATTEMPTS', message: 'Too many attempts' });
         return;
       }
-      const match = userRecord.otp_code_hash === hashCode(String(code || ''), userRecord.email || userRecord.phone || userRecord.id);
+      const verifiedViaPhone = userRecord.phone === normalizedIdentifier;
+      const hasSmsCode = verifiedViaPhone && Boolean(userRecord.sms_otp_code_hash);
+      const expectedOtpHash = hasSmsCode ? userRecord.sms_otp_code_hash : userRecord.otp_code_hash;
+      const otpSalt = hasSmsCode ? userRecord.phone : userRecord.email || userRecord.phone || userRecord.id;
+      const match = expectedOtpHash === hashCode(String(code || ''), otpSalt);
       const newAttempts = (userRecord.otp_attempts || 0) + 1;
       if (!match) {
         await db.query('UPDATE users SET otp_attempts = $1 WHERE id = $2', [newAttempts, userRecord.id]);
         res.status(401).json({ error: 'INVALID_CODE', message: 'Invalid code', attempts: newAttempts });
         return;
       }
-      await db.query('UPDATE users SET otp_code_hash = NULL, otp_expires_at = NULL, otp_attempts = 0 WHERE id = $1', [userRecord.id]);
-      const { accessToken, refreshToken } = jwtService.generateTokenPair({
-        userId: userRecord.id,
-        email: userRecord.email,
-        username: userRecord.username,
-        role: userRecord.role
-      });
+      await db.query(
+        `UPDATE users SET otp_code_hash = NULL, sms_otp_code_hash = NULL, otp_expires_at = NULL, otp_attempts = 0, email_verified = CASE WHEN $2 THEN email_verified ELSE true END, phone_verified = CASE WHEN $2 THEN true ELSE phone_verified END, status = 'active' WHERE id = $1`,
+        [userRecord.id, verifiedViaPhone]
+      );
       res.json({
-        token: accessToken,
-        accessToken,
-        refreshToken,
+        ok: true,
         user: {
           id: userRecord.id,
           email: userRecord.email,

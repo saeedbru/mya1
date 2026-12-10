@@ -189,7 +189,7 @@ const ProjectDetail: React.FC = () => {
       : [];
     const implementationNames = ['Implementation', 'اجرا'];
     const milestone = milestones.find((m: Record<string, unknown>) =>
-      implementationNames.includes(m?.name || m?.title)
+      implementationNames.includes(String(m?.name || m?.title || ''))
     );
     return milestone?.id || '';
   };
@@ -402,7 +402,7 @@ const ProjectDetail: React.FC = () => {
     try {
       const data = await projectService.getActivities(projectId);
       const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
-    const normalized = (list || []).map((a: unknown, idx: number) => {
+    const normalized: Activity[] = (list || []).map((a: unknown, idx: number) => {
       const record = a as Record<string, unknown>;
       const name = String(record?.title || record?.name || '');
       const id = String(record?.id || record?.activity_id || record?.activityId || `activity-${idx}`);
@@ -412,7 +412,7 @@ const ProjectDetail: React.FC = () => {
         id,
         title: name,
         schedule,
-      } as Activity;
+      } as unknown as Activity;
     });
       setActivities(normalized);
 
@@ -782,7 +782,7 @@ useEffect(() => {
       } else if (coverRemoved) {
         await projectService.removeCoverImage(id);
       }
-      const currentDesc = (currentProject.description as Project['description']) || {};
+      const currentDesc: Record<string, any> = (currentProject.description as Record<string, any>) || {};
       const descChanged = Object.keys(descriptionDraft).some(
         (key) => descriptionDraft[key] !== currentDesc[key]
       );
@@ -822,7 +822,7 @@ useEffect(() => {
     setCoverPreview('');
     setCoverFile(null);
   };
-  const handleScheduleSave = async ({ schedule }: { schedule: Record<string, unknown> }) => {
+  const handleScheduleSave = async ({ schedule }: { schedule: any }) => {
     if (!id) return;
     try {
       await projectService.updateSchedule(id, schedule);
@@ -1502,7 +1502,7 @@ useEffect(() => {
             <Card sx={{ mb: 0, borderBottom: 'none', pt: 4, pb: 2, pl: 2, pr: 2 }}>
             {(currentProject.coverimage || coverPreview) && (
               <ResponsiveCoverImage
-                src={coverPreview || currentProject.coverimage}
+                src={coverPreview || currentProject.coverimage || ''}
                 alt={currentProject.projectname || 'Project cover'}
               >
                 {canEditProject && isEditing && (
@@ -2009,7 +2009,7 @@ useEffect(() => {
                             src={mediaSrc}
                             controls
                             preload="metadata"
-                            style={{ height: { xs: 150, sm: 180 }, width: { xs: 200, sm: 320 }, borderRadius: 1, objectFit: 'cover', background: '#000' }}
+                            style={{ height: 180, width: 320, borderRadius: 8, objectFit: 'cover', background: '#000' }}
                             onError={(e) => {
                               const target = e.target as HTMLVideoElement;
                               target.style.display = 'none';
@@ -3196,11 +3196,11 @@ useEffect(() => {
                         milestones={
                           Array.isArray(currentProject?.schedule?.milestones)
                              ? currentProject.schedule.milestones.filter((m: any) => m && typeof m === 'object').map((m: Record<string, unknown>, i: number) => ({
-                                id: m.id || `m-${i}`,
-                                name: m.name || m.title,
-                                plannedDate: m.plannedDate,
-                                endDate: m.endDate,
-                                date: m.date,
+                                id: String(m.id || `m-${i}`),
+                                name: String(m.name || m.title || ''),
+                                plannedDate: m.plannedDate == null ? undefined : String(m.plannedDate),
+                                endDate: m.endDate == null ? undefined : String(m.endDate),
+                                date: m.date == null ? undefined : String(m.date),
                               }))
                             : []
                         }

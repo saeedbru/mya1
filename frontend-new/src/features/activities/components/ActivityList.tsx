@@ -96,7 +96,7 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
   const navigate = useNavigate();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
-  const { activities, setActivities, addActivity, _setLoading, _setError } = useActivityStore();
+  const { activities, setActivities, addActivity, setLoading, setError } = useActivityStore();
   const { settings } = useUserStore();
   const { isGuest } = useAuth();
   const [open, setOpen] = useState(false);

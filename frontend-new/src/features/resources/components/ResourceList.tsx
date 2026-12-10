@@ -82,7 +82,7 @@ interface ResourceListProps {
 const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { resources, setResources, _addResource, _setLoading, _setError } = useResourceStore();
+  const { resources, setResources, addResource, setLoading, setError } = useResourceStore();
   const { isGuest } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setErrorState] = useState('');

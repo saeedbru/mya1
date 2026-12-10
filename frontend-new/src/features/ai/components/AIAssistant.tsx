@@ -12,8 +12,8 @@ import {
   IconButton,
 } from '@mui/material';
 import {
-  BotIcon as BotIcon,
-  ExpandMoreIcon as ExpandMoreIcon,
+  SmartToy as BotIcon,
+  ExpandMore as ExpandMoreIcon,
   ChevronRight as ChevronRightIcon,
 } from '@mui/icons-material';
 import { useI18n } from '../../../contexts/I18nProvider';

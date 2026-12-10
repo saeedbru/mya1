@@ -565,7 +565,7 @@ const PostDetails: React.FC = () => {
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
                 <LocationIcon fontSize="small" sx={{ color: 'text.secondary' }} />
                 <Typography variant="body2" color="text.secondary">
-                  {post.location.name || post.location.address}
+                  {typeof post.location === 'string' ? post.location : post.location.name || post.location.address || ''}
                 </Typography>
               </Box>
             )}

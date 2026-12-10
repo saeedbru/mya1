@@ -59,7 +59,7 @@ import activityService from '../services/activity.service';
 import resourceService from '../../resources/services/resource.service';
 import { Activity, ActivityAssignment, ActivitySchedule } from '../types/activity.types';
 import { Resource } from '../../resources/types/resource.types';
-import { Project } from '../../projects/types/project.types';
+import { Project, ProjectSchedule } from '../../projects/types/project.types';
 import { UserProfile } from '../../users/types/user.types';
 import DateInputL10n from '../../projects/components/DateInputL10n';
 import { toDisplayDate, toYmd } from '../../../utils/date';
@@ -315,7 +315,7 @@ const ActivityDetails: React.FC = () => {
           plannedFinishDate: toYmd(act.schedule?.plannedFinishDate || act.finish_date || ''),
         });
         setTempCoordinator(act.coordinator || '');
-        const milestones = (act.schedule?.milestones || []) as unknown[];
+        const milestones = (act.schedule?.milestones || []) as Record<string, any>[];
         setMilestoneOptions(milestones);
         setTempMilestoneId(milestones.find((m: Record<string, unknown>) => (m.current as boolean | undefined))?.id || (milestones[0] as Record<string, unknown> | undefined)?.id || '');
         setViews(act.views || 0);
@@ -642,7 +642,7 @@ const ActivityDetails: React.FC = () => {
         title: tempTitle,
         description: descriptionDraft,
       });
-      const currentMilestones = (activity.schedule?.milestones || []) as unknown[];
+      const currentMilestones = (activity.schedule?.milestones || []) as Record<string, any>[];
       let updatedMilestones = [...currentMilestones];
       if (tempMilestoneId) {
         const idx = currentMilestones.findIndex((m: Record<string, unknown>) => String((m as Record<string, unknown>).id) === String(tempMilestoneId));
@@ -650,7 +650,7 @@ const ActivityDetails: React.FC = () => {
           updatedMilestones = currentMilestones.map((m, i) => (i === idx ? { ...m, current: true } : { ...m, current: false }));
         } else {
           const selectedProj = projectOptions.find((p) => String(p.id) === String(activity.projectID));
-          const projMilestones = (selectedProj?.schedule?.milestones || []) as unknown[];
+          const projMilestones = (selectedProj?.schedule?.milestones || []) as Record<string, any>[];
           const projMilestone = projMilestones.find((m: Record<string, unknown>) => String((m as Record<string, unknown>).id) === String(tempMilestoneId));
           updatedMilestones = [
             { ...(projMilestone || { id: tempMilestoneId, name: 'Selected Milestone' }), current: true },
@@ -886,7 +886,7 @@ const ActivityDetails: React.FC = () => {
 
    const handleDeleteTask = async (taskId: string) => {
      if (!activity) return;
-     const tasks = Array.isArray(activity.schedule?.tasks) ? activity.schedule.tasks : [];
+     const tasks: any[] = Array.isArray(activity.schedule?.tasks) ? activity.schedule.tasks : [];
      const task = tasks.find((t: Record<string, unknown>) => String(t.id) === taskId);
      setDeleteTarget({ type: 'task', id: taskId, name: (task?.title as string) || (task?.name as string) });
      setDeleteConfirmOpen(true);
@@ -1141,7 +1141,7 @@ const ActivityDetails: React.FC = () => {
        const str = String(raw);
        const byId = userLookup.get(str);
        if (byId) return byId.name || byId.username || byId.email || str;
-       const match = (allUsers || []).find((u: UserProfile) => u.username === str || u.email === str);
+       const match = (allUsers || []).find((u: UserProfile | undefined) => !!u && (u.username === str || u.email === str));
        if (match) return match.name || match.username || match.email || str;
        return str;
      };
@@ -1170,7 +1170,7 @@ const ActivityDetails: React.FC = () => {
 
    const handleDeleteDocument = async (doc: DocumentRow) => {
      if (!id || !canEditActivity) return;
-     setDeleteTarget({ type: 'document', id: doc.id, name: doc.name || doc.title });
+     setDeleteTarget({ type: 'document', id: doc.id, name: doc.name || doc.title || 'Document' });
      setDeleteConfirmOpen(true);
    };
 
@@ -1400,7 +1400,7 @@ const ActivityDetails: React.FC = () => {
         <Card sx={{ mb: 0, borderBottom: 'none', pt: 4, pb: 2, pl: 2, pr: 2 }}>
           {(activity?.cover_image_url || coverPreview) && (
             <ResponsiveCoverImage
-              src={coverPreview || activity?.cover_image_url}
+              src={coverPreview || activity?.cover_image_url || ''}
               alt={activity?.title || 'Activity cover'}
             >
               {canEditActivity && isEditing && (
@@ -1469,10 +1469,10 @@ const ActivityDetails: React.FC = () => {
                              <MenuItem value="">{t('none') || 'None'}</MenuItem>
                               {(() => {
                                 const currentProject = projectOptions.find((p) => String(p.id) === String(activity.projectID));
-                                const projectMilestones = (currentProject?.schedule?.milestones || []) as unknown[];
-                                const activityMilestones = (activity.schedule?.milestones || []) as unknown[];
+                                const projectMilestones = (currentProject?.schedule?.milestones || []) as Record<string, any>[];
+                                const activityMilestones = (activity.schedule?.milestones || []) as Record<string, any>[];
                                 const seen = new Set<string>();
-                                const allMilestones: unknown[] = [];
+                                const allMilestones: Record<string, any>[] = []
                                 activityMilestones.forEach((m: Record<string, unknown>) => {
                                   const key = String((m as Record<string, unknown>).id);
                                   if (!seen.has(key)) {
@@ -1702,7 +1702,7 @@ const ActivityDetails: React.FC = () => {
                       setTempTitle(activity.title || '');
                       setDescriptionDraft(typeof activity.description === 'object' && activity.description !== null ? (activity.description as Record<string, string>) : { Objectives: String(activity.description || '') });
                       setShowDescription(true);
-                      const milestones = (activity.schedule?.milestones || []) as unknown[];
+                      const milestones = (activity.schedule?.milestones || []) as Record<string, any>[];
                       setTempMilestoneId(milestones.find((m: Record<string, unknown>) => (m as Record<string, unknown>).current)?.id || (milestones[0] as Record<string, unknown> | undefined)?.id || '');
                       setOriginalCoverUrl(activity.cover_image_url || '');
                       if (coverPreview) {
@@ -1956,7 +1956,7 @@ const ActivityDetails: React.FC = () => {
                                    )}
                                    </TableCell>
                                    <TableCell align="center">
-                                      <IconButton size="small" color="primary" onClick={() => handleOpenTaskConversation(String(task.id))} title={t('task_chat')}>
+                                      <IconButton size="small" color="primary" onClick={() => handleOpenTaskConversation(String(assignment.id || assignment.targetUserId || ''))} title={t('task_chat')}>
                                        <CommentIcon fontSize="small" />
                                      </IconButton>
                                    </TableCell>
@@ -2143,7 +2143,7 @@ const ActivityDetails: React.FC = () => {
                              src={mediaSrc}
                              controls
                              preload="metadata"
-                             sx={{ height: { xs: 150, sm: 180 }, minWidth: { xs: 200, sm: 280 }, borderRadius: 1, objectFit: 'cover', background: '#000' }}
+                             style={{ height: 180, minWidth: 280, borderRadius: 8, objectFit: 'cover', background: '#000' }}
                              onError={(e) => {
                                const target = e.target as HTMLVideoElement;
                                target.style.display = 'none';
@@ -2440,10 +2440,10 @@ const ActivityDetails: React.FC = () => {
                                 const isNotesEditing = isEditingRow && editingTaskField === 'notes';
                                 const isAssigneesEditing = isEditingRow && editingTaskField === 'assignees';
                                 const assigneeIds = Array.isArray(task.assignees) ? task.assignees : [];
-                                const assigneeUsers = assigneeIds.map((aid: string) => userLookup.get(String(aid))).filter(Boolean);
+                                const assigneeUsers = assigneeIds.map((aid: string) => userLookup.get(String(aid))).filter((u): u is UserProfile => !!u);
                                 const assigneeNames = assigneeUsers.map((u: UserProfile) => [u.firstName, u.lastName].filter(Boolean).join(' ') || u.name || u.username || u.email || String(u.id || '')).join(', ');
                                return (
-                                 <TableRow key={task.id || index} ref={isEditingRow ? editingTaskRowRef : undefined}>
+                                 <TableRow key={String(task.id || index)} ref={isEditingRow ? editingTaskRowRef : undefined}>
                                    <TableCell sx={{ fontWeight: 500, minWidth: 180 }}>
                                       {isTitleEditing ? (
                                         <TextField
@@ -2464,7 +2464,7 @@ const ActivityDetails: React.FC = () => {
                                         sx={{ cursor: canEditActivity ? 'pointer' : 'default', '&:hover': canEditActivity ? { textDecoration: 'underline' } : {} }}
                                         onClick={() => handleStartInlineEdit(task, 'title')}
                                       >
-                                        {task.title || task.name || '—'}
+                                        {String(task.title || task.name || '—')}
                                       </Box>
                                     )}
                                   </TableCell>
@@ -2523,7 +2523,7 @@ const ActivityDetails: React.FC = () => {
                                         sx={{ cursor: canEditActivity ? 'pointer' : 'default', '&:hover': canEditActivity ? { textDecoration: 'underline' } : {} }}
                                         onClick={() => handleStartInlineEdit(task, 'startDate')}
                                       >
-                                        {task.startDate ? toDisplayDate(task.startDate, settings?.dateFormat) : '—'}
+                                        {task.startDate ? toDisplayDate(String(task.startDate), settings?.dateFormat) : '—'}
                                       </Box>
                                     )}
                                   </TableCell>
@@ -2545,7 +2545,7 @@ const ActivityDetails: React.FC = () => {
                                         sx={{ cursor: canEditActivity ? 'pointer' : 'default', '&:hover': canEditActivity ? { textDecoration: 'underline' } : {} }}
                                         onClick={() => handleStartInlineEdit(task, 'endDate')}
                                       >
-                                        {task.endDate ? toDisplayDate(task.endDate, settings?.dateFormat) : '—'}
+                                        {task.endDate ? toDisplayDate(String(task.endDate), settings?.dateFormat) : '—'}
                                       </Box>
                                     )}
                                   </TableCell>
@@ -2577,7 +2577,7 @@ const ActivityDetails: React.FC = () => {
                                         sx={{ cursor: canEditActivity ? 'pointer' : 'default', '&:hover': canEditActivity ? { textDecoration: 'underline' } : {} }}
                                         onClick={() => handleStartInlineEdit(task, 'status')}
                                       >
-                                         {task.status && <Chip label={t('status_' + task.status) || task.status} size="small" variant="outlined" />}
+                                         {Boolean(task.status) && <Chip label={String(t('status_' + String(task.status)) || task.status)} size="small" variant="outlined" />}
                                        </Box>
                                       )}
                                        </TableCell>

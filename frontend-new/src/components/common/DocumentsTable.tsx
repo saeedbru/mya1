@@ -27,6 +27,11 @@ import {
 export interface DocumentRow {
   id: string;
   name: string;
+  title?: string;
+  file?: string;
+  fileName?: string;
+  fileSize?: number;
+  uploaded_by?: string;
   description?: string;
   type?: string;
   size: number;

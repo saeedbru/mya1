@@ -1,6 +1,7 @@
 import { promises as fs } from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import sharp from 'sharp';
 import { MediaFile, UploadOptions, MediaMetadata, ValidationResult } from '../types/media.types';
 import MediaRepository from '../repositories/media.repository';
 import { getDatabase } from '@shared/database/connection';
@@ -161,7 +162,30 @@ class FileUploadService {
       throw new Error(validation.error);
     }
 
-    const fileName = this.generateFileName(originalName);
+    // Normalize still raster images at upload time so every served image is
+    // already compressed. Keep SVGs and animated GIFs in their original form.
+    let storedFile = file;
+    let storedMimeType = mimeType;
+    let storedName = originalName;
+    if (mimeType.startsWith('image/') && mimeType !== 'image/svg+xml' && mimeType !== 'image/gif') {
+      try {
+        const image = sharp(file, { animated: false, limitInputPixels: 40000000 });
+        const info = await image.metadata();
+        if (info.format && info.format !== 'gif' && info.format !== 'svg') {
+          storedFile = await image
+            .rotate()
+            .resize({ width: 2560, height: 2560, fit: 'inside', withoutEnlargement: true })
+            .webp({ quality: 82, effort: 4 })
+            .toBuffer();
+          storedMimeType = 'image/webp';
+          storedName = `${path.parse(originalName).name}.webp`;
+        }
+      } catch (error) {
+        console.error('Image optimization failed; keeping original upload:', error);
+      }
+    }
+
+    const fileName = this.generateFileName(storedName);
     const folder = options.folder;
     const sanitizedFolder = folder ? this.sanitizeFolder(folder) : undefined;
     const filePath = this.generateFilePath(fileName, sanitizedFolder);
@@ -176,9 +200,9 @@ class FileUploadService {
       }
     }
 
-    await fs.writeFile(filePath, file);
+    await fs.writeFile(filePath, storedFile);
 
-    const metadata = await this.getFileMetadata(filePath, mimeType);
+    const metadata = await this.getFileMetadata(filePath, storedMimeType);
 
     const relativePath = sanitizedFolder ? `${sanitizedFolder}/${fileName}` : fileName;
     const fileUrl = `${this.baseUrl}/${relativePath}`;
@@ -187,9 +211,9 @@ class FileUploadService {
     const mediaFile = await mediaRepository.create({
       original_name: originalName,
       file_name: fileName,
-      mime_type: mimeType,
-      file_size: file.length,
-      file_type: this.getFileType(mimeType),
+      mime_type: storedMimeType,
+      file_size: storedFile.length,
+      file_type: this.getFileType(storedMimeType),
       storage_type: options.storage_type || 'local',
       file_path: filePath,
       file_url: fileUrl,

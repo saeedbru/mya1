@@ -221,7 +221,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ onBack }) => {
             });
             return next;
           });
-          if (data.senderId !== getCurrentUserId()) {
+          if (data.senderId !== getCurrentUserId() && conversationId) {
             messagingService.markConversationAsRead(conversationId).catch((error) =>
               console.error('Failed to mark opened conversation as read:', error)
             );

@@ -6,7 +6,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from './features/auth/context/AuthContext';
 import ProtectedRoute from './features/auth/components/ProtectedRoute';
 import GuestRoute from './features/auth/components/GuestRoute';
-import MainLayout from './components/layout/MainLayout';
 import { I18nProvider } from './contexts/I18nProvider';
 import CircularProgress from '@mui/material/CircularProgress';
 import Box from '@mui/material/Box';
@@ -14,18 +13,10 @@ import Typography from '@mui/material/Typography';
 import RTLProvider from './contexts/RTLContext';
 import ToastProvider from './components/common/Toast';
 import ThemeModeProvider from './contexts/ThemeModeContext';
-import EntityAutocomplete from './components/common/EntityAutocomplete';
 import { I18nextProvider } from 'react-i18next';
 import i18n from './i18n';
 import { useTranslation } from 'react-i18next';
-import ExplorePage from './features/posts/pages/ExplorePage';
 import IndexRouter from './features/home/components/IndexRouter';
-
-// Auth Components
-import Login from './features/auth/components/Login';
-import Register from './features/auth/components/Register';
-import ForgotPassword from './features/auth/components/ForgotPassword';
-import MFASetup from './features/auth/components/MFASetup';
 
 // Admin Pages
 const AdminDashboard = lazy(() => import('./features/admin/pages/AdminDashboard'));
@@ -74,6 +65,13 @@ const APIReference = lazy(() => import('./features/pages/APIReference'));
 const Unauthorized = lazy(() => import('./features/pages/Unauthorized'));
 const AIPage = lazy(() => import('./features/ai/pages/AIPage'));
 const LandingPage = lazy(() => import('./components/LandingPage'));
+const Login = lazy(() => import('./features/auth/components/Login'));
+const Register = lazy(() => import('./features/auth/components/Register'));
+const ForgotPassword = lazy(() => import('./features/auth/components/ForgotPassword'));
+const MFASetup = lazy(() => import('./features/auth/components/MFASetup'));
+const ExplorePage = lazy(() => import('./features/posts/pages/ExplorePage'));
+const EntityAutocomplete = lazy(() => import('./components/common/EntityAutocomplete'));
+const MainLayout = lazy(() => import('./components/layout/MainLayout'));
 
 const SuspenseLoader = () => (
   <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
@@ -136,7 +134,9 @@ const EntityAutocompleteTestPage = () => {
   return (
     <Box sx={{ p: 4, maxWidth: 600, mx: 'auto' }}>
       <Typography variant="h4" sx={{ mb: 3 }}>{t('entity_autocomplete_demo')}</Typography>
-      <EntityAutocomplete entityType="user" onSelect={() => {}} allowCreate showAllOnFocus />
+      <Suspense fallback={<SuspenseLoader />}>
+        <EntityAutocomplete entityType="user" onSelect={() => {}} allowCreate showAllOnFocus />
+      </Suspense>
     </Box>
   );
 };
@@ -219,7 +219,9 @@ function App() {
               <Route
                 element={
                   <GuestRoute>
-                    <MainLayout />
+                    <Suspense fallback={<SuspenseLoader />}>
+                      <MainLayout />
+                    </Suspense>
                   </GuestRoute>
                 }
               >

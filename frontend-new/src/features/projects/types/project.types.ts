@@ -1,6 +1,9 @@
 export interface Project {
   id: string;
   projectname: string;
+  name?: string;
+  title?: string;
+  created_at?: string;
   projectDomain?: string;
   project_domain?: string;
   description: {
@@ -49,6 +52,8 @@ export interface ProjectTeamMember {
   id: string;
   userId: string;
   name?: string;
+  username?: string;
+  email?: string;
   role: string;
   displayRole?: string;
   category: 'team';

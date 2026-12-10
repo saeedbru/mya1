@@ -167,11 +167,9 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
           </Tooltip>
         ) : (
           <>
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1.25, flexDirection: isRTL ? 'row-reverse' : 'row' }}>
-              {!isRTL ? (
-                <UserAvatar user={sidebarAvatarUser} size={36} sx={{ fontSize: '0.9rem', flexShrink: 0 }} isGuest={isGuest} />
-              ) : null}
-              <Box sx={{ minWidth: 0, flex: '0 1 auto', textAlign: 'center' }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.75, width: '100%' }}>
+              <UserAvatar user={sidebarAvatarUser} size={112} sx={{ fontSize: '2.5rem', flexShrink: 0 }} isGuest={isGuest} />
+              <Box sx={{ minWidth: 0, width: '100%', textAlign: 'center' }}>
                 <Typography variant="subtitle2" sx={{ fontWeight: 600, lineHeight: 1.2, fontSize: '0.85rem' }} noWrap>{displayName}</Typography>
                 {!isGuest && activePlan?.planType ? (
                   <Chip
@@ -183,9 +181,6 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
                   />
                 ) : null}
               </Box>
-              {isRTL ? (
-                <UserAvatar user={sidebarAvatarUser} size={36} sx={{ fontSize: '0.9rem', flexShrink: 0 }} isGuest={isGuest} />
-              ) : null}
             </Box>
             {!isGuest && (
               <Box sx={{ display: 'flex', gap: 2, pt: 0.25, justifyContent: 'center' }}>

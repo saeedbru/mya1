@@ -68,11 +68,11 @@ export interface EntityAutocompleteProps<T extends EntityItem = EntityItem> {
   initialValue?: string;
   /** Pre-selected item id (used for controlled mode) */
   selectedItemId?: string;
-  /** All items to search against (optional – component will fetch if omitted) */
+  /** All items to search against (optional ï¿½ component will fetch if omitted) */
   items?: T[];
   /** Fetch items from this endpoint when `items` is not provided */
   fetchEndpoint?: string;
-  /** Create-new endpoint (POST) – only used when `allowCreate` is true */
+  /** Create-new endpoint (POST) ï¿½ only used when `allowCreate` is true */
   createEndpoint?: string;
   /** Extra payload sent to `createEndpoint` */
   createPayload?: Record<string, unknown>;
@@ -88,7 +88,7 @@ export interface EntityAutocompleteProps<T extends EntityItem = EntityItem> {
   disabled?: boolean;
   /** Show a loading spinner */
   loading?: boolean;
-  /** Compact mode – smaller font / padding */
+  /** Compact mode ï¿½ smaller font / padding */
   size?: 'small' | 'medium';
   /** Which field to use as the main display in the input */
   displayField?: keyof T | ((item: T) => string);
@@ -174,7 +174,7 @@ const SECONDARY_DEFAULT: Record<EntityKind, (item: EntityItem) => string> = {
     const showPhone = !!privacy.showPhone;
     if (showEmail && u.email) parts.push(u.email);
     if (showPhone && u.phone) parts.push(u.phone);
-    return parts.join(' • ') || '';
+    return parts.join(' ï¿½ ') || '';
   },
   project: (p) => p.id || '',
   activity: (a) => a.id || '',
@@ -189,7 +189,7 @@ function resolveDisplay<T extends EntityItem>(item: T, field?: keyof T | ((item:
 
 function resolveSecondary<T extends EntityItem>(item: T, fields: (keyof T)[] = [], entityType: EntityKind = 'user'): string {
   if (fields.length === 0) return SECONDARY_DEFAULT[entityType](item);
-  return fields.map((f) => String((item as any)[f] ?? '')).filter(Boolean).join(' • ') || '';
+  return fields.map((f) => String((item as any)[f] ?? '')).filter(Boolean).join(' ï¿½ ') || '';
 }
 
 function resolveAvatar(item: EntityItem): string | undefined {
@@ -264,8 +264,8 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
   displayField,
   secondaryFields,
   valueField = 'id',
-  _debounceMs = 150,
-  _maxDropdownHeight = 280,
+  debounceMs: _debounceMs = 150,
+  maxDropdownHeight: _maxDropdownHeight = 280,
   maxVisibleItems = 6,
   showAllOnFocus = false,
   matchByNameOnly = false,

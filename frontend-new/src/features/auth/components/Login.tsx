@@ -23,6 +23,7 @@ import { useAuth } from '../context/AuthContext';
 import { LoginFormData } from '../types/auth.types';
 import { useTranslation } from 'react-i18next';
 import Captcha from './Captcha';
+import LanguageSwitcher from '@/components/common/LanguageSwitcher';
 
 const loginSchema = yup.object().shape({
   // Backend accepts email, username, or phone — not email-only
@@ -101,6 +102,7 @@ const Login: React.FC = () => {
             alignItems: 'center',
           }}
         >
+        <Box sx={{ alignSelf: 'flex-end', mr: 1 }}><LanguageSwitcher /></Box>
         <Avatar sx={{ m: 1, bgcolor: 'secondary.main' }}>
           <LockOutlined />
         </Avatar>

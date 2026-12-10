@@ -31,6 +31,7 @@ interface Project {
   id: string;
   projectname?: string;
   name?: string;
+  title?: string;
   schedule?: {
     milestones?: { id?: string; name?: string; title?: string }[];
   };
@@ -395,7 +396,7 @@ function CreateActivity() {
               </Grid>
 
               <Grid item xs={12}>
-                <FormControl size="small" fullWidth disabled={!activityData.projectID || milestonesLoading} InputLabelProps={{ shrink: true }}>
+                <FormControl size="small" fullWidth disabled={!activityData.projectID || milestonesLoading}>
                   <InputLabel>{t('milestone')}</InputLabel>
                   <Select
                     value={selectedMilestoneId ?? ''}

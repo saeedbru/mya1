@@ -20,6 +20,7 @@ export interface Post {
   activityId?: string;
   resourceIds?: string[];
   projectName?: string;
+  location?: string | { name?: string; address?: string };
   activityName?: string;
   entityId?: string;
   entityType?: string;

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { TextField, Button, Alert, CircularProgress, Box, Typography } from '@mui/material';
+import { TextField, Button, Alert, CircularProgress, Box, Typography, MenuItem } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useRTL } from '@/contexts/RTLContext';
 import StandardDialog from '@/components/common/StandardDialog';
@@ -8,30 +8,37 @@ import authService from '../services/auth.service';
 interface OtpVerifyDialogProps {
   open: boolean;
   onClose: () => void;
-  phone?: string;
   email?: string;
+  phone?: string;
   onVerified?: () => void;
-  onSkip?: () => Promise<void> | void;
+  onResend?: (method: 'email' | 'phone') => Promise<void>;
+  onChangeEmail?: (email: string) => Promise<void>;
 }
 
-const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, phone, email, onVerified, onSkip }) => {
+const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email, phone, onVerified, onResend, onChangeEmail }) => {
   const { t } = useTranslation();
   const { direction } = useRTL();
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
-  const [skipLoading, setSkipLoading] = useState(false);
-  const [canSkip, setCanSkip] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendCountdown, setResendCountdown] = useState(60);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const hasSkipAction = Boolean(onSkip);
-
+  const [editingEmail, setEditingEmail] = useState(false);
+  const [newEmail, setNewEmail] = useState(email || '');
+  const [verificationMethod, setVerificationMethod] = useState<'email' | 'phone'>(email ? 'email' : 'phone');
   useEffect(() => {
-    setCanSkip(false);
-    if (!open || !hasSkipAction) return;
-
-    const timer = setTimeout(() => setCanSkip(true), 15000);
-    return () => clearTimeout(timer);
-  }, [open, hasSkipAction]);
+    if (!open) return;
+    setResendCountdown(60);
+    setCode('');
+    setNewEmail(email || '');
+    setVerificationMethod(email ? 'email' : 'phone');
+    setEditingEmail(false);
+    setError('');
+    setSuccess('');
+    const timer = setInterval(() => setResendCountdown((seconds) => Math.max(0, seconds - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [open, email, phone]);
 
   const handleVerify = async () => {
     if (!code.trim()) {
@@ -42,10 +49,9 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, phone,
     setError('');
     setSuccess('');
     try {
-      await authService.verifyOTP({ phone, email, code: code.trim() });
+      await authService.verifyOTP({ email: verificationMethod === 'email' ? email : undefined, phone: verificationMethod === 'phone' ? phone : undefined, code: code.trim() });
       setSuccess(t('auth_otp_verified'));
-      onVerified?.();
-      setTimeout(() => onClose(), 1200);
+      setTimeout(() => { onVerified?.(); onClose(); }, 1200);
     } catch {
       setError(t('auth_otp_failed'));
     } finally {
@@ -53,16 +59,41 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, phone,
     }
   };
 
-  const handleSkip = async () => {
-    if (!onSkip) return;
-    setSkipLoading(true);
+  const handleResend = async () => {
+    if (!onResend) return;
+    setResendLoading(true);
+    setError('');
+    setSuccess('');
+    try {
+      await onResend(verificationMethod);
+      setResendCountdown(60);
+      setSuccess(t('auth_otp_resent'));
+    } catch (err: any) {
+      setError(t('auth_otp_resend_failed'));
+    } finally {
+      setResendLoading(false);
+    }
+  };
+
+  const handleChangeEmail = async () => {
+    const normalizedEmail = newEmail.trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+      setError(t('auth_email_invalid'));
+      return;
+    }
+    if (!onChangeEmail) return;
+    setResendLoading(true);
     setError('');
     try {
-      await onSkip();
+      await onChangeEmail(normalizedEmail);
+      setEditingEmail(false);
+      setCode('');
+      setResendCountdown(60);
+      setSuccess(t('auth_otp_email_changed'));
     } catch (err: any) {
-      setError(err?.message || t('auth_continue_without_verification_failed'));
+      setError(t('auth_email_change_failed'));
     } finally {
-      setSkipLoading(false);
+      setResendLoading(false);
     }
   };
 
@@ -74,12 +105,13 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, phone,
       size="xs"
       actions={
         <>
-          {onSkip && canSkip && (
-            <Button variant="text" onClick={handleSkip} disabled={loading || skipLoading}>
-              {skipLoading ? <CircularProgress size={20} /> : t('auth_continue_without_verification')}
+          {onChangeEmail && <Button variant="text" onClick={() => editingEmail ? void handleChangeEmail() : setEditingEmail(true)} disabled={loading || resendLoading}>{editingEmail ? t('auth_update_email') : t('auth_change_email')}</Button>}
+          {onResend && (
+            <Button variant="text" onClick={handleResend} disabled={loading || resendLoading || resendCountdown > 0}>
+              {resendLoading ? <CircularProgress size={20} /> : resendCountdown > 0 ? t('auth_otp_resend_countdown', { seconds: resendCountdown }) : t('auth_otp_resend')}
             </Button>
           )}
-          <Button variant="contained" onClick={handleVerify} disabled={loading || skipLoading || !code.trim()}>
+          <Button variant="contained" onClick={handleVerify} disabled={loading || resendLoading || !code.trim()}>
             {loading ? <CircularProgress size={20} aria-label={t('auth_otp_verifying')} /> : t('auth_otp_verify_button')}
           </Button>
         </>
@@ -88,20 +120,22 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, phone,
       <Box component="form" onSubmit={(e) => { e.preventDefault(); handleVerify(); }} sx={{ direction }}>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         {success && <Alert severity="success" sx={{ mb: 2 }}>{success}</Alert>}
+        {email && phone && <TextField select fullWidth label={t('auth_otp_delivery_method')} value={verificationMethod} onChange={(e) => setVerificationMethod(e.target.value as 'email' | 'phone')} sx={{ mb: 2 }}>
+          <MenuItem value="email">{t('auth_verify_by_email')}: {email}</MenuItem>
+          <MenuItem value="phone">{t('auth_verify_by_sms')}: {phone}</MenuItem>
+        </TextField>}
+        {verificationMethod === 'email' && email && <Typography variant="body2" sx={{ mb: 2, textAlign: 'center' }}>{t('auth_otp_email_sent_to', { email })}</Typography>}
+        {verificationMethod === 'phone' && phone && <Typography variant="body2" sx={{ mb: 2, textAlign: 'center' }}>{t('auth_otp_sms_sent_to', { phone })}</Typography>}
+        {editingEmail && <TextField fullWidth type="email" label={t('auth_email_address')} value={newEmail} onChange={(e) => setNewEmail(e.target.value)} sx={{ mb: 2 }} />}
         <TextField
           fullWidth
           label={t('auth_otp_code')}
           value={code}
           onChange={(e) => setCode(e.target.value)}
-          disabled={loading || skipLoading}
+          disabled={loading || resendLoading}
           inputProps={{ dir: 'ltr', style: { textAlign: 'center', letterSpacing: 8 } }}
           autoFocus
         />
-        {onSkip && canSkip && (
-          <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-            {t('auth_otp_skip_warning')}
-          </Typography>
-        )}
       </Box>
     </StandardDialog>
   );

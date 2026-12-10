@@ -106,7 +106,7 @@ const ROLE_LABEL_KEYS: Record<string, string> = {
 const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
   contentType,
   contentId,
-  _contentName,
+  contentName: _contentName,
   heading,
   assignments,
   acl,

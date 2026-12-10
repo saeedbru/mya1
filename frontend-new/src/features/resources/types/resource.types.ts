@@ -11,6 +11,9 @@ export interface Resource {
   status: 'draft' | 'active' | 'completed' | 'archived';
   creator_id: string;
   creator_email?: string;
+  creatorEmail?: string;
+  creatorId?: string;
+  createdBy?: string;
   created_by?: string;
   file_url?: string;
   file_size?: number;
@@ -137,6 +140,8 @@ export interface ResourceImage {
 
 export interface ResourceUser {
   userId: string;
+  user_id?: string;
+  id?: string;
   role: string;
   username?: string;
   email?: string;

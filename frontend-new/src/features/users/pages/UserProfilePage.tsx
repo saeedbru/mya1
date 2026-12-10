@@ -81,8 +81,7 @@ import { getCurrentLanguage } from '../../../constants/projectDomainTranslations
 import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog';
 import { useAuth } from '../../../features/auth/context/AuthContext';
 import { apiFetch } from '../../../utils/api';
-import { generateResumePdf, type ResumeData } from '../../../utils/resumePdf';
-import { generateResumeWord as generateDocx, type ResumeData as ResumeDataWord } from '../../../utils/resumeWord';
+import type { ResumeData } from '../../../utils/resumePdf';
 import planService from '../services/plan.service';
 
 const profileSchema = yup.object().shape({
@@ -166,7 +165,7 @@ const UserProfilePage: React.FC = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
 
-  const isOwnProfile = !id || (!authLoading && currentUser?.id && id === currentUser.id);
+  const isOwnProfile = Boolean(!id || (!authLoading && currentUser?.id && id === currentUser.id));
   const isAdmin = String(currentUser?.role || '').toLowerCase() === 'admin';
 
   const prevAvatarRef = React.useRef<string | undefined>(currentUser?.avatar);
@@ -662,7 +661,7 @@ const UserProfilePage: React.FC = () => {
       taxId: (profile as any)?.taxId || '',
       nationalId: (profile as any)?.nationalId || '',
       dateOfBirth: profile.dateOfBirth || '',
-      gender: profile.gender || '',
+      gender: profile.gender,
       displayName: (profile as any)?.displayName || '',
       email: profile.email || '',
       phone: getNationalPhoneNumber(profile.phone || ''),
@@ -808,7 +807,7 @@ const UserProfilePage: React.FC = () => {
   };
 
   const handleMenuClick = (event: React.MouseEvent<HTMLElement>) => {
-    setAnchorEl(event.currentElement);
+    setAnchorEl(event.currentTarget);
   };
 
   const handleMenuClose = () => {
@@ -901,7 +900,7 @@ const UserProfilePage: React.FC = () => {
       setDocumentDescription('');
       setDocumentFile(null);
       setDocumentFileName('');
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to save document:', err);
       setError(err?.message || 'Failed to save document');
     } finally {
@@ -1306,8 +1305,10 @@ const UserProfilePage: React.FC = () => {
         dateFormat: settings?.dateFormat,
       };
       if (cvFormat === 'word') {
-        await generateDocx(data as ResumeDataWord);
+        const { generateResumeWord } = await import('../../../utils/resumeWord');
+        await generateResumeWord(data);
       } else {
+        const { generateResumePdf } = await import('../../../utils/resumePdf');
         await generateResumePdf(data);
       }
     } catch (err) {
@@ -4417,7 +4418,6 @@ return (
 };
 
 const ExperienceItem = React.memo(function ExperienceItem({ exp, editing, editText, startDate, endDate, saving, onStartEdit, onChangeText, onStartDateChange, onEndDateChange, onSave, onCancel, t, inputRef: externalInputRef, isOwnProfile }: any) {
-  ExperienceItem.displayName = 'ExperienceItem';
   const rawDescription = exp.description || '';
   const descriptionObject = typeof rawDescription === 'object' && rawDescription !== null ? rawDescription : null;
   const descriptionString = descriptionObject ? JSON.stringify(descriptionObject) : String(rawDescription);

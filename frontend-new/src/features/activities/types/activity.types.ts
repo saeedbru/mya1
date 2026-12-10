@@ -23,6 +23,9 @@ export interface Activity {
   updatedAt: string;
   deleted_at?: string;
   start_date?: string;
+  startDate?: string;
+  finishDate?: string;
+  endDate?: string;
   finish_date?: string;
   end_date?: string;
   date?: string;

@@ -48,6 +48,7 @@ export interface RegisterData {
   role?: string;
   captchaId?: string;
   captchaCode?: string;
+  locale?: 'fa' | 'en';
 }
 
 export interface LoginData {
@@ -113,6 +114,7 @@ function toRegisterPayload(data: RegisterData) {
     name,
     companyName: data.type === 'legal' ? data.companyName?.trim() || name : undefined,
     type: data.type || 'individual',
+    locale: data.locale || 'fa',
   };
 }
 
@@ -301,9 +303,17 @@ class AuthService {
     return response.data;
   }
 
-  async requestOTP(data: { phone?: string; email?: string; delivery?: 'sms' | 'email' }): Promise<any> {
-    const response = await apiClient.post('/auth/otp/request', data);
+  async requestOTP(data: { phone?: string; email?: string; locale?: 'fa' | 'en'; delivery?: 'sms' | 'email' }): Promise<any> {
+    const response = await apiClient.post('/auth/otp/request', { ...data, user: data.email || data.phone });
     return response.data;
+  }
+
+  async changePendingEmail(data: { email: string; newEmail: string; password: string; locale: 'fa' | 'en' }): Promise<void> {
+    try {
+      await apiClient.post('/auth/register/change-email', data);
+    } catch (error) {
+      throw new Error(getErrorMessage(error, 'Could not update the email'));
+    }
   }
 
   async verifyOTP(data: { phone?: string; email?: string; code: string }): Promise<any> {

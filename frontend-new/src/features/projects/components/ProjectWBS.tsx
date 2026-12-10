@@ -100,7 +100,7 @@ const ProjectWBS: React.FC<ProjectWBSProps> = ({
     });
 
   const _isAssignedToAnyMilestone = (a: any): boolean => {
-    const key = String(a.id || a.activity_id || a.activityId || `idx:${ai}`);
+    const key = String(a.id || a.activity_id || a.activityId || `idx:${activities.indexOf(a)}`);
     const mapped = activityMilestoneMap?.[key];
     console.log('[WBS] isAssigned check', { activityKey: key, mapped, milestoneIds: milestoneEntries.map(({ m, originalIndex }) => m.id || `idx:${originalIndex}`) });
     if (mapped === undefined || mapped === null || (typeof mapped === 'string' && mapped === '') || mapped === '') return false;
@@ -114,7 +114,7 @@ const ProjectWBS: React.FC<ProjectWBSProps> = ({
   };
 
   const getEffectiveMilestoneId = (a: any): string | number | null | undefined => {
-    const key = String(a.id || a.activity_id || a.activityId || `idx:${ai}`);
+    const key = String(a.id || a.activity_id || a.activityId || `idx:${activities.indexOf(a)}`);
     const mapped = activityMilestoneMap?.[key];
     if (mapped !== undefined && mapped !== null && mapped !== '') {
       return mapped;

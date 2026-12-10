@@ -4,6 +4,7 @@
  */
 
 import axios from 'axios';
+import i18n from '@/i18n';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
 
@@ -156,6 +157,8 @@ apiClient.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+
+  config.headers['Accept-Language'] = i18n.language || 'fa';
 
   if (config.data instanceof FormData) {
     delete config.headers['Content-Type'];

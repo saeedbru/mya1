@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+﻿import React, { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
@@ -28,61 +28,14 @@ import { useTranslation } from 'react-i18next';
 import { useRTL } from '@/contexts/RTLContext';
 import Captcha from './Captcha';
 import OtpVerifyDialog from './OtpVerifyDialog';
-import PhoneInput from '@/components/common/PhoneInput';
+import authService from '../services/auth.service';
 import SampleTextField from '@/components/common/SampleTextField';
-
-// Must match backend auth-service registerSchema (Joi)
-const registerSchema = yup.object().shape({
-  // only validate if provided - empty string becomes undefined
-  email: yup.string().transform((value) => (value === '' ? undefined : value)).email('Invalid email').optional(),
-  // Iranian mobile: 09xxxxxxxxx or +989xxxxxxxxx - only validate if provided
-  phone: yup.string().transform((value) => (value === '' ? undefined : value)).matches(/^(\+98|0)?9\d{9}$/, 'Invalid mobile number format').optional(),
-  password: yup
-    .string()
-    .min(8, 'Password must be at least 8 characters')
-    .matches(/[A-Z]/, 'Password must contain at least one uppercase letter')
-    .matches(/[a-z]/, 'Password must contain at least one lowercase letter')
-    .matches(/[0-9]/, 'Password must contain at least one number')
-    .matches(
-      /[!@#$%^&*(),.?":{}|<>]/,
-      'Password must contain at least one special character (!@#$%^&* etc.)'
-    )
-    .required('Password is required'),
-  confirmPassword: yup
-    .string()
-    .oneOf([yup.ref('password')], 'Passwords must match')
-    .required('Confirm password is required'),
-  type: yup.string().oneOf(['individual', 'legal']).optional().default('individual'),
-  firstName: yup.string().transform((value) => typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()).when('type', {
-    is: 'individual',
-    then: (schema) => schema.optional().min(2, 'First name must be at least 2 characters').notRequired(),
-    otherwise: (schema) => schema.optional(),
-  }),
-  lastName: yup.string().transform((value) => typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()).when('type', {
-    is: 'individual',
-    then: (schema) => schema.optional().min(2, 'Last name must be at least 2 characters').notRequired(),
-    otherwise: (schema) => schema.optional(),
-  }),
-  companyName: yup.string().when('type', {
-    is: 'legal',
-    then: (schema) => schema.required('Company name is required').min(2, 'Company name must be at least 2 characters'),
-    otherwise: (schema) => schema.optional(),
-  }),
-  agreeToTerms: yup.boolean().oneOf([true], 'You must agree to the terms and conditions'),
-  captchaId: import.meta.env.DEV ? yup.string().optional() : yup.string().required('CAPTCHA is required'),
-  captchaCode: import.meta.env.DEV ? yup.string().optional() : yup.string().required('CAPTCHA code is required'),
-}).test('email-or-phone', function (values) {
-  const hasEmail = !!values?.email?.trim();
-  const hasPhone = !!values?.phone?.trim();
-  return hasEmail || hasPhone || this.createError({
-    path: 'email',
-    message: 'حداقل یکی از ایمیل یا شماره تلفن را وارد کنید. / Enter at least an email address or phone number.',
-  });
-});
+import i18n from '@/i18n';
+import LanguageSwitcher from '@/components/common/LanguageSwitcher';
 
 const Register: React.FC = () => {
   const navigate = useNavigate();
-  const { register: registerUser, login: loginUser, isAuthenticated } = useAuth();
+  const { register: registerUser, isAuthenticated } = useAuth();
   const { t } = useTranslation();
   const { direction } = useRTL();
   const [error, setError] = useState<string>('');
@@ -93,6 +46,40 @@ const [otpDialogOpen, setOtpDialogOpen] = useState(false);
 const [registeredEmail, setRegisteredEmail] = useState<string>('');
 const [registeredPhone, setRegisteredPhone] = useState<string>('');
   const [countryCode, setCountryCode] = useState('+98');
+  const registerSchema = useMemo(() => yup.object().shape({
+    email: yup.string().trim().transform((value) => value || undefined).email(t('auth_email_invalid')).when('phone', {
+      is: (phone: string | undefined) => countryCode === '+98' && Boolean(phone?.trim()),
+      then: (schema) => schema.optional(),
+      otherwise: (schema) => schema.required(t('auth_email_required')),
+    }),
+    phone: yup.string().transform((value) => value?.trim() || undefined).optional().test('phone-format', t('auth_phone_invalid'), (value) => {
+      if (!value) return true;
+      const compact = value.replace(/[\s()-]/g, '');
+      if (compact.startsWith('+')) return /^\+[1-9]\d{7,14}$/.test(compact);
+      const digits = compact.replace(/\D/g, '');
+      if (countryCode === '+98') return /^(0?9)\d{9}$/.test(digits);
+      const countryDigits = countryCode.replace(/\D/g, '');
+      const internationalDigits = digits.startsWith(countryDigits) ? digits : `${countryDigits}${digits}`;
+      return /^\d{8,15}$/.test(internationalDigits) && /^[1-9]/.test(internationalDigits);
+    }),
+    password: yup.string().min(8, t('auth_password_min')).matches(/[A-Z]/, t('auth_password_upper')).matches(/[a-z]/, t('auth_password_lower')).matches(/[0-9]/, t('auth_password_number')).required(t('auth_password_required')),
+    confirmPassword: yup.string().oneOf([yup.ref('password')], t('auth_password_mismatch')).required(t('auth_confirm_password_required')),
+    type: yup.string().oneOf(['individual', 'legal']).optional().default('individual'),
+    firstName: yup.string().transform((value) => typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()).when('type', { is: 'individual', then: (schema) => schema.optional().min(2, t('auth_name_min')).notRequired(), otherwise: (schema) => schema.optional() }),
+    lastName: yup.string().transform((value) => typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()).when('type', { is: 'individual', then: (schema) => schema.optional().min(2, t('auth_name_min')).notRequired(), otherwise: (schema) => schema.optional() }),
+    companyName: yup.string().when('type', { is: 'legal', then: (schema) => schema.required(t('auth_company_required')).min(2, t('auth_name_min')), otherwise: (schema) => schema.optional() }),
+    agreeToTerms: yup.boolean().oneOf([true], t('auth_terms_required')),
+    captchaId: import.meta.env.DEV ? yup.string().optional() : yup.string().required(t('auth_captcha_required')),
+    captchaCode: import.meta.env.DEV ? yup.string().optional() : yup.string().required(t('auth_captcha_required')),
+  }).test('email-or-iranian-phone', function (values) {
+    const hasIranianPhone = countryCode === '+98' && Boolean(values?.phone?.trim());
+    if (values?.email?.trim() || hasIranianPhone) return true;
+    return this.createError({ path: 'email', message: t('auth_email_or_iran_phone_required') });
+  }), [countryCode, t]);
+
+  React.useEffect(() => {
+    void i18n.changeLanguage(countryCode === '+98' ? 'fa' : 'en');
+  }, [countryCode]);
 
   React.useEffect(() => {
     if (isAuthenticated) {
@@ -116,7 +103,6 @@ const [registeredPhone, setRegisteredPhone] = useState<string>('');
   });
 
   const watchedType = watch('type');
-  const watchedPhone = watch('phone');
   const watchedPassword = watch('password');
 
   const handleCaptchaChange = (id: string, code: string) => {
@@ -152,6 +138,7 @@ const [registeredPhone, setRegisteredPhone] = useState<string>('');
         phone: fullPhone,
         password: data.password,
         type: data.type,
+        locale: String(i18n.language || 'fa').toLowerCase().startsWith('fa') ? 'fa' : 'en',
         firstName: data.firstName,
         lastName: data.lastName,
         companyName: data.companyName,
@@ -162,7 +149,7 @@ const [registeredPhone, setRegisteredPhone] = useState<string>('');
       });
       setRegisteredEmail(data.email || '');
       setRegisteredPhone(fullPhone || '');
-      if (fullPhone || data.email) setOtpDialogOpen(true);
+      setOtpDialogOpen(true);
     } catch (err: any) {
       const message = err.message || 'Registration failed. Please try again.';
       setError(message);
@@ -174,13 +161,6 @@ const [registeredPhone, setRegisteredPhone] = useState<string>('');
     }
   };
 
-  const handleContinueWithoutVerification = async () => {
-    const identifier = registeredPhone || registeredEmail;
-    if (!identifier || !watchedPassword) {
-      throw new Error(t('auth_continue_without_verification_failed'));
-    }
-    await loginUser(identifier, watchedPassword);
-  };
 
   return (
     <Container component="main" maxWidth="xs">
@@ -193,12 +173,19 @@ const [registeredPhone, setRegisteredPhone] = useState<string>('');
           alignItems: 'center',
         }}
       >
+        <Box sx={{ alignSelf: 'flex-end', mr: 1 }}><LanguageSwitcher /></Box>
         <Avatar sx={{ m: 1, bgcolor: 'secondary.main' }}>
           <PersonAdd />
         </Avatar>
         <Typography component="h1" variant="h5">
           {t('auth_sign_up')}
         </Typography>
+
+        {(registeredEmail || registeredPhone) && !otpDialogOpen && (
+          <Alert severity="info" sx={{ mt: 2, width: '100%' }} action={<Button color="inherit" size="small" onClick={() => setOtpDialogOpen(true)}>{t('auth_continue_verification')}</Button>}>
+            {t('auth_contact_awaiting_verification', { contact: registeredEmail || registeredPhone })}
+          </Alert>
+        )}
 
         {error && !captchaError && (
           <Alert severity="error" sx={{ mt: 2, width: '100%' }}>
@@ -274,21 +261,8 @@ const [registeredPhone, setRegisteredPhone] = useState<string>('');
               </Grid>
             )}
             <Grid item xs={12}>
-              <TextField
-                fullWidth
-                id="email"
-                label={`${t('auth_email_address')} *`}
-                InputLabelProps={{ shrink: true, style: { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
-                autoComplete="email"
-                {...register('email')}
-                error={!!errors.email}
-                helperText={errors.email?.message}
-                sx={{ '& .MuiInputBase-input': { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
-              />
-            </Grid>
-            <Grid item xs={12}>
               <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block', textAlign: direction === 'rtl' ? 'right' : 'left' }}>
-                {t('auth_email_or_phone_hint')}
+                {countryCode === '+98' && Boolean(watch('phone')?.trim()) ? t('auth_iran_sms_verification_hint') : t('auth_email_verification_hint')}
               </Typography>
               <Box sx={{ display: 'flex', gap: 1 }}>
                 <FormControl sx={{ minWidth: 160 }}>
@@ -298,7 +272,7 @@ const [registeredPhone, setRegisteredPhone] = useState<string>('');
                     id="country-code"
                     value={countryCode}
                     label={t('country_code')}
-                    onChange={(e) => setCountryCode(e.target.value)}
+                    onChange={(e) => { const nextCode = e.target.value; setCountryCode(nextCode); void i18n.changeLanguage(nextCode === '+98' ? 'fa' : 'en'); }}
                   >
                     <MenuItem value="+98">+98 (IR)</MenuItem>
                     <MenuItem value="+1">+1 (US)</MenuItem>
@@ -532,7 +506,7 @@ const [registeredPhone, setRegisteredPhone] = useState<string>('');
                 <SampleTextField
                   fullWidth
                   id="phone"
-                  label={`${t('auth_phone_number')} *`}
+                  label={t('auth_phone_number_optional')}
                   InputLabelProps={{ shrink: true }}
                   autoComplete="tel"
                   sample="912***1111"
@@ -542,6 +516,19 @@ const [registeredPhone, setRegisteredPhone] = useState<string>('');
                   inputProps={{ dir: 'ltr', style: { direction: 'ltr', textAlign: 'left' } }}
                 />
               </Box>
+            </Grid>
+            <Grid item xs={12}>
+              <TextField
+                fullWidth
+                id="email"
+                label={`${t('auth_email_address')}${countryCode === '+98' && Boolean(watch('phone')?.trim()) ? '' : ' *'}`}
+                InputLabelProps={{ shrink: true, style: { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
+                autoComplete="email"
+                {...register('email')}
+                error={!!errors.email}
+                helperText={errors.email?.message}
+                sx={{ '& .MuiInputBase-input': { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
+              />
             </Grid>
             <Grid item xs={12}>
               <TextField
@@ -558,7 +545,7 @@ const [registeredPhone, setRegisteredPhone] = useState<string>('');
                 sx={{ '& .MuiInputBase-input': { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
               />
               <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block', textAlign: direction === 'rtl' ? 'right' : 'left' }}>
-                {t('auth_password_hint') || 'Use at least 8 characters with uppercase, lowercase, number, and special character'}
+                {t('auth_password_hint') || 'At least 8 characters with uppercase, lowercase, and number'}
               </Typography>
             </Grid>
             <Grid item xs={12}>
@@ -627,10 +614,11 @@ const [registeredPhone, setRegisteredPhone] = useState<string>('');
 <OtpVerifyDialog
         open={otpDialogOpen}
         onClose={() => setOtpDialogOpen(false)}
-        phone={normalizeEnteredPhone(watchedPhone)}
         email={registeredEmail || undefined}
         onVerified={() => navigate('/login')}
-        onSkip={handleContinueWithoutVerification}
+        phone={registeredPhone || undefined}
+        onResend={(method) => authService.requestOTP({ email: method === 'email' ? registeredEmail || undefined : undefined, phone: method === 'phone' ? registeredPhone || undefined : undefined, locale: String(i18n.language || 'fa').toLowerCase().startsWith('fa') ? 'fa' : 'en' })}
+        onChangeEmail={registeredEmail ? (newEmail) => authService.changePendingEmail({ email: registeredEmail, newEmail, password: watchedPassword || '', locale: String(i18n.language || 'fa').toLowerCase().startsWith('fa') ? 'fa' : 'en' }).then(() => setRegisteredEmail(newEmail)) : undefined}
       />
     </Container>
   );

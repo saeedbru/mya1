@@ -15,6 +15,10 @@ export interface DateInputL10nProps {
   onChange: (date: string | null) => void;
   label?: string;
   locale?: string;
+  _locale?: string;
+  size?: 'small' | 'medium';
+  showTopLabel?: boolean;
+  inputProps?: React.InputHTMLAttributes<HTMLInputElement>;
   disabled?: boolean;
   error?: boolean;
   helperText?: string;
@@ -25,7 +29,9 @@ const DateInputL10n: React.FC<DateInputL10nProps> = ({
   value,
   onChange,
   label = 'تاریخ',
-  _locale = 'en',
+  _locale,
+  size = 'small',
+  inputProps,
   disabled = false,
   error = false,
   helperText,
