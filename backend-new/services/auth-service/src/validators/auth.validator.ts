@@ -54,6 +54,12 @@ export const changePendingEmailSchema = Joi.object({
   locale: Joi.string().valid('fa', 'en').optional()
 });
 
+export const requestPendingEmailSchema = Joi.object({
+  phone: Joi.string().pattern(/^\+98\d{10,13}$/).required(),
+  email: Joi.string().email().required(),
+  locale: Joi.string().valid('fa', 'en').optional()
+});
+
 // Frontend (and legacy a1-backend) send { user, password } where user may be
 // email, username, or phone. Also accept { email, password } for newer clients.
 export const loginSchema = Joi.object({

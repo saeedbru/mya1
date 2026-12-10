@@ -111,21 +111,25 @@ class AuthController {
       const phone = normalizePhone(body.phone);
       const password = body.password;
       const type = body.type || 'individual';
+      const generatedName = `user${Date.now().toString().slice(-6)}`;
       const name =
         (type === 'legal' ? body.companyName : null) ||
         body.name ||
         [body.firstName, body.lastName].filter(Boolean).join(' ').trim() ||
-        (email ? email.split('@')[0] : `user${Date.now().toString().slice(-6)}`);
+        phone || (email ? email.split('@')[0] : generatedName);
       const username =
         body.username ||
-        (email ? String(email.split('@')[0]).replace(/[^a-zA-Z0-9]/g, '').slice(0, 30) : `user${Date.now().toString().slice(-6)}`) ||
-        `user${Date.now().toString().slice(-6)}`;
+        phone ||
+        (email ? String(email.split('@')[0]).replace(/[^a-zA-Z0-9]/g, '').slice(0, 30) : generatedName) ||
+        generatedName;
       const db = getDatabase();
 
       if (!email && !phone?.startsWith('+98')) {
         res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Email or Iranian phone is required' });
         return;
       }
+
+      await db.query('DELETE FROM pending_registrations WHERE otp_expires_at < NOW()');
 
       const existingUser = await db.query(
         'SELECT id FROM users WHERE deleted_at IS NULL AND (LOWER(email) = LOWER($1) OR LOWER(username) = LOWER($2) OR phone = $3)',
@@ -146,75 +150,39 @@ class AuthController {
       const code = emailCode || smsCode || generateNumericCode(6);
       const codeHash = hashCode(emailCode || code, email || phone || '');
       const smsCodeHash = smsCode && phone ? hashCode(smsCode, phone) : null;
-
-      const client = await db.connect();
-      let result;
-      try {
-        await client.query('BEGIN');
-        result = await client.query(
-          `INSERT INTO users (email, username, password_hash, password_salt, name, type, role, status, phone, otp_code_hash, otp_expires_at, otp_attempts, otp_last_sent_at, sms_otp_code_hash)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-           RETURNING id, email, username, name, role, type, two_factor_enabled, email_verified, status, created_at, updated_at`,
-          [email || null, username.toLowerCase(), hash, salt, name, type, 'user', 'pending_verification', phone || null, codeHash, ttlFromNow(10), 0, new Date().toISOString(), smsCodeHash]
-        );
-
-        if (type === 'legal') {
-          const organizationResult = await client.query(
-            `INSERT INTO organizations (name, legal_name, email, phone, type)
-             VALUES ($1, $1, $2, $3, 'company')
-             RETURNING id`,
-            [name, email, phone || null]
-          );
-          const organizationId = organizationResult.rows[0].id;
-          const creatorId = result.rows[0].id;
-
-          await client.query(
-            'UPDATE users SET organization_id = $1, is_legal_representative = true WHERE id = $2',
-            [organizationId, creatorId]
-          );
-          await client.query(
-            `INSERT INTO legal_users (user_id, organization_id, role, is_primary)
-             VALUES ($1, $2, 'representative', true)`,
-            [creatorId, organizationId]
-          );
-        }
-
-        await client.query('COMMIT');
-      } catch (error) {
-        await client.query('ROLLBACK');
-        throw error;
-      } finally {
-        client.release();
-      }
-
-      const user: User = result.rows[0];
-
       const locale = body.locale === 'en' ? 'en' : body.locale === 'fa' ? 'fa' : phone ? (phone.startsWith('+98') ? 'fa' : 'en') : 'fa';
-
-      // Return the registration result without waiting for external email/SMS
-      // providers. The gateway has a 5 second timeout for auth-service, and a
-      // slow provider must not turn a successfully-created account into a 503.
-      res.json({
-        ok: true,
-        id: user.id,
-        username: user.username,
-        delivery: { email: !!email, phone: !!phone && phone.startsWith('+98') }
-      });
-
-      if (email) {
-        const welcomeText = i18nService.t('welcome_email_account_created', locale as any, { email, username });
-        void sendEmail(email, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید شما: <b>' + emailCode + '</b> (۱۰ دقیقه اعتبار)</p>' : '<p>Your verification code: <b>' + emailCode + '</b> (valid for 10 minutes)</p>')
-          .catch((error) => console.error('[register] Verification email failed:', error));
-        void sendEmail(email, locale === 'fa' ? 'به A1 خوش آمدید' : 'Welcome to A1 Platform', '<p>' + welcomeText.replace(/\n/g, '<br>') + '</p>')
-          .catch((error) => console.error('[register] Welcome email failed:', error));
+      const pending = await db.query(
+        'SELECT id, otp_last_sent_at FROM pending_registrations WHERE ($1::text IS NOT NULL AND LOWER(email) = LOWER($1)) OR ($2::text IS NOT NULL AND phone = $2) LIMIT 1',
+        [email, phone]
+      );
+      if (pending.rows.length) {
+        const lastSentAt = pending.rows[0].otp_last_sent_at ? new Date(pending.rows[0].otp_last_sent_at).getTime() : 0;
+        const resendWaitMs = 60_000 - (Date.now() - lastSentAt);
+        if (resendWaitMs > 0) {
+          res.status(429).json({ error: 'OTP_RESEND_TOO_SOON', message: 'Please wait before requesting another code', retryAfterSeconds: Math.ceil(resendWaitMs / 1000) });
+          return;
+        }
+        await db.query(
+          'UPDATE pending_registrations SET email = $1, phone = $2, username = $3, password_hash = $4, password_salt = $5, name = $6, type = $7, locale = $8, otp_code_hash = $9, sms_otp_code_hash = $10, otp_expires_at = $11, otp_attempts = 0, otp_last_sent_at = NOW(), sms_resend_count = 0, updated_at = NOW() WHERE id = $12',
+          [email, phone, username, hash, salt, name, type, locale, codeHash, smsCodeHash, ttlFromNow(10), pending.rows[0].id]
+        );
+      } else {
+        await db.query(
+          'INSERT INTO pending_registrations (email, phone, username, password_hash, password_salt, name, type, locale, otp_code_hash, sms_otp_code_hash, otp_expires_at, otp_last_sent_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())',
+          [email, phone, username, hash, salt, name, type, locale, codeHash, smsCodeHash, ttlFromNow(10)]
+        );
       }
-      if (phone && phone.startsWith('+98')) {
-        const welcomeText = i18nService.t('welcome_sms_account_created', (phone && (phone.startsWith('+98') || phone.startsWith('98'))) ? 'fa' : locale as any, { phone, username });
-        // Pattern providers expect the OTP variable value, not the full SMS body.
-        void sendSms(phone, smsCode || code)
+
+      res.json({ ok: true, username, delivery: { email: !!email, phone: !!phone && phone.startsWith('+98') } });
+
+      if (email && emailCode) {
+        void sendEmail(email, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان: <b>' + emailCode + '</b></p>' : '<p>Your Eyvan registration verification code: <b>' + emailCode + '</b></p>')
+          .catch((error) => console.error('[register] Verification email failed:', error));
+      }
+      if (phone && smsCode) {
+        const smsText = locale === 'fa' ? `کد تأیید ثبت‌نام شما در ایوان: ${smsCode}` : `Your Eyvan registration verification code: ${smsCode}`;
+        void sendSms(phone, smsText, { appendWebsiteUrl: false })
           .catch((error) => console.error('[register] Verification SMS failed:', error));
-        void sendSms(phone, welcomeText)
-          .catch((error) => console.error('[register] Welcome SMS failed:', error));
       }
     } catch (error) {
       next(error);
@@ -225,17 +193,22 @@ class AuthController {
     try {
       const { email, newEmail, password, locale: requestedLocale } = req.body || {};
       const db = getDatabase();
-      const result = await db.query(
+      let result = await db.query(
         "SELECT * FROM users WHERE LOWER(email) = LOWER($1) AND status = 'pending_verification' AND deleted_at IS NULL LIMIT 1",
         [String(email || '').trim()]
       );
+      let isPendingRegistration = false;
+      if (!result.rows[0]) {
+        result = await db.query('SELECT * FROM pending_registrations WHERE LOWER(email) = LOWER($1) LIMIT 1', [String(email || '').trim()]);
+        isPendingRegistration = result.rows.length > 0;
+      }
       const user = result.rows[0];
       if (!user || !this.verifyPassword(password, user)) {
         res.status(401).json({ error: 'INVALID_CREDENTIALS', message: 'Could not update the email for this registration' });
         return;
       }
       const duplicate = await db.query(
-        'SELECT id FROM users WHERE LOWER(email) = LOWER($1) AND deleted_at IS NULL AND id <> $2 LIMIT 1',
+        'SELECT id FROM users WHERE LOWER(email) = LOWER($1) AND deleted_at IS NULL AND id <> $2 UNION ALL SELECT id FROM pending_registrations WHERE LOWER(email) = LOWER($1) AND id <> $2 LIMIT 1',
         [String(newEmail).trim(), user.id]
       );
       if (duplicate.rows.length) {
@@ -245,13 +218,53 @@ class AuthController {
       const normalizedEmail = String(newEmail).trim().toLowerCase();
       const code = generateNumericCode(6);
       const codeHash = hashCode(code, normalizedEmail);
+      if (isPendingRegistration) {
+        await db.query(
+          'UPDATE pending_registrations SET email = $1, otp_code_hash = $2, otp_expires_at = $3, otp_attempts = 0, otp_last_sent_at = NOW(), updated_at = NOW() WHERE id = $4',
+          [normalizedEmail, codeHash, ttlFromNow(10), user.id]
+        );
+      } else {
+        await db.query(
+          'UPDATE users SET email = $1, email_verified = false, otp_code_hash = $2, sms_otp_code_hash = NULL, otp_expires_at = $3, otp_attempts = 0, otp_last_sent_at = NOW() WHERE id = $4',
+          [normalizedEmail, codeHash, ttlFromNow(10), user.id]
+        );
+      }
+      const locale = requestedLocale === 'en' ? 'en' : 'fa';
+      void sendEmail(normalizedEmail, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان: <b>' + code + '</b></p>' : '<p>Your Eyvan registration verification code: <b>' + code + '</b></p>')
+        .catch((error) => console.error('[register] Updated email verification failed:', error));
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async requestPendingEmail(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { phone: rawPhone, email: rawEmail, locale: requestedLocale } = req.body || {};
+      const phone = normalizePhone(String(rawPhone || ''));
+      const email = String(rawEmail || '').trim().toLowerCase();
+      const db = getDatabase();
+      const pendingResult = await db.query('SELECT * FROM pending_registrations WHERE phone = $1 LIMIT 1', [phone]);
+      const pending = pendingResult.rows[0];
+      if (!pending) {
+        res.status(404).json({ error: 'PENDING_REGISTRATION_NOT_FOUND', message: 'Registration request not found or expired' });
+        return;
+      }
+      const existing = await db.query(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER($1) AND deleted_at IS NULL UNION ALL SELECT id FROM pending_registrations WHERE LOWER(email) = LOWER($1) AND id <> $2 LIMIT 1',
+        [email, pending.id]
+      );
+      if (existing.rows.length) {
+        res.status(409).json({ error: 'USER_EXISTS', message: 'This email is already in use' });
+        return;
+      }
+      const code = generateNumericCode(6);
       await db.query(
-        'UPDATE users SET email = $1, email_verified = false, otp_code_hash = $2, sms_otp_code_hash = NULL, otp_expires_at = $3, otp_attempts = 0, otp_last_sent_at = NOW() WHERE id = $4',
-        [normalizedEmail, codeHash, ttlFromNow(10), user.id]
+        'UPDATE pending_registrations SET email = $1, otp_code_hash = $2, otp_expires_at = $3, otp_attempts = 0, otp_last_sent_at = NOW(), updated_at = NOW() WHERE id = $4',
+        [email, hashCode(code, email), ttlFromNow(10), pending.id]
       );
       const locale = requestedLocale === 'en' ? 'en' : 'fa';
-      void sendEmail(normalizedEmail, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید شما: <b>' + code + '</b> (۱۰ دقیقه اعتبار)</p>' : '<p>Your verification code: <b>' + code + '</b> (valid for 10 minutes)</p>')
-        .catch((error) => console.error('[register] Updated email verification failed:', error));
+      await sendEmail(email, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان: <b>' + code + '</b></p>' : '<p>Your Eyvan registration verification code: <b>' + code + '</b></p>');
       res.json({ ok: true });
     } catch (error) {
       next(error);
@@ -405,41 +418,69 @@ class AuthController {
       const db = getDatabase();
       const identifier = String(user || '').trim();
       const normalizedIdentifier = isPhoneLike(identifier) ? normalizePhone(identifier) || identifier : identifier;
-      const result = await db.query(
+      const existing = await db.query(
         'SELECT * FROM users WHERE (LOWER(email) = LOWER($1) OR phone = $1 OR LOWER(username) = LOWER($1)) AND deleted_at IS NULL LIMIT 1',
         [normalizedIdentifier]
       );
-      if (result.rows.length === 0) {
+      const pendingResult = existing.rows.length ? { rows: [] } : await db.query(
+        'SELECT * FROM pending_registrations WHERE (email IS NOT NULL AND LOWER(email) = LOWER($1)) OR phone = $1 OR LOWER(username) = LOWER($1) LIMIT 1',
+        [normalizedIdentifier]
+      );
+      const isPendingRegistration = pendingResult.rows.length > 0;
+      const userRecord = isPendingRegistration ? pendingResult.rows[0] : existing.rows[0];
+      if (!userRecord) {
         res.status(404).json({ error: 'USER_NOT_FOUND', message: 'User not found' });
         return;
       }
-      const userRecord = result.rows[0];
+      const isPhoneChannel = Boolean(userRecord.phone && normalizedIdentifier === userRecord.phone);
       const lastSentAt = userRecord.otp_last_sent_at ? new Date(userRecord.otp_last_sent_at).getTime() : 0;
       const resendWaitMs = 60_000 - (Date.now() - lastSentAt);
       if (resendWaitMs > 0) {
         res.status(429).json({ error: 'OTP_RESEND_TOO_SOON', message: 'Please wait before requesting another code', retryAfterSeconds: Math.ceil(resendWaitMs / 1000) });
         return;
       }
-      const emailCode = userRecord.email ? generateNumericCode(6) : null;
-      const smsCode = userRecord.phone?.startsWith('+98') ? generateNumericCode(6) : null;
-      const code = emailCode || smsCode || generateNumericCode(6);
-      const codeHash = hashCode(emailCode || code, userRecord.email || userRecord.phone || userRecord.id);
-      const smsCodeHash = smsCode && userRecord.phone ? hashCode(smsCode, userRecord.phone) : null;
-      const expiresAt = ttlFromNow(10);
-      await db.query(
-        'UPDATE users SET otp_code_hash = $1, sms_otp_code_hash = $2, otp_expires_at = $3, otp_attempts = 0, otp_last_sent_at = NOW() WHERE id = $4',
-        [codeHash, smsCodeHash, expiresAt, userRecord.id]
-      );
-      if (userRecord.email) {
-        const locale = req.body?.locale === 'en' ? 'en' : (userRecord.phone ? (userRecord.phone.startsWith('+98') ? 'fa' : 'en') : 'fa');
-        await sendEmail(userRecord.email, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید شما: <b>' + emailCode + '</b> (۱۰ دقیقه اعتبار)</p>' : '<p>Your verification code: <b>' + emailCode + '</b> (valid for 10 minutes)</p>');
+      if (isPhoneChannel && !userRecord.phone?.startsWith('+98')) {
+        res.status(400).json({ error: 'SMS_NOT_AVAILABLE', message: 'SMS verification is only available for Iranian numbers' });
+        return;
       }
-      if (userRecord.phone && userRecord.phone.startsWith('+98')) {
-        await sendSms(userRecord.phone, 'کد شما: ' + (smsCode || code) + ' (معتبر ۱۰ دقیقه)');
+      if (!isPhoneChannel && !userRecord.email) {
+        res.status(400).json({ error: 'EMAIL_NOT_AVAILABLE', message: 'No email address is available for verification' });
+        return;
+      }
+      const code = generateNumericCode(6);
+      const codeSalt = isPhoneChannel ? userRecord.phone : userRecord.email;
+      const codeHash = hashCode(code, codeSalt);
+      const smsCodeHash = isPhoneChannel ? codeHash : (userRecord.sms_otp_code_hash || null);
+      const expiresAt = ttlFromNow(10);
+      if (isPendingRegistration) {
+        await db.query(
+          'UPDATE pending_registrations SET otp_code_hash = $1, sms_otp_code_hash = $2, otp_expires_at = $3, otp_attempts = 0, otp_last_sent_at = NOW(), sms_resend_count = sms_resend_count + CASE WHEN $4 THEN 1 ELSE 0 END, updated_at = NOW() WHERE id = $5',
+          [codeHash, smsCodeHash, expiresAt, isPhoneChannel, userRecord.id]
+        );
+      } else {
+        await db.query(
+          'UPDATE users SET otp_code_hash = $1, sms_otp_code_hash = $2, otp_expires_at = $3, otp_attempts = 0, otp_last_sent_at = NOW() WHERE id = $4',
+          [codeHash, isPhoneChannel ? codeHash : null, expiresAt, userRecord.id]
+        );
+      }
+      const locale = req.body?.locale === 'en' ? 'en' : 'fa';
+      let smsDeliveryFailed = false;
+      if (isPhoneChannel) {
+        const smsText = locale === 'fa' ? `کد تأیید ثبت‌نام شما در ایوان: ${code}` : `Your Eyvan registration verification code: ${code}`;
+        try {
+          await sendSms(userRecord.phone, smsText, { appendWebsiteUrl: false });
+        } catch (error) {
+          smsDeliveryFailed = true;
+          console.error('[otp] SMS resend failed:', error);
+        }
+      } else {
+        await sendEmail(userRecord.email, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان: <b>' + code + '</b></p>' : '<p>Your Eyvan registration verification code: <b>' + code + '</b></p>');
       }
       res.json({
         ok: true,
-        delivery: { email: !!userRecord.email, phone: !!userRecord.phone && userRecord.phone.startsWith('+98') }
+        delivery: { email: !isPhoneChannel, phone: isPhoneChannel && !smsDeliveryFailed },
+        requestEmailFallback: isPendingRegistration && isPhoneChannel && !userRecord.email && userRecord.sms_resend_count + 1 >= 2,
+        smsDeliveryFailed
       });
     } catch (error) {
       next(error);
@@ -456,11 +497,16 @@ class AuthController {
         'SELECT * FROM users WHERE (LOWER(email) = LOWER($1) OR phone = $1 OR LOWER(username) = LOWER($1)) AND deleted_at IS NULL LIMIT 1',
         [normalizedIdentifier]
       );
-      if (result.rows.length === 0) {
+      const pendingResult = result.rows.length ? { rows: [] } : await db.query(
+        'SELECT * FROM pending_registrations WHERE (email IS NOT NULL AND LOWER(email) = LOWER($1)) OR phone = $1 OR LOWER(username) = LOWER($1) LIMIT 1',
+        [normalizedIdentifier]
+      );
+      const isPendingRegistration = pendingResult.rows.length > 0;
+      if (result.rows.length === 0 && !isPendingRegistration) {
         res.status(400).json({ error: 'USER_NOT_FOUND', message: 'User not found' });
         return;
       }
-      const userRecord = result.rows[0];
+      const userRecord = isPendingRegistration ? pendingResult.rows[0] : result.rows[0];
       if (!userRecord.otp_code_hash || !userRecord.otp_expires_at) {
         res.status(400).json({ error: 'OTP_NOT_REQUESTED', message: 'OTP not requested' });
         return;
@@ -480,26 +526,73 @@ class AuthController {
       const match = expectedOtpHash === hashCode(String(code || ''), otpSalt);
       const newAttempts = (userRecord.otp_attempts || 0) + 1;
       if (!match) {
-        await db.query('UPDATE users SET otp_attempts = $1 WHERE id = $2', [newAttempts, userRecord.id]);
+        await db.query(
+          isPendingRegistration
+            ? 'UPDATE pending_registrations SET otp_attempts = $1, updated_at = NOW() WHERE id = $2'
+            : 'UPDATE users SET otp_attempts = $1 WHERE id = $2',
+          [newAttempts, userRecord.id]
+        );
         res.status(401).json({ error: 'INVALID_CODE', message: 'Invalid code', attempts: newAttempts });
         return;
       }
-      await db.query(
-        `UPDATE users SET otp_code_hash = NULL, sms_otp_code_hash = NULL, otp_expires_at = NULL, otp_attempts = 0, email_verified = CASE WHEN $2 THEN email_verified ELSE true END, phone_verified = CASE WHEN $2 THEN true ELSE phone_verified END, status = 'active' WHERE id = $1`,
-        [userRecord.id, verifiedViaPhone]
-      );
+      let verifiedUser = userRecord;
+      if (isPendingRegistration) {
+        const client = await db.connect();
+        try {
+          await client.query('BEGIN');
+          const created = await client.query(
+            `INSERT INTO users (email, username, password_hash, password_salt, name, type, role, status, phone, email_verified, phone_verified)
+             VALUES ($1, $2, $3, $4, $5, $6, 'user', 'active', $7, $8, $9)
+             RETURNING id, email, username, name, role, type, phone`,
+            [userRecord.email, userRecord.username, userRecord.password_hash, userRecord.password_salt, userRecord.name, userRecord.type, userRecord.phone, !verifiedViaPhone, verifiedViaPhone]
+          );
+          verifiedUser = created.rows[0];
+          if (userRecord.type === 'legal') {
+            const organizationResult = await client.query(
+              `INSERT INTO organizations (name, legal_name, email, phone, type) VALUES ($1, $1, $2, $3, 'company') RETURNING id`,
+              [userRecord.name, userRecord.email, userRecord.phone]
+            );
+            const organizationId = organizationResult.rows[0].id;
+            await client.query('UPDATE users SET organization_id = $1, is_legal_representative = true WHERE id = $2', [organizationId, verifiedUser.id]);
+            await client.query("INSERT INTO legal_users (user_id, organization_id, role, is_primary) VALUES ($1, $2, 'representative', true)", [verifiedUser.id, organizationId]);
+          }
+          await client.query('DELETE FROM pending_registrations WHERE id = $1', [userRecord.id]);
+          await client.query('COMMIT');
+        } catch (error) {
+          await client.query('ROLLBACK');
+          throw error;
+        } finally {
+          client.release();
+        }
+      } else {
+        await db.query(
+          `UPDATE users SET otp_code_hash = NULL, sms_otp_code_hash = NULL, otp_expires_at = NULL, otp_attempts = 0, email_verified = CASE WHEN $2 THEN email_verified ELSE true END, phone_verified = CASE WHEN $2 THEN true ELSE phone_verified END, status = 'active' WHERE id = $1`,
+          [userRecord.id, verifiedViaPhone]
+        );
+      }
+      const locale = userRecord.locale === 'en' ? 'en' : userRecord.locale === 'fa' ? 'fa' : getRequestLocale(req);
       res.json({
         ok: true,
         user: {
-          id: userRecord.id,
-          email: userRecord.email,
-          username: userRecord.username,
-          name: userRecord.name,
-          phone: userRecord.phone,
-          role: userRecord.role,
-          type: userRecord.type
+          id: verifiedUser.id,
+          email: verifiedUser.email,
+          username: verifiedUser.username,
+          name: verifiedUser.name,
+          phone: verifiedUser.phone,
+          role: verifiedUser.role,
+          type: verifiedUser.type
         }
       });
+      if (verifiedUser.email) {
+        const welcomeText = i18nService.t('welcome_email_account_created', locale as any, { email: verifiedUser.email, username: verifiedUser.username });
+        void sendEmail(verifiedUser.email, locale === 'fa' ? 'به ایوان خوش آمدید' : 'Welcome to Eyvan', '<p>' + welcomeText.replace(/\n/g, '<br>') + '</p>')
+          .catch((error) => console.error('[otp] Welcome email failed:', error));
+      }
+      if (verifiedUser.phone) {
+        const welcomeText = i18nService.t('welcome_sms_account_created', locale as any, { phone: verifiedUser.phone, username: verifiedUser.username });
+        void sendSms(verifiedUser.phone, welcomeText)
+          .catch((error) => console.error('[otp] Welcome SMS failed:', error));
+      }
     } catch (error) {
       next(error);
     }

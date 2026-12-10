@@ -6,6 +6,11 @@
   "auth_verify_by_email": "ایمیل",
   "auth_verify_by_sms": "پیامک",
   "auth_otp_sms_sent_to": "کد تأیید به شماره {{phone}} پیامک شده است.",
+  "auth_otp_email_fallback_prompt": "کد پیامکی دریافت نشد؟ ایمیل خود را وارد کنید تا کد تأیید را از طریق ایمیل بفرستیم.",
+  "auth_otp_email_fallback_label": "ایمیل",
+  "auth_otp_email_fallback_send": "ارسال کد به ایمیل",
+  "auth_otp_email_fallback_sent": "کد تأیید ثبت‌نام به ایمیل شما ارسال شد.",
+  "auth_otp_sms_delivery_failed": "ارسال پیامک ناموفق بود. می‌توانید دوباره تلاش کنید یا ایمیل خود را برای دریافت کد وارد کنید.",
   "auth_otp_resent": "کد تأیید تازه ارسال شد.",
 
   "auth_continue_verification": "ادامهٔ تأیید",

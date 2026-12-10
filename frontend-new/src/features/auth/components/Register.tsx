@@ -618,6 +618,7 @@ const [registeredPhone, setRegisteredPhone] = useState<string>('');
         onVerified={() => navigate('/login')}
         phone={registeredPhone || undefined}
         onResend={(method) => authService.requestOTP({ email: method === 'email' ? registeredEmail || undefined : undefined, phone: method === 'phone' ? registeredPhone || undefined : undefined, locale: String(i18n.language || 'fa').toLowerCase().startsWith('fa') ? 'fa' : 'en' })}
+        onRequestEmail={registeredPhone ? (email) => authService.requestPendingEmail({ phone: registeredPhone, email, locale: String(i18n.language || 'fa').toLowerCase().startsWith('fa') ? 'fa' : 'en' }).then(() => setRegisteredEmail(email)) : undefined}
         onChangeEmail={registeredEmail ? (newEmail) => authService.changePendingEmail({ email: registeredEmail, newEmail, password: watchedPassword || '', locale: String(i18n.language || 'fa').toLowerCase().startsWith('fa') ? 'fa' : 'en' }).then(() => setRegisteredEmail(newEmail)) : undefined}
       />
     </Container>

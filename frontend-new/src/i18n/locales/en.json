@@ -6,6 +6,11 @@
   "auth_verify_by_email": "Email",
   "auth_verify_by_sms": "SMS",
   "auth_otp_sms_sent_to": "A verification code was sent by SMS to {{phone}}.",
+  "auth_otp_email_fallback_prompt": "Didn't receive the SMS? Enter your email and we'll send the verification code there.",
+  "auth_otp_email_fallback_label": "Email address",
+  "auth_otp_email_fallback_send": "Send code by email",
+  "auth_otp_email_fallback_sent": "The registration verification code was sent to your email.",
+  "auth_otp_sms_delivery_failed": "The SMS could not be sent. Try again or enter your email to receive the code.",
   "auth_otp_resent": "A new verification code was sent.",
 
   "auth_continue_verification": "Continue verification",

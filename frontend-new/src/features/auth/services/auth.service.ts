@@ -308,6 +308,10 @@ class AuthService {
     return response.data;
   }
 
+  async requestPendingEmail(data: { phone: string; email: string; locale?: 'fa' | 'en' }): Promise<void> {
+    await apiClient.post('/auth/register/pending-email', data);
+  }
+
   async changePendingEmail(data: { email: string; newEmail: string; password: string; locale: 'fa' | 'en' }): Promise<void> {
     try {
       await apiClient.post('/auth/register/change-email', data);

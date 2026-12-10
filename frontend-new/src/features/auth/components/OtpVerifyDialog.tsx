@@ -11,11 +11,12 @@ interface OtpVerifyDialogProps {
   email?: string;
   phone?: string;
   onVerified?: () => void;
-  onResend?: (method: 'email' | 'phone') => Promise<void>;
+  onResend?: (method: 'email' | 'phone') => Promise<any>;
   onChangeEmail?: (email: string) => Promise<void>;
+  onRequestEmail?: (email: string) => Promise<void>;
 }
 
-const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email, phone, onVerified, onResend, onChangeEmail }) => {
+const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email, phone, onVerified, onResend, onChangeEmail, onRequestEmail }) => {
   const { t } = useTranslation();
   const { direction } = useRTL();
   const [code, setCode] = useState('');
@@ -25,6 +26,9 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email,
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [editingEmail, setEditingEmail] = useState(false);
+  const [emailFallbackRequired, setEmailFallbackRequired] = useState(false);
+  const [fallbackEmail, setFallbackEmail] = useState('');
+  const [requestEmailLoading, setRequestEmailLoading] = useState(false);
   const [newEmail, setNewEmail] = useState(email || '');
   const [verificationMethod, setVerificationMethod] = useState<'email' | 'phone'>(email ? 'email' : 'phone');
   useEffect(() => {
@@ -34,6 +38,8 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email,
     setNewEmail(email || '');
     setVerificationMethod(email ? 'email' : 'phone');
     setEditingEmail(false);
+    setEmailFallbackRequired(false);
+    setFallbackEmail('');
     setError('');
     setSuccess('');
     const timer = setInterval(() => setResendCountdown((seconds) => Math.max(0, seconds - 1)), 1000);
@@ -65,13 +71,38 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email,
     setError('');
     setSuccess('');
     try {
-      await onResend(verificationMethod);
+      const result = await onResend(verificationMethod);
+      if (result?.requestEmailFallback) setEmailFallbackRequired(true);
       setResendCountdown(60);
-      setSuccess(t('auth_otp_resent'));
+      if (result?.smsDeliveryFailed) setError(t('auth_otp_sms_delivery_failed'));
+      else setSuccess(t('auth_otp_resent'));
     } catch (err: any) {
-      setError(t('auth_otp_resend_failed'));
+      const retryAfter = Number(err?.response?.data?.retryAfterSeconds);
+      if (retryAfter > 0) setResendCountdown(retryAfter);
+      setError(err?.response?.data?.message || err?.message || t('auth_otp_resend_failed'));
     } finally {
       setResendLoading(false);
+    }
+  };
+
+  const handleRequestEmail = async () => {
+    const normalizedEmail = fallbackEmail.trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+      setError(t('auth_email_invalid'));
+      return;
+    }
+    if (!onRequestEmail) return;
+    setRequestEmailLoading(true);
+    setError('');
+    try {
+      await onRequestEmail(normalizedEmail);
+      setEmailFallbackRequired(false);
+      setCode('');
+      setSuccess(t('auth_otp_email_fallback_sent'));
+    } catch (err: any) {
+      setError(err?.response?.data?.message || err?.message || t('auth_email_change_failed'));
+    } finally {
+      setRequestEmailLoading(false);
     }
   };
 
@@ -126,6 +157,13 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email,
         </TextField>}
         {verificationMethod === 'email' && email && <Typography variant="body2" sx={{ mb: 2, textAlign: 'center' }}>{t('auth_otp_email_sent_to', { email })}</Typography>}
         {verificationMethod === 'phone' && phone && <Typography variant="body2" sx={{ mb: 2, textAlign: 'center' }}>{t('auth_otp_sms_sent_to', { phone })}</Typography>}
+        {emailFallbackRequired && !email && <Box sx={{ mb: 2 }}>
+          <Typography variant="body2" sx={{ mb: 1 }}>{t('auth_otp_email_fallback_prompt')}</Typography>
+          <TextField fullWidth type="email" label={t('auth_otp_email_fallback_label')} value={fallbackEmail} onChange={(e) => setFallbackEmail(e.target.value)} sx={{ mb: 1 }} />
+          <Button fullWidth variant="outlined" onClick={() => void handleRequestEmail()} disabled={requestEmailLoading || !fallbackEmail.trim()}>
+            {requestEmailLoading ? <CircularProgress size={20} /> : t('auth_otp_email_fallback_send')}
+          </Button>
+        </Box>}
         {editingEmail && <TextField fullWidth type="email" label={t('auth_email_address')} value={newEmail} onChange={(e) => setNewEmail(e.target.value)} sx={{ mb: 2 }} />}
         <TextField
           fullWidth

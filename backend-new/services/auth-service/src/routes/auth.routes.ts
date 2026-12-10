@@ -5,6 +5,7 @@ import { validate } from '@shared/middleware/validation.middleware';
 import {
   registerSchema,
   changePendingEmailSchema,
+  requestPendingEmailSchema,
   loginSchema,
   refreshTokenSchema,
   mfaVerifySchema,
@@ -20,6 +21,7 @@ router.use('/', captchaRoutes);
 // Public routes
 router.post('/register', validate(registerSchema), requireCaptcha(), authController.register.bind(authController));
 router.post('/register/change-email', validate(changePendingEmailSchema), authController.changePendingEmail.bind(authController));
+router.post('/register/pending-email', validate(requestPendingEmailSchema), authController.requestPendingEmail.bind(authController));
 router.post('/login', validate(loginSchema), requireCaptcha(), authController.login.bind(authController));
 router.post('/refresh', validate(refreshTokenSchema), authController.refreshToken.bind(authController));
 router.post('/forgot-password', validate(forgotPasswordSchema), requireCaptcha(), authController.forgotPassword.bind(authController));
