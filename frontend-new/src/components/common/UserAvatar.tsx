@@ -1,46 +1,8 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { Avatar } from '@mui/material';
 import { getAPIBaseURL } from '../../utils/api';
-
-export function displayName(u: any): string {
-  if (!u) return 'User';
-
-  const nm = (u?.name || '').trim();
-  if (nm && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(nm)) {
-    return nm;
-  }
-
-  const un = (u?.username || '').trim();
-  if (un && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(un)) {
-    return un;
-  }
-
-  const em = (u?.email || '').trim();
-  if (em && em.includes('@')) {
-    const local = em.split('@')[0] || '';
-    const human = local
-      .replace(/[._-]+/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .split(' ')
-      .filter(Boolean)
-      .map((p: string) => p.charAt(0).toUpperCase() + p.slice(1))
-      .join(' ');
-    if (human) {
-      return human;
-    }
-  }
-
-  if (!nm && !un) {
-    return 'User';
-  }
-
-  if (u?.id) {
-    return `User ${u.id.slice(0, 8)}`;
-  }
-
-  return 'User';
-}
+import { getUserDisplayName } from '../../utils/userDisplayName';
+export const displayName = getUserDisplayName;
 
 interface UserAvatarProps {
   user?: any;
@@ -56,13 +18,7 @@ const UserAvatar: React.FC<UserAvatarProps> = ({ user, size = 36, sx, isGuest, .
   const [useMainAvatar, setUseMainAvatar] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
-  const basis = (() => {
-    const nm = (user?.name || '').trim();
-    if (nm && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(nm)) return nm;
-    const un = (user?.username || '').trim();
-    if (un && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(un)) return un;
-    return '';
-  })();
+  const basis = getUserDisplayName(user);
   const initials = (() => {
     if (isGuest) return 'G';
     const n = (basis || '').trim();

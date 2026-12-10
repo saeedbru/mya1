@@ -156,26 +156,13 @@ const ResourceDetails: React.FC = () => {
           ((userId && memberId === userId.toLowerCase()) || (userEmail && memberEmail === userEmail));
       });
       if (isProvider) return true;
+      const aclEditors = Array.isArray(resource?.acl?.edit) ? resource.acl.edit : [];
+      if (aclEditors.some((entry: string) => String(entry) === userId || String(entry).toLowerCase() === userEmail)) return true;
       return false;
     } catch {
       return false;
     }
   })();
-
-  const canViewMember = (member: any): boolean => {
-    try {
-      const currentUser = user || getStoredUser();
-      if (!currentUser) return false;
-      const role = String(currentUser?.role || '').toLowerCase();
-      if (role === 'admin' || role === 'superadmin') return true;
-      if (canManageResourceUsers) return true;
-      const memberUserId = String(member?.userId || member?.user_id || member?.id || '');
-      if (memberUserId && memberUserId === currentUserId) return true;
-      return false;
-    } catch {
-      return false;
-    }
-  };
 
   const getProviderId = (listing: Resource): string | undefined => {
     const providerUser = (listing.users || []).find((u: any) => String(u?.role || '').toLowerCase() === 'provider');
@@ -2300,13 +2287,7 @@ useEffect(() => {
                     {Array.isArray(team) && team.length > 0 ? (
                       isMobile ? (
                         <Stack spacing={1.5}>
-                           {team.filter((member: ResourceUser) => {
-  if (String(member.role || '').toLowerCase() === 'creator') return false;
-  const masking = String(member.assignment?.masking || 'private').toLowerCase();
-  if (masking === 'rejected') return false;
-  if (masking === 'private' && !canViewMember(member)) return false;
-  return true;
-}).map((member: ResourceUser, idx: number) => {
+                           {team.filter((member: ResourceUser) => String(member.role || '').toLowerCase() !== 'creator').map((member: ResourceUser, idx: number) => {
                              const masking = String(member.assignment?.masking || 'private').toLowerCase() as 'public' | 'private' | 'rejected';
                             const MaskingIcon = maskingIconMap[masking] || LockIcon;
                             const maskingColor = maskingColorMap[masking] || 'default';
@@ -2485,13 +2466,7 @@ useEffect(() => {
                               </TableRow>
                             </TableHead>
                             <TableBody>
-                               {team.filter((member: ResourceUser) => {
-  if (String(member.role || '').toLowerCase() === 'creator') return false;
-  const masking = String(member.assignment?.masking || 'private').toLowerCase();
-  if (masking === 'rejected') return false;
-  if (masking === 'private' && !canViewMember(member)) return false;
-  return true;
-}).map((member: ResourceUser, idx: number) => {
+                               {team.filter((member: ResourceUser) => String(member.role || '').toLowerCase() !== 'creator').map((member: ResourceUser, idx: number) => {
                                  const masking = String(member.assignment?.masking || 'private').toLowerCase() as 'public' | 'private' | 'rejected';
                                 const MaskingIcon = maskingIconMap[masking] || LockIcon;
                                 const maskingColor = maskingColorMap[masking] || 'default';
@@ -3062,12 +3037,7 @@ useEffect(() => {
                     onVisibilityChanged={handleVisibilityChange}
                     status={resource.status}
                     onStatusChanged={handleStatusChange}
-                    assignments={team.filter((u) => {
-                      const masking = String(u.assignment?.masking || 'private').toLowerCase();
-                      if (masking === 'rejected') return false;
-                      if (masking === 'private' && !canViewMember(u)) return false;
-                      return true;
-                    }).map((u) => ({
+                    assignments={team.map((u) => ({
                       id: `${resource.id}-${u.userId}`,
                       userId: u.userId,
                       targetUserId: u.userId,

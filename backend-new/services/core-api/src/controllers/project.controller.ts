@@ -78,20 +78,14 @@ class ProjectController {
         const maskedTeam = project.team
           .filter((member: any) => {
             if (!member || typeof member !== 'object') return true;
-            const masking = String(member.assignment?.masking || 'private').toLowerCase();
-            const canView = permissionService.canViewRole(member.assignment, viewer, project);
+            const canView = permissionService.canViewRole({
+              ...(member.assignment || {}),
+              targetUserId: member.assignment?.targetUserId || member.userId || member.user?.id,
+              masking: member.assignment?.masking || 'private',
+            }, viewer, project);
 
-            // Rejected: always hide the row
-            if (masking === 'rejected') {
-              return false;
-            }
-
-            // Private: hide from users without view access
-            if (masking === 'private' && !canView) {
-              return false;
-            }
-
-            return true;
+            // Return only rows this viewer is allowed to see for every masking state.
+            return canView;
           })
           .map((member: any) => {
             if (!member || typeof member !== 'object') return member;
@@ -398,6 +392,11 @@ class ProjectController {
   async deleteTeamMember(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id, memberId } = req.params;
+      const existingProject = await this.projectService.getById(id);
+      if (!existingProject) { res.status(404).json({ error: 'PROJECT_NOT_FOUND', message: 'Project not found' }); return; }
+      if (!permissionService.canEditProject(permissionService.getUserFromRequest(req), existingProject)) {
+        res.status(403).json({ error: 'FORBIDDEN', message: 'Only the primary role or a user with edit access can remove team members' }); return;
+      }
       const project = await this.projectService.deleteTeamMember(id, memberId);
 
       if (!project) {

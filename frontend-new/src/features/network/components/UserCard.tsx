@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { NetworkUser } from '../types/network.types';
 import { normalizeAvatarUrl } from '@/utils/api';
+import { displayName as getUserDisplayName } from '../../../components/common/UserAvatar';
 
 interface UserCardProps {
   user: NetworkUser;
@@ -48,7 +49,7 @@ const UserCard: React.FC<UserCardProps> = ({ user, onFollow, onUnfollow, onMessa
               sx={{ cursor: 'pointer' }}
               onClick={() => navigate(`/users/${user.id}`)}
             >
-              {user.name || user.username}
+              {getUserDisplayName(user)}
             </Typography>
           </Box>
         </Box>

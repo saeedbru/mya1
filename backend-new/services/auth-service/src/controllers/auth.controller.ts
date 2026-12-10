@@ -163,27 +163,17 @@ class AuthController {
           return;
         }
         await db.query(
-          'UPDATE pending_registrations SET email = $1, phone = $2, username = $3, password_hash = $4, password_salt = $5, name = $6, type = $7, locale = $8, otp_code_hash = $9, sms_otp_code_hash = $10, otp_expires_at = $11, otp_attempts = 0, otp_last_sent_at = NOW(), sms_resend_count = 0, updated_at = NOW() WHERE id = $12',
+          'UPDATE pending_registrations SET email = $1, phone = $2, username = $3, password_hash = $4, password_salt = $5, name = $6, type = $7, locale = $8, otp_code_hash = $9, sms_otp_code_hash = $10, otp_expires_at = $11, otp_attempts = 0, otp_last_sent_at = NULL, sms_resend_count = 0, updated_at = NOW() WHERE id = $12',
           [email, phone, username, hash, salt, name, type, locale, codeHash, smsCodeHash, ttlFromNow(10), pending.rows[0].id]
         );
       } else {
         await db.query(
-          'INSERT INTO pending_registrations (email, phone, username, password_hash, password_salt, name, type, locale, otp_code_hash, sms_otp_code_hash, otp_expires_at, otp_last_sent_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())',
+          'INSERT INTO pending_registrations (email, phone, username, password_hash, password_salt, name, type, locale, otp_code_hash, sms_otp_code_hash, otp_expires_at, otp_last_sent_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULL)',
           [email, phone, username, hash, salt, name, type, locale, codeHash, smsCodeHash, ttlFromNow(10)]
         );
       }
 
       res.json({ ok: true, username, delivery: { email: !!email, phone: !!phone && phone.startsWith('+98') } });
-
-      if (email && emailCode) {
-        void sendEmail(email, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان: <b>' + emailCode + '</b></p>' : '<p>Your Eyvan registration verification code: <b>' + emailCode + '</b></p>')
-          .catch((error) => console.error('[register] Verification email failed:', error));
-      }
-      if (phone && smsCode) {
-        const smsText = locale === 'fa' ? `کد تأیید ثبت‌نام شما در ایوان: ${smsCode}` : `Your Eyvan registration verification code: ${smsCode}`;
-        void sendSms(phone, smsText, { appendWebsiteUrl: false })
-          .catch((error) => console.error('[register] Verification SMS failed:', error));
-      }
     } catch (error) {
       next(error);
     }
@@ -414,7 +404,7 @@ class AuthController {
 
   async otpRequest(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { user } = req.body || {};
+      const { user, initial } = req.body || {};
       const db = getDatabase();
       const identifier = String(user || '').trim();
       const normalizedIdentifier = isPhoneLike(identifier) ? normalizePhone(identifier) || identifier : identifier;
@@ -434,53 +424,66 @@ class AuthController {
       }
       const isPhoneChannel = Boolean(userRecord.phone && normalizedIdentifier === userRecord.phone);
       const lastSentAt = userRecord.otp_last_sent_at ? new Date(userRecord.otp_last_sent_at).getTime() : 0;
-      const resendWaitMs = 60_000 - (Date.now() - lastSentAt);
+      const resendWaitMs = lastSentAt ? 60_000 - (Date.now() - lastSentAt) : 0;
       if (resendWaitMs > 0) {
         res.status(429).json({ error: 'OTP_RESEND_TOO_SOON', message: 'Please wait before requesting another code', retryAfterSeconds: Math.ceil(resendWaitMs / 1000) });
         return;
       }
-      if (isPhoneChannel && !userRecord.phone?.startsWith('+98')) {
+      const sendBoth = Boolean(isPendingRegistration && initial && userRecord.email && userRecord.phone?.startsWith('+98'));
+      const sendPhone = isPhoneChannel || sendBoth;
+      const sendEmailCode = !isPhoneChannel || sendBoth;
+      if (sendPhone && !userRecord.phone?.startsWith('+98')) {
         res.status(400).json({ error: 'SMS_NOT_AVAILABLE', message: 'SMS verification is only available for Iranian numbers' });
         return;
       }
-      if (!isPhoneChannel && !userRecord.email) {
+      if (sendEmailCode && !userRecord.email) {
         res.status(400).json({ error: 'EMAIL_NOT_AVAILABLE', message: 'No email address is available for verification' });
         return;
       }
-      const code = generateNumericCode(6);
-      const codeSalt = isPhoneChannel ? userRecord.phone : userRecord.email;
-      const codeHash = hashCode(code, codeSalt);
-      const smsCodeHash = isPhoneChannel ? codeHash : (userRecord.sms_otp_code_hash || null);
+      const emailCode = sendEmailCode ? generateNumericCode(6) : null;
+      const smsCode = sendPhone ? generateNumericCode(6) : null;
+      const primaryCode = emailCode || smsCode || generateNumericCode(6);
+      const primarySalt = emailCode ? userRecord.email : userRecord.phone || userRecord.email || userRecord.id;
+      const codeHash = hashCode(primaryCode, primarySalt);
+      const smsCodeHash = smsCode && userRecord.phone ? hashCode(smsCode, userRecord.phone) : null;
       const expiresAt = ttlFromNow(10);
       if (isPendingRegistration) {
         await db.query(
-          'UPDATE pending_registrations SET otp_code_hash = $1, sms_otp_code_hash = $2, otp_expires_at = $3, otp_attempts = 0, otp_last_sent_at = NOW(), sms_resend_count = sms_resend_count + CASE WHEN $4 THEN 1 ELSE 0 END, updated_at = NOW() WHERE id = $5',
-          [codeHash, smsCodeHash, expiresAt, isPhoneChannel, userRecord.id]
+          'UPDATE pending_registrations SET otp_code_hash = $1, sms_otp_code_hash = $2, otp_expires_at = $3, otp_attempts = 0, otp_last_sent_at = NOW(), sms_resend_count = sms_resend_count + CASE WHEN $4 AND NOT $5 THEN 1 ELSE 0 END, updated_at = NOW() WHERE id = $6',
+          [codeHash, smsCodeHash, expiresAt, isPhoneChannel, Boolean(initial), userRecord.id]
         );
       } else {
         await db.query(
           'UPDATE users SET otp_code_hash = $1, sms_otp_code_hash = $2, otp_expires_at = $3, otp_attempts = 0, otp_last_sent_at = NOW() WHERE id = $4',
-          [codeHash, isPhoneChannel ? codeHash : null, expiresAt, userRecord.id]
+          [codeHash, smsCodeHash, expiresAt, userRecord.id]
         );
       }
       const locale = req.body?.locale === 'en' ? 'en' : 'fa';
       let smsDeliveryFailed = false;
-      if (isPhoneChannel) {
-        const smsText = locale === 'fa' ? `کد تأیید ثبت‌نام شما در ایوان: ${code}` : `Your Eyvan registration verification code: ${code}`;
+      let emailDeliveryFailed = false;
+      if (sendEmailCode && emailCode) {
+        try {
+          await sendEmail(userRecord.email, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان: <b>' + emailCode + '</b></p>' : '<p>Your Eyvan registration verification code: <b>' + emailCode + '</b></p>');
+        } catch (error) {
+          emailDeliveryFailed = true;
+          console.error('[otp] Verification email delivery failed:', error);
+        }
+      }
+      if (sendPhone && smsCode) {
+        const smsText = locale === 'fa' ? `کد تأیید ثبت‌نام شما در ایوان: ${smsCode}` : `Your Eyvan registration verification code: ${smsCode}`;
         try {
           await sendSms(userRecord.phone, smsText, { appendWebsiteUrl: false });
         } catch (error) {
           smsDeliveryFailed = true;
           console.error('[otp] SMS resend failed:', error);
         }
-      } else {
-        await sendEmail(userRecord.email, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان: <b>' + code + '</b></p>' : '<p>Your Eyvan registration verification code: <b>' + code + '</b></p>');
       }
       res.json({
         ok: true,
-        delivery: { email: !isPhoneChannel, phone: isPhoneChannel && !smsDeliveryFailed },
-        requestEmailFallback: isPendingRegistration && isPhoneChannel && !userRecord.email && userRecord.sms_resend_count + 1 >= 2,
-        smsDeliveryFailed
+        delivery: { email: sendEmailCode && !emailDeliveryFailed, phone: sendPhone && !smsDeliveryFailed },
+        requestEmailFallback: isPendingRegistration && isPhoneChannel && !userRecord.email && userRecord.sms_resend_count + (initial ? 0 : 1) >= 2,
+        smsDeliveryFailed,
+        emailDeliveryFailed
       });
     } catch (error) {
       next(error);

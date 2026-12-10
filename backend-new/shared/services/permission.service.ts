@@ -140,7 +140,7 @@ class PermissionService {
       return this.isProjectOwner(user, entity);
     }
 
-    if (Array.isArray(entity?.assignments)) {
+    if (Array.isArray(entity?.assignments) || Array.isArray(entity?.users)) {
       if (this.isActivityCoordinator(user, entity)) return true;
       if (this.isResourceProvider(user, entity)) return true;
     }
@@ -192,15 +192,19 @@ class PermissionService {
     }
 
     // Check if user is in assignments
-    if (Array.isArray(resource?.assignments)) {
+    {
       const userId = user?.userId || user?.id || null;
-      
-      const hasAssignment = resource.assignments.some((assignment: any) => {
+      const resourceAssignments = [
+        ...(Array.isArray(resource?.assignments) ? resource.assignments : []),
+        ...(Array.isArray(resource?.users) ? resource.users : []),
+      ];
+      const hasAssignment = resourceAssignments.some((assignment: any) => {
         const targetUserIdMatch = String(assignment.targetUserId) === String(userId);
-        const masking = String(assignment.masking || '').toLowerCase();
+        const memberIdMatch = String(assignment.userId || assignment.user_id || '') === String(userId);
+        const masking = String(assignment.assignment?.masking || assignment.masking || '').toLowerCase();
         
         // User is assigned and assignment is not rejected
-        return targetUserIdMatch && masking !== 'rejected';
+        return (targetUserIdMatch || memberIdMatch) && masking !== 'rejected';
       });
       
       if (hasAssignment) return true;
@@ -352,34 +356,25 @@ class PermissionService {
    */
   canViewRole(assignment: any, viewer: any, entity: any): boolean {
     const viewerUserId = viewer?.userId || viewer?.id || null;
-    const viewerEmail = viewer?.email || null;
     const viewerIsAdmin = this.isAdmin(viewer);
     const targetUserId = assignment?.targetUserId || null;
-    const aclView = Array.isArray(entity?.acl?.view) ? entity.acl.view : [];
-    const aclEdit = Array.isArray(entity?.acl?.edit) ? entity.acl.edit : [];
-
     const normalizedStatus = normalizeMaskingState(assignment?.masking || assignment?.status);
-
     const isTarget = targetUserId && viewerUserId === targetUserId;
-    const isAuthenticated = viewerUserId != null || viewerEmail != null;
-
-    const isOwner = this.isEntityOwner(viewer, entity);
-    const aclMembers = [...aclView, ...aclEdit];
-    const isInACL = aclMembers.some((member: string) => {
-      const memberStr = String(member);
-      return memberStr === viewerUserId ||
-        (viewerEmail && memberStr.toLowerCase() === String(viewerEmail).toLowerCase());
+    if (viewerIsAdmin) return true;
+    const hasViewAccess = this.canViewProject(viewer, entity) || this.canViewActivity(viewer, entity) || this.canViewResource(viewer, entity);
+    const rows = [...(Array.isArray(entity?.team) ? entity.team : []), ...(Array.isArray(entity?.assignments) ? entity.assignments : []), ...(Array.isArray(entity?.users) ? entity.users : [])];
+    const hasEntityRole = rows.some((row: any) => {
+      const rowId = row?.userId || row?.targetUserId || row?.assignment?.targetUserId || row?.user?.id;
+      return rowId && String(rowId) === String(viewerUserId || '');
     });
 
     switch (normalizedStatus) {
       case MASKING_STATES.PUBLIC:
         return true;
       case MASKING_STATES.PRIVATE:
-        if (!isAuthenticated) return false;
-        return isOwner || isTarget || viewerIsAdmin || isInACL;
+        return Boolean(isTarget || (hasViewAccess && hasEntityRole));
       case MASKING_STATES.REJECTED:
-        if (!isAuthenticated) return false;
-        return viewerIsAdmin || isTarget;
+        return Boolean(isTarget || this.isEntityOwner(viewer, entity));
       default:
         return true;
     }

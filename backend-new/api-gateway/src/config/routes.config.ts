@@ -122,6 +122,38 @@ export const routes: Route[] = [
     }
   },
   {
+    path: '/auth/register/change-email',
+    method: 'POST',
+    targetService: 'auth-service',
+    targetPath: '/auth/register/change-email',
+    authenticated: false
+  },
+  {
+    path: '/auth/register/pending-email',
+    method: 'POST',
+    targetService: 'auth-service',
+    targetPath: '/auth/register/pending-email',
+    authenticated: false
+  },
+  {
+    path: '/auth/otp/request',
+    method: 'POST',
+    targetService: 'auth-service',
+    targetPath: '/auth/otp/request',
+    authenticated: false,
+    rateLimit: {
+      windowMs: 60000,
+      maxRequests: 5
+    }
+  },
+  {
+    path: '/auth/otp/verify',
+    method: 'POST',
+    targetService: 'auth-service',
+    targetPath: '/auth/otp/verify',
+    authenticated: false
+  },
+  {
     path: '/auth/login',
     method: 'POST',
     targetService: 'auth-service',

@@ -84,6 +84,14 @@ class ResourceController {
         return;
       }
 
+      if (Array.isArray(maskedResource.users)) {
+        maskedResource.users = maskedResource.users.filter((member: any) => permissionService.canViewRole({
+          ...member,
+          targetUserId: member.targetUserId || member.userId || member.assignment?.targetUserId,
+          masking: member.assignment?.masking || member.masking,
+        }, user, resource));
+      }
+
       res.json(maskedResource);
     } catch (error) {
       next(error);
@@ -796,10 +804,10 @@ class ResourceController {
       }
 
       const user = permissionService.getUserFromRequest(req);
-      if (!permissionService.canManageResourceUsers(user, existingResource)) {
+      if (!permissionService.canEditResource(user, existingResource)) {
         res.status(403).json({
           error: 'FORBIDDEN',
-          message: 'You do not have permission to manage users for this resource'
+          message: 'Only the primary role or a user with edit access can remove resource users'
         });
         return;
       }

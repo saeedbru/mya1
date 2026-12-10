@@ -39,6 +39,7 @@ export interface EntityItem {
   firstName?: string;
   lastName?: string;
   displayName?: string;
+  display_name?: string;
   privacy?: {
     showEmail?: boolean;
     showPhone?: boolean;
@@ -130,6 +131,8 @@ export interface EntityAutocompleteProps<T extends EntityItem = EntityItem> {
 
 const DEFAULT_DISPLAY: Record<EntityKind, (item: EntityItem) => string> = {
   user: (u) => {
+    const displayName = String(u.displayName || (u as any).display_name || '').trim();
+    if (displayName) return displayName;
     const first = String(u.firstName || '').trim();
     const last = String(u.lastName || '').trim();
     const fullName = [first, last].filter(Boolean).join(' ').trim();
@@ -138,25 +141,13 @@ const DEFAULT_DISPLAY: Record<EntityKind, (item: EntityItem) => string> = {
     const nm = String(u.name || '').trim();
     if (nm && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(nm)) return nm;
 
-    const displayName = String(u.displayName || '').trim();
-    if (displayName) return displayName;
-
     const un = String(u.username || '').trim();
     if (un && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(un)) return un;
 
     const em = String(u.email || '').trim();
-    if (em && em.includes('@')) {
-      const local = em.split('@')[0] || '';
-      const human = local
-        .replace(/[._-]+/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .split(' ')
-        .filter(Boolean)
-        .map((p: string) => p.charAt(0).toUpperCase() + p.slice(1))
-        .join(' ');
-      if (human) return human;
-    }
+    if (em && u.privacy?.showEmail) return em;
+    const phone = String(u.phone || '').trim();
+    if (phone && u.privacy?.showPhone) return phone;
 
     if (u.id) return `User ${String(u.id).slice(0, 8)}`;
     return 'User';
@@ -170,10 +161,8 @@ const SECONDARY_DEFAULT: Record<EntityKind, (item: EntityItem) => string> = {
   user: (u) => {
     const parts: string[] = [];
     const privacy = (u as any).privacy || {};
-    const showEmail = !!privacy.showEmail;
-    const showPhone = !!privacy.showPhone;
-    if (showEmail && u.email) parts.push(u.email);
-    if (showPhone && u.phone) parts.push(u.phone);
+    // Contact information is never appended as secondary text; it may be the
+    // primary fallback only when the user's privacy setting permits it.
     return parts.join(' � ') || '';
   },
   project: (p) => p.id || '',
@@ -204,6 +193,7 @@ function scoreMatch(item: EntityItem, term: string, matchByNameOnly: boolean): n
   const name = String(item.name || '').toLowerCase();
   const first = String(item.firstName || '').toLowerCase();
   const last = String(item.lastName || '').toLowerCase();
+  const displayName = String(item.displayName || (item as any).display_name || '').toLowerCase();
   const fullName = `${first} ${last}`.trim().toLowerCase();
   const mail = String(item.email || '').toLowerCase();
   const phone = String((item as any).phone || '').toLowerCase();
@@ -220,6 +210,8 @@ function scoreMatch(item: EntityItem, term: string, matchByNameOnly: boolean): n
     if (fullName.startsWith(s)) score = Math.max(score, 2);
     else if (fullName.includes(s)) score = Math.max(score, 0.5);
   } else {
+    if (displayName.startsWith(s)) score = Math.max(score, 4);
+    else if (displayName.includes(s)) score = Math.max(score, 2);
     if (uname.startsWith(s)) score = Math.max(score, 3);
     else if (uname.includes(s)) score = Math.max(score, 1);
     if (name.startsWith(s)) score = Math.max(score, 2);

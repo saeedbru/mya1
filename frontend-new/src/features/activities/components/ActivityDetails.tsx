@@ -1108,21 +1108,6 @@ const ActivityDetails: React.FC = () => {
       }
     }, [activity]);
 
-    const canViewMember = (assignment: ActivityAssignment): boolean => {
-      try {
-        const userRaw = getStoredUser();
-        if (!userRaw) return false;
-        const role = (userRaw?.role || '').toString().trim().toLowerCase();
-        if (role === 'admin') return true;
-        if (canEditActivity) return true;
-        const targetUserId = String(assignment?.targetUserId || '');
-        if (targetUserId && targetUserId === currentUserId) return true;
-        return false;
-      } catch (_) {
-        return false;
-      }
-    };
-
     const normalizedDocuments = useMemo(() => {
      const docs = activity?.documents;
      let list: DocumentRow[] = [];
@@ -1788,13 +1773,7 @@ const ActivityDetails: React.FC = () => {
                  <Typography variant="h6" gutterBottom sx={{ mb: 0, fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>
                   {t('project_detail_team_members', {
                     count: Array.isArray(activity.assignments)
-                      ? activity.assignments.filter((a: ActivityAssignment) => {
-                          if (String(a.role || '').toLowerCase() === 'creator') return false;
-                          const masking = (a.assignment?.masking || 'private') as 'public' | 'private' | 'rejected';
-                          if (masking === 'rejected') return false;
-                          if (masking === 'private' && !canViewMember(a)) return false;
-                          return true;
-                        }).length
+                      ? activity.assignments.filter((a: ActivityAssignment) => String(a.role || '').toLowerCase() !== 'creator').length
                       : 0,
                   })}
                 </Typography>
@@ -1824,13 +1803,7 @@ const ActivityDetails: React.FC = () => {
                     </TableRow>
                   </TableHead>
                    <TableBody>
-                       {(Array.isArray(activity.assignments) ? activity.assignments.filter((a: ActivityAssignment) => {
-                          if (String(a.role || '').toLowerCase() === 'creator') return false;
-                          const masking = (a.assignment?.masking || 'private') as 'public' | 'private' | 'rejected';
-                          if (masking === 'rejected') return false;
-                          if (masking === 'private' && !canViewMember(a)) return false;
-                          return true;
-                        }) : []).map(
+                       {(Array.isArray(activity.assignments) ? activity.assignments.filter((a: ActivityAssignment) => String(a.role || '').toLowerCase() !== 'creator') : []).map(
                          (assignment: ActivityAssignment, idx: number) => {
                             const masking = (assignment.assignment?.masking || 'private') as 'public' | 'private' | 'rejected';
                         const MaskingIcon = maskingIconMap[masking] || LockIcon;

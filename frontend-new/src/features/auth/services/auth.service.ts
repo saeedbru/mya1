@@ -303,7 +303,7 @@ class AuthService {
     return response.data;
   }
 
-  async requestOTP(data: { phone?: string; email?: string; locale?: 'fa' | 'en'; delivery?: 'sms' | 'email' }): Promise<any> {
+  async requestOTP(data: { phone?: string; email?: string; locale?: 'fa' | 'en'; delivery?: 'sms' | 'email'; initial?: boolean }): Promise<any> {
     const response = await apiClient.post('/auth/otp/request', { ...data, user: data.email || data.phone });
     return response.data;
   }

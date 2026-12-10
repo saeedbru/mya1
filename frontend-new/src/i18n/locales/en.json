@@ -10,7 +10,10 @@
   "auth_otp_email_fallback_label": "Email address",
   "auth_otp_email_fallback_send": "Send code by email",
   "auth_otp_email_fallback_sent": "The registration verification code was sent to your email.",
+  "auth_otp_sending": "Sending the verification code…",
+  "auth_otp_sent": "The verification code was sent. Enter it below.",
   "auth_otp_sms_delivery_failed": "The SMS could not be sent. Try again or enter your email to receive the code.",
+  "auth_otp_email_delivery_failed": "The verification email could not be sent. Try again or choose SMS.",
   "auth_otp_resent": "A new verification code was sent.",
 
   "auth_continue_verification": "Continue verification",

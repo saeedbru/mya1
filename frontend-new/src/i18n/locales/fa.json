@@ -10,7 +10,10 @@
   "auth_otp_email_fallback_label": "ایمیل",
   "auth_otp_email_fallback_send": "ارسال کد به ایمیل",
   "auth_otp_email_fallback_sent": "کد تأیید ثبت‌نام به ایمیل شما ارسال شد.",
+  "auth_otp_sending": "در حال ارسال کد تأیید…",
+  "auth_otp_sent": "کد تأیید ارسال شد. آن را در کادر وارد کنید.",
   "auth_otp_sms_delivery_failed": "ارسال پیامک ناموفق بود. می‌توانید دوباره تلاش کنید یا ایمیل خود را برای دریافت کد وارد کنید.",
+  "auth_otp_email_delivery_failed": "ارسال ایمیل کد تأیید ناموفق بود. دوباره تلاش کنید یا روش پیامک را انتخاب کنید.",
   "auth_otp_resent": "کد تأیید تازه ارسال شد.",
 
   "auth_continue_verification": "ادامهٔ تأیید",

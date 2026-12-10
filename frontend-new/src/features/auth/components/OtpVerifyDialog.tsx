@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { TextField, Button, Alert, CircularProgress, Box, Typography, MenuItem } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useRTL } from '@/contexts/RTLContext';
@@ -11,16 +11,18 @@ interface OtpVerifyDialogProps {
   email?: string;
   phone?: string;
   onVerified?: () => void;
+  onInitialSend?: (method: 'email' | 'phone') => Promise<any>;
   onResend?: (method: 'email' | 'phone') => Promise<any>;
   onChangeEmail?: (email: string) => Promise<void>;
   onRequestEmail?: (email: string) => Promise<void>;
 }
 
-const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email, phone, onVerified, onResend, onChangeEmail, onRequestEmail }) => {
+const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email, phone, onVerified, onInitialSend, onResend, onChangeEmail, onRequestEmail }) => {
   const { t } = useTranslation();
   const { direction } = useRTL();
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
+  const [initialSending, setInitialSending] = useState(false);
   const [resendLoading, setResendLoading] = useState(false);
   const [resendCountdown, setResendCountdown] = useState(60);
   const [error, setError] = useState('');
@@ -31,9 +33,16 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email,
   const [requestEmailLoading, setRequestEmailLoading] = useState(false);
   const [newEmail, setNewEmail] = useState(email || '');
   const [verificationMethod, setVerificationMethod] = useState<'email' | 'phone'>(email ? 'email' : 'phone');
+  const initialSendStarted = useRef(false);
+  const initialSendRef = useRef(onInitialSend);
+  initialSendRef.current = onInitialSend;
   useEffect(() => {
-    if (!open) return;
-    setResendCountdown(60);
+    if (!open) {
+      initialSendStarted.current = false;
+      setInitialSending(false);
+      return;
+    }
+    setResendCountdown(0);
     setCode('');
     setNewEmail(email || '');
     setVerificationMethod(email ? 'email' : 'phone');
@@ -43,8 +52,22 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email,
     setError('');
     setSuccess('');
     const timer = setInterval(() => setResendCountdown((seconds) => Math.max(0, seconds - 1)), 1000);
+    const method = email ? 'email' : 'phone';
+    if (!initialSendStarted.current && initialSendRef.current) {
+      initialSendStarted.current = true;
+      setInitialSending(true);
+      void initialSendRef.current(method).then((result) => {
+        setResendCountdown(60);
+        if (result?.requestEmailFallback) setEmailFallbackRequired(true);
+        if (result?.smsDeliveryFailed) setError(t('auth_otp_sms_delivery_failed'));
+        else if (result?.emailDeliveryFailed) setError(t('auth_otp_email_delivery_failed'));
+        else setSuccess(t('auth_otp_sent'));
+      }).catch((err: any) => {
+        setError(err?.response?.data?.message || err?.message || t('auth_otp_resend_failed'));
+      }).finally(() => setInitialSending(false));
+    }
     return () => clearInterval(timer);
-  }, [open, email, phone]);
+  }, [open, t]);
 
   const handleVerify = async () => {
     if (!code.trim()) {
@@ -75,6 +98,7 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email,
       if (result?.requestEmailFallback) setEmailFallbackRequired(true);
       setResendCountdown(60);
       if (result?.smsDeliveryFailed) setError(t('auth_otp_sms_delivery_failed'));
+      else if (result?.emailDeliveryFailed) setError(t('auth_otp_email_delivery_failed'));
       else setSuccess(t('auth_otp_resent'));
     } catch (err: any) {
       const retryAfter = Number(err?.response?.data?.retryAfterSeconds);
@@ -97,6 +121,7 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email,
     try {
       await onRequestEmail(normalizedEmail);
       setEmailFallbackRequired(false);
+      setVerificationMethod('email');
       setCode('');
       setSuccess(t('auth_otp_email_fallback_sent'));
     } catch (err: any) {
@@ -138,11 +163,11 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email,
         <>
           {onChangeEmail && <Button variant="text" onClick={() => editingEmail ? void handleChangeEmail() : setEditingEmail(true)} disabled={loading || resendLoading}>{editingEmail ? t('auth_update_email') : t('auth_change_email')}</Button>}
           {onResend && (
-            <Button variant="text" onClick={handleResend} disabled={loading || resendLoading || resendCountdown > 0}>
-              {resendLoading ? <CircularProgress size={20} /> : resendCountdown > 0 ? t('auth_otp_resend_countdown', { seconds: resendCountdown }) : t('auth_otp_resend')}
+            <Button variant="text" onClick={handleResend} disabled={loading || initialSending || resendLoading || resendCountdown > 0}>
+              {initialSending || resendLoading ? <CircularProgress size={20} /> : resendCountdown > 0 ? t('auth_otp_resend_countdown', { seconds: resendCountdown }) : t('auth_otp_resend')}
             </Button>
           )}
-          <Button variant="contained" onClick={handleVerify} disabled={loading || resendLoading || !code.trim()}>
+          <Button variant="contained" onClick={handleVerify} disabled={loading || initialSending || resendLoading || !code.trim()}>
             {loading ? <CircularProgress size={20} aria-label={t('auth_otp_verifying')} /> : t('auth_otp_verify_button')}
           </Button>
         </>
@@ -151,12 +176,13 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email,
       <Box component="form" onSubmit={(e) => { e.preventDefault(); handleVerify(); }} sx={{ direction }}>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         {success && <Alert severity="success" sx={{ mb: 2 }}>{success}</Alert>}
-        {email && phone && <TextField select fullWidth label={t('auth_otp_delivery_method')} value={verificationMethod} onChange={(e) => setVerificationMethod(e.target.value as 'email' | 'phone')} sx={{ mb: 2 }}>
+        {email && phone && <TextField select fullWidth label={t('auth_otp_delivery_method')} value={verificationMethod} onChange={(e) => { setVerificationMethod(e.target.value as 'email' | 'phone'); setCode(''); }} sx={{ mb: 2 }}>
           <MenuItem value="email">{t('auth_verify_by_email')}: {email}</MenuItem>
           <MenuItem value="phone">{t('auth_verify_by_sms')}: {phone}</MenuItem>
         </TextField>}
         {verificationMethod === 'email' && email && <Typography variant="body2" sx={{ mb: 2, textAlign: 'center' }}>{t('auth_otp_email_sent_to', { email })}</Typography>}
         {verificationMethod === 'phone' && phone && <Typography variant="body2" sx={{ mb: 2, textAlign: 'center' }}>{t('auth_otp_sms_sent_to', { phone })}</Typography>}
+        {initialSending && <Alert severity="info" sx={{ mb: 2 }}>{t('auth_otp_sending')}</Alert>}
         {emailFallbackRequired && !email && <Box sx={{ mb: 2 }}>
           <Typography variant="body2" sx={{ mb: 1 }}>{t('auth_otp_email_fallback_prompt')}</Typography>
           <TextField fullWidth type="email" label={t('auth_otp_email_fallback_label')} value={fallbackEmail} onChange={(e) => setFallbackEmail(e.target.value)} sx={{ mb: 1 }} />
@@ -170,7 +196,7 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email,
           label={t('auth_otp_code')}
           value={code}
           onChange={(e) => setCode(e.target.value)}
-          disabled={loading || resendLoading}
+          disabled={loading || resendLoading || initialSending}
           inputProps={{ dir: 'ltr', style: { textAlign: 'center', letterSpacing: 8 } }}
           autoFocus
         />

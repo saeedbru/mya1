@@ -8,7 +8,7 @@ import assignmentService from '@shared/services/assignment.service';
 import { sendEmail } from '../services/email.service';
 import { getRequestLocale } from '@shared/middleware/locale.middleware';
 import inboxService from '@shared/services/inbox.service';
-import PermissionService from '@shared/services/permission.service';
+import permissionService from '@shared/services/permission.service';
 
 class ActivityController {
   private activityService: ActivityService;
@@ -76,7 +76,16 @@ class ActivityController {
         });
         return;
       }
-
+      const viewer = permissionService.getUserFromRequest(req);
+      if (Array.isArray(activity.assignments)) {
+        activity.assignments = activity.assignments.filter((a: any) =>
+          permissionService.canViewRole({
+            ...a,
+            targetUserId: a.targetUserId || a.userId || a.user?.id,
+            masking: a.assignment?.masking || a.masking || a.status || 'private',
+          }, viewer, activity)
+        );
+      }
       res.json(activity);
     } catch (error) {
       next(error);
@@ -145,7 +154,7 @@ class ActivityController {
         return;
       }
 
-      if (!PermissionService.canDeleteActivity(user, activity)) {
+      if (!permissionService.canDeleteActivity(user, activity)) {
         res.status(403).json({
           error: 'FORBIDDEN',
           message: 'You do not have permission to delete this activity'
@@ -655,6 +664,11 @@ try {
   async removeAssignment(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id, assigneeId } = req.params;
+      const activity = await this.activityService.getById(id);
+      if (!activity) { res.status(404).json({ error: 'ACTIVITY_NOT_FOUND', message: 'Activity not found' }); return; }
+      if (!permissionService.canEditActivity(permissionService.getUserFromRequest(req), activity)) {
+        res.status(403).json({ error: 'FORBIDDEN', message: 'Only the primary role or a user with edit access can remove assignments' }); return;
+      }
       const result = await this.activityService.removeAssignment(id, assigneeId);
       res.json({ data: result });
     } catch (error) {

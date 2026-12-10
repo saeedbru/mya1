@@ -32,6 +32,7 @@ import { getCurrentLanguage } from '../../../constants/projectDomainTranslations
 import { apiFetch, normalizeAvatarUrl } from '@/utils/api';
 import { useUserStore } from '@/features/users/store/user.store';
 import { messagingService } from '../services/messaging.service';
+import { displayName as getUserDisplayName } from '../../../components/common/UserAvatar';
 
 interface User {
   id: string;
@@ -72,7 +73,7 @@ const _getInitials = (name?: string) => {
   return name.slice(0, 2).toUpperCase();
 };
 
-const getDisplayName = (user?: User) => user?.name || user?.username || user?.email || 'Unknown';
+const getDisplayName = (user?: User) => getUserDisplayName(user) || 'Unknown';
 
 const stringToColor = (str: string): string => {
   const colors = [
