@@ -248,13 +248,16 @@ class AuthController {
         res.status(409).json({ error: 'USER_EXISTS', message: 'This email is already in use' });
         return;
       }
-      const code = generateNumericCode(6);
       await db.query(
-        'UPDATE pending_registrations SET email = $1, otp_code_hash = $2, otp_expires_at = $3, otp_attempts = 0, otp_last_sent_at = NOW(), updated_at = NOW() WHERE id = $4',
-        [email, hashCode(code, email), ttlFromNow(10), pending.id]
+        'UPDATE pending_registrations SET email = $1, otp_expires_at = $2, otp_attempts = 0, otp_last_sent_at = NOW(), updated_at = NOW() WHERE id = $3',
+        [email, ttlFromNow(10), pending.id]
       );
       const locale = requestedLocale === 'en' ? 'en' : 'fa';
-      await sendEmail(email, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان: <b>' + code + '</b></p>' : '<p>Your Eyvan registration verification code: <b>' + code + '</b></p>');
+      try {
+        await sendEmail(email, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان است. لطفاً همان کد پیامکی دریافتی را وارد کنید.</p>' : '<p>Your Eyvan registration verification code. Please enter the same SMS code you received.</p>');
+      } catch (error) {
+        console.error('[requestPendingEmail] Email delivery failed:', error);
+      }
       res.json({ ok: true });
     } catch (error) {
       next(error);
@@ -547,8 +550,8 @@ class AuthController {
         verifiedViaPhone = false;
       }
 
-      // Try SMS code if phone matches identifier
-      if (!match && smsCodeHash && userRecord.phone && String(userRecord.phone).trim().toLowerCase() === String(normalizedIdentifier).trim().toLowerCase()) {
+      // Try SMS code regardless of identifier (allows SMS code to be used via email)
+      if (!match && smsCodeHash && phoneSalt) {
         if (smsCodeHash === hashCode(String(code || ''), phoneSalt)) {
           match = true;
           verifiedViaPhone = true;
@@ -922,10 +925,18 @@ class AuthController {
 
         const user = result.rows[0];
         if (user.email) {
-          await sendEmail(user.email, 'Your password reset code / کد بازنشانی رمز', `<p>Your password reset code: <b>${otp}</b> (valid 15 mins) / کد بازنشانی رمز: <b>${otp}</b> (۱۵ دقیقه اعتبار)</p>`);
+          try {
+            await sendEmail(user.email, 'Your password reset code / کد بازنشانی رمز', `<p>Your password reset code: <b>${otp}</b> (valid 15 mins) / کد بازنشانی رمز: <b>${otp}</b> (۱۵ دقیقه اعتبار)</p>`);
+          } catch (error) {
+            console.error('[forgotPassword] Reset email delivery failed:', error);
+          }
         }
         if (user.phone) {
-          await sendSms(user.phone, `کد بازیابی رمز عبور: ${otp} (معتبر ۱۵ دقیقه)`);
+          try {
+            await sendSms(user.phone, `کد بازیابی رمز عبور: ${otp} (معتبر ۱۵ دقیقه)`);
+          } catch (error) {
+            console.error('[forgotPassword] Reset SMS delivery failed:', error);
+          }
         }
       }
 

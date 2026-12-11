@@ -35,7 +35,7 @@ import LanguageSwitcher from '@/components/common/LanguageSwitcher';
 
 const Register: React.FC = () => {
   const navigate = useNavigate();
-  const { register: registerUser, isAuthenticated } = useAuth();
+  const { register: registerUser, login, isAuthenticated } = useAuth();
   const { t } = useTranslation();
   const { direction } = useRTL();
   const [error, setError] = useState<string>('');
@@ -615,7 +615,12 @@ const [registeredPhone, setRegisteredPhone] = useState<string>('');
         open={otpDialogOpen}
         onClose={() => setOtpDialogOpen(false)}
         email={registeredEmail || undefined}
-        onVerified={() => navigate('/login')}
+        onVerified={async () => {
+          const identifier = registeredEmail || registeredPhone;
+          if (identifier && watchedPassword) {
+            await login(identifier, watchedPassword);
+          }
+        }}
         phone={registeredPhone || undefined}
         onInitialSend={(method) => authService.requestOTP({ email: method === 'email' ? registeredEmail || undefined : undefined, phone: method === 'phone' ? registeredPhone || undefined : undefined, locale: String(i18n.language || 'fa').toLowerCase().startsWith('fa') ? 'fa' : 'en', initial: true })}
         onResend={(method) => authService.requestOTP({ email: method === 'email' ? registeredEmail || undefined : undefined, phone: method === 'phone' ? registeredPhone || undefined : undefined, locale: String(i18n.language || 'fa').toLowerCase().startsWith('fa') ? 'fa' : 'en' })}
