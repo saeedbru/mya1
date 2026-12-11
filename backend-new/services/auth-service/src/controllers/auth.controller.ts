@@ -1188,7 +1188,7 @@ class AuthController {
       const total = parseInt(countResult.rows[0].count, 10);
       const offset = (page - 1) * size;
       const result = await db.query(
-        `SELECT u.id, u.email, u.phone, u.username, u.name, u.role, u.type, u.status, u.avatar_url, u.bio, u.created_at, u.updated_at,
+        `SELECT u.id, u.email, u.phone, u.username, u.name, u.role, u.type, u.status, u.avatar_url, u.bio, u.created_at, u.updated_at, u.force_password_reset,
                 us.value as user_settings, ps.value as privacy_settings
          FROM users u
          LEFT JOIN settings us ON us.scope = 'user' AND us.user_id = u.id AND us.key = 'user_settings'

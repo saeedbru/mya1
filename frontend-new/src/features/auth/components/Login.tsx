@@ -50,7 +50,7 @@ const Login: React.FC = () => {
   const [captchaError, setCaptchaError] = useState<string>('');
 
   React.useEffect(() => {
-    if (isAuthenticated) {
+    if (isAuthenticated && !localStorage.getItem('forcePasswordReset')) {
       navigate('/feed');
     }
   }, [isAuthenticated, navigate]);

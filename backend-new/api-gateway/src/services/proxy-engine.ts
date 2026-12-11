@@ -178,6 +178,13 @@ class ProxyEngine {
         delete headers['content-type'];
         delete headers['Content-Type'];
       }
+      // Strip headers containing non-Latin1 characters (ByteString-safe)
+      for (const key of Object.keys(headers)) {
+        const val = headers[key];
+        if (typeof val === 'string' && /[^\x00-\xFF]/.test(val)) {
+          delete headers[key];
+        }
+      }
 
       const maxRetries = 3;
       const retryDelayMs = 500;

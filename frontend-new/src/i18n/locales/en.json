@@ -3685,6 +3685,7 @@
   "search_status": "Status",
   "search_tags": "Tags",
   "search_clear_all": "Clear All",
+  "search_none": "None",
   "search_hint_types": "Search people, projects, activities and resources",
   "search_no_suggestions": "No suggestions found",
   "search_suggestions_error": "Suggestions could not be loaded",

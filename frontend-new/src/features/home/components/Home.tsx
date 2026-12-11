@@ -12,7 +12,6 @@ import QuickActions from './QuickActions';
 import NotificationPanel from './NotificationPanel';
 import ErrorBoundary from '../components/ErrorBoundary';
 import WelcomeBanner from './WelcomeBanner';
-import RecentActivities from './RecentActivities';
 import InviteTeamModal from './InviteTeamModal';
 import SlideshowBackground from '@/components/common/SlideshowBackground';
 import ImageUploadDialog from '@/components/common/ImageUploadDialog';
@@ -40,11 +39,9 @@ const Home: React.FC = () => {
   const { user, isGuest } = useAuth();
   const {
     stats,
-    recentActivities,
     upcomingDeadlines,
     notifications,
     setStats,
-    setRecentActivities,
     setUpcomingDeadlines,
     setNotifications,
     markNotificationAsRead,
@@ -76,7 +73,6 @@ const Home: React.FC = () => {
       );
 
       setStats(dashboardData.stats);
-      setRecentActivities(dashboardData.activities);
       setUpcomingDeadlines(dashboardData.deadlines);
       setNotifications(dashboardData.notifications);
     } catch (err: any) {
@@ -84,7 +80,7 @@ const Home: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [t, setStats, setRecentActivities, setUpcomingDeadlines, setNotifications]);
+  }, [t, setStats, setUpcomingDeadlines, setNotifications]);
 
   const handleRefresh = () => {
     loadHomeData();
@@ -191,12 +187,6 @@ const Home: React.FC = () => {
             </Grid>
 
             <Grid container spacing={{ xs: 2, sm: 2, md: 3 }}>
-              {!isGuest && (
-                <Grid item xs={12}>
-                  <RecentActivities activities={recentActivities || []} onNavigate={navigate} />
-                </Grid>
-              )}
-
               {!isGuest && (
                 <Grid item xs={12}>
                   <UpcomingDeadlines deadlines={upcomingDeadlines || []} onNavigate={navigate} isGuest={isGuest} />

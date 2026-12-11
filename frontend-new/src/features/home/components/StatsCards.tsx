@@ -29,13 +29,10 @@ const StatsCards: React.FC<StatsCardsProps> = ({ stats }) => {
   const resources = stats.resources || {};
   const posts = stats.posts || {};
 
-  const activityActive = (activities.pending ?? 0) + (activities.inProgress ?? 0);
-
   const statCards = [
     {
       title: t('home_stats_users'),
       value: users.total ?? 0,
-      subtitle: `${t('home_stats_active')}: ${users.active ?? 0}`,
       icon: <GroupsRoundedIcon />,
       color: 'primary',
       change: users.newThisWeek ?? 0,
@@ -45,7 +42,6 @@ const StatsCards: React.FC<StatsCardsProps> = ({ stats }) => {
     {
       title: t('home_stats_projects'),
       value: projects.total ?? 0,
-      subtitle: `${t('home_stats_active')}: ${projects.active ?? 0}`,
       icon: <ProjectIcon />,
       color: 'success',
       change: projects.newThisWeek ?? 0,
@@ -55,7 +51,6 @@ const StatsCards: React.FC<StatsCardsProps> = ({ stats }) => {
     {
       title: t('home_stats_activities'),
       value: activities.total ?? 0,
-      subtitle: `${t('home_stats_active')}: ${activityActive} · ${t('home_stats_completed')}: ${activities.completed ?? 0}`,
       icon: <ActivityIcon />,
       color: 'warning',
       change: activities.overdue ?? 0,
@@ -65,7 +60,6 @@ const StatsCards: React.FC<StatsCardsProps> = ({ stats }) => {
     {
       title: t('home_stats_resources'),
       value: resources.total ?? 0,
-      subtitle: `${((resources.totalSize ?? 0) / 1024 / 1024).toFixed(2)} MB`,
       icon: <ResourceIcon />,
       color: 'info',
       change: resources.uploads ?? 0,
@@ -75,7 +69,6 @@ const StatsCards: React.FC<StatsCardsProps> = ({ stats }) => {
     {
       title: t('home_stats_posts'),
       value: posts.total ?? 0,
-      subtitle: `${t('home_stats_published')}: ${posts.published ?? 0}`,
       icon: <PostIcon />,
       color: 'secondary',
       change: posts.newThisWeek ?? 0,
@@ -156,9 +149,11 @@ const StatsCards: React.FC<StatsCardsProps> = ({ stats }) => {
             <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5, lineHeight: 1.2 }}>
               {card.value}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-              {card.subtitle}
-            </Typography>
+            {card.subtitle && (
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+                {card.subtitle}
+              </Typography>
+            )}
             {card.change > 0 ? (
               <Typography variant="caption" color="text.secondary">
                 {card.changeLabel}

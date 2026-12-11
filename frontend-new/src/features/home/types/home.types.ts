@@ -32,20 +32,6 @@ export interface HomeStats {
   };
 }
 
-export interface RecentActivity {
-  id: string;
-  type: 'project' | 'activity' | 'resource' | 'post' | 'user';
-  action: string;
-  description: string;
-  userId: string;
-  userName: string;
-  userAvatar?: string;
-  entityId: string;
-  entityName: string;
-  entityType: string;
-  createdAt: string;
-}
-
 export interface UpcomingDeadline {
   id: string;
   type: 'activity' | 'project' | 'milestone' | 'task';

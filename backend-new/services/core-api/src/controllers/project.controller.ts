@@ -83,18 +83,12 @@ class ProjectController {
               targetUserId: member.assignment?.targetUserId || member.userId || member.user?.id,
               masking: member.assignment?.masking || 'private',
             }, viewer, project);
-
-            // Return only rows this viewer is allowed to see for every masking state.
             return canView;
           })
           .map((member: any) => {
             if (!member || typeof member !== 'object') return member;
-            return {
-              ...member,
-              masked: false,
-            };
+            return { ...member, masked: false };
           });
-
         project.team = maskedTeam;
       }
 

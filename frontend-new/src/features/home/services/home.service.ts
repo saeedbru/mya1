@@ -72,41 +72,6 @@ class HomeService {
     };
   }
 
-  async getRecentActivities(options: { limit?: number } = {}): Promise<any> {
-    const limit = options.limit || 8;
-    try {
-      const response = await apiClient.get('/posts', {
-        timeout: HOME_REQUEST_TIMEOUT,
-        params: {
-          limit: limit || 8,
-          page: 1,
-          sortBy: 'likes',
-          sortOrder: 'desc'
-        }
-      });
-
-      const posts = Array.isArray(response.data) ? response.data : (response.data?.data || []);
-      const sortedPosts = [...posts].sort((a: any, b: any) => (b.likes || b.likes_count || 0) - (a.likes || a.likes_count || 0));
-      const activities = sortedPosts.map((post: any) => ({
-        id: post.id,
-        type: post.entity_type || 'post',
-        action: post.content || 'Post created',
-        description: post.entity_data?.title || post.entity_data?.projectname || post.entity_id || '',
-        userId: post.user_id || post.authorId || '',
-        userName: post.authorName || 'Unknown',
-        userAvatar: post.authorAvatar || undefined,
-        entityId: post.entity_id || post.id,
-        entityName: post.entity_data?.title || post.entity_data?.projectname || post.entity_type || 'Post',
-        entityType: post.entity_type || 'post',
-        createdAt: post.createdAt || post.created_at
-      }));
-
-      return { activities: activities.slice(0, Number(limit) || 8) };
-    } catch {
-      return { activities: [] };
-    }
-  }
-
   async getUpcomingDeadlines(limit?: any): Promise<any> {
     const data = await this.getHomeData();
     let deadlines = Array.isArray(data?.upcomingDeadlines) ? data.upcomingDeadlines : [];

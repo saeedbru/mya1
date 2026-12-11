@@ -415,6 +415,7 @@ const AdminUsers: React.FC = () => {
                   <TableCell>{t('admin_users_email') || 'ایمیل'}</TableCell>
                   <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{t('admin_users_phone') || 'شماره موبایل'}</TableCell>
                   <TableCell>{t('admin_users_role') || 'نقش'}</TableCell>
+                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{t('forcePasswordReset') || 'F-Pass'}</TableCell>
                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{t('admin_users_status') || 'وضعیت'}</TableCell>
                   <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{t('admin_users_created_at') || 'تاریخ ایجاد'}</TableCell>
                   <TableCell align="right">{t('admin_users_actions') || 'اقدامات'}</TableCell>
@@ -476,9 +477,12 @@ const AdminUsers: React.FC = () => {
                           {user.phone || (user.email && user.email.endsWith('@phone.local') ? user.email.replace(/@phone\.local$/, '') : '—')}
                         </Typography>
                       </TableCell>
-                      <TableCell>
-                        <Chip label={user.role} color={getRoleColor(user.role)} size="small" />
-                      </TableCell>
+<TableCell>
+                         <Chip label={user.role} color={getRoleColor(user.role)} size="small" />
+                       </TableCell>
+                       <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                         {user.force_password_reset ? 'Yes' : 'No'}
+                       </TableCell>
                       <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
                         {user.status ? (
                           <Chip label={user.status} color={getStatusColor(user.status)} size="small" />

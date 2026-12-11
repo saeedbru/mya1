@@ -81,30 +81,6 @@ class HomeController {
 
       console.log('HOME_CONTROLLER myContent:', myContent);
 
-      const recentActivitiesResult = await this.db.query(
-        `SELECT p.id, p.entity_id, p.entity_type, p.content, p.created_at, p.project_id, p.project_name,
-                u.id as user_id, u.name as user_name, u.username as user_username, u.avatar_url as user_avatar
-         FROM posts p
-         LEFT JOIN users u ON p.user_id = u.id
-         WHERE p.deleted_at IS NULL
-         ORDER BY p.created_at DESC
-         LIMIT 10`
-      );
-
-      const recentActivities = recentActivitiesResult.rows.map((post: any) => ({
-        id: post.id,
-        type: post.entity_type || 'post',
-        action: post.content || 'Post created',
-        description: post.project_name || post.entity_id || '',
-        userId: post.user_id,
-        userName: post.user_name || 'Unknown',
-        userAvatar: post.user_avatar || undefined,
-        entityId: post.entity_id || post.id,
-        entityName: post.project_name || post.entity_type || 'Post',
-        entityType: post.entity_type || 'post',
-        createdAt: post.created_at
-      }));
-
 const upcomingDeadlinesResult = await this.db.query(
         `WITH user_projects AS (
            SELECT p.id, p.title as project_name, p.metadata,
@@ -540,7 +516,6 @@ const upcomingDeadlinesResult = await this.db.query(
 
       res.json({
         stats,
-        recentActivities,
         upcomingDeadlines,
         notifications,
         activityChart,

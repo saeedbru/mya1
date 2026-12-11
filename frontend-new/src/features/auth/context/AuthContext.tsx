@@ -377,7 +377,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
       const nextUser = mapUser(data.user);
       persistSession(accessToken, refresh, nextUser);
-      navigate('/feed');
+      if ((data as any).forcePasswordReset) {
+        localStorage.setItem('forcePasswordReset', '1');
+        navigate('/change-password');
+      } else {
+        localStorage.removeItem('forcePasswordReset');
+        navigate('/feed');
+      }
     } catch (error) {
       console.error('LoginRounded error:', error);
       if (error instanceof Error && error.message) {

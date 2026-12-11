@@ -209,8 +209,8 @@ class AuthService {
 
   async changePassword(oldPassword: string, newPassword: string): Promise<void> {
     await apiClient.post('/auth/change-password', {
-      old_password: oldPassword,
-      new_password: newPassword,
+      currentPassword: oldPassword,
+      newPassword: newPassword,
     });
   }
 

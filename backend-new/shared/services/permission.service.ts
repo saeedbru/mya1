@@ -46,7 +46,9 @@ class PermissionService {
    * Check if user is admin
    */
   isAdmin(user: any): boolean {
-    return (user?.role || '').toLowerCase() === 'admin';
+    const role = String(user?.role || '').toLowerCase();
+    const type = String(user?.type || '').toLowerCase();
+    return role === 'admin' || type === 'admin';
   }
 
   /**

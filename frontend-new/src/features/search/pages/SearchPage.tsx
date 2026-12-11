@@ -1,17 +1,14 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Box, Container, Paper, Typography, Alert, CircularProgress, Button, Pagination, Grid, Chip, useMediaQuery, useTheme } from '@mui/material';
+import { Box, Container, Paper, Typography, Alert, CircularProgress, Button, Pagination, Chip, LinearProgress, useMediaQuery, useTheme } from '@mui/material';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import ManageSearchRoundedIcon from '@mui/icons-material/ManageSearchRounded';
 import { SearchBar } from '../components/SearchBar';
 import { SearchResults } from '../components/SearchResults';
-import { SearchFilters } from '../components/SearchFilters';
 import {
   searchService,
   SearchResult,
   SearchResponse,
-  SearchFilters as SearchFiltersState,
   SearchTypeFilter,
-  AvailableFilters,
   resultPath
 } from '../services/search.service';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -19,44 +16,6 @@ import { useTranslation } from 'react-i18next';
 
 const PAGE_SIZE = 20;
 const SEARCH_TYPES: SearchTypeFilter[] = ['all', 'user', 'project', 'activity', 'resource'];
-
-function parseFilters(params: URLSearchParams): SearchFiltersState {
-  const filters: SearchFiltersState = {};
-  const createdAfter = params.get('after') || params.get('created_after');
-  const createdBefore = params.get('before') || params.get('created_before');
-  const authorId = params.get('author');
-  const status = params.get('status');
-  const resourceType = params.get('resource_type') || params.get('rtype');
-  const tagsRaw = params.get('tags');
-  if (createdAfter) filters.created_after = createdAfter;
-  if (createdBefore) filters.created_before = createdBefore;
-  if (authorId) filters.author_id = authorId;
-  if (status) filters.status = status;
-  if (resourceType) filters.resource_type = resourceType;
-  if (tagsRaw) {
-    const tags = tagsRaw.split(',').map((tag) => tag.trim()).filter(Boolean);
-    if (tags.length > 0) filters.tags = tags;
-  }
-  return filters;
-}
-
-function filtersToParams(filters: SearchFiltersState): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (filters.created_after) out.after = filters.created_after;
-  if (filters.created_before) out.before = filters.created_before;
-  if (filters.author_id) out.author = filters.author_id;
-  if (filters.status) out.status = filters.status;
-  if (filters.resource_type) out.resource_type = filters.resource_type;
-  if (filters.tags && filters.tags.length > 0) out.tags = filters.tags.join(',');
-  return out;
-}
-
-function hasFilters(filters: SearchFiltersState): boolean {
-  return Object.values(filters).some((value) => {
-    if (Array.isArray(value)) return value.length > 0;
-    return Boolean(value);
-  });
-}
 
 const SearchPage: React.FC = () => {
   const { t } = useTranslation();
@@ -69,7 +28,6 @@ const SearchPage: React.FC = () => {
   const [took, setTook] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [availableFilters, setAvailableFilters] = useState<AvailableFilters | null>(null);
   const [popularSearches, setPopularSearches] = useState<string[]>([]);
   const [retryCounter, setRetryCounter] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
@@ -81,21 +39,20 @@ const SearchPage: React.FC = () => {
     ? (urlTypeRaw as SearchTypeFilter)
     : 'all';
   const page = Math.max(parseInt(searchParams.get('page') || '1', 10) || 1, 1);
-  const filters = parseFilters(searchParams);
-  const filtersKey = JSON.stringify(filters);
-  const activeFilters = hasFilters(filters);
 
   const updateParams = useCallback(
     (patch: {
       q?: string;
       type?: SearchTypeFilter;
-      filters?: SearchFiltersState;
-      filterPatch?: Partial<SearchFiltersState>;
       page?: number;
     }) => {
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);
+
+          for (const key of ['after', 'before', 'created_after', 'created_before', 'author', 'author_id', 'status', 'resource_type', 'rtype', 'tags']) {
+            next.delete(key);
+          }
 
           if (patch.q !== undefined) {
             if (patch.q.trim()) next.set('q', patch.q.trim());
@@ -105,30 +62,10 @@ const SearchPage: React.FC = () => {
             if (patch.type === 'all') next.delete('type');
             else next.set('type', patch.type);
           }
-          if (patch.filters !== undefined || patch.filterPatch !== undefined) {
-            const nextFilters: SearchFiltersState = patch.filterPatch
-              ? { ...parseFilters(prev), ...patch.filterPatch }
-              : { ...(patch.filters || {}) };
-            if (patch.filterPatch) {
-              const assignable = nextFilters as Record<string, string | string[] | undefined>;
-              for (const [key, value] of Object.entries(patch.filterPatch)) {
-                if (value === undefined || (Array.isArray(value) && value.length === 0) || value === '') {
-                  delete assignable[key];
-                }
-              }
-            }
-            for (const key of ['after', 'before', 'created_after', 'created_before', 'author', 'author_id', 'status', 'resource_type', 'rtype', 'tags']) {
-              next.delete(key);
-            }
-            const filterParams = filtersToParams(nextFilters);
-            for (const [key, value] of Object.entries(filterParams)) {
-              next.set(key, value);
-            }
-          }
           if (patch.page !== undefined) {
             if (patch.page <= 1) next.delete('page');
             else next.set('page', String(patch.page));
-          } else if (patch.q !== undefined || patch.type !== undefined || patch.filters !== undefined || patch.filterPatch !== undefined) {
+          } else if (patch.q !== undefined || patch.type !== undefined) {
             next.delete('page');
           }
           return next;
@@ -138,23 +75,6 @@ const SearchPage: React.FC = () => {
     },
     [setSearchParams]
   );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    searchService
-      .getFilters(searchType, controller.signal, urlQuery)
-      .then((data) => setAvailableFilters(data))
-      .catch(() => {
-        setAvailableFilters({
-          types: {},
-          dateRange: { from: null, to: null },
-          authors: [],
-          tags: [],
-          statuses: []
-        });
-      });
-    return () => controller.abort();
-  }, [searchType, urlQuery]);
 
   useEffect(() => {
     if (urlQuery.trim()) return;
@@ -183,14 +103,12 @@ const SearchPage: React.FC = () => {
     setLoading(true);
     setError('');
 
-    const currentFilters = JSON.parse(filtersKey) as SearchFiltersState;
     searchService
       .search({
         query: urlQuery,
         type: searchType,
         limit: PAGE_SIZE,
         offset: (page - 1) * PAGE_SIZE,
-        filters: Object.keys(currentFilters).length > 0 ? currentFilters : undefined,
         signal: controller.signal
       })
       .then((response: SearchResponse) => {
@@ -212,14 +130,44 @@ const SearchPage: React.FC = () => {
     return () => {
       controller.abort();
     };
-  }, [urlQuery, searchType, page, filtersKey, retryCounter, t]);
+  }, [urlQuery, searchType, page, retryCounter, t]);
+
+  const liveTimerRef = useRef<number | null>(null);
 
   const handleSearch = useCallback(
     (query: string, type?: SearchTypeFilter) => {
+      if (liveTimerRef.current) {
+        window.clearTimeout(liveTimerRef.current);
+        liveTimerRef.current = null;
+      }
       updateParams({ q: query, type: type || searchType, page: 1 });
     },
     [updateParams, searchType]
   );
+
+  const handleLiveQuery = useCallback(
+    (value: string) => {
+      if (liveTimerRef.current) {
+        window.clearTimeout(liveTimerRef.current);
+      }
+      liveTimerRef.current = window.setTimeout(() => {
+        liveTimerRef.current = null;
+        const trimmed = value.trim();
+        if (trimmed.length >= 2 || trimmed.length === 0) {
+          updateParams({ q: trimmed, page: 1 });
+        }
+      }, 350);
+    },
+    [updateParams]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (liveTimerRef.current) {
+        window.clearTimeout(liveTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleTypeChange = useCallback(
     (type: SearchTypeFilter) => {
@@ -227,17 +175,6 @@ const SearchPage: React.FC = () => {
     },
     [updateParams]
   );
-
-  const handleFilterChange = useCallback(
-    (patch: Partial<SearchFiltersState>) => {
-      updateParams({ filterPatch: patch, page: 1 });
-    },
-    [updateParams]
-  );
-
-  const handleClearFilters = useCallback(() => {
-    updateParams({ filters: {}, page: 1 });
-  }, [updateParams]);
 
   const handleResultClick = (result: SearchResult) => {
     navigate(resultPath(result));
@@ -258,26 +195,15 @@ const SearchPage: React.FC = () => {
 
       <SearchBar
         onSearch={handleSearch}
+        onTypeChange={handleTypeChange}
+        onQueryChange={handleLiveQuery}
         placeholder={t('search_placeholder')}
         defaultValue={urlQuery}
         defaultType={searchType}
+        loading={loading}
       />
 
-      <Grid container spacing={{ xs: 2, md: 3 }} alignItems="flex-start">
-        <Grid item xs={12} md={4} lg={3}>
-          <Box sx={{ position: { md: 'sticky' }, top: { md: 16 } }}>
-            <SearchFilters
-              filters={filters}
-              onFilterChange={handleFilterChange}
-              onClearFilters={handleClearFilters}
-              availableFilters={availableFilters}
-              searchType={searchType}
-              onTypeChange={handleTypeChange}
-            />
-          </Box>
-        </Grid>
-
-        <Grid item xs={12} md={8} lg={9} sx={{ minWidth: 0 }}>
+      <Box sx={{ minWidth: 0 }}>
           {error && (
             <Alert
               severity="error"
@@ -301,7 +227,7 @@ const SearchPage: React.FC = () => {
             </Alert>
           )}
 
-          {loading && (
+          {loading && results.length === 0 && (
             <Box
               aria-busy="true"
               sx={{
@@ -320,16 +246,20 @@ const SearchPage: React.FC = () => {
             </Box>
           )}
 
-          {!loading && urlQuery && (
-            <Paper sx={{ p: { xs: 1.5, sm: 2 } }}>
+          {urlQuery && (!loading || results.length > 0) && (
+            <Paper sx={{ p: { xs: 1.5, sm: 2 }, position: 'relative', overflow: 'hidden' }} aria-busy={loading || undefined}>
+              {loading && (
+                <LinearProgress
+                  sx={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3 }}
+                  aria-label={t('search_searching')}
+                />
+              )}
               <SearchResults
                 results={results}
                 total={total}
                 query={urlQuery}
                 took={took}
                 onResultClick={handleResultClick}
-                hasActiveFilters={activeFilters}
-                onClearFilters={handleClearFilters}
               />
               {total > PAGE_SIZE && (
                 <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, mt: 3, pb: 1 }}>
@@ -386,8 +316,7 @@ const SearchPage: React.FC = () => {
               )}
             </Paper>
           )}
-        </Grid>
-      </Grid>
+      </Box>
     </Container>
   );
 };

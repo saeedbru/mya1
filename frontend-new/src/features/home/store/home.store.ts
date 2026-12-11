@@ -2,7 +2,6 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
   HomeStats,
-  RecentActivity,
   UpcomingDeadline,
   Notification,
   ActivityDataPoint,
@@ -13,7 +12,6 @@ import {
 
 interface HomeState {
   stats: HomeStats | null;
-  recentActivities: RecentActivity[];
   upcomingDeadlines: UpcomingDeadline[];
   notifications: Notification[];
   activityChart: ActivityDataPoint[];
@@ -23,7 +21,6 @@ interface HomeState {
   isLoading: boolean;
   error: string | null;
   setStats: (stats: HomeStats) => void;
-  setRecentActivities: (activities: RecentActivity[]) => void;
   setUpcomingDeadlines: (deadlines: UpcomingDeadline[]) => void;
   setNotifications: (notifications: Notification[]) => void;
   setActivityChart: (chart: ActivityDataPoint[]) => void;
@@ -40,7 +37,6 @@ export const useHomeStore = create<HomeState>()(
   persist(
     (set) => ({
       stats: null,
-      recentActivities: [],
       upcomingDeadlines: [],
       notifications: [],
       activityChart: [],
@@ -53,12 +49,6 @@ export const useHomeStore = create<HomeState>()(
       setStats: (stats) =>
         set({
           stats,
-          error: null,
-        }),
-
-      setRecentActivities: (recentActivities) =>
-        set({
-          recentActivities,
           error: null,
         }),
 
@@ -118,7 +108,6 @@ export const useHomeStore = create<HomeState>()(
   clearHome: () =>
         set({
           stats: null,
-          recentActivities: [],
           upcomingDeadlines: [],
           notifications: [],
           activityChart: [],
@@ -133,7 +122,6 @@ export const useHomeStore = create<HomeState>()(
       name: 'home-storage',
       partialize: (state) => ({
         stats: state.stats,
-        recentActivities: state.recentActivities,
         upcomingDeadlines: state.upcomingDeadlines,
         myProjects: state.myProjects,
         recentMessages: state.recentMessages,

@@ -236,11 +236,12 @@ class AssignmentService {
    * Check if user has a specific role on an entity
    */
   hasRoleOnEntity(user: any, entityType: string, entityId: string, role: UserRole): boolean {
+    const isAdmin = user?.role === 'admin' || user?.type === 'admin';
     return this.getUserAssignments(user).some(
-      a => a.entityType === entityType && 
-           a.entityId === entityId && 
-           a.role === role && 
-           a.status === 'accepted'
+      a => a.entityType === entityType &&
+           a.entityId === entityId &&
+           a.role === role &&
+           (isAdmin || a.status === 'accepted')
     );
   }
 
@@ -248,8 +249,9 @@ class AssignmentService {
    * Get all roles a user has on an entity
    */
   getRolesOnEntity(user: any, entityType: string, entityId: string): UserRole[] {
+    const isAdmin = user?.role === 'admin' || user?.type === 'admin';
     return this.getUserAssignments(user)
-      .filter(a => a.entityType === entityType && a.entityId === entityId && a.status === 'accepted')
+      .filter(a => a.entityType === entityType && a.entityId === entityId && (isAdmin || a.status === 'accepted'))
       .map(a => a.role as UserRole);
   }
 

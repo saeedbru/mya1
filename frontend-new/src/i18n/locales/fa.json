@@ -3798,6 +3798,7 @@
   "search_status": "وضعیت",
   "search_tags": "برچسب‌ها",
   "search_clear_all": "پاک کردن همه",
+  "search_none": "هیچ‌کدام",
   "search_hint_types": "جستجو در افراد، پروژه‌ها، فعالیت‌ها و منابع",
   "search_no_suggestions": "پیشنهادی یافت نشد",
   "search_suggestions_error": "بارگذاری پیشنهادها انجام نشد",
