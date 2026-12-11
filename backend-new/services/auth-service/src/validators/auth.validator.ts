@@ -40,11 +40,16 @@ export const registerSchema = Joi.object({
   captchaCode: process.env.NODE_ENV === 'development' ? Joi.string().optional() : Joi.string().required().messages({ 'any.required': 'CAPTCHA code is required' })
 }).custom((value, helpers) => {
   const hasEmail = Boolean(value.email);
-  const hasIranianPhone = typeof value.phone === 'string' && value.phone.startsWith('+98');
-  if (!hasEmail && !hasIranianPhone) return helpers.error('object.emailOrIranPhone');
+  const hasPhone = typeof value.phone === 'string' && value.phone.trim().length > 0;
+  const hasIranianPhone = hasPhone && value.phone.startsWith('+98');
+  if (!hasEmail && !hasIranianPhone) {
+    if (hasPhone) return helpers.error('object.emailRequiredForNonIranianPhone');
+    return helpers.error('object.emailOrIranPhone');
+  }
   return value;
 }).messages({
-  'object.emailOrIranPhone': 'Email is required unless an Iranian mobile number is provided'
+  'object.emailOrIranPhone': 'Email is required unless an Iranian mobile number is provided',
+  'object.emailRequiredForNonIranianPhone': 'Email is required when using a non-Iranian phone number'
 });
 
 export const changePendingEmailSchema = Joi.object({
@@ -96,12 +101,21 @@ export const mfaVerifySchema = Joi.object({
 });
 
 export const forgotPasswordSchema = Joi.object({
-  email: Joi.string().email().optional().messages({
+  email: Joi.string().email().optional().allow('', null).messages({
     'string.email': 'Please provide a valid email address'
   }),
-  phone: Joi.string().optional(),
+  phone: Joi.string().optional().allow('', null),
   captchaId: process.env.NODE_ENV === 'development' ? Joi.string().optional() : Joi.string().required().messages({ 'any.required': 'CAPTCHA is required' }),
   captchaCode: process.env.NODE_ENV === 'development' ? Joi.string().optional() : Joi.string().required().messages({ 'any.required': 'CAPTCHA code is required' })
-}).or('email', 'phone').messages({
-  'object.missing': 'Email or phone is required'
+}).custom((value, helpers) => {
+  const hasEmail = Boolean(String(value.email || '').trim());
+  const hasPhone = Boolean(String(value.phone || '').trim());
+  if (!hasEmail && !hasPhone) return helpers.error('object.missing');
+  const phone = String(value.phone || '').trim();
+  const isIranian = phone.startsWith('+98');
+  if (hasPhone && !isIranian && !hasEmail) return helpers.error('object.emailRequiredForNonIranian');
+  return value;
+}).messages({
+  'object.missing': 'Email or phone is required',
+  'object.emailRequiredForNonIranian': 'Email is required for non-Iranian phone numbers'
 });

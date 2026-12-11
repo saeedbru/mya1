@@ -68,6 +68,8 @@ const LandingPage = lazy(() => import('./components/LandingPage'));
 const Login = lazy(() => import('./features/auth/components/Login'));
 const Register = lazy(() => import('./features/auth/components/Register'));
 const ForgotPassword = lazy(() => import('./features/auth/components/ForgotPassword'));
+const ChangePassword = lazy(() => import('./features/auth/components/ChangePassword'));
+const OtpVerifyPage = lazy(() => import('./features/auth/components/OtpVerifyPage'));
 const MFASetup = lazy(() => import('./features/auth/components/MFASetup'));
 const ExplorePage = lazy(() => import('./features/posts/pages/ExplorePage'));
 const EntityAutocomplete = lazy(() => import('./components/common/EntityAutocomplete'));
@@ -202,9 +204,19 @@ function App() {
                   <Register />
                 </Suspense>
               } />
+              <Route path="/verify-otp" element={
+                <Suspense fallback={<SuspenseLoader />}>
+                  <OtpVerifyPage />
+                </Suspense>
+              } />
               <Route path="/forgot-password" element={
                 <Suspense fallback={<SuspenseLoader />}>
                   <ForgotPassword />
+                </Suspense>
+              } />
+              <Route path="/change-password" element={
+                <Suspense fallback={<SuspenseLoader />}>
+                  <ChangePassword />
                 </Suspense>
               } />
               <Route path="/explore" element={

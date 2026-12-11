@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Box, Container, Paper, Typography, Alert, CircularProgress, Button, Pagination, Grid } from '@mui/material';
+import { Box, Container, Paper, Typography, Alert, CircularProgress, Button, Pagination, Grid, Chip, useMediaQuery, useTheme } from '@mui/material';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
+import ManageSearchRoundedIcon from '@mui/icons-material/ManageSearchRounded';
 import { SearchBar } from '../components/SearchBar';
 import { SearchResults } from '../components/SearchResults';
 import { SearchFilters } from '../components/SearchFilters';
@@ -59,6 +60,8 @@ function hasFilters(filters: SearchFiltersState): boolean {
 
 const SearchPage: React.FC = () => {
   const { t } = useTranslation();
+  const theme = useTheme();
+  const isSmallScreen = useMediaQuery(theme.breakpoints.down('sm'));
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -67,6 +70,7 @@ const SearchPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [availableFilters, setAvailableFilters] = useState<AvailableFilters | null>(null);
+  const [popularSearches, setPopularSearches] = useState<string[]>([]);
   const [retryCounter, setRetryCounter] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
   const requestSeq = useRef(0);
@@ -82,7 +86,13 @@ const SearchPage: React.FC = () => {
   const activeFilters = hasFilters(filters);
 
   const updateParams = useCallback(
-    (patch: { q?: string; type?: SearchTypeFilter; filters?: SearchFiltersState; page?: number }) => {
+    (patch: {
+      q?: string;
+      type?: SearchTypeFilter;
+      filters?: SearchFiltersState;
+      filterPatch?: Partial<SearchFiltersState>;
+      page?: number;
+    }) => {
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);
@@ -95,11 +105,22 @@ const SearchPage: React.FC = () => {
             if (patch.type === 'all') next.delete('type');
             else next.set('type', patch.type);
           }
-          if (patch.filters !== undefined) {
+          if (patch.filters !== undefined || patch.filterPatch !== undefined) {
+            const nextFilters: SearchFiltersState = patch.filterPatch
+              ? { ...parseFilters(prev), ...patch.filterPatch }
+              : { ...(patch.filters || {}) };
+            if (patch.filterPatch) {
+              const assignable = nextFilters as Record<string, string | string[] | undefined>;
+              for (const [key, value] of Object.entries(patch.filterPatch)) {
+                if (value === undefined || (Array.isArray(value) && value.length === 0) || value === '') {
+                  delete assignable[key];
+                }
+              }
+            }
             for (const key of ['after', 'before', 'created_after', 'created_before', 'author', 'author_id', 'status', 'resource_type', 'rtype', 'tags']) {
               next.delete(key);
             }
-            const filterParams = filtersToParams(patch.filters);
+            const filterParams = filtersToParams(nextFilters);
             for (const [key, value] of Object.entries(filterParams)) {
               next.set(key, value);
             }
@@ -107,7 +128,7 @@ const SearchPage: React.FC = () => {
           if (patch.page !== undefined) {
             if (patch.page <= 1) next.delete('page');
             else next.set('page', String(patch.page));
-          } else if (patch.q !== undefined || patch.type !== undefined || patch.filters !== undefined) {
+          } else if (patch.q !== undefined || patch.type !== undefined || patch.filters !== undefined || patch.filterPatch !== undefined) {
             next.delete('page');
           }
           return next;
@@ -121,11 +142,29 @@ const SearchPage: React.FC = () => {
   useEffect(() => {
     const controller = new AbortController();
     searchService
-      .getFilters(searchType, controller.signal)
+      .getFilters(searchType, controller.signal, urlQuery)
       .then((data) => setAvailableFilters(data))
+      .catch(() => {
+        setAvailableFilters({
+          types: {},
+          dateRange: { from: null, to: null },
+          authors: [],
+          tags: [],
+          statuses: []
+        });
+      });
+    return () => controller.abort();
+  }, [searchType, urlQuery]);
+
+  useEffect(() => {
+    if (urlQuery.trim()) return;
+    const controller = new AbortController();
+    searchService
+      .getPopularSearches(6, controller.signal)
+      .then((items) => setPopularSearches((items || []).map((item) => item.text).filter(Boolean)))
       .catch(() => {});
     return () => controller.abort();
-  }, [searchType]);
+  }, [urlQuery]);
 
   useEffect(() => {
     if (!urlQuery.trim()) {
@@ -191,18 +230,9 @@ const SearchPage: React.FC = () => {
 
   const handleFilterChange = useCallback(
     (patch: Partial<SearchFiltersState>) => {
-      const nextFilters: SearchFiltersState = { ...parseFilters(searchParams) };
-      const assignable = nextFilters as Record<string, string | string[] | undefined>;
-      for (const [key, value] of Object.entries(patch)) {
-        if (value === undefined || (Array.isArray(value) && value.length === 0) || value === '') {
-          delete assignable[key];
-        } else {
-          assignable[key] = value as string | string[];
-        }
-      }
-      updateParams({ filters: nextFilters, page: 1 });
+      updateParams({ filterPatch: patch, page: 1 });
     },
-    [updateParams, searchParams]
+    [updateParams]
   );
 
   const handleClearFilters = useCallback(() => {
@@ -228,7 +258,6 @@ const SearchPage: React.FC = () => {
 
       <SearchBar
         onSearch={handleSearch}
-        onTypeChange={handleTypeChange}
         placeholder={t('search_placeholder')}
         defaultValue={urlQuery}
         defaultType={searchType}
@@ -236,13 +265,16 @@ const SearchPage: React.FC = () => {
 
       <Grid container spacing={{ xs: 2, md: 3 }} alignItems="flex-start">
         <Grid item xs={12} md={4} lg={3}>
-          <SearchFilters
-            filters={filters}
-            onFilterChange={handleFilterChange}
-            onClearFilters={handleClearFilters}
-            availableFilters={availableFilters}
-            searchType={searchType}
-          />
+          <Box sx={{ position: { md: 'sticky' }, top: { md: 16 } }}>
+            <SearchFilters
+              filters={filters}
+              onFilterChange={handleFilterChange}
+              onClearFilters={handleClearFilters}
+              availableFilters={availableFilters}
+              searchType={searchType}
+              onTypeChange={handleTypeChange}
+            />
+          </Box>
         </Grid>
 
         <Grid item xs={12} md={8} lg={9} sx={{ minWidth: 0 }}>
@@ -306,9 +338,11 @@ const SearchPage: React.FC = () => {
                     page={page}
                     onChange={(_event, value) => updateParams({ page: value })}
                     color="primary"
+                    size={isSmallScreen ? 'small' : 'medium'}
                     aria-label={t('search_results')}
-                    showFirstButton
-                    showLastButton
+                    showFirstButton={!isSmallScreen}
+                    showLastButton={!isSmallScreen}
+                    sx={{ '& .MuiPagination-ul': { flexWrap: 'wrap', justifyContent: 'center' } }}
                   />
                   <Typography variant="caption" color="text.secondary">
                     {t('search_showing_range', {
@@ -323,11 +357,34 @@ const SearchPage: React.FC = () => {
           )}
 
           {!loading && !urlQuery && (
-            <Box sx={{ py: { xs: 4, sm: 6 }, textAlign: 'center' }}>
+            <Paper sx={{ py: { xs: 4, sm: 6 }, px: 2, textAlign: 'center' }}>
+              <ManageSearchRoundedIcon sx={{ fontSize: 48, color: 'text.disabled', mb: 1.5 }} />
               <Typography variant="h6" sx={{ fontSize: { xs: '1.1rem', sm: '1.25rem' }, color: 'text.secondary', mb: 1 }}>
                 {t('search_enter_query')}
               </Typography>
-            </Box>
+              <Typography variant="body2" color="text.secondary">
+                {t('search_hint_types')}
+              </Typography>
+              {popularSearches.length > 0 && (
+                <Box sx={{ mt: 3 }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5, fontWeight: 600 }}>
+                    {t('search_popular')}
+                  </Typography>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, justifyContent: 'center' }}>
+                    {popularSearches.map((term) => (
+                      <Chip
+                        key={term}
+                        label={term}
+                        variant="outlined"
+                        clickable
+                        onClick={() => handleSearch(term)}
+                        sx={{ minHeight: 36, maxWidth: '100%' }}
+                      />
+                    ))}
+                  </Box>
+                </Box>
+              )}
+            </Paper>
           )}
         </Grid>
       </Grid>

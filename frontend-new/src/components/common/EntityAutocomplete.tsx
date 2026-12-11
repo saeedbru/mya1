@@ -587,8 +587,9 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
 
   /* ---- create dialog ---- */
   const renderCreateDialog = () => {
-    const isEmail = (val: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val.trim());
-    const isPhone = (val: string) => /^[+]?[\d\s\-()]{7,15}$/.test(val.trim());
+const isEmail = (val: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val.trim());
+const isPhone = (val: string) => /^[+]?[\d\s\-()]{7,15}$/.test(val.trim());
+const isIranPhone = (val: string) => /^(\+98|0098|98|0)?9\d{9}$/.test(val.trim().replace(/[\s\-()]/g, ''));
 
     const submit = async () => {
       const next: Record<string, string> = {};
@@ -597,7 +598,9 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
         const val = createEmail.trim();
         if (!val) {
           next.email = t('emailOrMobileRequired') || 'Email or mobile is required';
-        } else if (!isEmail(val) && !isPhone(val)) {
+        } else if (isPhone(val) && !isIranPhone(val)) {
+          next.email = t('iranPhoneOnly') || 'Only Iranian mobile numbers with +98 code are allowed';
+        } else if (!isEmail(val) && !isIranPhone(val)) {
           next.email = t('invalidEmailOrMobile') || 'Invalid email or mobile number';
         }
       }

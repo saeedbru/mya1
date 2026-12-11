@@ -77,6 +77,16 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
     return translated === key ? type : translated;
   };
 
+  const metaValueLabel = (key: string, value: unknown) => {
+    const text = String(value);
+    if (key === 'status' || key === 'resource_type') {
+      const prefix = key === 'status' ? 'status_' : 'resource_type_';
+      const translated = t(`${prefix}${text.replace(/-/g, '_')}`);
+      return translated.startsWith(prefix) ? text : translated;
+    }
+    return text;
+  };
+
   if (results.length === 0) {
     return (
       <Box sx={{ p: { xs: 3, sm: 4 }, textAlign: 'center' }}>
@@ -148,7 +158,7 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
                         <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mt: 0.5 }}>
                           {metadataEntries.map(([key, value]) => {
                             const labelKey = META_LABEL_KEYS[key];
-                            const label = labelKey ? `${t(labelKey)}: ${String(value)}` : `${key}: ${String(value)}`;
+                            const label = labelKey ? `${t(labelKey)}: ${metaValueLabel(key, value)}` : `${key}: ${String(value)}`;
                             return <Chip key={key} label={label} size="small" variant="outlined" sx={{ maxWidth: '100%' }} />;
                           })}
                         </Box>

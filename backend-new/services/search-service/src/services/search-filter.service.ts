@@ -1,7 +1,7 @@
 import { Pool } from 'pg';
 import { SEARCH_TYPES } from './search.service';
 import { SearchFiltersResponse } from '../types/search.types';
-import { isUuid } from '../utils/normalize';
+import { isUuid, normalizeText, escapeLike, sqlNormalizeExpr } from '../utils/normalize';
 
 let pool: Pool | null = null;
 
@@ -64,11 +64,23 @@ function contentAcl(table: string, uidUuid: string, uidText: string, columns: Se
   return `(${parts.join(' OR ')})`;
 }
 
+function matchCondition(table: string, params: any[], normalizedQuery: string): string {
+  if (!normalizedQuery) return '';
+  const qParam = `$${params.push(normalizedQuery)}`;
+  const likeParam = `$${params.push(`%${escapeLike(normalizedQuery)}%`)}`;
+  if (table === 'users') {
+    return `AND (${sqlNormalizeExpr('name')} ILIKE ${likeParam} OR ${sqlNormalizeExpr('username')} ILIKE ${likeParam} OR ${sqlNormalizeExpr('bio')} ILIKE ${likeParam} OR search_vector @@ websearch_to_tsquery('simple', ${qParam}))`;
+  }
+  return `AND (search_vector @@ websearch_to_tsquery('simple', ${qParam}) OR search_vector @@ websearch_to_tsquery('english', ${qParam}) OR ${sqlNormalizeExpr('title')} ILIKE ${likeParam} OR ${sqlNormalizeExpr('description')} ILIKE ${likeParam})`;
+}
+
 class SearchFilterService {
-  async getFilters(type: string, requesterId?: string): Promise<SearchFiltersResponse> {
+  async getFilters(type: string, requesterId?: string, queryText?: string): Promise<SearchFiltersResponse> {
     const db = getDatabase();
     const safeType = SEARCH_TYPES.includes(type as any) ? type : 'all';
     const uid = isUuid(requesterId) ? requesterId : undefined;
+    const normalizedQuery = queryText ? normalizeText(queryText) : '';
+    const facetQuery = normalizedQuery.length >= 2 ? normalizedQuery : '';
 
     const filters: SearchFiltersResponse = {
       types: {},
@@ -100,7 +112,8 @@ class SearchFilterService {
       const statusAcl = entry.table === 'users'
         ? `status = 'active'`
         : (uid ? `(status NOT IN ('draft', 'archived') OR creator_id = ${uidUuid}::uuid)` : `status NOT IN ('draft', 'archived')`);
-      const where = `deleted_at IS NULL AND ${acl} AND ${statusAcl}`;
+      const match = matchCondition(entry.table, params, facetQuery);
+      const where = `deleted_at IS NULL AND ${acl} AND ${statusAcl} ${match}`;
 
       try {
         const statusResult = await db.query(
@@ -133,7 +146,7 @@ class SearchFilterService {
           const authorResult = await db.query(
             `WITH visible AS (
                SELECT id, creator_id FROM ${entry.table}
-               WHERE deleted_at IS NULL AND ${acl} AND ${statusAcl}
+               WHERE deleted_at IS NULL AND ${acl} AND ${statusAcl} ${match}
              )
              SELECT v.creator_id AS id, COALESCE(u.name, u.username, '') AS name, COUNT(*)::int AS count
              FROM visible v
@@ -160,7 +173,7 @@ class SearchFilterService {
           if (entry.table === 'resources' && columns.has('tags')) {
             const tagResult = await db.query(
               `SELECT tag AS name, COUNT(*)::int AS count FROM resources, unnest(tags) AS tag
-               WHERE deleted_at IS NULL AND ${acl} AND ${statusAcl} GROUP BY tag ORDER BY count DESC LIMIT 50`,
+               WHERE deleted_at IS NULL AND ${acl} AND ${statusAcl} ${match} GROUP BY tag ORDER BY count DESC LIMIT 50`,
               params
             );
             for (const row of tagResult.rows) {
@@ -171,7 +184,7 @@ class SearchFilterService {
             `SELECT tag AS name, COUNT(*)::int AS count FROM ${entry.table}, jsonb_array_elements_text(
                CASE WHEN jsonb_typeof(metadata->'tags') = 'array' THEN metadata->'tags' ELSE '[]'::jsonb END
              ) AS tag
-             WHERE deleted_at IS NULL AND ${acl} AND ${statusAcl} GROUP BY tag ORDER BY count DESC LIMIT 50`,
+             WHERE deleted_at IS NULL AND ${acl} AND ${statusAcl} ${match} GROUP BY tag ORDER BY count DESC LIMIT 50`,
             params
           );
           for (const row of metaTagResult.rows) {
@@ -186,7 +199,7 @@ class SearchFilterService {
         try {
           const resourceTypeResult = await db.query(
             `SELECT type, COUNT(*)::int AS count FROM resources
-             WHERE deleted_at IS NULL AND type IS NOT NULL AND type != '' AND ${acl} AND ${statusAcl}
+             WHERE deleted_at IS NULL AND type IS NOT NULL AND type != '' AND ${acl} AND ${statusAcl} ${match}
              GROUP BY type`,
             params
           );

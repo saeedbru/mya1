@@ -6,7 +6,6 @@ import {
   InputAdornment,
   IconButton,
   Paper,
-  Chip,
   Popper,
   List,
   ListItem,
@@ -27,7 +26,6 @@ import { searchService, SearchSuggestion, SearchTypeFilter, resultPath } from '.
 
 interface SearchBarProps {
   onSearch: (query: string, type?: SearchTypeFilter) => void;
-  onTypeChange?: (type: SearchTypeFilter) => void;
   placeholder?: string;
   defaultValue?: string;
   defaultType?: SearchTypeFilter;
@@ -43,7 +41,7 @@ const typeIcon = (type?: string) => {
   }
 };
 
-export const SearchBar: React.FC<SearchBarProps> = ({ onSearch, onTypeChange, placeholder, defaultValue, defaultType }) => {
+export const SearchBar: React.FC<SearchBarProps> = ({ onSearch, placeholder, defaultValue, defaultType }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [query, setQuery] = useState(defaultValue || '');
@@ -209,23 +207,6 @@ export const SearchBar: React.FC<SearchBarProps> = ({ onSearch, onTypeChange, pl
     handleSearch(text);
   };
 
-  const handleTypeSelect = (value: SearchTypeFilter) => {
-    setSearchType(value);
-    if (onTypeChange) {
-      onTypeChange(value);
-    } else {
-      onSearch(query, value);
-    }
-  };
-
-  const typeOptions: Array<{ value: SearchTypeFilter; label: string }> = [
-    { value: 'all', label: t('search_all') },
-    { value: 'user', label: t('search_users') },
-    { value: 'project', label: t('search_projects') },
-    { value: 'activity', label: t('search_activities') },
-    { value: 'resource', label: t('search_resources') }
-  ];
-
   return (
     <Box ref={anchorRef} sx={{ mb: { xs: 2, sm: 3 }, position: 'relative' }}>
       <Paper
@@ -280,29 +261,6 @@ export const SearchBar: React.FC<SearchBarProps> = ({ onSearch, onTypeChange, pl
           }}
           sx={{ '& .MuiInputBase-root': { minHeight: 48 } }}
         />
-        <Box
-          sx={{
-            display: 'flex',
-            gap: { xs: 0.5, sm: 1 },
-            flexWrap: 'wrap',
-            justifyContent: { xs: 'center', sm: 'flex-start' },
-            width: { xs: '100%', sm: 'auto' }
-          }}
-          role="group"
-          aria-label={t('search_content_type')}
-        >
-          {typeOptions.map((option) => (
-            <Chip
-              key={option.value}
-              label={option.label}
-              onClick={() => handleTypeSelect(option.value)}
-              color={searchType === option.value ? 'primary' : 'default'}
-              variant={searchType === option.value ? 'filled' : 'outlined'}
-              clickable
-              sx={{ minHeight: 36 }}
-            />
-          ))}
-        </Box>
       </Paper>
 
       {showSuggestions && (

@@ -73,9 +73,14 @@ const ForgotPassword: React.FC = () => {
       setError(t('auth_email_or_phone_required'));
       return;
     }
+    const isIranian = phone.startsWith('+98');
+    if (phone && !isIranian && !email) {
+      setError(t('auth_email_required_for_non_iranian'));
+      return;
+    }
     setIsLoading(true);
     try {
-      await authService.forgotPassword(email, data.captchaId, data.captchaCode, phone);
+      await authService.forgotPassword(email || undefined, data.captchaId, data.captchaCode, phone || undefined);
       setIdentifier({ email: email || undefined, phone: phone || undefined });
       setStep('reset');
     } catch (err: any) {

@@ -150,8 +150,11 @@ export const searchService = {
     }
   },
 
-  async getFilters(type: string = 'all', signal?: AbortSignal): Promise<AvailableFilters> {
-    const response = await apiClient.get('/search/filters', { params: { type }, signal });
+  async getFilters(type: string = 'all', signal?: AbortSignal, queryText?: string): Promise<AvailableFilters> {
+    const response = await apiClient.get('/search/filters', {
+      params: { type, q: queryText && queryText.trim().length >= 2 ? queryText.trim() : undefined },
+      signal
+    });
     return response.data;
   },
 

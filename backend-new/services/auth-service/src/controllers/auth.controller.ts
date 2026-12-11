@@ -398,7 +398,7 @@ class AuthController {
         accessToken,
         refreshToken,
         expiresIn: 15 * 60,
-        forcePasswordReset: false // For backward compatibility with old frontend
+        forcePasswordReset: !!user.force_password_reset
       });
     } catch (error) {
       next(error);
@@ -434,11 +434,16 @@ class AuthController {
       }
       const hasEmail = Boolean(userRecord.email);
       const hasIranPhone = Boolean(userRecord.phone?.startsWith('+98'));
+      const isNonIranianPhone = Boolean(userRecord.phone && !userRecord.phone.startsWith('+98'));
       const sendBoth = Boolean(hasEmail && hasIranPhone);
 
       let sendPhone: boolean;
       let sendEmailCode: boolean;
-      if (initial) {
+      if (isNonIranianPhone) {
+        // Non-Iranian phones cannot receive SMS; use email only
+        sendPhone = false;
+        sendEmailCode = Boolean(hasEmail);
+      } else if (initial) {
         sendPhone = isPhoneChannel || sendBoth;
         sendEmailCode = !isPhoneChannel || sendBoth;
       } else {
@@ -1389,11 +1394,12 @@ class AuthController {
       }
 
       // Create placeholder user without password
-      const { hash, salt } = passwordService.hashPassword(Math.random().toString(36).slice(-10));
+      const oneTimePassword = Math.random().toString(36).slice(-8);
+       const { hash, salt } = passwordService.hashPassword(oneTimePassword);
       const result = await db.query(
-        `INSERT INTO users (email, username, password_hash, password_salt, name, type, role, status, phone, email_verified)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         RETURNING id, email, username, name, role, type, status, created_at, updated_at`,
+`INSERT INTO users (email, username, password_hash, password_salt, name, type, role, status, phone, email_verified, force_password_reset)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+          RETURNING id, email, username, name, role, type, status, created_at, updated_at`,
         [
           normalizedEmail,
           normalizedUsername || baseUsername,
@@ -1403,13 +1409,33 @@ class AuthController {
           'individual',
           'user',
           'active',
-          normalizedPhone,
-          false
-        ]
+normalizedPhone,
+           false,
+           true
+         ]
       );
 
-      const user = result.rows[0];
-      res.json({ user: { ...user, privacy: { ...AuthController.DEFAULT_PRIVACY } } });
+const user = result.rows[0];
+       const actor = (req as any).user;
+       const locale = (normalizedPhone && (normalizedPhone.startsWith('+98') || normalizedPhone.startsWith('98'))) ? 'fa' : (getRequestLocale ? getRequestLocale(req) : 'fa');
+       const isFa = locale === 'fa';
+       const loginUrl = `${process.env.FRONTEND_URL || ''}/login`;
+       if (normalizedPhone && (normalizedPhone.startsWith('+98') || normalizedPhone.startsWith('98'))) {
+         const actorName = actor?.name || actor?.username || (isFa ? 'ادمین' : 'Admin');
+         const smsText = isFa
+           ? `شما توسط ${actorName} به این نقش در این انتیتی اختصاص داده شدید. نام کاربری: ${normalizedUsername || baseUsername} | رمز یک‌بارمصرف: ${oneTimePassword} (در اولین ورود باید تغییر دهید). لینک ورود: ${loginUrl}`
+           : `You have been assigned to this role in this entity by ${actorName}. Username: ${normalizedUsername || baseUsername} | One-time password: ${oneTimePassword} (must change on first login). Login: ${loginUrl}`;
+         void sendSms(normalizedPhone, smsText).catch(console.error);
+       }
+       if (normalizedEmail) {
+         const actorName = actor?.name || actor?.username || (isFa ? 'ادمین' : 'Admin');
+         const subject = isFa ? 'اختصاص نقش در انتیتی' : 'Role assignment in entity';
+         const html = isFa
+           ? `<p>شما توسط <b>${actorName}</b> به این نقش در این انتیتی اختصاص داده شدید.</p><p>نام کاربری: <b>${normalizedUsername || baseUsername}</b><br/>رمز یک‌بارمصرف: <b>${oneTimePassword}</b> (در اولین ورود باید تغییر دهید)</p><p><a href="${loginUrl}">لینک ورود</a></p>`
+           : `<p>You have been assigned to this role in this entity by <b>${actorName}</b>.</p><p>Username: <b>${normalizedUsername || baseUsername}</b><br/>One-time password: <b>${oneTimePassword}</b> (must change on first login)</p><p><a href="${loginUrl}">Login link</a></p>`;
+         void sendEmail(normalizedEmail, subject, html).catch(console.error);
+       }
+       res.json({ user: { ...user, privacy: { ...AuthController.DEFAULT_PRIVACY } } });
     } catch (error) {
       next(error);
     }

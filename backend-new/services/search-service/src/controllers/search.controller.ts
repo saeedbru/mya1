@@ -288,7 +288,8 @@ class SearchController {
         badRequest(res, `Invalid type. Allowed values: ${SEARCH_TYPES.join(', ')}`);
         return;
       }
-      const filters = await searchFilterService.getFilters(type, requesterIdOf(req));
+      const queryText = parseQueryText(req.query.q);
+      const filters = await searchFilterService.getFilters(type, requesterIdOf(req), queryText || undefined);
       res.json(filters);
     } catch (error) {
       next(error);

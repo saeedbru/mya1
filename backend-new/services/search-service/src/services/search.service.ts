@@ -34,7 +34,9 @@ export function sanitizeSearchFilters(raw: any): SearchFilters {
     filters.created_after = new Date(raw.created_after).toISOString();
   }
   if (typeof raw.created_before === 'string' && !Number.isNaN(Date.parse(raw.created_before))) {
-    filters.created_before = new Date(raw.created_before).toISOString();
+    filters.created_before = /^\d{4}-\d{2}-\d{2}$/.test(raw.created_before)
+      ? `${raw.created_before}T23:59:59.999Z`
+      : new Date(raw.created_before).toISOString();
   }
   if (isUuid(raw.author_id)) {
     filters.author_id = raw.author_id;

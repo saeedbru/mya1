@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Box,
@@ -11,10 +11,10 @@ import {
   FormControl,
   InputLabel,
   Button,
-  Grid,
   Collapse,
   useMediaQuery,
-  useTheme
+  useTheme,
+  CircularProgress
 } from '@mui/material';
 import FilterListRoundedIcon from '@mui/icons-material/FilterListRounded';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
@@ -26,21 +26,62 @@ interface SearchFiltersProps {
   onClearFilters: () => void;
   availableFilters?: AvailableFilters | null;
   searchType?: SearchTypeFilter;
+  onTypeChange?: (type: SearchTypeFilter) => void;
 }
+
+const KNOWN_STATUSES = ['active', 'pending', 'in_progress', 'completed', 'draft', 'planned', 'done', 'archived', 'inactive', 'suspended', 'blocked'];
+const KNOWN_RESOURCE_TYPES = ['material', 'equipment', 'service'];
+const SEARCH_TYPE_OPTIONS: SearchTypeFilter[] = ['all', 'user', 'project', 'activity', 'resource'];
 
 export const SearchFilters: React.FC<SearchFiltersProps> = ({
   filters,
   onFilterChange,
   onClearFilters,
   availableFilters,
-  searchType = 'all'
+  searchType = 'all',
+  onTypeChange
 }) => {
   const { t } = useTranslation();
   const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+  const collapsible = useMediaQuery(theme.breakpoints.down('md'));
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [afterDraft, setAfterDraft] = useState(filters.created_after || '');
+  const [beforeDraft, setBeforeDraft] = useState(filters.created_before || '');
+
+  useEffect(() => {
+    setAfterDraft(filters.created_after || '');
+  }, [filters.created_after]);
+
+  useEffect(() => {
+    setBeforeDraft(filters.created_before || '');
+  }, [filters.created_before]);
+
+  const statusLabel = (value: string) => {
+    const key = `status_${value.replace(/-/g, '_')}`;
+    const translated = t(key);
+    return translated === key ? value : translated;
+  };
+
+  const resourceTypeLabel = (value: string) => {
+    const key = `resource_type_${value.replace(/-/g, '_')}`;
+    const translated = t(key);
+    return translated === key ? value : translated;
+  };
+
+  const searchTypeLabel = (value: SearchTypeFilter) => {
+    const key = value === 'all' ? 'search_all' : `search_type_${value}`;
+    const translated = t(key);
+    return translated === key ? value : translated;
+  };
 
   const activeEntries: Array<{ key: string; label: string; clear: () => void }> = [];
+  if (onTypeChange && searchType !== 'all') {
+    activeEntries.push({
+      key: 'search_type',
+      label: `${t('search_content_type')}: ${searchTypeLabel(searchType)}`,
+      clear: () => onTypeChange('all')
+    });
+  }
   if (filters.created_after) {
     activeEntries.push({
       key: 'created_after',
@@ -66,14 +107,14 @@ export const SearchFilters: React.FC<SearchFiltersProps> = ({
   if (filters.status) {
     activeEntries.push({
       key: 'status',
-      label: `${t('search_status')}: ${filters.status}`,
+      label: `${t('search_status')}: ${statusLabel(filters.status)}`,
       clear: () => onFilterChange({ status: undefined })
     });
   }
   if (filters.resource_type) {
     activeEntries.push({
       key: 'resource_type',
-      label: `${t('resources_type')}: ${filters.resource_type}`,
+      label: `${t('resources_type')}: ${resourceTypeLabel(filters.resource_type)}`,
       clear: () => onFilterChange({ resource_type: undefined })
     });
   }
@@ -88,140 +129,234 @@ export const SearchFilters: React.FC<SearchFiltersProps> = ({
   }
 
   const activeCount = activeEntries.length;
-  const showResourceTypes =
-    (searchType === 'all' || searchType === 'resource') &&
-    availableFilters?.types &&
-    Object.keys(availableFilters.types).length > 0;
+  const loadingFilters = !availableFilters;
+  const authors = availableFilters?.authors || [];
+  const statuses = availableFilters?.statuses || [];
+  const tags = availableFilters?.tags || [];
+  const resourceTypes = availableFilters?.types || {};
+
+  const showAuthor = searchType !== 'user' && (loadingFilters || authors.length > 0 || Boolean(filters.author_id));
+  const showTags = !loadingFilters && tags.length > 0;
+
+  const authorOptions = [...authors];
+  if (filters.author_id && !authorOptions.some((item) => item.id === filters.author_id)) {
+    authorOptions.unshift({ id: filters.author_id, name: filters.author_id, count: 0 });
+  }
+
+  const statusOptions = [...statuses];
+  if (filters.status && !statusOptions.some((item) => item.value === filters.status)) {
+    statusOptions.unshift({ value: filters.status, label: filters.status, count: 0 });
+  }
+  for (const known of KNOWN_STATUSES) {
+    if (!statusOptions.some((item) => item.value.replace(/-/g, '_') === known)) {
+      statusOptions.push({ value: known, label: known, count: 0 });
+    }
+  }
+
+  const resourceTypeOptions = Object.entries(resourceTypes).map(([value, count]) => ({ value, count }));
+  if (filters.resource_type && !resourceTypeOptions.some((item) => item.value === filters.resource_type)) {
+    resourceTypeOptions.unshift({ value: filters.resource_type, count: 0 });
+  }
+  for (const known of KNOWN_RESOURCE_TYPES) {
+    if (!resourceTypeOptions.some((item) => item.value === known)) {
+      resourceTypeOptions.push({ value: known, count: 0 });
+    }
+  }
+
+  const showResourceTypes = (searchType === 'all' || searchType === 'resource') && resourceTypeOptions.length > 0;
+  const showStatus = statusOptions.length > 0;
+
+  const tagOptions = [...tags];
+  for (const selectedTag of filters.tags || []) {
+    if (!tagOptions.some((item) => item.name === selectedTag)) {
+      tagOptions.unshift({ name: selectedTag, count: 0 });
+    }
+  }
+
+  const commitAfter = () => {
+    if (afterDraft !== (filters.created_after || '')) {
+      onFilterChange({ created_after: afterDraft || undefined });
+    }
+  };
+
+  const commitBefore = () => {
+    if (beforeDraft !== (filters.created_before || '')) {
+      onFilterChange({ created_before: beforeDraft || undefined });
+    }
+  };
 
   const body = (
-    <Grid container spacing={2}>
-      <Grid item xs={12} sm={6}>
-        <TextField
-          label={t('search_created_after')}
-          type="date"
-          size="medium"
-          fullWidth
-          InputLabelProps={{ shrink: true }}
-          value={filters.created_after || ''}
-          onChange={(e) => onFilterChange({ created_after: e.target.value || undefined })}
-          sx={{ '& .MuiInputBase-root': { minHeight: 44 } }}
-        />
-      </Grid>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      {onTypeChange && (
+        <FormControl size="medium" fullWidth>
+          <InputLabel id="search-content-type-label">{t('search_content_type')}</InputLabel>
+          <Select
+            labelId="search-content-type-label"
+            value={searchType}
+            label={t('search_content_type')}
+            onChange={(e) => onTypeChange(e.target.value as SearchTypeFilter)}
+            sx={{ minHeight: 48 }}
+          >
+            {SEARCH_TYPE_OPTIONS.map((option) => (
+              <MenuItem key={option} value={option}>
+                {searchTypeLabel(option)}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+      )}
 
-      <Grid item xs={12} sm={6}>
-        <TextField
-          label={t('search_created_before')}
-          type="date"
-          size="medium"
-          fullWidth
-          InputLabelProps={{ shrink: true }}
-          value={filters.created_before || ''}
-          onChange={(e) => onFilterChange({ created_before: e.target.value || undefined })}
-          sx={{ '& .MuiInputBase-root': { minHeight: 44 } }}
-        />
-      </Grid>
+      <TextField
+        label={t('search_created_after')}
+        type="date"
+        size="medium"
+        fullWidth
+        InputLabelProps={{ shrink: true }}
+        value={afterDraft}
+        onChange={(e) => setAfterDraft(e.target.value)}
+        onBlur={commitAfter}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commitAfter();
+        }}
+        sx={{ '& .MuiInputBase-root': { minHeight: 48 } }}
+      />
 
-      {availableFilters?.authors && availableFilters.authors.length > 0 && (
-        <Grid item xs={12} sm={6}>
-          <FormControl size="medium" fullWidth>
-            <InputLabel id="search-author-label">{t('search_author')}</InputLabel>
-            <Select
-              labelId="search-author-label"
-              value={filters.author_id || ''}
-              label={t('search_author')}
-              onChange={(e) => onFilterChange({ author_id: e.target.value || undefined })}
-              sx={{ minHeight: 44 }}
-            >
-              <MenuItem value="">{t('search_all_authors')}</MenuItem>
-              {availableFilters.authors.map((author) => (
-                <MenuItem key={author.id} value={author.id}>
-                  {author.name} ({author.count})
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-        </Grid>
+      <TextField
+        label={t('search_created_before')}
+        type="date"
+        size="medium"
+        fullWidth
+        InputLabelProps={{ shrink: true }}
+        value={beforeDraft}
+        onChange={(e) => setBeforeDraft(e.target.value)}
+        onBlur={commitBefore}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commitBefore();
+        }}
+        inputProps={{ max: afterDraft || undefined, min: undefined }}
+        sx={{ '& .MuiInputBase-root': { minHeight: 48 } }}
+      />
+
+      {showAuthor && (
+        <FormControl size="medium" fullWidth disabled={loadingFilters}>
+          <InputLabel id="search-author-label">{t('search_author')}</InputLabel>
+          <Select
+            labelId="search-author-label"
+            value={filters.author_id || ''}
+            label={t('search_author')}
+            onChange={(e) => onFilterChange({ author_id: e.target.value || undefined })}
+            sx={{ minHeight: 48 }}
+          >
+            <MenuItem value="">{t('search_all_authors')}</MenuItem>
+            {authorOptions.map((author) => (
+              <MenuItem key={author.id} value={author.id}>
+                {author.name}
+                {author.count > 0 ? ` (${author.count})` : ''}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
       )}
 
       {showResourceTypes && (
-        <Grid item xs={12} sm={6}>
-          <FormControl size="medium" fullWidth>
-            <InputLabel id="search-resource-type-label">{t('resources_type')}</InputLabel>
-            <Select
-              labelId="search-resource-type-label"
-              value={filters.resource_type || ''}
-              label={t('resources_type')}
-              onChange={(e) => onFilterChange({ resource_type: e.target.value || undefined })}
-              sx={{ minHeight: 44 }}
-            >
-              <MenuItem value="">{t('resources_all_types')}</MenuItem>
-              {Object.entries(availableFilters.types).map(([typeValue, count]) => (
-                <MenuItem key={typeValue} value={typeValue}>
-                  {typeValue} ({count})
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-        </Grid>
+        <FormControl size="medium" fullWidth>
+          <InputLabel id="search-resource-type-label">{t('resources_type')}</InputLabel>
+          <Select
+            labelId="search-resource-type-label"
+            value={filters.resource_type || ''}
+            label={t('resources_type')}
+            onChange={(e) => onFilterChange({ resource_type: e.target.value || undefined })}
+            sx={{ minHeight: 48 }}
+          >
+            <MenuItem value="">{t('resources_all_types')}</MenuItem>
+            {resourceTypeOptions.map((option) => (
+              <MenuItem key={option.value} value={option.value}>
+                {resourceTypeLabel(option.value)}
+                {option.count > 0 ? ` (${option.count})` : ''}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
       )}
 
-      {availableFilters?.statuses && availableFilters.statuses.length > 0 && (
-        <Grid item xs={12} sm={6}>
-          <FormControl size="medium" fullWidth>
-            <InputLabel id="search-status-label">{t('search_status')}</InputLabel>
-            <Select
-              labelId="search-status-label"
-              value={filters.status || ''}
-              label={t('search_status')}
-              onChange={(e) => onFilterChange({ status: e.target.value || undefined })}
-              sx={{ minHeight: 44 }}
-            >
-              <MenuItem value="">{t('search_all_statuses')}</MenuItem>
-              {availableFilters.statuses.map((status) => (
-                <MenuItem key={status.value} value={status.value}>
-                  {status.label} ({status.count})
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-        </Grid>
+      {showStatus && (
+        <FormControl size="medium" fullWidth>
+          <InputLabel id="search-status-label">{t('search_status')}</InputLabel>
+          <Select
+            labelId="search-status-label"
+            value={filters.status || ''}
+            label={t('search_status')}
+            onChange={(e) => onFilterChange({ status: e.target.value || undefined })}
+            sx={{ minHeight: 48 }}
+          >
+            <MenuItem value="">{t('search_all_statuses')}</MenuItem>
+            {statusOptions.map((status) => (
+              <MenuItem key={status.value} value={status.value}>
+                {statusLabel(status.value)}
+                {status.count > 0 ? ` (${status.count})` : ''}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
       )}
 
-      {availableFilters?.tags && availableFilters.tags.length > 0 && (
-        <Grid item xs={12} sm={6}>
-          <FormControl size="medium" fullWidth>
-            <InputLabel id="search-tags-label">{t('search_tags')}</InputLabel>
-            <Select
-              labelId="search-tags-label"
-              multiple
-              value={filters.tags || []}
-              label={t('search_tags')}
-              onChange={(e) => onFilterChange({ tags: e.target.value as string[] })}
-              sx={{ minHeight: 44 }}
-              renderValue={(selected) => (
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                  {(selected as string[]).map((value) => (
-                    <Chip key={value} label={value} size="small" />
-                  ))}
-                </Box>
-              )}
-            >
-              {availableFilters.tags.map((tag) => (
-                <MenuItem key={tag.name} value={tag.name}>
-                  {tag.name} ({tag.count})
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-        </Grid>
+      {showTags && (
+        <FormControl size="medium" fullWidth>
+          <InputLabel id="search-tags-label">{t('search_tags')}</InputLabel>
+          <Select
+            labelId="search-tags-label"
+            multiple
+            value={filters.tags || []}
+            label={t('search_tags')}
+            onChange={(e) => onFilterChange({ tags: e.target.value as string[] })}
+            sx={{ minHeight: 48 }}
+            renderValue={(selected) => (
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                {(selected as string[]).map((value) => (
+                  <Chip key={value} label={value} size="small" />
+                ))}
+              </Box>
+            )}
+          >
+            {tagOptions.map((tag) => (
+              <MenuItem key={tag.name} value={tag.name}>
+                {tag.name}
+                {tag.count > 0 ? ` (${tag.count})` : ''}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
       )}
-    </Grid>
+
+      {loadingFilters && (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary' }}>
+          <CircularProgress size={16} />
+          <Typography variant="caption">{t('loading')}</Typography>
+        </Box>
+      )}
+    </Box>
   );
 
-  if (isMobile) {
+  const chips = activeEntries.length > 0 && (
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 1.5 }}>
+      {activeEntries.map((entry) => (
+        <Chip
+          key={entry.key}
+          label={entry.label}
+          size="small"
+          color="primary"
+          variant="outlined"
+          onDelete={entry.clear}
+          sx={{ maxWidth: '100%' }}
+        />
+      ))}
+    </Box>
+  );
+
+  if (collapsible) {
     return (
-      <Paper sx={{ p: 2, mb: 2 }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <Paper sx={{ p: 2, mb: 2 }} component="section" aria-label={t('search_filters')}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
           <Button
             onClick={() => setMobileOpen((value) => !value)}
             startIcon={<FilterListRoundedIcon />}
@@ -231,24 +366,18 @@ export const SearchFilters: React.FC<SearchFiltersProps> = ({
               />
             }
             aria-expanded={mobileOpen}
-            sx={{ minHeight: 44, textTransform: 'none', fontWeight: 600 }}
+            sx={{ minHeight: 48, textTransform: 'none', fontWeight: 600, px: 1 }}
           >
             {t('search_filters')}
             {activeCount > 0 && <Chip label={activeCount} size="small" color="primary" sx={{ ml: 1 }} />}
           </Button>
           {activeCount > 0 && (
-            <Button size="small" onClick={onClearFilters} sx={{ minHeight: 44 }}>
+            <Button size="small" onClick={onClearFilters} sx={{ minHeight: 48, whiteSpace: 'nowrap' }}>
               {t('search_clear_all')}
             </Button>
           )}
         </Box>
-        {activeEntries.length > 0 && (
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 1 }}>
-            {activeEntries.map((entry) => (
-              <Chip key={entry.key} label={entry.label} size="small" color="primary" variant="outlined" onDelete={entry.clear} />
-            ))}
-          </Box>
-        )}
+        {chips}
         <Collapse in={mobileOpen} timeout="auto" unmountOnExit>
           <Box sx={{ pt: 2 }}>{body}</Box>
         </Collapse>
@@ -257,27 +386,21 @@ export const SearchFilters: React.FC<SearchFiltersProps> = ({
   }
 
   return (
-    <Paper sx={{ p: 3, mb: 3 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexWrap: 'wrap', gap: 1 }}>
-        <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+    <Paper sx={{ p: 2.5 }} component="section" aria-label={t('search_filters')}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5, gap: 1 }}>
+        <Typography variant="subtitle1" sx={{ display: 'flex', alignItems: 'center', gap: 1, fontWeight: 700 }}>
           <FilterListRoundedIcon fontSize="small" />
           {t('search_filters')}
           {activeCount > 0 && <Chip label={activeCount} size="small" color="primary" />}
         </Typography>
         {activeCount > 0 && (
-          <Button size="small" onClick={onClearFilters} sx={{ minHeight: 36 }}>
+          <Button size="small" onClick={onClearFilters} sx={{ minHeight: 40, whiteSpace: 'nowrap' }}>
             {t('search_clear_all')}
           </Button>
         )}
       </Box>
-      {activeEntries.length > 0 && (
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mb: 2 }}>
-          {activeEntries.map((entry) => (
-            <Chip key={entry.key} label={entry.label} size="small" color="primary" variant="outlined" onDelete={entry.clear} />
-          ))}
-        </Box>
-      )}
-      {body}
+      {chips}
+      <Box sx={{ mt: activeEntries.length ? 2 : 1 }}>{body}</Box>
     </Paper>
   );
 };

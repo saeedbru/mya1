@@ -27,7 +27,6 @@ import { RegisterFormData } from '../types/auth.types';
 import { useTranslation } from 'react-i18next';
 import { useRTL } from '@/contexts/RTLContext';
 import Captcha from './Captcha';
-import OtpVerifyDialog from './OtpVerifyDialog';
 import authService from '../services/auth.service';
 import SampleTextField from '@/components/common/SampleTextField';
 import i18n from '@/i18n';
@@ -35,17 +34,14 @@ import LanguageSwitcher from '@/components/common/LanguageSwitcher';
 
 const Register: React.FC = () => {
   const navigate = useNavigate();
-  const { register: registerUser, login, isAuthenticated } = useAuth();
+  const { register: registerUser, isAuthenticated } = useAuth();
   const { t } = useTranslation();
   const { direction } = useRTL();
-  const [error, setError] = useState<string>('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [_userType, _setUserType] = useState<'individual' | 'legal'>('individual');
-  const [captchaError, setCaptchaError] = useState<string>('');
-const [otpDialogOpen, setOtpDialogOpen] = useState(false);
-const [registeredEmail, setRegisteredEmail] = useState<string>('');
-const [registeredPhone, setRegisteredPhone] = useState<string>('');
-  const [countryCode, setCountryCode] = useState('+98');
+const [error, setError] = useState<string>('');
+const [isLoading, setIsLoading] = useState(false);
+const [_userType, _setUserType] = useState<'individual' | 'legal'>('individual');
+const [captchaError, setCaptchaError] = useState<string>('');
+const [countryCode, setCountryCode] = useState('+98');
   const registerSchema = useMemo(() => yup.object().shape({
     email: yup.string().trim().transform((value) => value || undefined).email(t('auth_email_invalid')).when('phone', {
       is: (phone: string | undefined) => countryCode === '+98' && Boolean(phone?.trim()),
@@ -71,9 +67,12 @@ const [registeredPhone, setRegisteredPhone] = useState<string>('');
     agreeToTerms: yup.boolean().oneOf([true], t('auth_terms_required')),
     captchaId: import.meta.env.DEV ? yup.string().optional() : yup.string().required(t('auth_captcha_required')),
     captchaCode: import.meta.env.DEV ? yup.string().optional() : yup.string().required(t('auth_captcha_required')),
-  }).test('email-or-iranian-phone', function (values) {
-    const hasIranianPhone = countryCode === '+98' && Boolean(values?.phone?.trim());
-    if (values?.email?.trim() || hasIranianPhone) return true;
+  }).test('email-or-phone', function (values) {
+    const email = values?.email?.trim();
+    const phone = values?.phone?.trim();
+    if (email) return true;
+    if (phone && countryCode === '+98') return true;
+    if (phone) return this.createError({ path: 'email', message: t('auth_email_required_for_non_iranian_phone') });
     return this.createError({ path: 'email', message: t('auth_email_or_iran_phone_required') });
   }), [countryCode, t]);
 
@@ -103,7 +102,6 @@ const [registeredPhone, setRegisteredPhone] = useState<string>('');
   });
 
   const watchedType = watch('type');
-  const watchedPassword = watch('password');
 
   const handleCaptchaChange = (id: string, code: string) => {
     setValue('captchaId', id);
@@ -147,9 +145,15 @@ const [registeredPhone, setRegisteredPhone] = useState<string>('');
         captchaId: data.captchaId,
         captchaCode: data.captchaCode,
       });
-      setRegisteredEmail(data.email || '');
-      setRegisteredPhone(fullPhone || '');
-      setOtpDialogOpen(true);
+      const locale = String(i18n.language || 'fa').toLowerCase().startsWith('fa') ? 'fa' : 'en';
+      await authService.requestOTP({
+        email: data.email || undefined,
+        phone: fullPhone || undefined,
+        locale,
+        initial: true,
+      });
+      sessionStorage.setItem('otp_verify_password', data.password);
+      navigate(`/verify-otp?email=${encodeURIComponent(data.email || '')}&phone=${encodeURIComponent(fullPhone || '')}`);
     } catch (err: any) {
       const message = err.message || 'Registration failed. Please try again.';
       setError(message);
@@ -180,12 +184,6 @@ const [registeredPhone, setRegisteredPhone] = useState<string>('');
         <Typography component="h1" variant="h5">
           {t('auth_sign_up')}
         </Typography>
-
-        {(registeredEmail || registeredPhone) && !otpDialogOpen && (
-          <Alert severity="info" sx={{ mt: 2, width: '100%' }} action={<Button color="inherit" size="small" onClick={() => setOtpDialogOpen(true)}>{t('auth_continue_verification')}</Button>}>
-            {t('auth_contact_awaiting_verification', { contact: registeredEmail || registeredPhone })}
-          </Alert>
-        )}
 
         {error && !captchaError && (
           <Alert severity="error" sx={{ mt: 2, width: '100%' }}>
@@ -611,22 +609,6 @@ const [registeredPhone, setRegisteredPhone] = useState<string>('');
           </Grid>
         </Box>
       </Box>
-<OtpVerifyDialog
-        open={otpDialogOpen}
-        onClose={() => setOtpDialogOpen(false)}
-        email={registeredEmail || undefined}
-        onVerified={async () => {
-          const identifier = registeredEmail || registeredPhone;
-          if (identifier && watchedPassword) {
-            await login(identifier, watchedPassword);
-          }
-        }}
-        phone={registeredPhone || undefined}
-        onInitialSend={(method) => authService.requestOTP({ email: method === 'email' ? registeredEmail || undefined : undefined, phone: method === 'phone' ? registeredPhone || undefined : undefined, locale: String(i18n.language || 'fa').toLowerCase().startsWith('fa') ? 'fa' : 'en', initial: true })}
-        onResend={(method) => authService.requestOTP({ email: method === 'email' ? registeredEmail || undefined : undefined, phone: method === 'phone' ? registeredPhone || undefined : undefined, locale: String(i18n.language || 'fa').toLowerCase().startsWith('fa') ? 'fa' : 'en' })}
-        onRequestEmail={registeredPhone ? (email) => authService.requestPendingEmail({ phone: registeredPhone, email, locale: String(i18n.language || 'fa').toLowerCase().startsWith('fa') ? 'fa' : 'en' }).then(() => setRegisteredEmail(email)) : undefined}
-        onChangeEmail={registeredEmail ? (newEmail) => authService.changePendingEmail({ email: registeredEmail, newEmail, password: watchedPassword || '', locale: String(i18n.language || 'fa').toLowerCase().startsWith('fa') ? 'fa' : 'en' }).then(() => setRegisteredEmail(newEmail)) : undefined}
-      />
     </Container>
   );
 };

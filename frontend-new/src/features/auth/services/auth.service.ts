@@ -199,7 +199,7 @@ class AuthService {
     return normalizeAuthResponse(response.data);
   }
 
-  async forgotPassword(email: string, captchaId?: string, captchaCode?: string, phone?: string): Promise<void> {
+  async forgotPassword(email?: string, captchaId?: string, captchaCode?: string, phone?: string): Promise<void> {
     await apiClient.post('/auth/forgot-password', { email, phone, captchaId, captchaCode });
   }
 

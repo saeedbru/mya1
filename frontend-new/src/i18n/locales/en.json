@@ -1,5 +1,6 @@
 ﻿{
   "auth_email_or_iran_phone_required": "Enter an email or a valid Iranian mobile number to register.",
+  "auth_email_required_for_non_iranian_phone": "Email is required for non-Iranian phone numbers.",
   "auth_iran_sms_verification_hint": "A code will be sent by SMS. If you also enter an email, you can choose either method.",
   "auth_contact_awaiting_verification": "Enter the verification code to activate {{contact}}.",
   "auth_otp_delivery_method": "Code delivery method",
@@ -4205,6 +4206,8 @@
   "status_active": "Active",
   "status_completed": "Completed",
   "status_archived": "Archived",
+  "status_inactive": "Inactive",
+  "status_suspended": "Suspended",
   "error_boundary_message": "Something went wrong rendering this section.",
   "task_dialog_title": "Add Task",
   "task_title": "Title",
