@@ -27,10 +27,239 @@ import { RegisterFormData } from '../types/auth.types';
 import { useTranslation } from 'react-i18next';
 import { useRTL } from '@/contexts/RTLContext';
 import Captcha from './Captcha';
-import authService from '../services/auth.service';
 import SampleTextField from '@/components/common/SampleTextField';
 import i18n from '@/i18n';
 import LanguageSwitcher from '@/components/common/LanguageSwitcher';
+
+const COMMON_COUNTRIES = [
+  { code: '+98', label: '+98 (Iran)' },
+  { code: '+1', label: '+1 (US/CA)' },
+  { code: '+44', label: '+44 (UK)' },
+  { code: '+90', label: '+90 (Turkey)' },
+  { code: '+964', label: '+964 (Iraq)' },
+  { code: '+971', label: '+971 (UAE)' },
+  { code: '+966', label: '+966 (Saudi Arabia)' },
+  { code: '+974', label: '+974 (Qatar)' },
+  { code: '+965', label: '+965 (Kuwait)' },
+  { code: '+973', label: '+973 (Bahrain)' },
+  { code: '+968', label: '+968 (Oman)' },
+  { code: '+20', label: '+20 (Egypt)' },
+  { code: '+962', label: '+962 (Jordan)' },
+  { code: '+961', label: '+961 (Lebanon)' },
+  { code: '+972', label: '+972 (Israel)' },
+  { code: '+90', label: '+90 (Turkey)' },
+];
+
+const OTHER_COUNTRIES = [
+  { code: '+93', label: '+93 (Afghanistan)' },
+  { code: '+355', label: '+355 (Albania)' },
+  { code: '+213', label: '+213 (Algeria)' },
+  { code: '+684', label: '+684 (American Samoa)' },
+  { code: '+376', label: '+376 (Andorra)' },
+  { code: '+244', label: '+244 (Angola)' },
+  { code: '+1264', label: '+1264 (Anguilla)' },
+  { code: '+672', label: '+672 (Antarctica)' },
+  { code: '+54', label: '+54 (Argentina)' },
+  { code: '+374', label: '+374 (Armenia)' },
+  { code: '+297', label: '+297 (Aruba)' },
+  { code: '+61', label: '+61 (Australia)' },
+  { code: '+43', label: '+43 (Austria)' },
+  { code: '+994', label: '+994 (Azerbaijan)' },
+  { code: '+1242', label: '+1242 (Bahamas)' },
+  { code: '+880', label: '+880 (Bangladesh)' },
+  { code: '+1246', label: '+1246 (Barbados)' },
+  { code: '+375', label: '+375 (Belarus)' },
+  { code: '+32', label: '+32 (Belgium)' },
+  { code: '+501', label: '+501 (Belize)' },
+  { code: '+229', label: '+229 (Benin)' },
+  { code: '+1441', label: '+1441 (Bermuda)' },
+  { code: '+975', label: '+975 (Bhutan)' },
+  { code: '+591', label: '+591 (Bolivia)' },
+  { code: '+387', label: '+387 (Bosnia and Herzegovina)' },
+  { code: '+267', label: '+267 (Botswana)' },
+  { code: '+55', label: '+55 (Brazil)' },
+  { code: '+246', label: '+246 (British Indian Ocean Territory)' },
+  { code: '+673', label: '+673 (Brunei)' },
+  { code: '+359', label: '+359 (Bulgaria)' },
+  { code: '+226', label: '+226 (Burkina Faso)' },
+  { code: '+257', label: '+257 (Burundi)' },
+  { code: '+855', label: '+855 (Cambodia)' },
+  { code: '+237', label: '+237 (Cameroon)' },
+  { code: '+238', label: '+238 (Cape Verde)' },
+  { code: '+1345', label: '+1345 (Cayman Islands)' },
+  { code: '+236', label: '+236 (Central African Republic)' },
+  { code: '+235', label: '+235 (Chad)' },
+  { code: '+56', label: '+56 (Chile)' },
+  { code: '+86', label: '+86 (China)' },
+  { code: '+57', label: '+57 (Colombia)' },
+  { code: '+269', label: '+269 (Comoros)' },
+  { code: '+242', label: '+242 (Congo)' },
+  { code: '+243', label: '+243 (DR Congo)' },
+  { code: '+682', label: '+682 (Cook Islands)' },
+  { code: '+506', label: '+506 (Costa Rica)' },
+  { code: '+385', label: '+385 (Croatia)' },
+  { code: '+53', label: '+53 (Cuba)' },
+  { code: '+357', label: '+357 (Cyprus)' },
+  { code: '+420', label: '+420 (Czech Republic)' },
+  { code: '+45', label: '+45 (Denmark)' },
+  { code: '+253', label: '+253 (Djibouti)' },
+  { code: '+1767', label: '+1767 (Dominica)' },
+  { code: '+1809', label: '+1809 (Dominican Republic)' },
+  { code: '+593', label: '+593 (Ecuador)' },
+  { code: '+503', label: '+503 (El Salvador)' },
+  { code: '+240', label: '+240 (Equatorial Guinea)' },
+  { code: '+291', label: '+291 (Eritrea)' },
+  { code: '+372', label: '+372 (Estonia)' },
+  { code: '+251', label: '+251 (Ethiopia)' },
+  { code: '+500', label: '+500 (Falkland Islands)' },
+  { code: '+298', label: '+298 (Faroe Islands)' },
+  { code: '+679', label: '+679 (Fiji)' },
+  { code: '+358', label: '+358 (Finland)' },
+  { code: '+33', label: '+33 (France)' },
+  { code: '+594', label: '+594 (French Guiana)' },
+  { code: '+689', label: '+689 (French Polynesia)' },
+  { code: '+262', label: '+262 (Réunion)' },
+  { code: '+241', label: '+241 (Gabon)' },
+  { code: '+220', label: '+220 (Gambia)' },
+  { code: '+995', label: '+995 (Georgia)' },
+  { code: '+49', label: '+49 (Germany)' },
+  { code: '+233', label: '+233 (Ghana)' },
+  { code: '+350', label: '+350 (Gibraltar)' },
+  { code: '+30', label: '+30 (Greece)' },
+  { code: '+299', label: '+299 (Greenland)' },
+  { code: '+1473', label: '+1473 (Grenada)' },
+  { code: '+590', label: '+590 (Guadeloupe)' },
+  { code: '+1671', label: '+1671 (Guam)' },
+  { code: '+502', label: '+502 (Guatemala)' },
+  { code: '+224', label: '+224 (Guinea)' },
+  { code: '+245', label: '+245 (Guinea-Bissau)' },
+  { code: '+592', label: '+592 (Guyana)' },
+  { code: '+509', label: '+509 (Haiti)' },
+  { code: '+504', label: '+504 (Honduras)' },
+  { code: '+852', label: '+852 (Hong Kong)' },
+  { code: '+36', label: '+36 (Hungary)' },
+  { code: '+354', label: '+354 (Iceland)' },
+  { code: '+91', label: '+91 (India)' },
+  { code: '+62', label: '+62 (Indonesia)' },
+  { code: '+353', label: '+353 (Ireland)' },
+  { code: '+39', label: '+39 (Italy)' },
+  { code: '+1876', label: '+1876 (Jamaica)' },
+  { code: '+81', label: '+81 (Japan)' },
+  { code: '+7', label: '+7 (Kazakhstan)' },
+  { code: '+254', label: '+254 (Kenya)' },
+  { code: '+686', label: '+686 (Kiribati)' },
+  { code: '+996', label: '+996 (Kyrgyzstan)' },
+  { code: '+856', label: '+856 (Laos)' },
+  { code: '+371', label: '+371 (Latvia)' },
+  { code: '+266', label: '+266 (Lesotho)' },
+  { code: '+231', label: '+231 (Liberia)' },
+  { code: '+218', label: '+218 (Libya)' },
+  { code: '+423', label: '+423 (Liechtenstein)' },
+  { code: '+370', label: '+370 (Lithuania)' },
+  { code: '+352', label: '+352 (Luxembourg)' },
+  { code: '+261', label: '+261 (Madagascar)' },
+  { code: '+265', label: '+265 (Malawi)' },
+  { code: '+60', label: '+60 (Malaysia)' },
+  { code: '+960', label: '+960 (Maldives)' },
+  { code: '+223', label: '+223 (Mali)' },
+  { code: '+356', label: '+356 (Malta)' },
+  { code: '+692', label: '+692 (Marshall Islands)' },
+  { code: '+596', label: '+596 (Martinique)' },
+  { code: '+222', label: '+222 (Mauritania)' },
+  { code: '+230', label: '+230 (Mauritius)' },
+  { code: '+262', label: '+262 (Mayotte)' },
+  { code: '+52', label: '+52 (Mexico)' },
+  { code: '+377', label: '+377 (Monaco)' },
+  { code: '+976', label: '+976 (Mongolia)' },
+  { code: '+382', label: '+382 (Montenegro)' },
+  { code: '+1664', label: '+1664 (Montserrat)' },
+  { code: '+212', label: '+212 (Morocco)' },
+  { code: '+258', label: '+258 (Mozambique)' },
+  { code: '+95', label: '+95 (Myanmar)' },
+  { code: '+264', label: '+264 (Namibia)' },
+  { code: '+674', label: '+674 (Nauru)' },
+  { code: '+977', label: '+977 (Nepal)' },
+  { code: '+31', label: '+31 (Netherlands)' },
+  { code: '+687', label: '+687 (New Caledonia)' },
+  { code: '+64', label: '+64 (New Zealand)' },
+  { code: '+505', label: '+505 (Nicaragua)' },
+  { code: '+227', label: '+227 (Niger)' },
+  { code: '+234', label: '+234 (Nigeria)' },
+  { code: '+683', label: '+683 (Niue)' },
+  { code: '+850', label: '+850 (North Korea)' },
+  { code: '+389', label: '+389 (North Macedonia)' },
+  { code: '+1670', label: '+1670 (Northern Mariana Islands)' },
+  { code: '+47', label: '+47 (Norway)' },
+  { code: '+92', label: '+92 (Pakistan)' },
+  { code: '+680', label: '+680 (Palau)' },
+  { code: '+970', label: '+970 (Palestine)' },
+  { code: '+507', label: '+507 (Panama)' },
+  { code: '+675', label: '+675 (Papua New Guinea)' },
+  { code: '+595', label: '+595 (Paraguay)' },
+  { code: '+51', label: '+51 (Peru)' },
+  { code: '+63', label: '+63 (Philippines)' },
+  { code: '+48', label: '+48 (Poland)' },
+  { code: '+351', label: '+351 (Portugal)' },
+  { code: '+1787', label: '+1787 (Puerto Rico)' },
+  { code: '+40', label: '+40 (Romania)' },
+  { code: '+7', label: '+7 (Russia)' },
+  { code: '+250', label: '+250 (Rwanda)' },
+  { code: '+290', label: '+290 (Saint Helena)' },
+  { code: '+1869', label: '+1869 (Saint Kitts and Nevis)' },
+  { code: '+1758', label: '+1758 (Saint Lucia)' },
+  { code: '+590', label: '+590 (Saint Martin)' },
+  { code: '+508', label: '+508 (Saint Pierre and Miquelon)' },
+  { code: '+1784', label: '+1784 (Saint Vincent and the Grenadines)' },
+  { code: '+685', label: '+685 (Samoa)' },
+  { code: '+378', label: '+378 (San Marino)' },
+  { code: '+239', label: '+239 (São Tomé and Príncipe)' },
+  { code: '+221', label: '+221 (Senegal)' },
+  { code: '+381', label: '+381 (Serbia)' },
+  { code: '+248', label: '+248 (Seychelles)' },
+  { code: '+232', label: '+232 (Sierra Leone)' },
+  { code: '+65', label: '+65 (Singapore)' },
+  { code: '+421', label: '+421 (Slovakia)' },
+  { code: '+386', label: '+386 (Slovenia)' },
+  { code: '+677', label: '+677 (Solomon Islands)' },
+  { code: '+252', label: '+252 (Somalia)' },
+  { code: '+27', label: '+27 (South Africa)' },
+  { code: '+82', label: '+82 (South Korea)' },
+  { code: '+211', label: '+211 (South Sudan)' },
+  { code: '+34', label: '+34 (Spain)' },
+  { code: '+94', label: '+94 (Sri Lanka)' },
+  { code: '+249', label: '+249 (Sudan)' },
+  { code: '+597', label: '+597 (Suriname)' },
+  { code: '+268', label: '+268 (Eswatini)' },
+  { code: '+46', label: '+46 (Sweden)' },
+  { code: '+41', label: '+41 (Switzerland)' },
+  { code: '+963', label: '+963 (Syria)' },
+  { code: '+886', label: '+886 (Taiwan)' },
+  { code: '+992', label: '+992 (Tajikistan)' },
+  { code: '+255', label: '+255 (Tanzania)' },
+  { code: '+66', label: '+66 (Thailand)' },
+  { code: '+228', label: '+228 (Togo)' },
+  { code: '+690', label: '+690 (Tokelau)' },
+  { code: '+676', label: '+676 (Tonga)' },
+  { code: '+216', label: '+216 (Tunisia)' },
+  { code: '+993', label: '+993 (Turkmenistan)' },
+  { code: '+1649', label: '+1649 (Turks and Caicos Islands)' },
+  { code: '+688', label: '+688 (Tuvalu)' },
+  { code: '+256', label: '+256 (Uganda)' },
+  { code: '+380', label: '+380 (Ukraine)' },
+  { code: '+598', label: '+598 (Uruguay)' },
+  { code: '+998', label: '+998 (Uzbekistan)' },
+  { code: '+678', label: '+678 (Vanuatu)' },
+  { code: '+58', label: '+58 (Venezuela)' },
+  { code: '+84', label: '+84 (Vietnam)' },
+  { code: '+1284', label: '+1284 (British Virgin Islands)' },
+  { code: '+1340', label: '+1340 (US Virgin Islands)' },
+  { code: '+681', label: '+681 (Wallis and Futuna)' },
+  { code: '+967', label: '+967 (Yemen)' },
+  { code: '+260', label: '+260 (Zambia)' },
+  { code: '+263', label: '+263 (Zimbabwe)' },
+];
+
+const ALL_COUNTRIES = [...COMMON_COUNTRIES, ...OTHER_COUNTRIES];
 
 const Register: React.FC = () => {
   const navigate = useNavigate();
@@ -61,12 +290,12 @@ const [countryCode, setCountryCode] = useState('+98');
     password: yup.string().min(8, t('auth_password_min')).matches(/[A-Z]/, t('auth_password_upper')).matches(/[a-z]/, t('auth_password_lower')).matches(/[0-9]/, t('auth_password_number')).required(t('auth_password_required')),
     confirmPassword: yup.string().oneOf([yup.ref('password')], t('auth_password_mismatch')).required(t('auth_confirm_password_required')),
     type: yup.string().oneOf(['individual', 'legal']).optional().default('individual'),
-    firstName: yup.string().transform((value) => typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()).when('type', { is: 'individual', then: (schema) => schema.optional().min(2, t('auth_name_min')).notRequired(), otherwise: (schema) => schema.optional() }),
-    lastName: yup.string().transform((value) => typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()).when('type', { is: 'individual', then: (schema) => schema.optional().min(2, t('auth_name_min')).notRequired(), otherwise: (schema) => schema.optional() }),
+    firstName: yup.string().transform((value) => typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()).when('type', { is: 'individual', then: (schema) => schema.optional().min(2, t('auth_name_min')), otherwise: (schema) => schema.optional() }),
+    lastName: yup.string().transform((value) => typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()).when('type', { is: 'individual', then: (schema) => schema.optional().min(2, t('auth_name_min')), otherwise: (schema) => schema.optional() }),
     companyName: yup.string().when('type', { is: 'legal', then: (schema) => schema.required(t('auth_company_required')).min(2, t('auth_name_min')), otherwise: (schema) => schema.optional() }),
     agreeToTerms: yup.boolean().oneOf([true], t('auth_terms_required')),
-    captchaId: import.meta.env.DEV ? yup.string().optional() : yup.string().required(t('auth_captcha_required')),
-    captchaCode: import.meta.env.DEV ? yup.string().optional() : yup.string().required(t('auth_captcha_required')),
+    captchaId: yup.string().required(t('auth_captcha_required')),
+    captchaCode: yup.string().required(t('auth_captcha_required')),
   }).test('email-or-phone', function (values) {
     const email = values?.email?.trim();
     const phone = values?.phone?.trim();
@@ -75,10 +304,6 @@ const [countryCode, setCountryCode] = useState('+98');
     if (phone) return this.createError({ path: 'email', message: t('auth_email_required_for_non_iranian_phone') });
     return this.createError({ path: 'email', message: t('auth_email_or_iran_phone_required') });
   }), [countryCode, t]);
-
-  React.useEffect(() => {
-    void i18n.changeLanguage(countryCode === '+98' ? 'fa' : 'en');
-  }, [countryCode]);
 
   React.useEffect(() => {
     if (isAuthenticated) {
@@ -145,20 +370,14 @@ const [countryCode, setCountryCode] = useState('+98');
         captchaId: data.captchaId,
         captchaCode: data.captchaCode,
       });
-      const locale = String(i18n.language || 'fa').toLowerCase().startsWith('fa') ? 'fa' : 'en';
-      await authService.requestOTP({
-        email: data.email || undefined,
-        phone: fullPhone || undefined,
-        locale,
-        initial: true,
-      });
-      sessionStorage.setItem('otp_verify_password', data.password);
       navigate(`/verify-otp?email=${encodeURIComponent(data.email || '')}&phone=${encodeURIComponent(fullPhone || '')}`);
     } catch (err: any) {
-      const message = err.message || 'Registration failed. Please try again.';
+      const message = err.message || t('auth_registration_failed');
       setError(message);
       if (err?.response?.data?.error === 'INVALID_CAPTCHA') {
         setCaptchaError(message);
+      } else if (err?.response?.data?.error === 'OTP_RESEND_TOO_SOON') {
+        setError(err.response.data.message || t('auth_otp_resend_too_soon'));
       }
     } finally {
       setIsLoading(false);
@@ -198,7 +417,7 @@ const [countryCode, setCountryCode] = useState('+98');
                 select
                 fullWidth
                 id="type"
-                label={t('auth_user_type') || 'User Type'}
+                label={t('auth_user_type')}
                 InputLabelProps={{ shrink: true, style: { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
                 {...register('type')}
                 error={!!errors.type}
@@ -207,8 +426,8 @@ const [countryCode, setCountryCode] = useState('+98');
                 defaultValue="individual"
                 dir={direction}
               >
-                <MenuItem value="individual">{t('auth_user_type_individual') || 'Individual'}</MenuItem>
-                <MenuItem value="legal">{t('auth_user_type_legal') || 'Legal Entity'}</MenuItem>
+                <MenuItem value="individual">{t('auth_user_type_individual')}</MenuItem>
+                <MenuItem value="legal">{t('auth_user_type_legal')}</MenuItem>
               </TextField>
             </Grid>
             {watchedType === 'individual' && (
@@ -248,7 +467,7 @@ const [countryCode, setCountryCode] = useState('+98');
                   required
                   fullWidth
                   id="companyName"
-                  label={t('auth_company_name') || 'Company Name'}
+                  label={t('auth_company_name')}
                   InputLabelProps={{ shrink: true, style: { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
                   autoComplete="organization"
                   {...register('companyName')}
@@ -262,7 +481,7 @@ const [countryCode, setCountryCode] = useState('+98');
               <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block', textAlign: direction === 'rtl' ? 'right' : 'left' }}>
                 {countryCode === '+98' && Boolean(watch('phone')?.trim()) ? t('auth_iran_sms_verification_hint') : t('auth_email_verification_hint')}
               </Typography>
-              <Box sx={{ display: 'flex', gap: 1 }}>
+                  <Box sx={{ display: 'flex', gap: 1 }}>
                 <FormControl sx={{ minWidth: 160 }}>
                   <InputLabel id="country-code-label" shrink>{t('country_code')}</InputLabel>
                   <Select
@@ -270,235 +489,13 @@ const [countryCode, setCountryCode] = useState('+98');
                     id="country-code"
                     value={countryCode}
                     label={t('country_code')}
-                    onChange={(e) => { const nextCode = e.target.value; setCountryCode(nextCode); void i18n.changeLanguage(nextCode === '+98' ? 'fa' : 'en'); }}
+                    onChange={(e) => { const nextCode = e.target.value; setCountryCode(nextCode); }}
                   >
-                    <MenuItem value="+98">+98 (IR)</MenuItem>
-                    <MenuItem value="+1">+1 (US)</MenuItem>
-                    <MenuItem value="+44">+44 (UK)</MenuItem>
-                    <MenuItem value="+90">+90 (TR)</MenuItem>
-                    <MenuItem value="+964">+964 (IQ)</MenuItem>
-                    <MenuItem value="+93">+93 (AF)</MenuItem>
-                    <MenuItem value="+355">+355 (AL)</MenuItem>
-                    <MenuItem value="+213">+213 (DZ)</MenuItem>
-                    <MenuItem value="+684">+684 (AS)</MenuItem>
-                    <MenuItem value="+376">+376 (AD)</MenuItem>
-                    <MenuItem value="+244">+244 (AO)</MenuItem>
-                    <MenuItem value="+1264">+1264 (AI)</MenuItem>
-                    <MenuItem value="+672">+672 (AQ)</MenuItem>
-                    <MenuItem value="+54">+54 (AR)</MenuItem>
-                    <MenuItem value="+374">+374 (AM)</MenuItem>
-                    <MenuItem value="+297">+297 (AW)</MenuItem>
-                    <MenuItem value="+61">+61 (AU)</MenuItem>
-                    <MenuItem value="+43">+43 (AT)</MenuItem>
-                    <MenuItem value="+994">+994 (AZ)</MenuItem>
-                    <MenuItem value="+1242">+1242 (BS)</MenuItem>
-                    <MenuItem value="+973">+973 (BH)</MenuItem>
-                    <MenuItem value="+880">+880 (BD)</MenuItem>
-                    <MenuItem value="+1246">+1246 (BB)</MenuItem>
-                    <MenuItem value="+375">+375 (BY)</MenuItem>
-                    <MenuItem value="+32">+32 (BE)</MenuItem>
-                    <MenuItem value="+501">+501 (BZ)</MenuItem>
-                    <MenuItem value="+229">+229 (BJ)</MenuItem>
-                    <MenuItem value="+1441">+1441 (BM)</MenuItem>
-                    <MenuItem value="+975">+975 (BT)</MenuItem>
-                    <MenuItem value="+591">+591 (BO)</MenuItem>
-                    <MenuItem value="+387">+387 (BA)</MenuItem>
-                    <MenuItem value="+267">+267 (BW)</MenuItem>
-                    <MenuItem value="+55">+55 (BR)</MenuItem>
-                    <MenuItem value="+246">+246 (IO)</MenuItem>
-                    <MenuItem value="+673">+673 (BN)</MenuItem>
-                    <MenuItem value="+359">+359 (BG)</MenuItem>
-                    <MenuItem value="+226">+226 (BF)</MenuItem>
-                    <MenuItem value="+257">+257 (BI)</MenuItem>
-                    <MenuItem value="+855">+855 (KH)</MenuItem>
-                    <MenuItem value="+237">+237 (CM)</MenuItem>
-                    <MenuItem value="+238">+238 (CV)</MenuItem>
-                    <MenuItem value="+1345">+1345 (KY)</MenuItem>
-                    <MenuItem value="+236">+236 (CF)</MenuItem>
-                    <MenuItem value="+235">+235 (TD)</MenuItem>
-                    <MenuItem value="+56">+56 (CL)</MenuItem>
-                    <MenuItem value="+86">+86 (CN)</MenuItem>
-                    <MenuItem value="+57">+57 (CO)</MenuItem>
-                    <MenuItem value="+269">+269 (KM)</MenuItem>
-                    <MenuItem value="+242">+242 (CG)</MenuItem>
-                    <MenuItem value="+243">+243 (CD)</MenuItem>
-                    <MenuItem value="+682">+682 (CK)</MenuItem>
-                    <MenuItem value="+506">+506 (CR)</MenuItem>
-                    <MenuItem value="+385">+385 (HR)</MenuItem>
-                    <MenuItem value="+53">+53 (CU)</MenuItem>
-                    <MenuItem value="+357">+357 (CY)</MenuItem>
-                    <MenuItem value="+420">+420 (CZ)</MenuItem>
-                    <MenuItem value="+45">+45 (DK)</MenuItem>
-                    <MenuItem value="+253">+253 (DJ)</MenuItem>
-                    <MenuItem value="+1767">+1767 (DM)</MenuItem>
-                    <MenuItem value="+1809">+1809 (DO)</MenuItem>
-                    <MenuItem value="+593">+593 (EC)</MenuItem>
-                    <MenuItem value="+20">+20 (EG)</MenuItem>
-                    <MenuItem value="+503">+503 (SV)</MenuItem>
-                    <MenuItem value="+240">+240 (GQ)</MenuItem>
-                    <MenuItem value="+291">+291 (ER)</MenuItem>
-                    <MenuItem value="+372">+372 (EE)</MenuItem>
-                    <MenuItem value="+251">+251 (ET)</MenuItem>
-                    <MenuItem value="+500">+500 (FK)</MenuItem>
-                    <MenuItem value="+298">+298 (FO)</MenuItem>
-                    <MenuItem value="+679">+679 (FJ)</MenuItem>
-                    <MenuItem value="+358">+358 (FI)</MenuItem>
-                    <MenuItem value="+33">+33 (FR)</MenuItem>
-                    <MenuItem value="+594">+594 (GF)</MenuItem>
-                    <MenuItem value="+689">+689 (PF)</MenuItem>
-                    <MenuItem value="+262">+262 (RE)</MenuItem>
-                    <MenuItem value="+241">+241 (GA)</MenuItem>
-                    <MenuItem value="+220">+220 (GM)</MenuItem>
-                    <MenuItem value="+995">+995 (GE)</MenuItem>
-                    <MenuItem value="+49">+49 (DE)</MenuItem>
-                    <MenuItem value="+233">+233 (GH)</MenuItem>
-                    <MenuItem value="+350">+350 (GI)</MenuItem>
-                    <MenuItem value="+30">+30 (GR)</MenuItem>
-                    <MenuItem value="+299">+299 (GL)</MenuItem>
-                    <MenuItem value="+1473">+1473 (GD)</MenuItem>
-                    <MenuItem value="+590">+590 (GP)</MenuItem>
-                    <MenuItem value="+1671">+1671 (GU)</MenuItem>
-                    <MenuItem value="+502">+502 (GT)</MenuItem>
-                    <MenuItem value="+224">+224 (GN)</MenuItem>
-                    <MenuItem value="+245">+245 (GW)</MenuItem>
-                    <MenuItem value="+592">+592 (GY)</MenuItem>
-                    <MenuItem value="+509">+509 (HT)</MenuItem>
-                    <MenuItem value="+504">+504 (HN)</MenuItem>
-                    <MenuItem value="+852">+852 (HK)</MenuItem>
-                    <MenuItem value="+36">+36 (HU)</MenuItem>
-                    <MenuItem value="+354">+354 (IS)</MenuItem>
-                    <MenuItem value="+91">+91 (IN)</MenuItem>
-                    <MenuItem value="+62">+62 (ID)</MenuItem>
-                    <MenuItem value="+98">+98 (IR)</MenuItem>
-                    <MenuItem value="+964">+964 (IQ)</MenuItem>
-                    <MenuItem value="+353">+353 (IE)</MenuItem>
-                    <MenuItem value="+972">+972 (IL)</MenuItem>
-                    <MenuItem value="+39">+39 (IT)</MenuItem>
-                    <MenuItem value="+1876">+1876 (JM)</MenuItem>
-                    <MenuItem value="+81">+81 (JP)</MenuItem>
-                    <MenuItem value="+962">+962 (JO)</MenuItem>
-                    <MenuItem value="+7">+7 (KZ)</MenuItem>
-                    <MenuItem value="+254">+254 (KE)</MenuItem>
-                    <MenuItem value="+686">+686 (KI)</MenuItem>
-                    <MenuItem value="+965">+965 (KW)</MenuItem>
-                    <MenuItem value="+996">+996 (KG)</MenuItem>
-                    <MenuItem value="+856">+856 (LA)</MenuItem>
-                    <MenuItem value="+371">+371 (LV)</MenuItem>
-                    <MenuItem value="+961">+961 (LB)</MenuItem>
-                    <MenuItem value="+266">+266 (LS)</MenuItem>
-                    <MenuItem value="+231">+231 (LR)</MenuItem>
-                    <MenuItem value="+218">+218 (LY)</MenuItem>
-                    <MenuItem value="+423">+423 (LI)</MenuItem>
-                    <MenuItem value="+370">+370 (LT)</MenuItem>
-                    <MenuItem value="+352">+352 (LU)</MenuItem>
-                    <MenuItem value="+261">+261 (MG)</MenuItem>
-                    <MenuItem value="+265">+265 (MW)</MenuItem>
-                    <MenuItem value="+60">+60 (MY)</MenuItem>
-                    <MenuItem value="+960">+960 (MV)</MenuItem>
-                    <MenuItem value="+223">+223 (ML)</MenuItem>
-                    <MenuItem value="+356">+356 (MT)</MenuItem>
-                    <MenuItem value="+692">+692 (MH)</MenuItem>
-                    <MenuItem value="+596">+596 (MQ)</MenuItem>
-                    <MenuItem value="+222">+222 (MR)</MenuItem>
-                    <MenuItem value="+230">+230 (MU)</MenuItem>
-                    <MenuItem value="+262">+262 (YT)</MenuItem>
-                    <MenuItem value="+52">+52 (MX)</MenuItem>
-                    <MenuItem value="+377">+377 (MC)</MenuItem>
-                    <MenuItem value="+976">+976 (MN)</MenuItem>
-                    <MenuItem value="+382">+382 (ME)</MenuItem>
-                    <MenuItem value="+1664">+1664 (MS)</MenuItem>
-                    <MenuItem value="+212">+212 (MA)</MenuItem>
-                    <MenuItem value="+258">+258 (MZ)</MenuItem>
-                    <MenuItem value="+95">+95 (MM)</MenuItem>
-                    <MenuItem value="+264">+264 (NA)</MenuItem>
-                    <MenuItem value="+674">+674 (NR)</MenuItem>
-                    <MenuItem value="+977">+977 (NP)</MenuItem>
-                    <MenuItem value="+31">+31 (NL)</MenuItem>
-                    <MenuItem value="+687">+687 (NC)</MenuItem>
-                    <MenuItem value="+64">+64 (NZ)</MenuItem>
-                    <MenuItem value="+505">+505 (NI)</MenuItem>
-                    <MenuItem value="+227">+227 (NE)</MenuItem>
-                    <MenuItem value="+234">+234 (NG)</MenuItem>
-                    <MenuItem value="+683">+683 (NU)</MenuItem>
-                    <MenuItem value="+850">+850 (KP)</MenuItem>
-                    <MenuItem value="+389">+389 (MK)</MenuItem>
-                    <MenuItem value="+1670">+1670 (MP)</MenuItem>
-                    <MenuItem value="+47">+47 (NO)</MenuItem>
-                    <MenuItem value="+968">+968 (OM)</MenuItem>
-                    <MenuItem value="+92">+92 (PK)</MenuItem>
-                    <MenuItem value="+680">+680 (PW)</MenuItem>
-                    <MenuItem value="+970">+970 (PS)</MenuItem>
-                    <MenuItem value="+507">+507 (PA)</MenuItem>
-                    <MenuItem value="+675">+675 (PG)</MenuItem>
-                    <MenuItem value="+595">+595 (PY)</MenuItem>
-                    <MenuItem value="+51">+51 (PE)</MenuItem>
-                    <MenuItem value="+63">+63 (PH)</MenuItem>
-                    <MenuItem value="+48">+48 (PL)</MenuItem>
-                    <MenuItem value="+351">+351 (PT)</MenuItem>
-                    <MenuItem value="+1787">+1787 (PR)</MenuItem>
-                    <MenuItem value="+974">+974 (QA)</MenuItem>
-                    <MenuItem value="+40">+40 (RO)</MenuItem>
-                    <MenuItem value="+7">+7 (RU)</MenuItem>
-                    <MenuItem value="+250">+250 (RW)</MenuItem>
-                    <MenuItem value="+290">+290 (SH)</MenuItem>
-                    <MenuItem value="+1869">+1869 (KN)</MenuItem>
-                    <MenuItem value="+1758">+1758 (LC)</MenuItem>
-                    <MenuItem value="+590">+590 (BL)</MenuItem>
-                    <MenuItem value="+590">+590 (MF)</MenuItem>
-                    <MenuItem value="+508">+508 (PM)</MenuItem>
-                    <MenuItem value="+1784">+1784 (VC)</MenuItem>
-                    <MenuItem value="+685">+685 (WS)</MenuItem>
-                    <MenuItem value="+378">+378 (SM)</MenuItem>
-                    <MenuItem value="+239">+239 (ST)</MenuItem>
-                    <MenuItem value="+966">+966 (SA)</MenuItem>
-                    <MenuItem value="+221">+221 (SN)</MenuItem>
-                    <MenuItem value="+381">+381 (RS)</MenuItem>
-                    <MenuItem value="+248">+248 (SC)</MenuItem>
-                    <MenuItem value="+232">+232 (SL)</MenuItem>
-                    <MenuItem value="+65">+65 (SG)</MenuItem>
-                    <MenuItem value="+421">+421 (SK)</MenuItem>
-                    <MenuItem value="+386">+386 (SI)</MenuItem>
-                    <MenuItem value="+677">+677 (SB)</MenuItem>
-                    <MenuItem value="+252">+252 (SO)</MenuItem>
-                    <MenuItem value="+27">+27 (ZA)</MenuItem>
-                    <MenuItem value="+82">+82 (KR)</MenuItem>
-                    <MenuItem value="+211">+211 (SS)</MenuItem>
-                    <MenuItem value="+34">+34 (ES)</MenuItem>
-                    <MenuItem value="+94">+94 (LK)</MenuItem>
-                    <MenuItem value="+249">+249 (SD)</MenuItem>
-                    <MenuItem value="+597">+597 (SR)</MenuItem>
-                    <MenuItem value="+268">+268 (SZ)</MenuItem>
-                    <MenuItem value="+46">+46 (SE)</MenuItem>
-                    <MenuItem value="+41">+41 (CH)</MenuItem>
-                    <MenuItem value="+963">+963 (SY)</MenuItem>
-                    <MenuItem value="+886">+886 (TW)</MenuItem>
-                    <MenuItem value="+992">+992 (TJ)</MenuItem>
-                    <MenuItem value="+255">+255 (TZ)</MenuItem>
-                    <MenuItem value="+66">+66 (TH)</MenuItem>
-                    <MenuItem value="+228">+228 (TG)</MenuItem>
-                    <MenuItem value="+690">+690 (TK)</MenuItem>
-                    <MenuItem value="+676">+676 (TO)</MenuItem>
-                    <MenuItem value="+216">+216 (TN)</MenuItem>
-                    <MenuItem value="+90">+90 (TR)</MenuItem>
-                    <MenuItem value="+993">+993 (TM)</MenuItem>
-                    <MenuItem value="+1649">+1649 (TC)</MenuItem>
-                    <MenuItem value="+688">+688 (TV)</MenuItem>
-                    <MenuItem value="+256">+256 (UG)</MenuItem>
-                    <MenuItem value="+380">+380 (UA)</MenuItem>
-                    <MenuItem value="+971">+971 (AE)</MenuItem>
-                    <MenuItem value="+44">+44 (GB)</MenuItem>
-                    <MenuItem value="+1">+1 (US)</MenuItem>
-                    <MenuItem value="+598">+598 (UY)</MenuItem>
-                    <MenuItem value="+998">+998 (UZ)</MenuItem>
-                    <MenuItem value="+678">+678 (VU)</MenuItem>
-                    <MenuItem value="+58">+58 (VE)</MenuItem>
-                    <MenuItem value="+84">+84 (VN)</MenuItem>
-                    <MenuItem value="+1284">+1284 (VG)</MenuItem>
-                    <MenuItem value="+1340">+1340 (VI)</MenuItem>
-                    <MenuItem value="+681">+681 (WF)</MenuItem>
-                    <MenuItem value="+967">+967 (YE)</MenuItem>
-                    <MenuItem value="+260">+260 (ZM)</MenuItem>
-                    <MenuItem value="+263">+263 (ZW)</MenuItem>
+                    {ALL_COUNTRIES.map((c) => (
+                      <MenuItem key={c.code} value={c.code}>
+                        {c.label}
+                      </MenuItem>
+                    ))}
                   </Select>
                 </FormControl>
                 <SampleTextField
@@ -543,7 +540,7 @@ const [countryCode, setCountryCode] = useState('+98');
                 sx={{ '& .MuiInputBase-input': { textAlign: direction === 'rtl' ? 'right' : 'left' } }}
               />
               <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block', textAlign: direction === 'rtl' ? 'right' : 'left' }}>
-                {t('auth_password_hint') || 'At least 8 characters with uppercase, lowercase, and number'}
+                {t('auth_password_hint')}
               </Typography>
             </Grid>
             <Grid item xs={12}>

@@ -876,7 +876,7 @@ class ProjectService {
         displayRole: teamMember.displayRole || teamMember.role,
         category: (teamMember.category || 'team') as 'team',
         assignment: {
-          masking: normalizeMaskingState(teamMember.assignment?.masking || (teamMember.userId && assignedByUserId && teamMember.userId !== assignedByUserId ? 'private' : 'private')),
+          masking: normalizeMaskingState(teamMember.assignment?.masking || (teamMember.userId && assignedByUserId && teamMember.userId !== assignedByUserId ? 'public' : 'public')),
           targetUserId: (teamMember.assignment?.targetUserId || teamMember.userId) as string,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
@@ -914,7 +914,7 @@ class ProjectService {
       }
 
       if (teamMember.userId) {
-        const defaultMasking = (teamMember.userId && assignedByUserId && teamMember.userId !== assignedByUserId) ? 'private' : 'private';
+        const defaultMasking = (teamMember.userId && assignedByUserId && teamMember.userId !== assignedByUserId) ? 'public' : 'public';
         await this.db.query(
           `INSERT INTO entity_assignments (entity_type, entity_id, role, category, user_id, masking, assigned_by_user_id, assigned_by_name, status)
            VALUES ('project', $1, $2, $3, $4, $5, $6, $7, 'pending')

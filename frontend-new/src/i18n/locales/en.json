@@ -46,6 +46,8 @@
   "auth_otp_resend": "Resend code",
   "auth_otp_resend_countdown": "Resend in {{seconds}}s",
   "auth_otp_resend_failed": "Could not resend the code. Please try again.",
+  "auth_otp_resend_too_soon": "Please wait before requesting another code",
+  "auth_registration_failed": "Registration failed. Please try again.",
 
   "settings": "Settings",
   "users": "Users",

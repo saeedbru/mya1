@@ -690,7 +690,7 @@ export const routes: Route[] = [
     method: 'GET',
     targetService: 'core-api',
     targetPath: '/api/v1/projects/:id',
-    authenticated: false
+    authenticated: true
   },
   {
     path: '/projects/:id',
@@ -736,14 +736,14 @@ export const routes: Route[] = [
     method: 'GET',
     targetService: 'core-api',
     targetPath: '/api/v1/activities/:id',
-    authenticated: false
+    authenticated: true
   },
   {
     path: '/activities/:id',
     method: 'GET',
     targetService: 'core-api',
     targetPath: '/api/v1/activities/:id',
-    authenticated: false
+    authenticated: true
   },
   {
     path: '/activitys',
@@ -768,7 +768,7 @@ export const routes: Route[] = [
     method: 'GET',
     targetService: 'core-api',
     targetPath: '/api/v1/resources/:id',
-    authenticated: false
+    authenticated: true
   },
   {
     path: '/resources',
@@ -901,7 +901,7 @@ export const routes: Route[] = [
     method: 'GET',
     targetService: 'core-api',
     targetPath: '/api/v1/projects/:id',
-    authenticated: false,
+    authenticated: true,
     cache: {
       enabled: false,
       ttl: 0
@@ -1254,7 +1254,7 @@ export const routes: Route[] = [
     method: 'GET',
     targetService: 'core-api',
     targetPath: '/api/v1/activities/:id',
-    authenticated: false,
+    authenticated: true,
     cache: {
       enabled: true,
       ttl: 300000
@@ -1590,7 +1590,7 @@ export const routes: Route[] = [
     method: 'GET',
     targetService: 'core-api',
     targetPath: '/api/v1/resources/:id',
-    authenticated: false,
+    authenticated: true,
     cache: {
       enabled: true,
       ttl: 300000

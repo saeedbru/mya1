@@ -43,6 +43,8 @@
   "auth_otp_resend": "ارسال دوبارهٔ کد",
   "auth_otp_resend_countdown": "ارسال دوباره تا {{seconds}} ثانیهٔ دیگر",
   "auth_otp_resend_failed": "ارسال دوبارهٔ کد انجام نشد. دوباره تلاش کنید.",
+  "auth_otp_resend_too_soon": "لطفاً قبل از درخواست کد جدید صبر کنید",
+  "auth_registration_failed": "ثبت‌نام ناموفق بود. لطفاً دوباره تلاش کنید.",
   "error_duplicate_material": "یک ماده با همین نام ({{name}}) و فروشنده مشابه ({{seller}}) وجود دارد",
   "inbox_assigned_project": "شما به نقش {{role}} در پروژه {{name}} توسط {{by}} اختصاص داده شده‌اید",
   "settings": "تنظیمات",

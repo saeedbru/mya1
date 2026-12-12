@@ -295,7 +295,7 @@ router.get('/public/activities', activityController.getAll.bind(activityControll
 router.get('/public/resources', resourceController.getAll.bind(resourceController));
 
 // Projects routes
-router.get('/projects/:id', projectController.getById.bind(projectController));
+router.get('/projects/:id', authMiddleware.optionalAuth(), projectController.getById.bind(projectController));
 router.put('/projects/:id', authMiddleware.authenticate(), validate(updateProjectSchema), projectController.update.bind(projectController));
 router.delete('/projects/:id', authMiddleware.authenticate(), validateParams(projectIdParamSchema), projectController.delete.bind(projectController));
 router.patch('/projects/:id/visibility', authMiddleware.authenticate(), validate(updateVisibilitySchema), projectController.updateVisibility.bind(projectController));
@@ -357,7 +357,7 @@ router.post('/projects/:id/leave', authMiddleware.authenticate(), projectControl
 router.post('/projects/:id/transfer-ownership', authMiddleware.authenticate(), projectController.transferOwnership.bind(projectController));
 
 // Activities routes
-router.get('/activities/:id', validateParams(activityIdParamSchema), activityController.getById.bind(activityController));
+router.get('/activities/:id', authMiddleware.optionalAuth(), validateParams(activityIdParamSchema), activityController.getById.bind(activityController));
 router.put('/activities/:id', authMiddleware.authenticate(), validateParams(activityIdParamSchema), validate(updateActivitySchema), activityController.update.bind(activityController));
 router.delete('/activities/:id', authMiddleware.authenticate(), validateParams(activityIdParamSchema), activityController.delete.bind(activityController));
 router.patch('/activities/:id/visibility', authMiddleware.authenticate(), validateParams(activityIdParamSchema), validate(updateVisibilitySchema), activityController.updateVisibility.bind(activityController));
@@ -423,7 +423,7 @@ router.get('/resources/test', (_req, res) => {
   res.json({ message: 'Core API is working!', timestamp: new Date().toISOString() });
 });
 router.post('/resources/create-temp', authMiddleware.authenticate(), validate(createResourceSchema), resourceController.create.bind(resourceController));
-router.get('/resources/:id', resourceController.getById.bind(resourceController));
+router.get('/resources/:id', authMiddleware.optionalAuth(), resourceController.getById.bind(resourceController));
 router.put('/resources/:id', authMiddleware.authenticate(), validate(updateResourceSchema), resourceController.update.bind(resourceController));
 router.delete('/resources/:id', authMiddleware.authenticate(), resourceController.delete.bind(resourceController));
 router.patch('/resources/:id/visibility', authMiddleware.authenticate(), validate(updateVisibilitySchema), resourceController.updateVisibility.bind(resourceController));

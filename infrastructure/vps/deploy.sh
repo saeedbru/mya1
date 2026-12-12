@@ -10,6 +10,28 @@ if [ ! -f "$ENV_FILE" ]; then
   exit 1
 fi
 
+echo "==> Pulling missing base images (with retries for transient registry failures)"
+for image in node:20-alpine nginx:1.27-alpine postgres:15-alpine redis:7-alpine; do
+  if docker image inspect "$image" >/dev/null 2>&1; then
+    continue
+  fi
+  pulled=""
+  for attempt in 1 2 3 4 5; do
+    if docker pull "$image"; then
+      pulled="yes"
+      break
+    fi
+    echo "Pull of $image failed (attempt $attempt/5)."
+    if [ "$attempt" -lt 5 ]; then
+      sleep 10
+    fi
+  done
+  if [ -z "$pulled" ]; then
+    echo "ERROR: could not pull $image after 5 attempts. Check the registry mirror in /etc/docker/daemon.json and rerun."
+    exit 1
+  fi
+done
+
 echo "==> Building images"
 docker compose -f "$COMPOSE_FILE" build
 

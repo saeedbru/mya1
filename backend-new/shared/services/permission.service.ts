@@ -374,7 +374,8 @@ class PermissionService {
       case MASKING_STATES.PUBLIC:
         return true;
       case MASKING_STATES.PRIVATE:
-        return Boolean(isTarget || (hasViewAccess && hasEntityRole));
+        const hasEditAccess = this.canEditProject(viewer, entity) || this.canEditActivity(viewer, entity) || this.canEditResource(viewer, entity);
+        return Boolean(isTarget || (hasViewAccess && hasEntityRole) || hasEditAccess);
       case MASKING_STATES.REJECTED:
         return Boolean(isTarget || this.isEntityOwner(viewer, entity));
       default:

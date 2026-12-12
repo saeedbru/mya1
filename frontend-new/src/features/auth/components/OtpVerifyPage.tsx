@@ -59,21 +59,18 @@ const OtpVerifyPage: React.FC = () => {
     setError('');
     setSuccess('');
     try {
-      await authService.verifyOTP({
+      const response = await authService.verifyOTP({
         email: verificationMethod === 'email' ? email : undefined,
         phone: verificationMethod === 'phone' ? phone : undefined,
         code: code.trim(),
       });
-      setSuccess(t('auth_otp_verified'));
-      const identifier = verificationMethod === 'email' ? email : phone;
-      const password = sessionStorage.getItem('otp_verify_password') || '';
-      if (identifier && password) {
-        await login(identifier, password);
+      // Backend now returns tokens directly after successful OTP verification
+      if (response?.access_token || response?.accessToken) {
+        await login(response.access_token || response.accessToken, response.refresh_token || response.refreshToken);
       }
-      sessionStorage.removeItem('otp_verify_password');
+      setSuccess(t('auth_otp_verified'));
       setTimeout(() => { navigate('/feed'); }, 1200);
     } catch {
-      sessionStorage.removeItem('otp_verify_password');
       setError(t('auth_otp_failed'));
     } finally {
       setLoading(false);

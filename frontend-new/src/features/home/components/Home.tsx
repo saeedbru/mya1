@@ -159,7 +159,7 @@ const Home: React.FC = () => {
                 }}
               />
               <Box sx={{ position: 'relative', zIndex: 2 }}>
-                <WelcomeBanner userName={user?.name || user?.firstName || user?.username || t('home_welcome')} transparent />
+                <WelcomeBanner userName={user?.name || user?.firstName || user?.username || t('home_welcome')} userRole={user?.role} transparent />
               </Box>
             </Box>
 

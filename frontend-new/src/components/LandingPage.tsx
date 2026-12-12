@@ -11,9 +11,6 @@ import {
   Avatar,
   Chip,
   useTheme,
-  Fade,
-  Slide,
-  Zoom,
   Paper,
   Fab,
   Step,
@@ -37,6 +34,8 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/context/AuthContext';
 import PublicAppBar from './layout/PublicAppBar';
+import Reveal from './common/Reveal';
+import LandingDashboardPreview from './LandingDashboardPreview';
 
 const LandingPage: React.FC = () => {
   const navigate = useNavigate();
@@ -54,24 +53,9 @@ const LandingPage: React.FC = () => {
   }, []);
 
   const handleScrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
   };
-
-  useEffect(() => {
-    const style = document.createElement('style');
-    style.textContent = `
-      @keyframes float {
-        0%, 100% { transform: translateY(0px); }
-        50% { transform: translateY(-20px); }
-      }
-    `;
-    document.head.appendChild(style);
-    return () => {
-      if (document.head.contains(style)) {
-        document.head.removeChild(style);
-      }
-    };
-  }, []);
 
   const features = [
     {
@@ -155,7 +139,7 @@ const LandingPage: React.FC = () => {
         sx={{
           background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.secondary.main} 100%)`,
           color: 'white',
-          py: { xs: 15, md: 20 },
+          py: { xs: 10, md: 14 },
           textAlign: 'center',
           pt: { xs: 20, md: 25 },
           position: 'relative',
@@ -171,7 +155,6 @@ const LandingPage: React.FC = () => {
             background: 'rgba(255,255,255,0.1)',
             top: { xs: -50, md: -100 },
             right: { xs: -80, md: -100 },
-            animation: 'float 6s ease-in-out infinite',
           }}
         />
         <Box
@@ -183,12 +166,11 @@ const LandingPage: React.FC = () => {
             background: 'rgba(255,255,255,0.05)',
             bottom: { xs: -30, md: -50 },
             left: { xs: -60, md: -50 },
-            animation: 'float 8s ease-in-out infinite reverse',
           }}
         />
 
         <Container maxWidth="lg" sx={{ position: 'relative', zIndex: 1 }}>
-          <Fade in={true} timeout={1000}>
+          <Reveal>
             <Typography
               variant="h2"
               gutterBottom
@@ -199,8 +181,8 @@ const LandingPage: React.FC = () => {
             >
               {t('landing_welcome_title')}
             </Typography>
-          </Fade>
-          <Slide in={true} direction="up" timeout={1200}>
+          </Reveal>
+          <Reveal delay={100}>
             <Typography
               variant="h5"
               gutterBottom
@@ -211,8 +193,8 @@ const LandingPage: React.FC = () => {
             >
               {t('landing_subtitle')}
             </Typography>
-          </Slide>
-          <Zoom in={true} timeout={1400}>
+          </Reveal>
+          <Reveal delay={200}>
             <Typography
               variant="body1"
               sx={{
@@ -225,7 +207,7 @@ const LandingPage: React.FC = () => {
             >
               {t('landing_description')}
             </Typography>
-          </Zoom>
+          </Reveal>
           <Box sx={{ display: 'flex', gap: { xs: 1.5, md: 2 }, justifyContent: 'center', flexWrap: 'wrap', px: { xs: 2, md: 0 } }}>
             <Button
               variant="contained"
@@ -274,6 +256,9 @@ const LandingPage: React.FC = () => {
               {t('auth_continue_as_guest')}
             </Button>
           </Box>
+          <Reveal delay={200} sx={{ mt: { xs: 6, md: 8 } }}>
+            <LandingDashboardPreview />
+          </Reveal>
         </Container>
       </Box>
 
@@ -282,7 +267,7 @@ const LandingPage: React.FC = () => {
         <Grid container spacing={4} justifyContent="center">
           {stats.map((stat, index) => (
             <Grid item xs={6} md={3} key={index}>
-              <Fade in={true} timeout={1000 + index * 200}>
+              <Reveal delay={index * 100}>
                 <Box sx={{ textAlign: 'center' }}>
                   <Paper
                     elevation={3}
@@ -303,7 +288,7 @@ const LandingPage: React.FC = () => {
                     </Typography>
                   </Paper>
                 </Box>
-              </Fade>
+              </Reveal>
             </Grid>
           ))}
         </Grid>
@@ -327,7 +312,7 @@ const LandingPage: React.FC = () => {
           <Grid container spacing={4}>
             {features.map((feature, index) => (
               <Grid item xs={12} md={4} key={index}>
-                <Zoom in={true} timeout={1000 + index * 200}>
+                <Reveal delay={index * 80}>
                   <Card
                     sx={{
                       height: '100%',
@@ -359,7 +344,7 @@ const LandingPage: React.FC = () => {
                       </Typography>
                     </CardContent>
                   </Card>
-                </Zoom>
+                </Reveal>
               </Grid>
             ))}
           </Grid>
@@ -386,7 +371,7 @@ const LandingPage: React.FC = () => {
         <Grid container spacing={4}>
           {opportunities.map((item, index) => (
             <Grid item xs={12} md={4} key={index}>
-              <Fade in={true} timeout={1000 + index * 200}>
+              <Reveal delay={index * 100}>
                 <Paper
                   elevation={2}
                   sx={{
@@ -408,7 +393,7 @@ const LandingPage: React.FC = () => {
                     {item.description}
                   </Typography>
                 </Paper>
-              </Fade>
+              </Reveal>
             </Grid>
           ))}
         </Grid>
@@ -429,6 +414,7 @@ const LandingPage: React.FC = () => {
           >
             {t('landing_how_it_works_title')}
           </Typography>
+          <Reveal>
           <Stepper activeStep={-1} orientation="vertical">
             {steps.map((step, index) => (
               <Step key={index}>
@@ -443,16 +429,15 @@ const LandingPage: React.FC = () => {
                     {step.label}
                   </Typography>
                 </StepLabel>
-                <Slide in={true} direction="right" timeout={800 + index * 200}>
-                  <Box>
-                    <Typography variant="body2" color="text.secondary">
-                      {step.description}
-                    </Typography>
-                  </Box>
-                </Slide>
+                <Box>
+                  <Typography variant="body2" color="text.secondary">
+                    {step.description}
+                  </Typography>
+                </Box>
               </Step>
             ))}
           </Stepper>
+          </Reveal>
         </Container>
       </Box>
 
@@ -473,7 +458,7 @@ const LandingPage: React.FC = () => {
         <Grid container spacing={2} justifyContent="center">
           {['React 18', 'TypeScript', 'Material UI', 'Zustand', 'React Query', 'Axios'].map((tech, index) => (
             <Grid item key={index}>
-              <Zoom in={true} timeout={1000 + index * 100}>
+              <Reveal delay={index * 60}>
                 <Chip
                   label={tech}
                   variant="outlined"
@@ -490,7 +475,7 @@ const LandingPage: React.FC = () => {
                     },
                   }}
                 />
-              </Zoom>
+              </Reveal>
             </Grid>
           ))}
         </Grid>
@@ -675,7 +660,7 @@ const LandingPage: React.FC = () => {
       </Box>
 
       {/* Scroll to Top Button */}
-      <Zoom in={showScrollTop}>
+      {showScrollTop && (
         <Fab
           size="small"
           aria-label="scroll back to top"
@@ -692,7 +677,7 @@ const LandingPage: React.FC = () => {
         >
           <ArrowUpIcon />
         </Fab>
-      </Zoom>
+      )}
     </Box>
   );
 };

@@ -3,13 +3,13 @@ import authController from '../controllers/auth.controller';
 import authMiddleware from '../middleware/auth.middleware';
 import { validate } from '@shared/middleware/validation.middleware';
 import {
-  registerSchema,
-  changePendingEmailSchema,
-  requestPendingEmailSchema,
-  loginSchema,
-  refreshTokenSchema,
-  mfaVerifySchema,
-  forgotPasswordSchema
+  getRegisterSchema,
+  getChangePendingEmailSchema,
+  getRequestPendingEmailSchema,
+  getLoginSchema,
+  getRefreshTokenSchema,
+  getMfaVerifySchema,
+  getForgotPasswordSchema
 } from '../validators/auth.validator';
 import { requireCaptcha } from '../middleware/captcha.middleware';
 import captchaRoutes from './captcha.routes';
@@ -18,13 +18,18 @@ const router = Router();
 
 router.use('/', captchaRoutes);
 
+const localeValidate = (getSchema: (locale: string) => any) => (req: any, res: any, next: any) => {
+  const locale = req.locale || 'en';
+  return validate(getSchema(locale))(req, res, next);
+};
+
 // Public routes
-router.post('/register', validate(registerSchema), requireCaptcha(), authController.register.bind(authController));
-router.post('/register/change-email', validate(changePendingEmailSchema), authController.changePendingEmail.bind(authController));
-router.post('/register/pending-email', validate(requestPendingEmailSchema), authController.requestPendingEmail.bind(authController));
-router.post('/login', validate(loginSchema), requireCaptcha(), authController.login.bind(authController));
-router.post('/refresh', validate(refreshTokenSchema), authController.refreshToken.bind(authController));
-router.post('/forgot-password', validate(forgotPasswordSchema), requireCaptcha(), authController.forgotPassword.bind(authController));
+router.post('/register', localeValidate(getRegisterSchema), requireCaptcha(), authController.register.bind(authController));
+router.post('/register/change-email', localeValidate(getChangePendingEmailSchema), authController.changePendingEmail.bind(authController));
+router.post('/register/pending-email', localeValidate(getRequestPendingEmailSchema), authController.requestPendingEmail.bind(authController));
+router.post('/login', localeValidate(getLoginSchema), requireCaptcha(), authController.login.bind(authController));
+router.post('/refresh', localeValidate(getRefreshTokenSchema), authController.refreshToken.bind(authController));
+router.post('/forgot-password', localeValidate(getForgotPasswordSchema), requireCaptcha(), authController.forgotPassword.bind(authController));
 router.post('/reset-password', authController.resetPassword.bind(authController));
 router.post('/otp/request', authController.otpRequest.bind(authController));
 router.post('/otp/verify', authController.otpVerify.bind(authController));
@@ -73,8 +78,8 @@ router.get('/users/:id/following/check', authController.isFollowing.bind(authCon
 
 // MFA routes
 router.post('/mfa/setup', authMiddleware.authenticate(), authController.setupMFA.bind(authController));
-router.post('/mfa/enable', authMiddleware.authenticate(), validate(mfaVerifySchema), authController.enableMFA.bind(authController));
-router.post('/mfa/disable', authMiddleware.authenticate(), validate(mfaVerifySchema), authController.disableMFA.bind(authController));
-router.post('/mfa/verify', authMiddleware.authenticate(), validate(mfaVerifySchema), authController.verifyMFA.bind(authController));
+router.post('/mfa/enable', authMiddleware.authenticate(), localeValidate(getMfaVerifySchema), authController.enableMFA.bind(authController));
+router.post('/mfa/disable', authMiddleware.authenticate(), localeValidate(getMfaVerifySchema), authController.disableMFA.bind(authController));
+router.post('/mfa/verify', authMiddleware.authenticate(), localeValidate(getMfaVerifySchema), authController.verifyMFA.bind(authController));
 
 export default router;

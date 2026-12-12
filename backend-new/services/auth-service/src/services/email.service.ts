@@ -2,7 +2,42 @@ import nodemailer from 'nodemailer';
 import { getDatabase } from '@shared/database/connection';
 
 let transporter: any = null;
+let smtpConfig: any = null;
 let emailLogsTablePromise: Promise<void> | null = null;
+
+async function loadSmtpConfig(): Promise<any> {
+  try {
+    const result = await getDatabase().query("SELECT value FROM system_settings WHERE key = 'smtp_config' LIMIT 1");
+    if (result.rows.length > 0 && result.rows[0].value) {
+      return result.rows[0].value;
+    }
+  } catch (error) {
+    console.warn('[mailer] Failed to load SMTP config from DB:', error);
+  }
+  return null;
+}
+
+async function getTransporter(): Promise<any> {
+  if (!transporter) {
+    const config = await loadSmtpConfig();
+    if (config) {
+      smtpConfig = config;
+    }
+    const host = config?.host || process.env.SMTP_HOST;
+    const port = parseInt(config?.port || process.env.SMTP_PORT || '587', 10);
+    const user = config?.user || process.env.SMTP_USER;
+    const pass = config?.pass || process.env.SMTP_PASS;
+    if (host && user && pass) {
+      transporter = nodemailer.createTransport({
+        host,
+        port,
+        secure: port === 465,
+        auth: { user, pass },
+      });
+    }
+  }
+  return transporter;
+}
 
 async function ensureEmailLogsTable(): Promise<void> {
   if (!emailLogsTablePromise) {
@@ -41,24 +76,12 @@ async function recordEmail(to: string, subject: string, message: string, status:
 
 export async function initMailer() {
   try {
-    const host = process.env.SMTP_HOST;
-    const port = Number(process.env.SMTP_PORT || 587);
-    const user = process.env.SMTP_USER;
-    const pass = process.env.SMTP_PASS;
-    if (!host || !user || !pass) {
+    await getTransporter();
+    if (!transporter) {
       console.warn('[mailer] SMTP env not set; emails will be logged only');
-      transporter = null;
-      return;
     }
-    transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure: port === 465,
-      auth: { user, pass },
-    });
   } catch (e) {
     console.error('[mailer] init failed', e);
-    transporter = null;
   }
 }
 
@@ -68,14 +91,15 @@ export async function sendEmail(to: string, subject: string, html: string) {
     ? html
     : `${html}<p><a href="${appUrl}">ورود به پلتفرم A1</a></p>`;
   if (!to) return { queued: false };
-  if (!transporter) {
+  const mailTransporter = await getTransporter();
+  if (!mailTransporter) {
     console.log(`[mailer/dev] to=${to} subject=${subject}\n${linkedHtml}`);
     await recordEmail(to, subject, html, 'simulated');
     return { queued: true, dev: true };
   }
   try {
-    const from = process.env.MAIL_FROM || process.env.SMTP_USER;
-    await transporter.sendMail({ from, to, subject, html: linkedHtml });
+    const from = (smtpConfig && smtpConfig.from) || process.env.MAIL_FROM || process.env.SMTP_USER;
+    await mailTransporter.sendMail({ from, to, subject, html: linkedHtml });
     await recordEmail(to, subject, html, 'success');
     return { queued: true };
   } catch (e: any) {

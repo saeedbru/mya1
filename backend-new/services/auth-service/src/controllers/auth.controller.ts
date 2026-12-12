@@ -173,7 +173,64 @@ class AuthController {
         );
       }
 
-      res.json({ ok: true, username, delivery: { email: !!email, phone: !!phone && phone.startsWith('+98') } });
+      // Send OTP (same logic as otpRequest with initial=true)
+      const hasEmail = Boolean(email);
+      const hasIranPhone = Boolean(phone?.startsWith('+98'));
+      const isNonIranianPhone = Boolean(phone && !phone.startsWith('+98'));
+      const sendBoth = Boolean(hasEmail && hasIranPhone);
+
+      let sendPhone: boolean;
+      let sendEmailCode: boolean;
+      if (isNonIranianPhone) {
+        sendPhone = false;
+        sendEmailCode = hasEmail;
+      } else {
+        sendPhone = hasIranPhone;
+        sendEmailCode = hasEmail || !hasIranPhone;
+      }
+      if (sendPhone && !phone?.startsWith('+98')) {
+        res.status(400).json({ error: 'SMS_NOT_AVAILABLE', message: 'SMS verification is only available for Iranian numbers' });
+        return;
+      }
+      if (sendEmailCode && !email) {
+        res.status(400).json({ error: 'EMAIL_NOT_AVAILABLE', message: 'No email address is available for verification' });
+        return;
+      }
+      const finalEmailCode = sendEmailCode ? emailCode : null;
+      const finalSmsCode = sendPhone ? smsCode : null;
+      const primaryCode = finalEmailCode || finalSmsCode || code;
+      const primarySalt = finalEmailCode ? (email || undefined) : (phone || email || undefined);
+      const finalCodeHash = hashCode(primaryCode, primarySalt);
+      const finalSmsCodeHash = finalSmsCode && phone ? hashCode(finalSmsCode, phone) : null;
+      const expiresAt = ttlFromNow(10);
+
+      await db.query(
+        'UPDATE pending_registrations SET otp_code_hash = $1, sms_otp_code_hash = $2, otp_expires_at = $3, otp_attempts = 0, otp_last_sent_at = NOW(), updated_at = NOW() WHERE (email IS NOT NULL AND LOWER(email) = LOWER($4)) OR phone = $4',
+        [finalCodeHash, finalSmsCodeHash, expiresAt, email || phone]
+      );
+
+      const reqLocale = locale;
+      let smsDeliveryFailed = false;
+      let emailDeliveryFailed = false;
+      if (sendEmailCode && finalEmailCode) {
+        try {
+          await sendEmail(email!, reqLocale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', reqLocale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان: <b>' + finalEmailCode + '</b></p>' : '<p>Your Eyvan registration verification code: <b>' + finalEmailCode + '</b></p>');
+        } catch (error) {
+          emailDeliveryFailed = true;
+          console.error('[register] Verification email delivery failed:', error);
+        }
+      }
+      if (sendPhone && finalSmsCode) {
+        const smsText = reqLocale === 'fa' ? `کد تأیید ثبت‌نام شما در ایوان: ${finalSmsCode}` : `Your Eyvan registration verification code: ${finalSmsCode}`;
+        try {
+          await sendSms(phone!, smsText, { appendWebsiteUrl: false });
+        } catch (error) {
+          smsDeliveryFailed = true;
+          console.error('[register] SMS delivery failed:', error);
+        }
+      }
+
+      res.json({ ok: true, username, delivery: { email: sendEmailCode && !emailDeliveryFailed, phone: sendPhone && !smsDeliveryFailed } });
     } catch (error) {
       next(error);
     }
@@ -609,17 +666,56 @@ class AuthController {
         );
       }
       const locale = userRecord.locale === 'en' ? 'en' : userRecord.locale === 'fa' ? 'fa' : getRequestLocale(req);
+
+      // Generate tokens (same as login)
+      const { accessToken, refreshToken } = jwtService.generateTokenPair({
+        userId: verifiedUser.id,
+        email: verifiedUser.email,
+        username: verifiedUser.username,
+        role: verifiedUser.role
+      });
+
+      // Create session
+      const tokenHash = this.hashToken(accessToken);
+      const refreshTokenHash = this.hashToken(refreshToken);
+      await this.sessionService.createSession({
+        userId: verifiedUser.id,
+        tokenHash,
+        refreshTokenHash,
+        userAgent: req.get('user-agent'),
+        ipAddress: req.ip
+      });
+
+      await db.query(
+        'UPDATE users SET last_login_at = NOW() WHERE id = $1',
+        [verifiedUser.id]
+      );
+
+      const userPayload = {
+        id: verifiedUser.id,
+        email: verifiedUser.email,
+        username: verifiedUser.username,
+        name: verifiedUser.name,
+        role: verifiedUser.role,
+        type: verifiedUser.type,
+        two_factor_enabled: false,
+        email_verified: !verifiedViaPhone,
+        phone_verified: verifiedViaPhone,
+        status: 'active',
+        created_at: verifiedUser.created_at,
+        updated_at: verifiedUser.updated_at
+      };
+
       res.json({
         ok: true,
-        user: {
-          id: verifiedUser.id,
-          email: verifiedUser.email,
-          username: verifiedUser.username,
-          name: verifiedUser.name,
-          phone: verifiedUser.phone,
-          role: verifiedUser.role,
-          type: verifiedUser.type
-        }
+        user: userPayload,
+        token: accessToken,
+        access_token: accessToken,
+        refresh_token: refreshToken,
+        accessToken,
+        refreshToken,
+        expiresIn: 15 * 60,
+        forcePasswordReset: false
       });
       if (verifiedUser.email) {
         const welcomeText = i18nService.t('welcome_email_account_created', locale as any, { email: verifiedUser.email, username: verifiedUser.username });
