@@ -1981,16 +1981,28 @@ class ActivityService {
     }));
   }
 
-  async removeAssignment(activityId: string, userId: string): Promise<any> {
+  async removeAssignment(activityId: string, assigneeId: string): Promise<any> {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
     }
 
     const currentAssignments = Array.isArray(activity.assignments) ? activity.assignments : [];
-    const updatedAssignments = currentAssignments.filter(
-      (assignment: any) => String(assignment.targetUserId) !== String(userId)
+    const target = String(assigneeId || '');
+    let removeIndex = currentAssignments.findIndex(
+      (assignment: any) => assignment?.id && String(assignment.id) === target
     );
+    if (removeIndex === -1) {
+      removeIndex = currentAssignments.findIndex((assignment: any) =>
+        [assignment?.targetUserId, assignment?.assignment?.targetUserId, assignment?.userId, assignment?.user?.id].some(
+          (id: any) => id && String(id) === target
+        )
+      );
+    }
+    const updatedAssignments =
+      removeIndex === -1
+        ? currentAssignments
+        : currentAssignments.filter((_: any, index: number) => index !== removeIndex);
 
     await this.db.query(
       'UPDATE activities SET metadata = jsonb_set(COALESCE(metadata, \'{}\'::jsonb), $1, $2::jsonb), updated_at = NOW() WHERE id = $3',

@@ -1062,24 +1062,29 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     }
 
     const existingTeam = Array.isArray(project.team) ? project.team : [];
-    const memberToDelete = existingTeam.find((m: any) => String(m.id) === String(memberId));
+    const target = String(memberId || '');
+    let removeIndex = existingTeam.findIndex((m: any) => m?.id && String(m.id) === target);
+    if (removeIndex === -1 && target && target !== 'undefined') {
+      removeIndex = existingTeam.findIndex((m: any) => m?.userId && String(m.userId) === target);
+    }
 
-    if (!memberToDelete) {
+    if (removeIndex === -1) {
       return this.getById(projectId);
     }
 
+    const memberToDelete = existingTeam[removeIndex];
+    const teamWithoutDeleted = existingTeam.filter((_: any, index: number) => index !== removeIndex);
     const isOwner = String(memberToDelete.role || '').toLowerCase() === 'project owner';
+    let newOwner: any = null;
 
     if (isOwner) {
-      const otherMembers = existingTeam.filter((m: any) => String(m.id) !== String(memberId));
-      if (otherMembers.length === 0) {
+      if (teamWithoutDeleted.length === 0) {
         throw new AppError('cannot_remove_only_owner', 403, 'cannot_remove_only_owner');
       }
 
-        const newOwner = otherMembers[0];
-      const updatedTeam = existingTeam.map((m: any) => {
-        if (String(m.id) === String(memberId)) return null;
-        if (String(m.id) === String(newOwner.id)) {
+      newOwner = teamWithoutDeleted[0];
+      const updatedTeam = teamWithoutDeleted.map((m: any, index: number) => {
+        if (index === 0) {
           return {
             ...m,
             role: 'Project Owner',
@@ -1091,7 +1096,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
           };
         }
         return m;
-      }).filter(Boolean);
+      });
 
       await this.db.query(
         'UPDATE projects SET team = $1, creator_id = $3, updated_at = NOW() WHERE id = $2',
@@ -1114,7 +1119,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
         ]
       );
     } else {
-      const updatedTeam = existingTeam.filter((m: any) => String(m.id) !== String(memberId));
+      const updatedTeam = teamWithoutDeleted;
 
       await this.db.query(
         'UPDATE projects SET team = $1, updated_at = NOW() WHERE id = $2',
@@ -1122,10 +1127,11 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
       );
     }
 
-    if (memberToDelete.userId) {
+    const isNewOwnerSameUser = newOwner && memberToDelete.userId && String(newOwner.userId) === String(memberToDelete.userId);
+    if (memberToDelete.userId && !isNewOwnerSameUser) {
       await this.db.query(
-        `DELETE FROM entity_assignments WHERE entity_type = 'project' AND entity_id = $1 AND user_id = $2`,
-        [projectId, memberToDelete.userId]
+        `DELETE FROM entity_assignments WHERE entity_type = 'project' AND entity_id = $1 AND user_id = $2 AND LOWER(role) = LOWER($3)`,
+        [projectId, memberToDelete.userId, memberToDelete.role || '']
       );
     }
 

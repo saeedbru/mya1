@@ -16,8 +16,16 @@ interface MapAddressPickerProps {
   label?: string;
 }
 
-const GEOCODE_BASE = '/api/v1/geocoding';
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const GEOCODE_BASE = `${API_BASE_URL}/api/v1/geocoding`;
 const NOMINATIM_BASE = 'https://nominatim.openstreetmap.org';
+const FETCH_TIMEOUT_MS = 8000;
+
+function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = FETCH_TIMEOUT_MS): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(url, { ...init, signal: controller.signal }).finally(() => clearTimeout(timeoutId));
+}
 
 async function safeJson(res: Response) {
   const contentType = res.headers.get('content-type') || '';
@@ -39,7 +47,7 @@ async function reverseGeocode(lat: number, lng: number): Promise<{ address: stri
   let _lastError: any = null;
 
   try {
-    const res = await fetch(proxyUrl, { headers: { Accept: 'application/json' } });
+    const res = await fetchWithTimeout(proxyUrl, { headers: { Accept: 'application/json' } });
     if (res.ok) {
       const data = await safeJson(res);
       const address = data.display_name || buildAddress(data.address);
@@ -51,7 +59,7 @@ async function reverseGeocode(lat: number, lng: number): Promise<{ address: stri
   }
 
   try {
-    const res = await fetch(directUrl, {
+    const res = await fetchWithTimeout(directUrl, {
       headers: {
         Accept: 'application/json',
         ...(email ? { 'User-Agent': `A1-Platform (${email})` } : {}),
@@ -79,7 +87,7 @@ async function searchAddress(query: string): Promise<{ address: string; latitude
   const directUrl = `${NOMINATIM_BASE}/search?${params.toString()}`;
 
   try {
-    const res = await fetch(proxyUrl, { headers: { Accept: 'application/json' } });
+    const res = await fetchWithTimeout(proxyUrl, { headers: { Accept: 'application/json' } });
     if (res.ok) {
       const data = await safeJson(res);
       if (Array.isArray(data) && data[0]) {
@@ -92,7 +100,7 @@ async function searchAddress(query: string): Promise<{ address: string; latitude
   }
 
   try {
-    const res = await fetch(directUrl, {
+    const res = await fetchWithTimeout(directUrl, {
       headers: {
         Accept: 'application/json',
         ...(email ? { 'User-Agent': `A1-Platform (${email})` } : {}),

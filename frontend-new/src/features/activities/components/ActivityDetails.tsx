@@ -1015,9 +1015,10 @@ const ActivityDetails: React.FC = () => {
    };
 
     const handleRemoveAssignment = async (assignment: ActivityAssignment) => {
-      if (!activity || !assignment.targetUserId) return;
+      const rowId = assignment.id && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(String(assignment.id)) ? assignment.id : assignment.targetUserId;
+      if (!activity || !rowId) return;
       try {
-        await activityService.removeAssignee(activity.id, assignment.targetUserId);
+        await activityService.removeAssignee(activity.id, rowId);
         await loadActivity(activity.id);
       } catch (err: unknown) {
         setError(isAdmin ? (err as Error).message : 'Failed to remove assignment');

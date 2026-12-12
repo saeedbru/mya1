@@ -4,9 +4,11 @@ import {
   Typography,
   Paper,
   Chip,
-  useTheme
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
+import { tokens } from '../../../styles/tokens';
+
+const DARK_GRADIENT = `linear-gradient(135deg, ${tokens.colors.primary[800]} 0%, ${tokens.colors.primary[900]} 100%)`;
 
 interface WelcomeBannerProps {
   userName?: string;
@@ -16,7 +18,6 @@ interface WelcomeBannerProps {
 
 const WelcomeBanner: React.FC<WelcomeBannerProps> = ({ userName, userRole, transparent }) => {
   const { t } = useTranslation();
-  const theme = useTheme();
   const displayName = userName || t('home_welcome');
   const hour = new Date().getHours();
   let greeting = t('home_good_morning');
@@ -33,7 +34,7 @@ const WelcomeBanner: React.FC<WelcomeBannerProps> = ({ userName, userRole, trans
         borderRadius: 3,
         background: transparent
           ? 'transparent'
-          : `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`,
+          : DARK_GRADIENT,
         color: 'white',
         display: 'flex',
         alignItems: 'center',

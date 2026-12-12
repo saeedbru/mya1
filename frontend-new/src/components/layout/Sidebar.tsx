@@ -85,16 +85,6 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
   }, [fetchNetworkData, profile?.id]);
 
   const isCollapsed = collapsed && !isMobile;
-  const sectionHeaderSx = {
-    px: 2,
-    pt: 1.25,
-    pb: 0.25,
-    fontSize: '0.68rem',
-    fontWeight: 700,
-    letterSpacing: '0.08em',
-    textTransform: 'uppercase',
-    color: 'text.secondary',
-  } as const;
 
   const navItemSx = {
     borderRadius: 1.5,

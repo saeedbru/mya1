@@ -1,7 +1,9 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Box, CircularProgress, alpha } from '@mui/material';
-import { useTranslation } from 'react-i18next';
+import { Box, alpha } from '@mui/material';
 import { apiFetch } from '@/utils/api';
+import { tokens } from '../../styles/tokens';
+
+const FALLBACK_GRADIENT = `linear-gradient(135deg, ${tokens.colors.primary[800]} 0%, ${tokens.colors.primary[900]} 100%)`;
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
 
@@ -21,7 +23,6 @@ interface SlideshowBackgroundProps {
 }
 
 const SlideshowBackground: React.FC<SlideshowBackgroundProps> = ({ fullScreen = false, height }) => {
-  const { t } = useTranslation();
   const [slides, setSlides] = useState<Slide[]>([]);
   const [idx, setIdx] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -93,10 +94,13 @@ const SlideshowBackground: React.FC<SlideshowBackgroundProps> = ({ fullScreen = 
                 backgroundColor: 'background.default',
               }
             : {
-                position: 'relative',
-                width: '100%',
-                height: height || 320,
-                backgroundColor: 'background.default',
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                minHeight: height || 320,
+                background: FALLBACK_GRADIENT,
               }),
         }}
       />
@@ -115,10 +119,13 @@ const SlideshowBackground: React.FC<SlideshowBackgroundProps> = ({ fullScreen = 
                 backgroundColor: 'background.default',
               }
             : {
-                position: 'relative',
-                width: '100%',
-                height: height || 320,
-                backgroundColor: 'background.default',
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                minHeight: height || 320,
+                background: FALLBACK_GRADIENT,
               }),
         }}
       />
@@ -135,6 +142,7 @@ const SlideshowBackground: React.FC<SlideshowBackgroundProps> = ({ fullScreen = 
         inset: fullScreen ? 0 : undefined,
         ...(fullScreen ? { zIndex: 0 } : { top: 0, left: 0, right: 0, bottom: 0 }),
         overflow: 'hidden',
+        background: FALLBACK_GRADIENT,
         ...(fullScreen
           ? {
               '&::before': {
@@ -145,15 +153,7 @@ const SlideshowBackground: React.FC<SlideshowBackgroundProps> = ({ fullScreen = 
                 backgroundColor: (theme) => alpha(theme.palette.background.default || '#000', 0.55),
               },
             }
-          : {
-              '&::before': {
-                content: '""',
-                position: 'absolute',
-                inset: 0,
-                zIndex: 1,
-                backgroundColor: (theme) => alpha(theme.palette.background.default || '#000', 0.45),
-              },
-            }),
+          : {}),
       }}
     >
       {src && (

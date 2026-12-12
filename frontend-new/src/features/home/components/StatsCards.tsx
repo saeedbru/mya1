@@ -18,7 +18,8 @@ interface StatsCardsProps {
 }
 
 const StatsCards: React.FC<StatsCardsProps> = ({ stats }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isFa = String(i18n.language || '').toLowerCase().startsWith('fa');
   const navigate = useNavigate();
   const { isGuest } = useAuth();
   if (!stats) return null;
@@ -143,7 +144,7 @@ const StatsCards: React.FC<StatsCardsProps> = ({ stats }) => {
                 </Box>
               ) : null}
             </Box>
-            <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: 'block', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: 'block', textTransform: isFa ? 'none' : 'uppercase', letterSpacing: isFa ? 'normal' : 0.5 }}>
               {card.title}
             </Typography>
             <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5, lineHeight: 1.2 }}>

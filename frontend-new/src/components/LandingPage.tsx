@@ -6,16 +6,9 @@ import {
   Typography,
   Button,
   Grid,
-  Card,
-  CardContent,
   Avatar,
-  Chip,
-  useTheme,
   Paper,
   Fab,
-  Step,
-  StepLabel,
-  Stepper,
 } from '@mui/material';
 import {
   RocketLaunchRounded as RocketIcon,
@@ -36,11 +29,13 @@ import { useAuth } from '../features/auth/context/AuthContext';
 import PublicAppBar from './layout/PublicAppBar';
 import Reveal from './common/Reveal';
 import LandingDashboardPreview from './LandingDashboardPreview';
+import { tokens } from '../styles/tokens';
+
+const DARK_GRADIENT = `linear-gradient(135deg, ${tokens.colors.primary[800]} 0%, ${tokens.colors.primary[900]} 100%)`;
 
 const LandingPage: React.FC = () => {
   const navigate = useNavigate();
-  const theme = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { loginAsGuest } = useAuth();
   const [showScrollTop, setShowScrollTop] = useState(false);
 
@@ -137,7 +132,7 @@ const LandingPage: React.FC = () => {
       {/* Hero Section */}
       <Box
         sx={{
-          background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.secondary.main} 100%)`,
+          background: DARK_GRADIENT,
           color: 'white',
           py: { xs: 10, md: 14 },
           textAlign: 'center',
@@ -172,12 +167,8 @@ const LandingPage: React.FC = () => {
         <Container maxWidth="lg" sx={{ position: 'relative', zIndex: 1 }}>
           <Reveal>
             <Typography
-              variant="h2"
+              variant="h1"
               gutterBottom
-              sx={{
-                fontWeight: 'bold',
-                fontSize: { xs: '2rem', md: '3.5rem' },
-              }}
             >
               {t('landing_welcome_title')}
             </Typography>
@@ -188,7 +179,6 @@ const LandingPage: React.FC = () => {
               gutterBottom
               sx={{
                 opacity: 0.9,
-                fontSize: { xs: '1.2rem', md: '1.5rem' },
               }}
             >
               {t('landing_subtitle')}
@@ -202,7 +192,6 @@ const LandingPage: React.FC = () => {
                 mb: 4,
                 maxWidth: 600,
                 mx: 'auto',
-                fontSize: { xs: '1rem', md: '1.1rem' },
               }}
             >
               {t('landing_description')}
@@ -216,7 +205,7 @@ const LandingPage: React.FC = () => {
               onClick={() => navigate('/register')}
               sx={{
                 bgcolor: 'white',
-                color: 'primary.main',
+                color: 'primary.dark',
                 '&:hover': { bgcolor: 'grey.100' },
                 px: { xs: 3, md: 4 },
                 py: { xs: 1, md: 1.5 },
@@ -274,7 +263,7 @@ const LandingPage: React.FC = () => {
                     sx={{
                       p: 3,
                       borderRadius: 2,
-                      background: `linear-gradient(135deg, ${theme.palette.primary.light} 0%, ${theme.palette.primary.main} 100%)`,
+                      background: DARK_GRADIENT,
                       color: 'white',
                       transition: 'transform 0.3s ease',
                       '&:hover': { transform: 'scale(1.05)' },
@@ -295,72 +284,106 @@ const LandingPage: React.FC = () => {
       </Container>
 
       {/* Features Section */}
-      <Box sx={{ py: { xs: 6, md: 8 }, bgcolor: 'grey.50' }}>
+      <Box sx={{ py: { xs: 6, md: 8 }, bgcolor: 'background.default' }}>
         <Container maxWidth="lg">
           <Typography
-            variant="h4"
+            variant="h3"
             gutterBottom
             sx={{
               textAlign: 'center',
               mb: 4,
-              fontWeight: 'bold',
-              fontSize: { xs: '1.8rem', md: '2.5rem' },
+
             }}
           >
             {t('landing_powerful_features')}
           </Typography>
-          <Grid container spacing={4}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 5, md: 7 } }}>
             {features.map((feature, index) => (
-              <Grid item xs={12} md={4} key={index}>
-                <Reveal delay={index * 80}>
-                  <Card
-                    sx={{
-                      height: '100%',
-                      transition: 'all 0.3s ease',
-                      '&:hover': {
-                        transform: 'translateY(-8px)',
-                        boxShadow: 6,
-                      },
-                      borderRadius: 2,
-                    }}
-                  >
-                    <CardContent sx={{ textAlign: 'center' }}>
-                      <Avatar
-                        sx={{
-                          bgcolor: 'primary.main',
-                          mb: 2,
-                          width: 60,
-                          height: 60,
-                          mx: 'auto',
-                        }}
-                      >
-                        {feature.icon}
-                      </Avatar>
-                      <Typography variant="h6" gutterBottom sx={{ fontWeight: 'bold' }}>
-                        {feature.title}
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        {feature.description}
-                      </Typography>
-                    </CardContent>
-                  </Card>
-                </Reveal>
-              </Grid>
+              <Reveal key={index} delay={index * 60}>
+                <Box
+                  sx={{
+                    display: 'flex',
+                    flexDirection: { xs: 'column', md: index % 2 === 0 ? 'row' : 'row-reverse' },
+                    alignItems: 'center',
+                    gap: { xs: 3, md: 6 },
+                  }}
+                >
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Avatar
+                      sx={{
+                        bgcolor: 'primary.dark',
+                        color: 'common.white',
+                        mb: 2,
+                        width: 56,
+                        height: 56,
+                      }}
+                    >
+                      {feature.icon}
+                    </Avatar>
+                    <Typography variant="h6" gutterBottom sx={{ fontWeight: 'bold' }}>
+                      {feature.title}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 480 }}>
+                      {feature.description}
+                    </Typography>
+                  </Box>
+                  <Box sx={{ flex: 1, width: '100%', maxWidth: { md: 480 } }}>
+                    <Paper
+                      aria-hidden="true"
+                      elevation={0}
+                      sx={{
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        borderRadius: 2,
+                        bgcolor: 'background.paper',
+                        p: 2.5,
+                      }}
+                    >
+                      <Box sx={{ display: 'flex', gap: 0.75, mb: 2.5 }}>
+                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'error.light' }} />
+                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'warning.light' }} />
+                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'success.light' }} />
+                      </Box>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.5 }}>
+                        <Avatar
+                          sx={{
+                            bgcolor: 'primary.light',
+                            color: 'primary.dark',
+                            width: 72,
+                            height: 72,
+                            borderRadius: 2,
+                            flexShrink: 0,
+                          }}
+                        >
+                          {feature.icon}
+                        </Avatar>
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                          {['85%', '62%', '74%'].map((width) => (
+                            <Box
+                              key={width}
+                              sx={{ height: 10, borderRadius: 999, bgcolor: 'divider', width, mb: 1.5, '&:last-child': { mb: 0 } }}
+                            />
+                          ))}
+                        </Box>
+                      </Box>
+                    </Paper>
+                  </Box>
+                </Box>
+              </Reveal>
             ))}
-          </Grid>
+          </Box>
         </Container>
       </Box>
 
       {/* Opportunities Section */}
       <Container maxWidth="lg" sx={{ py: { xs: 6, md: 8 } }}>
         <Typography
-          variant="h4"
+          variant="h3"
           gutterBottom
           sx={{
             textAlign: 'center',
             mb: 4,
-            fontWeight: 'bold',
-            fontSize: { xs: '1.8rem', md: '2.5rem' },
+
           }}
         >
           {t('landing_opportunities_title')}
@@ -400,93 +423,68 @@ const LandingPage: React.FC = () => {
       </Container>
 
       {/* How It Works */}
-      <Box sx={{ py: { xs: 6, md: 8 }, bgcolor: 'grey.50' }}>
+      <Box sx={{ py: { xs: 6, md: 8 }, bgcolor: 'background.default' }}>
         <Container maxWidth="md">
           <Typography
-            variant="h4"
+            variant="h3"
             gutterBottom
             sx={{
               textAlign: 'center',
               mb: 4,
-              fontWeight: 'bold',
-              fontSize: { xs: '1.8rem', md: '2.5rem' },
+
             }}
           >
             {t('landing_how_it_works_title')}
           </Typography>
-          <Reveal>
-          <Stepper activeStep={-1} orientation="vertical">
+          <Grid container spacing={3}>
             {steps.map((step, index) => (
-              <Step key={index}>
-                <StepLabel
-                  StepIconProps={{
-                    sx: {
-                      '& .MuiStepIcon-root': { color: theme.palette.primary.main },
-                    },
-                  }}
-                >
-                  <Typography variant="h6" sx={{ fontWeight: 'bold' }}>
-                    {step.label}
-                  </Typography>
-                </StepLabel>
-                <Box>
-                  <Typography variant="body2" color="text.secondary">
-                    {step.description}
-                  </Typography>
-                </Box>
-              </Step>
+              <Grid item xs={12} md={4} key={index}>
+                <Reveal delay={index * 100}>
+                  <Paper
+                    elevation={0}
+                    sx={{
+                      height: '100%',
+                      p: 3,
+                      textAlign: 'center',
+                      borderRadius: 2,
+                      border: '1px solid',
+                      borderColor: 'divider',
+                      bgcolor: 'background.paper',
+                    }}
+                  >
+                    <Avatar
+                      sx={{
+                        bgcolor: 'primary.dark',
+                        color: 'common.white',
+                        width: 48,
+                        height: 48,
+                        mx: 'auto',
+                        mb: 2,
+                        fontWeight: 700,
+                      }}
+                    >
+                      {new Intl.NumberFormat(i18n.language === 'fa' ? 'fa-IR' : 'en-US').format(index + 1)}
+                    </Avatar>
+                    <Typography variant="h6" gutterBottom sx={{ fontWeight: 'bold' }}>
+                      {step.label}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {step.description}
+                    </Typography>
+                  </Paper>
+                </Reveal>
+              </Grid>
             ))}
-          </Stepper>
-          </Reveal>
+          </Grid>
         </Container>
       </Box>
-
-      {/* Technology Stack */}
-      <Container maxWidth="lg" sx={{ py: { xs: 6, md: 8 } }}>
-        <Typography
-          variant="h4"
-          gutterBottom
-          sx={{
-            textAlign: 'center',
-            mb: 4,
-            fontWeight: 'bold',
-            fontSize: { xs: '1.8rem', md: '2.5rem' },
-          }}
-        >
-          {t('landing_built_with')}
-        </Typography>
-        <Grid container spacing={2} justifyContent="center">
-          {['React 18', 'TypeScript', 'Material UI', 'Zustand', 'React Query', 'Axios'].map((tech, index) => (
-            <Grid item key={index}>
-              <Reveal delay={index * 60}>
-                <Chip
-                  label={tech}
-                  variant="outlined"
-                  color="primary"
-                  size="medium"
-                  sx={{
-                    px: 2,
-                    py: 1,
-                    fontSize: '1rem',
-                    fontWeight: 'bold',
-                    '&:hover': {
-                      bgcolor: 'primary.main',
-                      color: 'white',
-                    },
-                  }}
-                />
-              </Reveal>
-            </Grid>
-          ))}
-        </Grid>
-      </Container>
 
       {/* CTA Section */}
       <Box
         sx={{
           py: { xs: 6, md: 8 },
           textAlign: 'center',
-          bgcolor: 'primary.main',
+          background: DARK_GRADIENT,
           color: 'white',
           position: 'relative',
           overflow: 'hidden',
@@ -505,12 +503,8 @@ const LandingPage: React.FC = () => {
         />
         <Container maxWidth="md" sx={{ position: 'relative', zIndex: 1 }}>
           <Typography
-            variant="h4"
+            variant="h3"
             gutterBottom
-            sx={{
-              fontWeight: 'bold',
-              fontSize: { xs: '1.8rem', md: '2.5rem' },
-            }}
           >
             {t('landing_ready_title')}
           </Typography>
@@ -532,7 +526,7 @@ const LandingPage: React.FC = () => {
               onClick={() => navigate('/register')}
               sx={{
                 bgcolor: 'white',
-                color: 'primary.main',
+                color: 'primary.dark',
                 '&:hover': { bgcolor: 'grey.100' },
                 px: 4,
                 py: 1.5,
@@ -576,12 +570,12 @@ const LandingPage: React.FC = () => {
       </Box>
 
       {/* Join Community Section */}
-      <Box sx={{ py: { xs: 6, md: 8 }, bgcolor: 'grey.50' }}>
+      <Box sx={{ py: { xs: 6, md: 8 }, bgcolor: 'background.default' }}>
         <Container maxWidth="md" sx={{ textAlign: 'center' }}>
           <Avatar sx={{ bgcolor: 'secondary.main', width: 64, height: 64, mx: 'auto', mb: 2 }}>
             <StarRoundedIcon sx={{ fontSize: 32 }} />
           </Avatar>
-          <Typography variant="h4" gutterBottom sx={{ fontWeight: 'bold', fontSize: { xs: '1.8rem', md: '2.5rem' } }}>
+          <Typography variant="h3" gutterBottom>
             {t('landing_join_community_title')}
           </Typography>
           <Typography variant="body1" sx={{ mb: 3, color: 'text.secondary', maxWidth: 500, mx: 'auto' }}>
@@ -669,7 +663,7 @@ const LandingPage: React.FC = () => {
             position: 'fixed',
             bottom: 16,
             right: 16,
-            bgcolor: 'primary.main',
+            bgcolor: 'primary.dark',
             color: 'white',
             '&:hover': { bgcolor: 'primary.dark' },
             zIndex: 1000,

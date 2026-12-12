@@ -42,6 +42,7 @@ interface AuthContextType {
   isGuest: boolean;
   isLoading: boolean;
   login: (email: string, password: string, rememberMe?: boolean, captchaId?: string, captchaCode?: string) => Promise<void>;
+  loginWithTokens: (data: any) => Promise<void>;
   register: (data: RegisterData) => Promise<void>;
   logout: () => void;
   loginAsGuest: () => void;
@@ -348,6 +349,29 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     localStorage.setItem('user', JSON.stringify(nextUser));
   };
 
+  const establishSessionFromAuthData = (data: any): void => {
+    const accessToken = data.access_token || data.token || data.accessToken;
+    const refresh = data.refresh_token || data.refreshToken || accessToken || '';
+
+    if (!accessToken) {
+      throw new Error('Authentication response was missing tokens');
+    }
+
+    if (!data.user?.id && !data.user?.email) {
+      throw new Error('Authentication response was missing user data');
+    }
+
+    const nextUser = mapUser(data.user);
+    persistSession(accessToken, refresh, nextUser);
+    if (data.forcePasswordReset) {
+      localStorage.setItem('forcePasswordReset', '1');
+      navigate('/change-password');
+    } else {
+      localStorage.removeItem('forcePasswordReset');
+      navigate('/feed');
+    }
+  };
+
   const login = async (identifier: string, password: string, rememberMe?: boolean, captchaId?: string, captchaCode?: string) => {
     try {
       const isEmail = identifier.includes('@');
@@ -364,28 +388,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         throw new Error((data as any).message || 'MFA token required');
       }
 
-      const accessToken = data.access_token || (data as any).token || (data as any).accessToken;
-      const refresh = data.refresh_token || (data as any).refreshToken || accessToken || '';
-
-      if (!accessToken) {
-        throw new Error('Authentication response was missing tokens');
-      }
-
-      if (!data.user?.id && !data.user?.email) {
-        throw new Error('Authentication response was missing user data');
-      }
-
-      const nextUser = mapUser(data.user);
-      persistSession(accessToken, refresh, nextUser);
-      if ((data as any).forcePasswordReset) {
-        localStorage.setItem('forcePasswordReset', '1');
-        navigate('/change-password');
-      } else {
-        localStorage.removeItem('forcePasswordReset');
-        navigate('/feed');
-      }
+      establishSessionFromAuthData(data);
     } catch (error) {
       console.error('LoginRounded error:', error);
+      if (error instanceof Error && error.message) {
+        throw error;
+      }
+      throw new Error(getErrorMessage(error, 'Login failed'));
+    }
+  };
+
+  const loginWithTokens = async (data: any) => {
+    try {
+      establishSessionFromAuthData(data);
+    } catch (error) {
       if (error instanceof Error && error.message) {
         throw error;
       }
@@ -610,6 +626,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     isGuest,
     isLoading,
     login,
+    loginWithTokens,
     register,
     logout,
     loginAsGuest,

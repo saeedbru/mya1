@@ -2464,7 +2464,7 @@ useEffect(() => {
                                     <IconButton
                                       size="small"
                                       color="error"
-                                      onClick={() => handleDeleteTeamMember(member.id)}
+                                       onClick={() => handleDeleteTeamMember(member.id || member.userId)}
                                       aria-label={t('delete')}
                                     >
                                       <DeleteRoundedIcon fontSize="small" />

@@ -12,7 +12,7 @@ const OtpVerifyPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { login } = useAuth();
+  const { loginWithTokens } = useAuth();
 
   const email = searchParams.get('email') || undefined;
   const phone = searchParams.get('phone') || undefined;
@@ -64,9 +64,9 @@ const OtpVerifyPage: React.FC = () => {
         phone: verificationMethod === 'phone' ? phone : undefined,
         code: code.trim(),
       });
-      // Backend now returns tokens directly after successful OTP verification
+      // Backend returns tokens directly after successful OTP verification
       if (response?.access_token || response?.accessToken) {
-        await login(response.access_token || response.accessToken, response.refresh_token || response.refreshToken);
+        await loginWithTokens(response);
       }
       setSuccess(t('auth_otp_verified'));
       setTimeout(() => { navigate('/feed'); }, 1200);

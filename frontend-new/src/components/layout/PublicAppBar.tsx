@@ -10,6 +10,8 @@ import {
   Box,
   Menu,
   MenuItem,
+  alpha,
+  useTheme,
 } from '@mui/material';
 import {
   MenuRounded as MenuRoundedIcon,
@@ -28,6 +30,7 @@ const PublicAppBar: React.FC = () => {
   const { t } = useTranslation();
   const { isRTL } = useRTL();
   const navigate = useNavigate();
+  const theme = useTheme();
   const { isAuthenticated, isGuest } = useAuth();
   const [scrollPosition, setScrollPosition] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -69,7 +72,7 @@ const PublicAppBar: React.FC = () => {
       position="fixed"
       elevation={scrollPosition > 50 ? 4 : 0}
       sx={{
-        background: scrollPosition > 50 ? 'white' : 'transparent',
+        background: scrollPosition > 50 ? alpha(theme.palette.background.paper, 0.9) : 'transparent',
         color: scrollPosition > 50 ? 'text.primary' : 'white',
         transition: 'all 0.3s ease',
         backdropFilter: scrollPosition > 50 ? 'blur(10px)' : 'none',
@@ -108,7 +111,7 @@ const PublicAppBar: React.FC = () => {
                 startIcon={<GoToAppIcon />}
                 onClick={() => navigate('/inbox')}
                 sx={{
-                  bgcolor: scrollPosition > 50 ? 'primary.main' : 'rgba(255,255,255,0.2)',
+                  bgcolor: scrollPosition > 50 ? 'primary.dark' : 'rgba(255,255,255,0.2)',
                   color: scrollPosition > 50 ? 'white' : 'white',
                   '&:hover': {
                     bgcolor: scrollPosition > 50 ? 'primary.dark' : 'rgba(255,255,255,0.3)',
@@ -123,7 +126,7 @@ const PublicAppBar: React.FC = () => {
                 startIcon={<VisibilityRoundedIcon />}
                 onClick={() => navigate('/explore')}
                 sx={{
-                  bgcolor: scrollPosition > 50 ? 'primary.main' : 'rgba(255,255,255,0.2)',
+                  bgcolor: scrollPosition > 50 ? 'primary.dark' : 'rgba(255,255,255,0.2)',
                   color: scrollPosition > 50 ? 'white' : 'white',
                   '&:hover': {
                     bgcolor: scrollPosition > 50 ? 'primary.dark' : 'rgba(255,255,255,0.3)',
@@ -142,8 +145,8 @@ const PublicAppBar: React.FC = () => {
                   onClick={() => navigate('/register')}
                   startIcon={<RegisterIcon />}
                   sx={{
-                    bgcolor: scrollPosition > 50 ? 'primary.main' : 'white',
-                    color: scrollPosition > 50 ? 'white' : 'primary.main',
+                    bgcolor: scrollPosition > 50 ? 'primary.dark' : 'white',
+                    color: scrollPosition > 50 ? 'white' : 'primary.dark',
                     '&:hover': {
                       bgcolor: scrollPosition > 50 ? 'primary.dark' : 'grey.100',
                     },
@@ -201,7 +204,7 @@ const PublicAppBar: React.FC = () => {
             left: 0,
             right: 0,
             bottom: 0,
-            bgcolor: 'white',
+            bgcolor: 'background.paper',
             zIndex: 9999,
             display: 'flex',
             flexDirection: 'column',

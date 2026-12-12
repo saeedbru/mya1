@@ -1492,10 +1492,11 @@ useEffect(() => {
     }
   };
 
-  const handleDeleteTeamMember = async (userId: string) => {
+  const handleDeleteTeamMember = async (member: ResourceUser) => {
     if (!id || !canManageResourceUsers) return;
-    const member = (team || []).find((m: ResourceUser) => m.userId === userId);
-    setDeleteTarget({ type: 'teamMember', id: userId, name: member?.username || member?.email || userId });
+    const rowId = member.id || member.userId;
+    if (!rowId) return;
+    setDeleteTarget({ type: 'teamMember', id: rowId, name: member.username || member.email || rowId });
     setDeleteConfirmOpen(true);
   };
 
@@ -2370,7 +2371,7 @@ useEffect(() => {
                                         <IconButton
                                           size="small"
                                           color="error"
-                                          onClick={() => handleDeleteTeamMember(member.userId)}
+                                          onClick={() => handleDeleteTeamMember(member)}
                                           title={t('delete')}
                                           aria-label={t('delete')}
                                         >
@@ -2619,7 +2620,7 @@ useEffect(() => {
                                          <IconButton
                                            size="small"
                                            color="error"
-                                           onClick={() => handleDeleteTeamMember(member.userId)}
+                                           onClick={() => handleDeleteTeamMember(member)}
                                            title={t('delete')}
                                            aria-label={t('delete')}
                                            disabled={!canManageResourceUsers}

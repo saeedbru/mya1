@@ -1,5 +1,23 @@
 import { Request, Response, NextFunction } from 'express';
 
+async function fetchNominatim(url: string, email: string) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
+  try {
+    return await fetch(url, {
+      headers: {
+        'User-Agent': email
+          ? `A1-Platform/${process.env.APP_NAME || 'core-api'} (${email})`
+          : `A1-Platform/${process.env.APP_NAME || 'core-api'}`,
+        Accept: 'application/json',
+      },
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 class GeocodingController {
   async reverse(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
@@ -19,12 +37,7 @@ class GeocodingController {
       url.searchParams.set('addressdetails', '1');
       if (email) url.searchParams.set('email', email);
 
-      const response = await fetch(url.toString(), {
-        headers: {
-          'User-Agent': `A1-Platform/${process.env.APP_NAME || 'core-api'}`,
-          Accept: 'application/json',
-        },
-      });
+      const response = await fetchNominatim(url.toString(), email);
 
       if (!response.ok) {
         const text = await response.text();
@@ -60,12 +73,7 @@ class GeocodingController {
       url.searchParams.set('addressdetails', '1');
       if (email) url.searchParams.set('email', email);
 
-      const response = await fetch(url.toString(), {
-        headers: {
-          'User-Agent': `A1-Platform/${process.env.APP_NAME || 'core-api'}`,
-          Accept: 'application/json',
-        },
-      });
+      const response = await fetchNominatim(url.toString(), email);
 
       if (!response.ok) {
         const text = await response.text();

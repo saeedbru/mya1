@@ -249,6 +249,7 @@ class ResourceService {
       normalizedUsers = [
         ...normalizedUsers,
         {
+          id: crypto.randomUUID(),
           userId: creatorId,
           role: 'provider',
           name: creatorEmail,
@@ -273,6 +274,7 @@ class ResourceService {
           normalizedUsers = [
             ...normalizedUsers,
             {
+              id: crypto.randomUUID(),
               userId: providerUser.id,
               role: 'provider',
               name: providerUser.name || providerUser.username || providerUser.email,
@@ -298,6 +300,7 @@ class ResourceService {
       normalizedUsers = [
         ...normalizedUsers,
         {
+          id: crypto.randomUUID(),
           userId: creatorId,
           role: 'provider',
           name: creatorEmail,
@@ -1211,6 +1214,7 @@ class ResourceService {
       }
 
       const newUser = {
+        id: crypto.randomUUID(),
         userId,
         role,
         name: userName,
@@ -1256,7 +1260,7 @@ class ResourceService {
     }
   }
 
-  async removeResourceUser(resourceId: string, userId: string): Promise<any> {
+  async removeResourceUser(resourceId: string, userIdOrAssignmentId: string): Promise<any> {
     try {
       const result = await this.db.query(
         'SELECT * FROM resources WHERE id = $1 AND deleted_at IS NULL',
@@ -1270,10 +1274,15 @@ class ResourceService {
       const resource = result.rows[0];
       const currentUsers = this.normalizeResourceRecord(resource).users || [];
 
-      const userToRemove = currentUsers.find((u: any) => u.userId === userId);
-      if (!userToRemove) {
+      const target = String(userIdOrAssignmentId || '');
+      let removeIndex = currentUsers.findIndex((u: any) => u?.id && String(u.id) === target);
+      if (removeIndex === -1) {
+        removeIndex = currentUsers.findIndex((u: any) => u?.userId && String(u.userId) === target);
+      }
+      if (removeIndex === -1) {
         throw new Error('User not found in resource');
       }
+      const userToRemove = currentUsers[removeIndex];
 
       if (userToRemove.role === 'provider') {
         const providerCount = currentUsers.filter((u: any) => u.role === 'provider').length;
@@ -1282,7 +1291,7 @@ class ResourceService {
         }
       }
 
-      const updatedUsers = currentUsers.filter((u: any) => u.userId !== userId);
+      const updatedUsers = currentUsers.filter((_: any, index: number) => index !== removeIndex);
 
       const updateResult = await this.db.query(
         'UPDATE resources SET users = $1, updated_at = NOW() WHERE id = $2 AND deleted_at IS NULL RETURNING users',
