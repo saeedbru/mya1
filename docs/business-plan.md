@@ -17,6 +17,9 @@ The proposed business model is subscription software sold per business workspace
 
 ## 2. The problem to validate
 
+
+ok
+
 Small teams may coordinate jobs through separate messaging, spreadsheets, calendars, and file storage. This can make owners unsure who is responsible, what is overdue, where the latest file is, or whether a customer project is on track. A1 aims to give each business a shared view of projects, responsibilities, dates, documents, and updates.
 
 These are problem hypotheses, not established findings. In discovery interviews, ask business owners to walk through their last delayed or miscommunicated project, what tools they used, the cost or consequence, and what they have already tried. Avoid asking only whether they like A1.
