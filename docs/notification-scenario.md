@@ -115,3 +115,29 @@
 
 ---
 **تأیید شما برای شروع اصلاحات لازم است.**
+
+## 10. پیاده‌سازی انجام‌شده (این تسک)
+
+- **برندینگ**: در متن‌های ارسالی، فارسی «ایوان» و انگلیسی «A1» استفاده می‌شود (OTPها، خوش‌آمد، SMSهای اختصاص، قالب ایمیل).
+- **SMS**: همهٔ قالب‌های سیستمی فقط فارسی ارسال می‌شوند (کاربران ایرانی)؛ متن آزاد پنل ادمین عین ورودی ادمین است.
+- **ایمیل**: همهٔ ایمیل‌های سیستمی با قالب مشترک (`backend-new/shared/services/email-template.service.ts`) ارسال می‌شوند: لوگوی سایت (`/logo.svg`)، متن ایمیل، و فوتر شامل معرفی کوتاه پلتفرم، قابلیت‌ها، لینک‌های ورود/ثبت‌نام/راهنما/مستندات/بازارگاه و ایمیل پشتیبانی. زبان ایمیل‌های اختصاص Core-API (اختصاص پروژه/فعالیت/منبع/تسک) بر اساس زبان گیرنده است — `users.locale` و در نبود آن `user_settings.language`، با fallback به locale فعال فرستنده؛ سایر ایمیل‌های سیستمی بر اساس locale فعال هنگام ارسال‌اند. فوتر، هم نسخهٔ HTML و هم متن ساده را پوشش می‌دهد.
+- **Push (Web Push)**: جدول `push_subscriptions` (مایگریشن `091_create_push_subscriptions.sql`)، endpointهای `GET /push/vapid-public-key`، `POST /push/subscriptions`، `DELETE /push/subscriptions` در notifications-service (+ روت Gateway و پراکسی Vite)، ارسال از `backend-new/shared/services/push.service.ts` با احترام به ترجیحات پوش کاربر و حذف اشتراک منقضی؛ کلیدهای VAPID از env خوانده می‌شوند (`VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/`VAPID_SUBJECT` در `backend-new/.env.example`) و در نبود آن‌ها ارسال شبیه‌سازی و لاگ می‌شود. Service Worker و اشتراک مرورگر در فرانت‌اند (`frontend-new/public/sw.js`، `frontend-new/src/utils/push.ts`) پیاده شده است.
+- تریگر پوش: ساخت آیتم Inbox در notifications-service و مسیرهای shared (اختصاص پروژه/فعالیت/منبع، فالو، گفتگو، بازارگاه از مسیر inbox عمومی).
+
+## 11. پیاده‌سازی بند ۴ و اصلاحات تکمیلی
+
+- **ذخیره‌سازی قالب در دیتابیس (مایگریشن‌های `092` و `093`)**: روی `inbox` ستون‌های `template_key`، `template_params` (JSONB) و `locale` اضافه شد و ستون `title` با کد موجود هم‌تراز شد؛ متن رندرشده (`message`/`message_fa`) همچنان به‌عنوان snapshot تاریخی ذخیره می‌شود. ستون `users.locale` اضافه و از `pending_registrations.locale` و سپس `user_settings.language` backfill شد تا زبان گیرنده منبع واحد باشد. هنگام خواندن در notifications-service، اگر `template_key` موجود باشد پیام از روی قالب در زبان بیننده بازرندر می‌شود و در غیر این صورت snapshot نمایش داده می‌شود. مسیرهای Smart-Post هم به ستون‌های استاندارد inbox یکدست شدند (کلیدهای `notification.post_*` در fa/en).
+- روی `sms_logs` و `email_logs` ستون‌های `template_key` و `locale` اضافه شد؛ نویسنده‌های Auth/Core/Notifications آن‌ها را پر می‌کنند و ارسال‌های SMS در Core-API هم از این پس در `sms_logs` ثبت می‌شوند.
+- **ترجیح SMS کاربر** اعمال می‌شود (`isSmsEnabledForUser` در shared): در Auth برای بازیابی رمز و خوش‌آمد، و در Core-API برای همه SMSهای اختصاص. (OTP ثبت‌نام چون کاربر هنوز ساخته نشده، مشمول تنظیمات نیست و پیش‌فرض ارسال است.)
+- متن SMS اختصاص فعالیت/پروژه/منبع شامل **نقش اختصاص‌یافته و لینک مستقیم** انتیتی است (`/activities/:id`، `/projects/:id`، `/resources/:id`). چون در پروژه‌ها تسک وجود ندارد، ارسال SMS/ایمیل «اختصاص تسک در پروژه» حذف شد (خود endpoint به‌روزرسانی تسک دست نخورده است).
+- کلید گمشده `notification.user_added_to_conversation` به fa/en اضافه و باگ ذخیره‌شدن UUID فالوکننده در `message_fa` اعلان فالو اصلاح شد.
+- `debug_otp` از پاسخ بازیابی رمز حذف شد و سه متد بدون فراخواننده ایمیل در Notifications-Service حذف شدند.
+- **push_logs**: جدول ممیزی ارسال پوش (مایگریشن `093` + ساخت خودکار تنبل در سرویس) و یک retry با وقفه یک ثانیه برای خطاهای موقت.
+- **ریل‌تایم اینباکس**: تریگر `notify_inbox_change` روی جدول `inbox` (مایگریشن `094_add_inbox_change_notify_trigger.sql`) روی هر INSERT/UPDATE/DELETE یک `pg_notify('inbox_changes', …)` با شناسهٔ گیرنده می‌فرستد؛ سرویس پیام‌رسانی روی همین کانال LISTEN می‌کند و ایونت `inbox-notification` را به روم کاربر (`user:{id}`) emit می‌کند تا فرانت (MainLayout) شمارندهٔ خوانده‌نشدهٔ هدر و سایدبار را فوراً تازه کند. لیست اعلان‌های هوم و صفحهٔ اینباکس هنگام mount/ناوبری بارگذاری می‌شوند و در لحظهٔ دریافت ایونت رفرش نمی‌شوند.
+- **زبان پیش‌فرض کاربر جدید و پاپ‌آپ اولین بازدید**: انتخاب صریح کاربر (پاپ‌آپ اولین بازدید ناشناس یا تغییر زبان قبلی؛ فلگ `locale-explicit` در localStorage) مقدم است؛ در نبود آن هر سیگنال ایرانی — موبایل ‎+98‎، دامنهٔ ایمیل ‎.ir‎، یا تشخیص مرورگر (timezone ‏Asia/Tehran یا زبان مرورگر fa) — یعنی `fa` وگرنه `en`. فرانت هنگام ثبت‌نام بدون انتخاب صریح `detectedLocale` می‌فرستد و بک‌اند (`resolveNewUserLocale` در auth-service) locale نهایی را هم در `pending_registrations` و هم هنگام ساخت کاربر در `users.locale` ذخیره می‌کند (قبلاً ستون `locale` در INSERT ثبت‌نام جا می‌افتاد). زبان اولیهٔ UI بدون locale ذخیره‌شده نیز از همین تشخیص مرورگر می‌آید (قبلاً همیشه fa بود) و پاپ‌آپ یک‌بارهٔ انتخاب زبان (`LanguageSuggestionDialog`) با گزینهٔ پیشنهادی هایلایت‌شده نمایش داده می‌شود.
+
+## 12. صف retry مبتنی بر Redis/BullMQ
+
+- ماژول مشترک `backend-new/shared/services/notification-queue.service.ts` با BullMQ روی Redis (همان `REDIS_URL`/`REDIS_HOST` موجود)؛ دو صف `a1-sms-retry` و `a1-push-retry` با ۳ تلاش و backoff نمایی از ۵ ثانیه. در نبود Redis اتصال تنبل است و صف خاموش می‌ماند (enqueue مقدار `false` برمی‌گرداند و رفتار فعلی بدون تغییر است).
+- **SMS**: در Auth (همهٔ providerها در `sms.service.ts`) و در چهار نقطهٔ ارسال SMS اختصاص در Core-API (اختصاص تسک فعالیت، اختصاص فعالیت، اختصاص منبع، عضو تیم پروژه) هنگام خطا، ارسال در صف قرار می‌گیرد و خطای هر گیرنده حلقهٔ بقیه را قطع نمی‌کند. ورکر Auth با متن نهایی ذخیره‌شده در payload ارسال می‌کند (بدون افزودن دوبارهٔ URL سایت) و ورکر Core-API کانفیگ SMS را هنگام تحویل از دیتابیس می‌خواند و در `sms_logs` ثبت می‌کند؛ ارسال از صف دوباره صف نمی‌شود تا حلقه بی‌نهایت ساخته نشود.
+- **Push**: پس از exhaust شدن retry فوری در `push.service.ts`، ارسال ناموفق در صف `a1-push-retry` قرار می‌گیرد (خروجی `sendPushToUser` شامل شمارندهٔ `failed` است)؛ ورکر notifications-service هنگام باقی‌ماندن خطا exception پرتاب می‌کند تا BullMQ تلاش بعدی را زمان‌بندی کند.

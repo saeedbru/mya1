@@ -1,4 +1,5 @@
 import { apiClient, apiFetch, normalizeAvatarUrl } from '@/utils/api';
+import { getUserDisplayName } from '@/utils/userDisplayName';
 
 const HOME_REQUEST_TIMEOUT = 30000;
 
@@ -23,7 +24,7 @@ class HomeService {
       activities: Array.isArray(data?.recentActivities) ? data.recentActivities : [],
       deadlines: Array.isArray(data?.upcomingDeadlines) ? data.upcomingDeadlines.slice(0, 10) : [],
       chart: Array.isArray(data?.activityChart) ? data.activityChart : [],
-      notifications: Array.isArray(data?.notifications) ? data.notifications.slice(0, 10) : [],
+      notifications: Array.isArray(data?.notifications) ? data.notifications : [],
       myContent: data?.myContent || { projects: 0, activities: 0, resources: 0, deliverables: 0 },
     };
   }
@@ -224,7 +225,7 @@ class HomeService {
         const knownUsers = otherParticipantIds
           .map((id: string) => userMap.get(id))
           .filter(Boolean);
-        const names = knownUsers.map((u: any) => u.name || u.username || u.email || '').filter(Boolean);
+        const names = knownUsers.map((u: any) => getUserDisplayName(u, '')).filter(Boolean);
         const displayNames = names.length > 0 ? names : otherParticipantIds.slice(0, 1);
 
         const conversationName = c.type === 'group' && c.name ? [c.name] : [];
@@ -236,7 +237,7 @@ class HomeService {
           participantNames: conversationName.length > 0 ? conversationName : displayNames,
           lastMessage: c.last_message_preview || c.lastMessage || '',
           lastMessageAt: c.last_message_at || c.updated_at || c.updatedAt,
-          unreadCount: c.unread_count ?? c.unreadCount ?? 0,
+          unreadCount: Number(c.unread_count ?? c.unreadCount ?? 0) || 0,
           avatarUrl: normalizeAvatarUrl(c.avatar_url || c.avatarUrl)
         };
       });
@@ -253,7 +254,7 @@ class HomeService {
       const users = Array.isArray(response.data) ? response.data : (response.data?.data || response.data?.users || []);
       return { users: users.map((u: any) => ({
         id: u.id,
-        name: u.name || u.displayName || u.firstName || u.username,
+        name: getUserDisplayName(u, ''),
         username: u.username,
         avatar: normalizeAvatarUrl(u.avatar || u.avatarThumb, u.id),
         status: u.status || u.onlineStatus || 'online',

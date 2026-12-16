@@ -25,6 +25,7 @@ import {
 } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
 import { useI18n } from '../../../contexts/I18nProvider';
+import { formatTime } from '../../../utils/date';
 
 interface Message {
   role: 'user' | 'ai';
@@ -44,7 +45,7 @@ const AIFloatingChat: React.FC = () => {
     {
       role: 'ai',
       text: t('ai_chat_greeting'),
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: formatTime(new Date()),
     },
   ]);
   const [isTyping, setIsTyping] = useState(false);
@@ -82,7 +83,7 @@ const AIFloatingChat: React.FC = () => {
     const userMessage: Message = {
       role: 'user',
       text: message.trim(),
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: formatTime(new Date()),
     };
 
     setMessages((prev) => [...prev, userMessage]);
@@ -100,7 +101,7 @@ const AIFloatingChat: React.FC = () => {
       const aiMessage: Message = {
         role: 'ai',
         text: responses[Math.floor(Math.random() * responses.length)],
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        time: formatTime(new Date()),
       };
       setMessages((prev) => [...prev, aiMessage]);
       setIsTyping(false);

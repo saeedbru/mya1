@@ -35,25 +35,7 @@ import {
   Collapse,
   Autocomplete,
 } from '@mui/material';
-import {
-  DeleteRounded as DeleteRoundedIcon,
-  CloseRounded as CloseRoundedIcon,
-  AddRounded as AddRoundedIcon,
-  Check as CheckIcon,
-  Lock as LockIcon,
-  Public as PublicIcon,
-  Block as RejectedIcon,
-  Schedule as PendingIcon,
-  Link as LinkIcon,
-  WorkspacesRounded as WorkspacesRoundedIcon,
-  Flag as FlagIcon,
-  EditRounded as EditRoundedIcon,
-  Favorite as FavoriteIcon,
-  FavoriteBorder as FavoriteBorderIcon,
-  Comment as CommentIcon,
-  LocalOffer as MarketplaceIcon,
-  DynamicFeedRounded as PostIcon,
-} from '@mui/icons-material';
+import { DeleteRounded as DeleteRoundedIcon, CloseRounded as CloseRoundedIcon, AddRounded as AddRoundedIcon, Check as CheckIcon, Lock as LockIcon, Public as PublicIcon, Block as RejectedIcon, Link as LinkIcon, WorkspacesRounded as WorkspacesRoundedIcon, EditRounded as EditRoundedIcon, Favorite as FavoriteIcon, FavoriteBorder as FavoriteBorderIcon, Comment as CommentIcon, LocalOffer as MarketplaceIcon, DynamicFeedRounded as PostIcon } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import activityService from '../services/activity.service';
 import resourceService from '../../resources/services/resource.service';
@@ -70,8 +52,10 @@ import { useAuth } from '../../../features/auth/context/AuthContext';
 import { useUserStore } from '../../../features/users/store/user.store';
 import { useRTL } from '../../../contexts/RTLContext';
 import { getStoredUser } from '../../projects/utils/authStorage';
+import { getUserDisplayName } from '../../../utils/userDisplayName';
 import { getValidToken, getAPIBaseURL, apiFetch } from '../../../utils/api';
-import { getDomainRoles, standardActivityRoles } from '../../../constants/projectDomainRoles';
+import { formatNumber } from '@/utils/number';
+import { getDomainRoles, getRoleLabelForDisplay, standardActivityRoles } from '../../../constants/projectDomainRoles';
 import AddResourceModal from '../../resources/components/AddResourceModal';
 import EntityComments from '../../../components/common/EntityComments';
 import ViewCount from '../../../components/common/ViewCount';
@@ -80,6 +64,7 @@ import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog'
 import ResponsiveCoverImage from '../../../components/common/ResponsiveCoverImage';
 import { DetailEditActions, DetailFieldLabel } from '../../../components/common/detailEditForm';
 import { detailEditCoverBoxSx, detailEditFieldSx, detailEditGridSx, detailEditHeadingSx, detailEditTextareaSx, detailEditTriggerButtonSx } from '../../../components/common/detailEditStyles';
+import CreatePost from '../../../features/posts/components/CreatePost';
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -173,6 +158,10 @@ const ActivityDetails: React.FC = () => {
     const [transferTargetUserId, setTransferTargetUserId] = useState('');
     const [isTransferring, setIsTransferring] = useState(false);
 
+    // CreatePost states
+    const [createPostOpen, setCreatePostOpen] = useState(false);
+    const [checkingPosts, setCheckingPosts] = useState(false);
+
     const activityRoleOptions = useMemo(() => {
       const currentProject = projectOptions.find((p) => String(p.id) === String(activity?.projectID));
       const domain = currentProject?.projectDomain || currentProject?.project_domain || '';
@@ -242,13 +231,13 @@ const ActivityDetails: React.FC = () => {
   const getMemberDisplayName = (assignment: ActivityAssignment): string => {
     if (!assignment) return '—';
     if (assignment.user) {
-      return assignment.user.name || assignment.user.username || assignment.user.email || '—';
+      return getUserDisplayName(assignment.user, '—');
     }
     if (assignment.name) return assignment.name;
     const uid = String(assignment.targetUserId || '');
     if (uid && memberNames[uid]) return memberNames[uid];
     const user = userLookup.get(uid);
-    if (user) return [user.firstName, user.lastName].filter(Boolean).join(' ') || user.name || user.username || user.email || uid;
+    if (user) return getUserDisplayName(user, uid);
     return assignment.targetEmail || uid || '—';
   };
 
@@ -330,7 +319,9 @@ const ActivityDetails: React.FC = () => {
             setViews(viewData.views);
           }
         }
-      } catch {}
+      } catch {
+        /* ignore view-count errors */
+      }
     } catch (err: unknown) {
       setError(isAdmin ? (err as Error).message || t('activity_details_failed_load_activity') : t('activity_details_failed_load_activity'));
     } finally {
@@ -380,7 +371,7 @@ const ActivityDetails: React.FC = () => {
         if (activity.creator_id) {
           try {
             const user = await authService.getUserById(activity.creator_id);
-            const name = [user?.firstName, user?.lastName].filter(Boolean).join(' ') || user?.username || user?.email || activity.creator_id;
+            const name = getUserDisplayName(user, activity.creator_id);
             setCreatorName(name);
           } catch {
             setCreatorName(activity.creator_email || activity.creator_id);
@@ -389,7 +380,7 @@ const ActivityDetails: React.FC = () => {
         if (activity.coordinator_id) {
           try {
             const user = await authService.getUserById(activity.coordinator_id);
-            const name = [user?.firstName, user?.lastName].filter(Boolean).join(' ') || user?.username || user?.email || activity.coordinator_id;
+            const name = getUserDisplayName(user, activity.coordinator_id);
             setCoordinatorName(name);
           } catch {
             setCoordinatorName(activity.coordinator || activity.coordinator_id);
@@ -428,11 +419,11 @@ const ActivityDetails: React.FC = () => {
         if (assignment.targetUserId && !names[assignment.targetUserId]) {
           const user = userLookup.get(String(assignment.targetUserId));
           if (user) {
-            names[assignment.targetUserId] = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.name || user.username || user.email || assignment.targetUserId;
+            names[assignment.targetUserId] = getUserDisplayName(user, assignment.targetUserId);
           } else {
             try {
               const u = await authService.getUserById(assignment.targetUserId);
-              names[assignment.targetUserId] = [u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.name || u?.username || u?.email || assignment.targetUserId;
+              names[assignment.targetUserId] = getUserDisplayName(u, assignment.targetUserId);
             } catch {
               names[assignment.targetUserId] = assignment.targetEmail || assignment.targetUserId;
             }
@@ -515,6 +506,30 @@ const ActivityDetails: React.FC = () => {
     }
   };
 
+  const handlePostIconClick = async () => {
+    if (!id || !canEditActivity) {
+      navigate(`/feed?entityType=activity&entityId=${id}`);
+      return;
+    }
+
+    setCheckingPosts(true);
+    try {
+      const response = await apiFetch(`/api/v1/posts?entityType=activity&entityId=${id}&limit=1`);
+      const data = await response.json();
+      const posts = Array.isArray(data?.data) ? data.data : Array.isArray(data?.posts) ? data.posts : Array.isArray(data) ? data : [];
+      
+      if (posts.length === 0) {
+        setCreatePostOpen(true);
+      } else {
+        navigate(`/feed?entityType=activity&entityId=${id}`);
+      }
+    } catch {
+      navigate(`/feed?entityType=activity&entityId=${id}`);
+    } finally {
+      setCheckingPosts(false);
+    }
+  };
+
    const loadActivityResources = async (activityId: string) => {
     setResourcesLoading(true);
     setDeliverablesLoading(true);
@@ -531,25 +546,6 @@ const ActivityDetails: React.FC = () => {
     } finally {
       setResourcesLoading(false);
       setDeliverablesLoading(false);
-    }
-  };
-
-  const getListingStatusLabel = (status?: string) => {
-    if (!status) return t('marketplace_status_not_for_sale');
-    return t(`marketplace_status_${status}`) || status;
-  };
-
-  const getListingStatusColor = (status?: string) => {
-    switch (status) {
-      case 'for_sale':
-        return 'success';
-      case 'reserved':
-        return 'warning';
-      case 'sold':
-        return 'info';
-      case 'not_for_sale':
-      default:
-        return 'default';
     }
   };
 
@@ -829,6 +825,9 @@ const ActivityDetails: React.FC = () => {
       setSelectedAssignmentUser(null);
       setNewAssignmentRole('contributor');
       setNewAssignmentCustomRole('');
+      if (id) {
+        navigate(`/activities/${id}?tab=team`, { replace: true });
+      }
     } catch (err: unknown) {
       setError(isAdmin ? (err as Error).message || 'Failed to add assignment' : 'Failed to add assignment');
     } finally {
@@ -1128,9 +1127,9 @@ const ActivityDetails: React.FC = () => {
        if (!raw) return '';
        const str = String(raw);
        const byId = userLookup.get(str);
-       if (byId) return byId.name || byId.username || byId.email || str;
+        if (byId) return getUserDisplayName(byId, str);
        const match = (allUsers || []).find((u: UserProfile | undefined) => !!u && (u.username === str || u.email === str));
-       if (match) return match.name || match.username || match.email || str;
+        if (match) return getUserDisplayName(match, str);
        return str;
      };
      const mapped = list.map((d: DocumentRow) => ({
@@ -1375,7 +1374,7 @@ const ActivityDetails: React.FC = () => {
         {/* Activity Name Section */}
         <Box sx={{ position: 'fixed', top: { xs: 56, sm: 64 }, left: isRTL ? { xs: 0, sm: 0 } : { xs: 0, sm: 240 }, right: isRTL ? { xs: 0, sm: 240 } : { xs: 0, sm: 0 }, zIndex: 1200, backgroundColor: 'background.paper', py: 2.5, borderBottom: '1px solid', borderColor: 'divider', boxShadow: 0, maxWidth: { xs: '100%', sm: 1200 }, marginLeft: isRTL ? 'auto' : { sm: 'auto' }, marginRight: isRTL ? { sm: 'auto' } : 'auto' }}>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', px: { xs: 1.5, sm: 2, md: 3 } }}>
-            <IconButton size="small" aria-label={t('posts_title')} onClick={() => navigate(`/feed?entityType=activity&entityId=${id}`)} sx={{ mr: 1 }}>
+            <IconButton size="small" aria-label={t('posts_title')} onClick={handlePostIconClick} sx={{ mr: 1 }} disabled={checkingPosts}>
               <PostIcon fontSize="small" />
             </IconButton>
             <Typography variant="h3" sx={{ fontWeight: 800, fontSize: { xs: '2rem', sm: '2.75rem' }, mb: 0, textAlign: 'center', color: 'text.primary' }}>
@@ -1540,8 +1539,9 @@ const ActivityDetails: React.FC = () => {
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
                         <IconButton
                           size="small"
-                          onClick={() => navigate(`/feed?entityType=activity&entityId=${id}`)}
+                          onClick={handlePostIconClick}
                           title={t('posts_title')}
+                          disabled={checkingPosts}
                         >
                           <PostIcon fontSize="small" />
                         </IconButton>
@@ -1820,7 +1820,7 @@ const ActivityDetails: React.FC = () => {
                         const canChangeMasking = canEditActivity || String(assignment.targetUserId || '') === currentUserId;
                         return (
                           <TableRow key={assignment.id || assignment.targetUserId || idx}>
-                            <TableCell>{idx + 1}</TableCell>
+                            <TableCell>{formatNumber(idx + 1)}</TableCell>
                             <TableCell>
                               {assignment.targetUserId ? (
                                 <Link
@@ -1930,7 +1930,7 @@ const ActivityDetails: React.FC = () => {
                               ) : (
                                 <Chip
                                   icon={<MaskingIcon />}
-                                  label={masking}
+                                  label={t(`masking_${masking}`) || masking}
                                   color={maskingColor}
                                   size="small"
                                   variant="outlined"
@@ -2426,7 +2426,7 @@ const ActivityDetails: React.FC = () => {
                                 const isAssigneesEditing = isEditingRow && editingTaskField === 'assignees';
                                 const assigneeIds = Array.isArray(task.assignees) ? task.assignees : [];
                                 const assigneeUsers = assigneeIds.map((aid: string) => userLookup.get(String(aid))).filter((u): u is UserProfile => !!u);
-                                const assigneeNames = assigneeUsers.map((u: UserProfile) => [u.firstName, u.lastName].filter(Boolean).join(' ') || u.name || u.username || u.email || String(u.id || '')).join(', ');
+                                const assigneeNames = assigneeUsers.map((u: UserProfile) => getUserDisplayName(u, String(u.id || ''))).join(', ');
                                return (
                                  <TableRow key={String(task.id || index)} ref={isEditingRow ? editingTaskRowRef : undefined}>
                                    <TableCell sx={{ fontWeight: 500, minWidth: 180 }}>
@@ -2458,7 +2458,7 @@ const ActivityDetails: React.FC = () => {
                                           <Autocomplete
                                             multiple
                                             options={allUsers}
-                                            getOptionLabel={(user) => [user.firstName, user.lastName].filter(Boolean).join(' ') || user.name || user.username || user.email || String(user.id || '')}
+                                            getOptionLabel={(user) => getUserDisplayName(user, String(user.id || ''))}
                                             value={inlineTaskDraft.assignees}
                                             onChange={(_, value) => setInlineTaskDraft((prev) => ({ ...prev, assignees: value || [] }))}
                                             onKeyDown={(e) => {
@@ -2473,7 +2473,7 @@ const ActivityDetails: React.FC = () => {
                                                 return (
                                                   <Chip
                                                     key={tagKey || user.id || index}
-                                                    label={[user.firstName, user.lastName].filter(Boolean).join(' ') || user.name || user.username || user.email || String(user.id || '')}
+                                                    label={getUserDisplayName(user, String(user.id || ''))}
                                                     {...rest}
                                                     size="small"
                                                   />
@@ -2689,11 +2689,11 @@ const ActivityDetails: React.FC = () => {
                               <TableRow key={resource.id}>
                                 <TableCell sx={{ fontWeight: 500 }}>{resource.title || resource.name || '—'}</TableCell>
                                 <TableCell>
-                                 <Chip label={resource.type || 'resource'} size="small" variant="outlined" />
+                                 <Chip label={t(`resource_type_${resource.type}`) || 'resource'} size="small" variant="outlined" />
                                </TableCell>
                                <TableCell>{resource.provider || '—'}</TableCell>
                                <TableCell>
-                                 {resource.status && <Chip label={resource.status} size="small" variant="outlined" />}
+                                 {resource.status && <Chip label={t(`status_${resource.status}`) || resource.status} size="small" variant="outlined" />}
                                </TableCell>
                                <TableCell align="right">
                                  <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
@@ -2764,11 +2764,11 @@ const ActivityDetails: React.FC = () => {
                           <Table size="small">
                             <TableHead>
                               <TableRow>
-                                <TableCell>Name</TableCell>
-                                <TableCell>Type</TableCell>
-                                <TableCell>Provider</TableCell>
+                                <TableCell>{t('name')}</TableCell>
+                                <TableCell>{t('type')}</TableCell>
+                                <TableCell>{t('provider')}</TableCell>
                                  <TableCell>{t('activities_status')}</TableCell>
-                                <TableCell align="right">Actions</TableCell>
+                                <TableCell align="right">{t('actions')}</TableCell>
                               </TableRow>
                             </TableHead>
                              <TableBody>
@@ -2776,11 +2776,11 @@ const ActivityDetails: React.FC = () => {
                                  <TableRow key={resource.id}>
                                    <TableCell sx={{ fontWeight: 500 }}>{resource.title || resource.name || '—'}</TableCell>
                                    <TableCell>
-                                    <Chip label={resource.type || 'resource'} size="small" variant="outlined" />
+                                    <Chip label={t(`resource_type_${resource.type}`) || 'resource'} size="small" variant="outlined" />
                                   </TableCell>
                                   <TableCell>{resource.provider || '—'}</TableCell>
                                     <TableCell>
-                                      {resource.status && <Chip label={resource.status} size="small" variant="outlined" />}
+                                      {resource.status && <Chip label={t(`status_${resource.status}`) || resource.status} size="small" variant="outlined" />}
                                     </TableCell>
                                     <TableCell align="right">
                                         <IconButton size="small" component={Link} to={`/resources/${resource.id}`} aria-label="View resource">
@@ -2823,7 +2823,7 @@ const ActivityDetails: React.FC = () => {
                   roleLabel={t('role')}
                   allUsers={allUsers}
                   createEndpoint="/users/create-placeholder"
-                  createPayload={{ role: 'user' }}
+                  createPayload={{ role: 'user', entityType: t('activity'), entityName: activity.title || activity.name || '', roleLabel: newAssignmentRole === 'other' ? newAssignmentCustomRole : getRoleLabelForDisplay(newAssignmentRole, '') }}
                   label={t('name')}
                   variant="outlined"
                 />
@@ -2901,7 +2901,7 @@ const ActivityDetails: React.FC = () => {
              <Autocomplete
                multiple
                options={allUsers}
-               getOptionLabel={(user) => [user.firstName, user.lastName].filter(Boolean).join(' ') || user.name || user.username || user.email || String(user.id || '')}
+               getOptionLabel={(user) => getUserDisplayName(user, String(user.id || ''))}
                value={newTask.assignees}
                onChange={(_, value) => setNewTask((prev) => ({ ...prev, assignees: value || [] }))}
                  renderInput={(params) => <TextField {...params} label={t('assignees')} placeholder={t('select_assignees')} size="small" fullWidth InputLabelProps={{ shrink: true }} sx={{ mt: 2 }} inputProps={{ ...params.inputProps, autoComplete: 'off' }} />}
@@ -2912,7 +2912,7 @@ const ActivityDetails: React.FC = () => {
                     return (
                       <Chip
                         key={tagKey || user.id || index}
-                        label={[user.firstName, user.lastName].filter(Boolean).join(' ') || user.name || user.username || user.email || String(user.id || '')}
+                        label={getUserDisplayName(user, String(user.id || ''))}
                         {...rest}
                       />
                     );
@@ -3035,7 +3035,7 @@ const ActivityDetails: React.FC = () => {
                      fullWidth
                      startIcon={<AddRoundedIcon />}
                    >
-                     {documentFiles.length > 0 ? `${documentFiles.length} file(s) selected` : (t('select_file'))}
+                     {documentFiles.length > 0 ? `${formatNumber(documentFiles.length)} file(s) selected` : (t('select_file'))}
                    </Button>
                  </label>
                </Box>
@@ -3212,6 +3212,15 @@ const ActivityDetails: React.FC = () => {
             </Button>
           </DialogActions>
         </Dialog>
+        <CreatePost
+          open={createPostOpen}
+          onClose={() => setCreatePostOpen(false)}
+          entityId={id}
+          entityType="activity"
+          entityCoverImage={activity?.cover_image_url || coverPreview}
+          entityMediaUrls={activity?.image_album || []}
+          defaultContent={activity?.title}
+        />
       </Box>
     </Container>
   );

@@ -18,17 +18,21 @@ import {
   CloseRounded as CloseRoundedIcon,
   LoginRounded as LoginRoundedIcon,
   AppRegistration as RegisterIcon,
-  HomeRounded as HomeRoundedIcon,
   ExitToApp as GoToAppIcon,
   VisibilityRounded as VisibilityRoundedIcon,
+  Brightness4Rounded as DarkModeIcon,
+  Brightness7Rounded as LightModeIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../features/auth/context/AuthContext';
 import { useRTL } from '../../contexts/RTLContext';
+import { useThemeMode } from '../../contexts/ThemeModeContext';
+import LanguageSwitcher from '../common/LanguageSwitcher';
 
 const PublicAppBar: React.FC = () => {
   const { t } = useTranslation();
   const { isRTL } = useRTL();
+  const { isDark, setMode } = useThemeMode();
   const navigate = useNavigate();
   const theme = useTheme();
   const { isAuthenticated, isGuest } = useAuth();
@@ -99,7 +103,7 @@ const PublicAppBar: React.FC = () => {
               }}
               onClick={() => navigate('/')}
             >
-              <HomeRoundedIcon sx={{ fontSize: 24 }} />
+              <Box component="img" src="/logo.svg" alt="A1 Platform" sx={{ width: 24, height: 24 }} />
               A1 Platform
             </Typography>
           </Box>
@@ -159,6 +163,10 @@ const PublicAppBar: React.FC = () => {
           </Box>
 
           <Box sx={{ display: { xs: 'none', md: 'flex' } }}>
+            <LanguageSwitcher />
+            <IconButton size="small" color="inherit" onClick={() => setMode(isDark ? 'light' : 'dark')} sx={{ ml: 1 }}>
+              {isDark ? <LightModeIcon /> : <DarkModeIcon />}
+            </IconButton>
             <IconButton
               size="small"
               onClick={handleUserMenuClick}
@@ -213,6 +221,12 @@ const PublicAppBar: React.FC = () => {
             gap: 2,
           }}
         >
+          <Box sx={{ display: 'flex', gap: 1, mb: 1 }}>
+            <LanguageSwitcher />
+            <IconButton size="small" color="inherit" onClick={() => setMode(isDark ? 'light' : 'dark')}>
+              {isDark ? <LightModeIcon /> : <DarkModeIcon />}
+            </IconButton>
+          </Box>
           {isAuthenticated ? (
             <Button
               variant="contained"

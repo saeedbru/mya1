@@ -1,32 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import StandardDialog from '../../../components/common/StandardDialog';
-import {
-  Box,
-  Container,
-  Typography,
-  Card,
-  CardContent,
-  List,
-  ListItem,
-  ListItemText,
-  ListItemAvatar,
-  Avatar,
-  CircularProgress,
-  Alert,
-  IconButton,
-  Badge,
-  Divider,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Button,
-  Tabs,
-  Tab,
-  TextField,
-  InputAdornment,
-  Tooltip,
-} from '@mui/material';
+import { Box, Container, Typography, Card, CardContent, List, ListItem, ListItemText, ListItemAvatar, Avatar, CircularProgress, Alert, IconButton, Badge, Divider, Button, Tabs, Tab, TextField, InputAdornment, Tooltip } from '@mui/material';
 import {
   InboxRounded as InboxRoundedIcon,
   ManageSearchRounded as ManageSearchRoundedIcon,
@@ -40,9 +14,11 @@ import {
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { safeFormatDistanceToNow } from '@/utils/date';
+import { fixPersianMojibake } from '@/utils/fixPersianMojibake';
 import { useInboxStore } from '../store/inbox.store';
 import { useInboxActions } from '../hooks/useInboxActions';
 import { useTranslation } from 'react-i18next';
+import { formatNumber } from '@/utils/number';
 import { ConversationList } from '@features/messaging/components/ConversationList';
 import EntityAutocomplete from '@/components/common/EntityAutocomplete';
 
@@ -103,6 +79,8 @@ const InboxPage: React.FC = () => {
   const {
     items,
     unreadCount,
+    hasMore,
+    isLoadingMore,
     isLoading,
     error,
     filter,
@@ -113,6 +91,7 @@ const InboxPage: React.FC = () => {
     setInboxTab,
     markAllAsRead,
     refresh,
+    loadMore,
     setError,
   } = useInboxStore();
 
@@ -163,7 +142,7 @@ const InboxPage: React.FC = () => {
 
   const renderMessageWithLink = (msg: any) => {
     const rawText = isFa ? (msg.message_fa || msg.message) : (msg.message || msg.message_fa);
-    const text = maybeTranslate(rawText, t, i18n.language);
+    const text = maybeTranslate(fixPersianMojibake(rawText), t, i18n.language);
     if (!text) return text;
 
     const routeMap: Record<string, string> = {
@@ -285,6 +264,17 @@ const InboxPage: React.FC = () => {
 
   const handleTabChange = (_: React.SyntheticEvent, newValue: 'all' | 'unread' | 'read') => {
     setFilter(newValue);
+    refresh();
+  };
+
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setSearchQuery(e.target.value);
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    searchTimerRef.current = setTimeout(() => {
+      refresh();
+    }, 400);
   };
 
   if (isLoading && items.length === 0) {
@@ -309,8 +299,7 @@ const InboxPage: React.FC = () => {
     );
   }
 
-  const unreadNotificationsCount = items.filter((m) => !isRead(m)).length;
-  const readNotificationsCount = items.filter((m) => isRead(m)).length;
+  const totalUnread = unreadCount + messagesUnreadCount;
 
   return (
     <Container maxWidth="lg" dir={isFa ? 'rtl' : 'ltr'} sx={{ px: { xs: 1, sm: 2, md: 3 }, textAlign: isFa ? 'right' : 'left' }}>
@@ -329,7 +318,7 @@ const InboxPage: React.FC = () => {
             <Typography variant="h4" sx={{ fontSize: { xs: '1.5rem', sm: '2rem' } }}>
               {t('inbox_title')}
             </Typography>
-            <Badge badgeContent={unreadCount} color="error">
+            <Badge badgeContent={formatNumber(totalUnread)} color="error" invisible={totalUnread <= 0}>
               <InboxRoundedIcon fontSize="small" />
             </Badge>
           </Box>
@@ -347,7 +336,7 @@ const InboxPage: React.FC = () => {
               </Tooltip>
             )}
             <Typography variant="body2" color="text.secondary">
-              {unreadCount} {t('unread') || 'unread'}
+              {formatNumber(totalUnread)} {t('unread') || 'unread'}
             </Typography>
           </Box>
         </Box>
@@ -365,6 +354,9 @@ const InboxPage: React.FC = () => {
               onChange={(_, v) => {
                 setInboxTab(v);
                 setFilter('unread');
+                if (v === 'notifications') {
+                  refresh();
+                }
               }}
               variant="scrollable"
               allowScrollButtonsMobile
@@ -372,23 +364,33 @@ const InboxPage: React.FC = () => {
             >
               <Tab
                 label={
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                    {t('notifications') || 'Notifications'}
-                    {unreadNotificationsCount > 0 && (
-                      <Badge badgeContent={unreadNotificationsCount} color="error" />
-                    )}
-                  </Box>
+                  <Badge
+                    color="error"
+                    badgeContent={formatNumber(unreadCount)}
+                    invisible={unreadCount <= 0}
+                    max={99}
+                    anchorOrigin={{ vertical: 'top', horizontal: isFa ? 'left' : 'right' }}
+                  >
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.25 }}>
+                      {t('notifications') || 'Notifications'}
+                    </Box>
+                  </Badge>
                 }
                 value="notifications"
               />
               <Tab
                 label={
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                    {t('messages') || 'Messages'}
-                    {messagesUnreadCount > 0 && (
-                      <Badge badgeContent={messagesUnreadCount} color="error" />
-                    )}
-                  </Box>
+                  <Badge
+                    color="error"
+                    badgeContent={formatNumber(messagesUnreadCount)}
+                    invisible={messagesUnreadCount <= 0}
+                    max={99}
+                    anchorOrigin={{ vertical: 'top', horizontal: isFa ? 'left' : 'right' }}
+                  >
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.25 }}>
+                      {t('messages') || 'Messages'}
+                    </Box>
+                  </Badge>
                 }
                 value="messages"
               />
@@ -406,9 +408,6 @@ const InboxPage: React.FC = () => {
                       label={
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                           {t('all') || 'All'}
-                          <Typography variant="caption" color="text.secondary">
-                            ({items.length})
-                          </Typography>
                         </Box>
                       }
                       value="all"
@@ -418,7 +417,7 @@ const InboxPage: React.FC = () => {
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                           {t('unread') || 'Unread'}
                           <Typography variant="caption" color="text.secondary">
-                            ({unreadNotificationsCount})
+                            ({formatNumber(unreadCount)})
                           </Typography>
                         </Box>
                       }
@@ -428,9 +427,6 @@ const InboxPage: React.FC = () => {
                       label={
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                           {t('read') || 'Read'}
-                          <Typography variant="caption" color="text.secondary">
-                            ({readNotificationsCount})
-                          </Typography>
                         </Box>
                       }
                       value="read"
@@ -440,7 +436,7 @@ const InboxPage: React.FC = () => {
                     size="small"
                     label={t('search_inbox') || 'ManageSearchRounded notifications...'}
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={handleSearchChange}
                     InputLabelProps={{ shrink: true }}
                     InputProps={{
                       startAdornment: (
@@ -458,6 +454,7 @@ const InboxPage: React.FC = () => {
             <Card>
               <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
                 {filteredItems.length > 0 ? (
+                  <>
                   <Box sx={{ maxHeight: { xs: 400, sm: 500 }, overflowY: 'auto' }}>
                     <List disablePadding>
                       {filteredItems.map((msg) => {
@@ -526,6 +523,14 @@ const InboxPage: React.FC = () => {
                       })}
                     </List>
                   </Box>
+                  {hasMore && (
+                    <Box sx={{ textAlign: 'center', py: 2 }}>
+                      <Button variant="outlined" size="small" disabled={isLoadingMore} onClick={() => loadMore()}>
+                        {isLoadingMore ? (t('loading') || 'Loading...') : (t('load_more') || 'Load more')}
+                      </Button>
+                    </Box>
+                  )}
+                  </>
                 ) : (
                   <Box sx={{ textAlign: 'center', py: { xs: 4, sm: 6 }, px: 2 }}>
                     <InboxRoundedIcon sx={{ fontSize: { xs: 40, sm: 48 }, color: 'text.disabled', mb: 1.5 }} />
@@ -639,7 +644,7 @@ const InboxPage: React.FC = () => {
               showAllOnFocus={true}
               allowCreate={true}
               createEndpoint="/users/create-placeholder"
-              createPayload={{ role: 'user' }}
+              createPayload={{ role: 'user', entityType: t('conversation') }}
             />
           </Box>
         </StandardDialog>

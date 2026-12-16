@@ -1,6 +1,9 @@
 import { Pool } from 'pg';
 import { getDatabase } from '@shared/database/connection';
 import * as fs from 'fs';
+import { getUserDisplayName } from '@shared/services/masking.service';
+import { ProjectTeamMember } from '../types/project.types';
+import { ResourceUser } from '../types/resource.types';
 
 interface ChangeDetails {
   action?: string;
@@ -10,14 +13,48 @@ interface ChangeDetails {
   role?: string;
   documentTitle?: string;
   field?: string;
-  oldValue?: any;
-  newValue?: any;
-  [key: string]: any;
+  oldValue?: unknown;
+  newValue?: unknown;
+  [key: string]: unknown;
+}
+
+interface EntityData {
+  id?: string;
+  creator_id?: string;
+  creatorEmail?: string;
+  cover_image_url?: string | null;
+  visibility?: string;
+  projectname?: string;
+  title?: string;
+  name?: string;
+  servicename?: string;
+  type?: string;
+  project_id?: string;
+  activity_id?: string;
+  image_album?: unknown[];
+  media_urls?: unknown[];
+  status?: string;
+  metadata?: Record<string, unknown>;
+}
+
+interface SmartPost {
+  id: string;
+  status?: string;
+  approval_status?: string;
+  entity_id?: string;
+  entity_type?: string;
+  entity_data?: { title?: string; [key: string]: unknown } | null;
+  project_name?: string;
+  activity_name?: string;
+  project_id?: string;
+  activity_id?: string;
+  user_id?: string;
+  [key: string]: unknown;
 }
 
 interface PostTriggerEvent {
   type: 'entity_created' | 'cover_changed' | 'media_changed' | 'resource_for_sale';
-  entityData: any;
+  entityData: EntityData;
   changeDetails?: ChangeDetails;
 }
 
@@ -34,7 +71,7 @@ export default class SmartPostService {
     this.db = getDatabase();
   }
 
-  async upsertEntityPost(event: PostTriggerEvent): Promise<any> {
+  async upsertEntityPost(event: PostTriggerEvent) {
     try {
       const { type, entityData, changeDetails: _changeDetails } = event;
 
@@ -87,10 +124,10 @@ export default class SmartPostService {
   }
 
   private async createPendingPost(
-    entityData: any,
+    entityData: EntityData,
     primaryRole: PrimaryRoleInfo,
     triggerType: string
-  ): Promise<any> {
+  ) {
     const author = await this.resolveAuthor(entityData.creator_id || primaryRole.userId, entityData);
     const context = await this.resolveEntityContext(entityData);
     const content = this.generateContent('entity_created', entityData, context);
@@ -190,12 +227,12 @@ export default class SmartPostService {
   }
 
   private async updatePostContent(
-    existingPost: any,
-    entityData: any,
+    existingPost: SmartPost,
+    entityData: EntityData,
     primaryRole: PrimaryRoleInfo,
     triggerType: 'cover_changed' | 'media_changed' | 'resource_for_sale'
-  ): Promise<any> {
-    const author = await this.resolveAuthor(primaryRole.userId, entityData);
+  ) {
+    const _author = await this.resolveAuthor(primaryRole.userId, entityData);
     const context = await this.resolveEntityContext(entityData);
     const content = this.generateContent(triggerType, entityData, context);
     const mediaUrls = await this.resolveMediaUrls(entityData, context);
@@ -229,7 +266,7 @@ export default class SmartPostService {
     return updatedPost;
   }
 
-  async approvePost(postId: string, approverId: string): Promise<any> {
+  async approvePost(postId: string, approverId: string) {
     const result = await this.db.query(
       `UPDATE posts SET 
          status = 'active', 
@@ -250,7 +287,7 @@ export default class SmartPostService {
     return result.rows[0];
   }
 
-  async rejectPost(postId: string, rejecterId: string, reason?: string): Promise<any> {
+  async rejectPost(postId: string, rejecterId: string, reason?: string) {
     const result = await this.db.query(
       `UPDATE posts SET 
          status = 'rejected', 
@@ -272,7 +309,7 @@ export default class SmartPostService {
     return result.rows[0];
   }
 
-  async deletePostByOwner(postId: string, ownerId: string): Promise<any> {
+  async deletePostByOwner(postId: string, ownerId: string) {
     const result = await this.db.query(
       `UPDATE posts SET 
          status = 'deleted', 
@@ -291,7 +328,7 @@ export default class SmartPostService {
     return result.rows[0];
   }
 
-  async getPendingApprovalPosts(userId: string): Promise<any[]> {
+  async getPendingApprovalPosts(userId: string) {
     const result = await this.db.query(
       `SELECT * FROM posts 
        WHERE approval_status = 'pending_approval' 
@@ -303,15 +340,15 @@ export default class SmartPostService {
     return result.rows;
   }
 
-  private async getPrimaryRole(entityData: any): Promise<PrimaryRoleInfo | null> {
+  private async getPrimaryRole(entityData: EntityData): Promise<PrimaryRoleInfo | null> {
     const entityType = this.getEntityTypeFromEntity(entityData);
 
     if (entityType === 'project') {
       const project = await this.db.query('SELECT team FROM projects WHERE id = $1', [entityData.id]);
       const team = project.rows[0]?.team || [];
-      const owner = team.find((m: any) => m.role === 'Project Owner');
+      const owner = team.find((m: ProjectTeamMember) => m.role === 'Project Owner');
       if (owner) {
-        return { userId: owner.userId || owner.id, role: 'owner', name: owner.name || '' };
+        return { userId: (owner.userId || owner.id) as string, role: 'owner', name: getUserDisplayName(owner.user || owner, '') };
       }
       return null;
     }
@@ -324,8 +361,8 @@ export default class SmartPostService {
       const meta = activity.rows[0]?.metadata || {};
       const coordinatorId = activity.rows[0]?.coordinator_id || meta.coordinator_id;
       if (coordinatorId) {
-        const user = await this.db.query('SELECT name FROM users WHERE id = $1', [coordinatorId]);
-        return { userId: coordinatorId, role: 'coordinator', name: user.rows[0]?.name || '' };
+        const user = await this.db.query('SELECT name, display_name, username, email FROM users WHERE id = $1', [coordinatorId]);
+        return { userId: coordinatorId, role: 'coordinator', name: getUserDisplayName(user.rows[0], '') };
       }
       return null;
     }
@@ -333,9 +370,9 @@ export default class SmartPostService {
     if (entityType === 'resource') {
       const resource = await this.db.query('SELECT users FROM resources WHERE id = $1', [entityData.id]);
       const users = resource.rows[0]?.users || [];
-      const provider = users.find((u: any) => u.role === 'provider');
+      const provider = users.find((u: ResourceUser) => u.role === 'provider');
       if (provider) {
-        return { userId: provider.userId, role: 'provider', name: provider.name || '' };
+        return { userId: provider.userId as string, role: 'provider', name: getUserDisplayName(provider.user || provider, '') };
       }
       return null;
     }
@@ -343,7 +380,7 @@ export default class SmartPostService {
     return null;
   }
 
-  private async findExistingPost(entityType: string, entityId: string): Promise<any | null> {
+  private async findExistingPost(entityType: string, entityId: string): Promise<SmartPost | null> {
     const result = await this.db.query(
       `SELECT * FROM posts 
        WHERE entity_type = $1 AND entity_id = $2 
@@ -355,19 +392,19 @@ export default class SmartPostService {
     return result.rows[0] || null;
   }
 
-  private getEntityTypeFromEntity(entityData: any): string {
+  private getEntityTypeFromEntity(entityData: EntityData): string {
     if (entityData.projectname !== undefined) return 'project';
     if (entityData.title !== undefined && entityData.project_id !== undefined) return 'activity';
     if (entityData.servicename !== undefined || entityData.type === 'resource') return 'resource';
     return '';
   }
 
-  private getPostType(entityData: any): string {
+  private getPostType(entityData: EntityData): string {
     const entityType = this.getEntityTypeFromEntity(entityData);
     return `${entityType}_created`;
   }
 
-  private buildEntityData(entityData: any, _context: any): any {
+  private buildEntityData(entityData: EntityData, _context: object) {
     const coverImageUrl = entityData.cover_image_url || null;
     const mediaUrls = Array.isArray(entityData.image_album)
       ? entityData.image_album
@@ -385,7 +422,7 @@ export default class SmartPostService {
     };
   }
 
-  private async resolveEntityContext(entityData: any): Promise<any> {
+  private async resolveEntityContext(entityData: EntityData) {
     const entityType = this.getEntityTypeFromEntity(entityData);
     let project = null;
     let activity = null;
@@ -420,7 +457,7 @@ export default class SmartPostService {
     };
   }
 
-  private async resolveMediaUrls(entityData: any, context: any): Promise<string[]> {
+  private async resolveMediaUrls(entityData: EntityData, context: { project?: { id?: string | null } | null; activity?: { id?: string | null } | null }): Promise<string[]> {
     try {
       const entityType = this.getEntityTypeFromEntity(entityData);
       let column: string | null = null;
@@ -428,13 +465,13 @@ export default class SmartPostService {
 
       if (entityType === 'project') {
         column = 'project_id';
-        id = context.project?.id || entityData?.id;
+        id = context.project?.id || entityData?.id || null;
       } else if (entityType === 'activity') {
         column = 'activity_id';
-        id = context.activity?.id || entityData?.id;
+        id = context.activity?.id || entityData?.id || null;
       } else if (entityType === 'resource') {
         column = 'resource_id';
-        id = entityData?.id;
+        id = entityData?.id || null;
       }
 
       if (!column || !id) return [];
@@ -445,7 +482,7 @@ export default class SmartPostService {
       );
 
       return result.rows
-        .filter((row: any) => {
+        .filter((row) => {
           if (!row.file_url) return false;
           if (row.storage_type === 'local' && row.file_path) {
             try {
@@ -456,14 +493,14 @@ export default class SmartPostService {
           }
           return true;
         })
-        .map((row: any) => row.file_url);
+        .map((row) => row.file_url);
     } catch (error) {
       console.error('Error resolving media URLs:', error);
       return [];
     }
   }
 
-  private async resolveAuthor(userIdToUse: string, entityData: any): Promise<any> {
+  private async resolveAuthor(userIdToUse: string, entityData: EntityData) {
     let author = null;
     const authorResult = await this.db.query('SELECT * FROM users WHERE id = $1', [userIdToUse]);
     author = authorResult.rows[0];
@@ -487,7 +524,7 @@ export default class SmartPostService {
     return author;
   }
 
-  private generateContent(type: string, entityData: any, _context: any): {fa: string, en: string} {
+  private generateContent(type: string, entityData: EntityData, _context: object): {fa: string, en: string} {
     const entityType = this.getEntityTypeFromEntity(entityData);
     const entityName = entityData.projectname || entityData.title || entityData.name || entityData.servicename || '';
 
@@ -519,7 +556,7 @@ export default class SmartPostService {
     return (template as {fa: string, en: string}) || { fa: '', en: '' };
   }
 
-  async savePostVersion(postId: string, post: any, changeType: string, changedBy?: string): Promise<void> {
+  async savePostVersion(postId: string, post: SmartPost, changeType: string, changedBy?: string): Promise<void> {
     try {
       const versionResult = await this.db.query(
         'SELECT MAX(version) as maxversion FROM post_versions WHERE post_id = $1',
@@ -551,13 +588,13 @@ export default class SmartPostService {
     }
   }
 
-  async getPostVersions(postId: string): Promise<any[]> {
+  async getPostVersions(postId: string) {
     try {
       const result = await this.db.query(
         'SELECT * FROM post_versions WHERE post_id = $1 ORDER BY version DESC',
         [postId]
       );
-      return result.rows.map((row: any) => ({
+      return result.rows.map((row) => ({
         ...row,
         author: typeof row.author === 'string' ? JSON.parse(row.author) : row.author,
         media_urls: Array.isArray(row.media_urls) ? row.media_urls : (typeof row.media_urls === 'string' ? JSON.parse(row.media_urls) : []),
@@ -603,20 +640,37 @@ export default class SmartPostService {
     return entityTypeMap[type] || '';
   }
 
-  private async notifyPrimaryRoleForApproval(post: any, primaryRoleUserId: string): Promise<void> {
+  private async getRecipientLocale(userId: string): Promise<string> {
     try {
+      const result = await this.db.query('SELECT locale FROM users WHERE id = $1', [userId]);
+      const locale = result.rows[0]?.locale;
+      if (locale === 'fa' || locale === 'en') return locale;
+    } catch {
+      // users.locale may not exist before migration 092 is applied
+    }
+    return 'fa';
+  }
+
+  private async notifyPrimaryRoleForApproval(post: SmartPost, primaryRoleUserId: string): Promise<void> {
+    try {
+      const entityName = post.project_name || post.activity_name || post.entity_data?.title || '';
+      const messageFa = `پست برای ${post.entity_type} "${entityName}" نیاز به تایید شماست`;
       await this.db.query(
-        `INSERT INTO inbox (user_id, type, title, message, entity_type, entity_id, project_id, activity_id, metadata, status, created_at)
-         VALUES ($1, 'post_approval', $2, $3, $4, $5, $6, $7, $8, 'unread', NOW())`,
+        `INSERT INTO inbox (type, item_id, to_user_id, title, message, message_fa, meta, template_key, template_params, locale, project_id, activity_id, status, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'unread', NOW(), NOW())`,
         [
+          'post_approval',
+          post.entity_id,
           primaryRoleUserId,
           'پست نیاز به تایید دارد',
-          `پست برای ${post.entity_type} "${post.project_name || post.activity_name || post.entity_data?.title || ''}" نیاز به تایید شماست`,
-          post.entity_type,
-          post.entity_id,
+          messageFa,
+          messageFa,
+          JSON.stringify({ postId: post.id, action: 'approve', entityType: post.entity_type, entityId: post.entity_id }),
+          'notification.post_approval_message',
+          JSON.stringify({ entityType: post.entity_type, entityName }),
+          await this.getRecipientLocale(primaryRoleUserId),
           post.project_id,
           post.activity_id,
-          JSON.stringify({ postId: post.id, action: 'approve' }),
         ]
       );
     } catch (error) {
@@ -624,20 +678,26 @@ export default class SmartPostService {
     }
   }
 
-  private async notifyPrimaryRoleOfUpdate(post: any, primaryRoleUserId: string, triggerType: string): Promise<void> {
+  private async notifyPrimaryRoleOfUpdate(post: SmartPost, primaryRoleUserId: string, triggerType: string): Promise<void> {
     try {
+      const entityName = post.project_name || post.activity_name || '';
+      const messageFa = `پست ${post.entity_type} "${entityName}" به‌روزرسانی شد (${triggerType})`;
       await this.db.query(
-        `INSERT INTO inbox (user_id, type, title, message, entity_type, entity_id, project_id, activity_id, metadata, status, created_at)
-         VALUES ($1, 'post_updated', $2, $3, $4, $5, $6, $7, $8, 'unread', NOW())`,
+        `INSERT INTO inbox (type, item_id, to_user_id, title, message, message_fa, meta, template_key, template_params, locale, project_id, activity_id, status, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'unread', NOW(), NOW())`,
         [
+          'post_updated',
+          post.entity_id,
           primaryRoleUserId,
           'پست به‌روزرسانی شد',
-          `پست ${post.entity_type} "${post.project_name || post.activity_name || ''}" به‌روزرسانی شد (${triggerType})`,
-          post.entity_type,
-          post.entity_id,
+          messageFa,
+          messageFa,
+          JSON.stringify({ postId: post.id, triggerType, entityType: post.entity_type, entityId: post.entity_id }),
+          'notification.post_updated_message',
+          JSON.stringify({ entityType: post.entity_type, entityName, triggerType }),
+          await this.getRecipientLocale(primaryRoleUserId),
           post.project_id,
           post.activity_id,
-          JSON.stringify({ postId: post.id, triggerType }),
         ]
       );
     } catch (error) {
@@ -645,20 +705,26 @@ export default class SmartPostService {
     }
   }
 
-  private async notifyPostApproved(post: any, approverId: string): Promise<void> {
+  private async notifyPostApproved(post: SmartPost, approverId: string): Promise<void> {
     try {
+      const entityName = post.project_name || post.activity_name || post.entity_data?.title || '';
+      const messageFa = `پست شما برای ${post.entity_type} "${entityName}" تایید و منتشر شد`;
       await this.db.query(
-        `INSERT INTO inbox (user_id, type, title, message, entity_type, entity_id, project_id, activity_id, metadata, status, created_at)
-         VALUES ($1, 'post_approved', $2, $3, $4, $5, $6, $7, $8, 'unread', NOW())`,
+        `INSERT INTO inbox (type, item_id, to_user_id, title, message, message_fa, meta, template_key, template_params, locale, project_id, activity_id, status, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'unread', NOW(), NOW())`,
         [
+          'post_approved',
+          post.entity_id,
           post.user_id,
           'پست تایید شد',
-          `پست شما برای ${post.entity_type} "${post.project_name || post.activity_name || post.entity_data?.title || ''}" تایید و منتشر شد`,
-          post.entity_type,
-          post.entity_id,
+          messageFa,
+          messageFa,
+          JSON.stringify({ postId: post.id, approvedBy: approverId, entityType: post.entity_type, entityId: post.entity_id }),
+          'notification.post_approved_message',
+          JSON.stringify({ entityType: post.entity_type, entityName }),
+          await this.getRecipientLocale(post.user_id as string),
           post.project_id,
           post.activity_id,
-          JSON.stringify({ postId: post.id, approvedBy: approverId }),
         ]
       );
     } catch (error) {
@@ -666,20 +732,26 @@ export default class SmartPostService {
     }
   }
 
-  private async notifyPostRejected(post: any, rejecterId: string, reason?: string): Promise<void> {
+  private async notifyPostRejected(post: SmartPost, rejecterId: string, reason?: string): Promise<void> {
     try {
+      const entityName = post.project_name || post.activity_name || post.entity_data?.title || '';
+      const messageFa = `پست شما برای ${post.entity_type} "${entityName}" رد شد${reason ? `: ${reason}` : ''}`;
       await this.db.query(
-        `INSERT INTO inbox (user_id, type, title, message, entity_type, entity_id, project_id, activity_id, metadata, status, created_at)
-         VALUES ($1, 'post_rejected', $2, $3, $4, $5, $6, $7, $8, 'unread', NOW())`,
+        `INSERT INTO inbox (type, item_id, to_user_id, title, message, message_fa, meta, template_key, template_params, locale, project_id, activity_id, status, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'unread', NOW(), NOW())`,
         [
+          'post_rejected',
+          post.entity_id,
           post.user_id,
           'پست رد شد',
-          `پست شما برای ${post.entity_type} "${post.project_name || post.activity_name || post.entity_data?.title || ''}" رد شد${reason ? `: ${reason}` : ''}`,
-          post.entity_type,
-          post.entity_id,
+          messageFa,
+          messageFa,
+          JSON.stringify({ postId: post.id, rejectedBy: rejecterId, reason, entityType: post.entity_type, entityId: post.entity_id }),
+          'notification.post_rejected_message',
+          JSON.stringify({ entityType: post.entity_type, entityName, reasonSuffix: reason ? `: ${reason}` : '' }),
+          await this.getRecipientLocale(post.user_id as string),
           post.project_id,
           post.activity_id,
-          JSON.stringify({ postId: post.id, rejectedBy: rejecterId, reason }),
         ]
       );
     } catch (error) {
@@ -687,20 +759,26 @@ export default class SmartPostService {
     }
   }
 
-  private async notifyPostDeletedByOwner(post: any, ownerId: string): Promise<void> {
+  private async notifyPostDeletedByOwner(post: SmartPost, ownerId: string): Promise<void> {
     try {
+      const entityName = post.project_name || post.activity_name || post.entity_data?.title || '';
+      const messageFa = `پست شما برای ${post.entity_type} "${entityName}" توسط نقش اصلی حذف شد`;
       await this.db.query(
-        `INSERT INTO inbox (user_id, type, title, message, entity_type, entity_id, project_id, activity_id, metadata, status, created_at)
-         VALUES ($1, 'post_deleted_by_owner', $2, $3, $4, $5, $6, $7, $8, 'unread', NOW())`,
+        `INSERT INTO inbox (type, item_id, to_user_id, title, message, message_fa, meta, template_key, template_params, locale, project_id, activity_id, status, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'unread', NOW(), NOW())`,
         [
+          'post_deleted_by_owner',
+          post.entity_id,
           post.user_id,
           'پست توسط مالک حذف شد',
-          `پست شما برای ${post.entity_type} "${post.project_name || post.activity_name || post.entity_data?.title || ''}" توسط نقش اصلی حذف شد`,
-          post.entity_type,
-          post.entity_id,
+          messageFa,
+          messageFa,
+          JSON.stringify({ postId: post.id, deletedBy: ownerId, entityType: post.entity_type, entityId: post.entity_id }),
+          'notification.post_deleted_message',
+          JSON.stringify({ entityType: post.entity_type, entityName }),
+          await this.getRecipientLocale(post.user_id as string),
           post.project_id,
           post.activity_id,
-          JSON.stringify({ postId: post.id, deletedBy: ownerId }),
         ]
       );
     } catch (error) {

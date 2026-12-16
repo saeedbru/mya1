@@ -69,7 +69,7 @@ const createUserDocumentsMulter = () => {
     storage: multer.diskStorage({
       destination: (req, file, cb) => {
         try {
-          const userId = (req as any).params.id;
+          const userId = req.params.id;
           const dest = path.resolve(uploadsRoot, 'users', userId || '', 'documents');
           ensureDir(dest);
           cb(null, dest);
@@ -91,7 +91,7 @@ const createDocMulter = (subdir: string, paramName = 'id') => {
     storage: multer.diskStorage({
       destination: (req, file, cb) => {
         try {
-          const entityId = (req as any).params[paramName];
+          const entityId = req.params[paramName];
           const dest = path.resolve(uploadsRoot, subdir, entityId || '', 'documents');
           ensureDir(dest);
           cb(null, dest);
@@ -113,7 +113,7 @@ const createMediaMulter = (subdir: string, paramName = 'id') => {
     storage: multer.diskStorage({
       destination: (req, file, cb) => {
         try {
-          const entityId = (req as any).params[paramName];
+          const entityId = req.params[paramName];
           const dest = path.resolve(uploadsRoot, subdir, entityId || '');
           ensureDir(dest);
           cb(null, dest);
@@ -135,7 +135,7 @@ const createCoverMulter = (subdir: string, paramName = 'id') => {
     storage: multer.diskStorage({
       destination: (req, file, cb) => {
         try {
-          const entityId = (req as any).params[paramName];
+          const entityId = req.params[paramName];
           const dest = path.resolve(uploadsRoot, subdir, entityId || '');
           ensureDir(dest);
           cb(null, dest);
@@ -157,7 +157,7 @@ const createAvatarMulter = (subdir: string, paramName = 'id') => {
     storage: multer.diskStorage({
       destination: (req, file, cb) => {
         try {
-          const entityId = (req as any).params[paramName];
+          const entityId = req.params[paramName];
           const dest = path.resolve(uploadsRoot, subdir, entityId || '');
           ensureDir(dest);
           cb(null, dest);
@@ -260,7 +260,7 @@ const applyResourcesDocMulter = (req: Request, res: Response, next: NextFunction
 
 const resolveUserId = (req: Request, res: Response, next: NextFunction) => {
   if (req.params.id === 'me') {
-    req.params.id = (req as any).user?.userId;
+    req.params.id = req.user?.userId as string;
   }
   next();
 };

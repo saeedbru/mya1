@@ -3,6 +3,7 @@ import { Button } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import userService from '../services/user.service';
 import { useUserStore } from '../store/user.store';
+import { useNetworkStore } from '../../network/store/network.store';
 
 interface FollowButtonProps {
   targetUserId: string;
@@ -17,6 +18,7 @@ const FollowButton: React.FC<FollowButtonProps> = ({ targetUserId, onFollowChang
 
   useEffect(() => {
     checkFollowingStatus();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetUserId, profile]);
 
   const checkFollowingStatus = async () => {
@@ -42,7 +44,11 @@ const FollowButton: React.FC<FollowButtonProps> = ({ targetUserId, onFollowChang
         await userService.followUser(targetUserId);
         setIsFollowing(true);
       }
-      
+
+      if (profile?.id) {
+        await useNetworkStore.getState().fetchNetworkData(profile.id);
+      }
+
       if (onFollowChange) {
         onFollowChange();
       }

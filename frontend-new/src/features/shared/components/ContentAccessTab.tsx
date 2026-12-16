@@ -1,50 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import StandardDialog from '../../../components/common/StandardDialog';
-import {
-  Box,
-  Typography,
-  Card,
-  Chip,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
-  IconButton,
-  Button,
-  MenuItem,
-  Select,
-  FormControl,
-  InputLabel,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Tabs,
-  Tab,
-  Alert,
-  CircularProgress,
-  Menu,
-  Divider,
-} from '@mui/material';
-import {
-  MoreVert as MoreVertIcon,
-  AddRounded as AddRoundedIcon,
-  DeleteRounded as DeleteRoundedIcon,
-  EditRounded as EditRoundedIcon,
-  Public as PublicIcon,
-  Lock as LockIcon,
-  Block as RejectedIcon,
-  Schedule as PendingIcon,
-  Save as SaveIcon,
-  CloseRounded as CloseRoundedIcon,
-  Check as CheckIcon,
-} from '@mui/icons-material';
+import { Box, Typography, Card, Chip, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper, IconButton, Button, MenuItem, Select, FormControl, InputLabel, Tabs, Tab, Alert, CircularProgress, Menu, Divider } from '@mui/material';
+import { MoreVert as MoreVertIcon, AddRounded as AddRoundedIcon, DeleteRounded as DeleteRoundedIcon, EditRounded as EditRoundedIcon, Public as PublicIcon, Lock as LockIcon, Block as RejectedIcon, Save as SaveIcon, CloseRounded as CloseRoundedIcon, Check as CheckIcon } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import EntityAutocomplete, { EntityItem } from '../../../components/common/EntityAutocomplete';
 import sharedAssignmentService from '../services/assignment.service';
+import { getUserDisplayName } from '../../../utils/userDisplayName';
+import { formatNumber } from '@/utils/number';
 
 export interface ContentAssignment {
   id: string;
@@ -106,7 +68,7 @@ const ROLE_LABEL_KEYS: Record<string, string> = {
 const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
   contentType,
   contentId,
-  contentName: _contentName,
+  contentName,
   heading,
   assignments,
   acl,
@@ -154,15 +116,6 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
    const [localAcl, setLocalAcl] = useState<AclState>(acl);
    const [editMode, setEditMode] = useState(false);
 
-   const getCurrentUserId = (): string => {
-     try {
-       const user = JSON.parse(localStorage.getItem('user') || '{}');
-       return user?.id || user?.userId || '';
-     } catch {
-       return '';
-     }
-   };
-
    useEffect(() => {
      setLocalAssignments(assignments || []);
    }, [assignments]);
@@ -208,8 +161,6 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
     setIsLoading(true);
     setError('');
       try {
-        const currentUserId = getCurrentUserId();
-        const isSelfAssignment = String(newAssigneeUserId || '') === String(currentUserId);
         await sharedAssignmentService.addAssignment(contentType, contentId, {
           targetUserId: newAssigneeUserId || undefined,
           targetEmail: newAssigneeEmail || undefined,
@@ -293,7 +244,7 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
   const handleSelectEntity = (entity: any) => {
     if (entity?.id) setNewAssigneeUserId(entity.id);
     if (entity?.email) setNewAssigneeEmail(entity.email);
-    const name = entity?.name || entity?.username || entity?.firstName || '';
+    const name = getUserDisplayName({ ...entity, id: undefined }, '');
     setNewAssigneeUserName(name);
   };
 
@@ -307,32 +258,6 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
     setEditMode(true);
     setError('');
   };
-
-  const currentUserId = typeof window !== 'undefined' ? (() => {
-    try {
-      const user = JSON.parse(localStorage.getItem('user') || '{}');
-      return user?.id || user?.userId || '';
-    } catch {
-      return '';
-    }
-  })() : '';
-
-  const isOwner = localAssignments.some((item) => {
-    const roleLower = String(item.role || '').toLowerCase();
-    if (contentType === 'project') return roleLower === 'project owner' && String(item.userId || '') === String(currentUserId);
-    if (contentType === 'activity') return roleLower === 'coordinator' && String(item.userId || '') === String(currentUserId);
-    if (contentType === 'resource') return roleLower === 'provider' && String(item.userId || '') === String(currentUserId);
-    return false;
-  });
-
-  const isAdmin = (() => {
-    try {
-      const user = JSON.parse(localStorage.getItem('user') || '{}');
-      return String(user?.role || '').toLowerCase() === 'admin';
-    } catch {
-      return false;
-    }
-  })();
 
   const handleSave = async () => {
     setSaving(true);
@@ -508,7 +433,7 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
         <Box>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
             <Typography variant="subtitle1">
-              {t('content_assignments') || 'Members'} ({localAssignments.length})
+              {t('content_assignments') || 'Members'} ({formatNumber(localAssignments.length)})
             </Typography>
               {canEdit && (
                 <Box sx={{ display: 'flex', gap: 1 }}>
@@ -627,7 +552,7 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
                   allUsers={allUsers}
                   fetchEndpoint="/users/public"
                   createEndpoint={userCreateEndpoint}
-                  createPayload={userCreatePayload}
+                  createPayload={{ ...userCreatePayload, entityType: t(contentType), entityName: contentName, roleLabel: newAssigneeRole ? (t(ROLE_LABEL_KEYS[newAssigneeRole] || newAssigneeRole) || newAssigneeRole) : '' }}
                 />
                 <FormControl fullWidth size="small">
                   <InputLabel shrink>{t('select_role') || 'Select Role'}</InputLabel>
@@ -663,8 +588,8 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
                      allowCreate={true}
                      allUsers={allUsers}
                      fetchEndpoint="/users/public"
-                     createEndpoint={userCreateEndpoint}
-                     createPayload={userCreatePayload}
+                      createEndpoint={userCreateEndpoint}
+                      createPayload={{ ...userCreatePayload, entityType: t(contentType), entityName: contentName, roleLabel: t('acl_view_access') }}
                      disabled={!editMode}
                     />
               </Box>

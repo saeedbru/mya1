@@ -2,6 +2,7 @@ import { Server as SocketIOServer, Socket } from 'socket.io';
 import { createClient } from 'redis';
 import { createAdapter } from '@socket.io/redis-adapter';
 import jwt from 'jsonwebtoken';
+import { getDatabase } from '@shared/database/connection';
 import MessageServiceInstance from '../services/message.service';
 import ConversationServiceInstance from '../services/conversation.service';
 import { PresenceStatus, TypingIndicator } from '../types/messaging.types';
@@ -29,6 +30,7 @@ class WebSocketServer {
     });
 
     this.setupRedis();
+    this.setupInboxChangeListener();
     this.setupMiddleware();
     this.setupEventHandlers();
   }
@@ -38,6 +40,21 @@ class WebSocketServer {
       this.redisClient = createClient({ url: process.env.REDIS_URL || 'redis://localhost:6379' });
       this.redisClient.on('error', (err) => console.error('Redis Client Error', err));
       await this.redisClient.connect();
+
+      await this.redisClient.subscribe('network:follow-changed', (message) => {
+        try {
+          const payload = JSON.parse(message) as { action?: string; followerId?: string; followingId?: string };
+          const eventData = { action: payload.action, followerId: payload.followerId, followingId: payload.followingId };
+          if (payload.followerId) {
+            this.io.to(`user:${payload.followerId}`).emit('network-follow-changed', eventData);
+          }
+          if (payload.followingId) {
+            this.io.to(`user:${payload.followingId}`).emit('network-follow-changed', eventData);
+          }
+        } catch {
+          // Ignore malformed events
+        }
+      });
 
       const pubClient = createClient({ url: process.env.REDIS_URL || 'redis://localhost:6379' });
       await pubClient.connect();
@@ -49,6 +66,53 @@ class WebSocketServer {
       console.log('Redis adapter connected');
     } catch (error) {
       console.warn('Redis connection failed, continuing without adapter:', error);
+    }
+  }
+
+  private async setupInboxChangeListener(): Promise<void> {
+    let client;
+    try {
+      client = await getDatabase().connect();
+    } catch (error) {
+      console.error('Inbox change listener connect failed, retrying in 5s:', error);
+      setTimeout(() => { void this.setupInboxChangeListener(); }, 5000);
+      return;
+    }
+
+    let reconnectScheduled = false;
+    const scheduleReconnect = (releaseError?: Error) => {
+      if (reconnectScheduled) return;
+      reconnectScheduled = true;
+      client.release(releaseError);
+      setTimeout(() => { void this.setupInboxChangeListener(); }, 5000);
+    };
+
+    client.on('notification', (msg) => {
+      if (msg.channel !== 'inbox_changes' || !msg.payload) return;
+      try {
+        const payload = JSON.parse(msg.payload) as { userId?: string; operation?: string; id?: string; type?: string };
+        if (payload.userId) {
+          this.io.to(`user:${payload.userId}`).emit('inbox-notification', {
+            operation: payload.operation,
+            itemId: payload.id,
+            type: payload.type,
+          });
+        }
+      } catch {
+        // Ignore malformed notifications
+      }
+    });
+
+    client.on('error', (err) => {
+      console.error('Inbox change listener error, reconnecting in 5s:', err);
+      scheduleReconnect(err);
+    });
+
+    try {
+      await client.query('LISTEN inbox_changes');
+    } catch (error) {
+      console.error('Inbox change listener failed, retrying in 5s:', error);
+      scheduleReconnect(error as Error);
     }
   }
 

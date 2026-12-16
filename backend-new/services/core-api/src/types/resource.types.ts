@@ -1,3 +1,24 @@
+export interface ResourceUser {
+  id?: string;
+  userId?: string;
+  role?: string;
+  name?: string;
+  email?: string;
+  username?: string;
+  category?: string;
+  displayRole?: string;
+  masking?: string;
+  targetUserId?: string;
+  addedAt?: string;
+  user?: { id?: string };
+  assignment?: {
+    masking?: string;
+    targetUserId?: string;
+    updatedAt?: string;
+  };
+  [key: string]: unknown;
+}
+
 export interface Resource {
   id: string;
   title: string;
@@ -19,15 +40,15 @@ export interface Resource {
   created_at: string;
   updated_at: string;
   deleted_at?: string;
-  metadata?: any;
+  metadata?: Record<string, unknown>;
   servicename?: string;
   provider?: string;
-  image_album?: any[];
-  documents?: any[];
-  images?: any[];
-  users?: any[];
+  image_album?: (string | { url?: string })[];
+  documents?: Record<string, unknown>[];
+  images?: (string | { url?: string })[];
+  users?: ResourceUser[];
   acl?: { view?: string[]; edit?: string[]; delete?: string[] };
-  assignment?: { status?: string; updatedAt?: string };
+  assignment?: { status?: string; updatedAt?: string; masking?: string };
   listing_price?: number;
   listing_currency?: string;
   listing_status?: 'not_for_sale' | 'for_sale';
@@ -66,7 +87,7 @@ export interface UpdateResourceListingData {
   currency?: string;
   listing_status?: 'not_for_sale' | 'for_sale';
   notes?: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
   offered_count?: number;
   sold_count?: number;
   available_count?: number;
@@ -111,10 +132,10 @@ export interface CreateResourceData {
   activity_id?: string;
   servicename?: string;
   provider?: string;
-  images?: any[];
-  users?: any[];
-  acl?: any;
-  assignment?: any;
+  images?: (string | { url?: string })[];
+  users?: ResourceUser[];
+  acl?: { view?: string[]; edit?: string[]; delete?: string[] };
+  assignment?: { status?: string; updatedAt?: string };
   isDeliverable?: boolean;
   listing_price?: number;
   listing_currency?: string;
@@ -139,13 +160,13 @@ export interface UpdateResourceData {
   cover_image_url?: string;
   servicename?: string;
   provider?: string;
-  image_album?: any[];
-  documents?: any[];
-  images?: any[];
-  users?: any[];
-  acl?: any;
-  assignment?: any;
-  metadata?: any;
+  image_album?: (string | { url?: string })[];
+  documents?: Record<string, unknown>[];
+  images?: (string | { url?: string })[];
+  users?: ResourceUser[];
+  acl?: { view?: string[]; edit?: string[]; delete?: string[] };
+  assignment?: { status?: string; updatedAt?: string };
+  metadata?: Record<string, unknown>;
   listing_price?: number;
   listing_currency?: string;
   listing_status?: 'not_for_sale' | 'for_sale';

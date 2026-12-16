@@ -77,9 +77,9 @@ export async function getUserStorageBreakdown(userId: string): Promise<UserStora
     )
   ]);
 
-  const projectIds = ownerProjects.rows.map((row: any) => row.id);
-  const activityIds = coordinatorActivities.rows.map((row: any) => row.id);
-  const resourceIds = providerResources.rows.map((row: any) => row.id);
+  const projectIds = ownerProjects.rows.map((row) => row.id);
+  const activityIds = coordinatorActivities.rows.map((row) => row.id);
+  const resourceIds = providerResources.rows.map((row) => row.id);
 
   const entityFolders = [
     { type: 'project' as const, dir: 'projects', ids: projectIds },

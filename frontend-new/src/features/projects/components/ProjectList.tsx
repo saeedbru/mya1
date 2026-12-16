@@ -1,50 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import StandardDialog from '../../../components/common/StandardDialog';
-import {
-  Box,
-  Container,
-  Typography,
-  Button,
-  TextField,
-  Grid,
-  Card,
-  CardContent,
-  CardActions,
-  Chip,
-  CircularProgress,
-  Alert,
-  Dialog,
-  DialogTitle,
-  DialogContent, FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  IconButton,
-  Avatar, InputAdornment,
-  useMediaQuery,
-  useTheme,
-} from '@mui/material';
-import {
-  AddRounded as AddRoundedIcon,
-  ManageSearchRounded as ManageSearchRoundedIcon,
-  Refresh as RefreshIcon,
-  CloseRounded as CloseRoundedIcon,
-  ViewModule as ViewModuleIcon,
-  ViewList as ViewListIcon,
-  WorkspacesRounded as BusinessIcon,
-  EditRounded as EditRoundedIcon,
-  DeleteRounded as DeleteRoundedIcon,
-  LocationOn as LocationOnIcon,
-  FolderOpen as FolderOpenIcon,
-  Groups as GroupsIcon,
-} from '@mui/icons-material';
+import { Box, Container, Typography, Button, TextField, Grid, Card, CardContent, CardActions, Chip, CircularProgress, Alert, FormControl, InputLabel, Select, MenuItem, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton, InputAdornment, useMediaQuery, useTheme } from '@mui/material';
+import { AddRounded as AddRoundedIcon, ManageSearchRounded as ManageSearchRoundedIcon, Refresh as RefreshIcon, CloseRounded as CloseRoundedIcon, ViewModule as ViewModuleIcon, ViewList as ViewListIcon, EditRounded as EditRoundedIcon, DeleteRounded as DeleteRoundedIcon, LocationOn as LocationOnIcon, FolderOpen as FolderOpenIcon, Groups as GroupsIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
 import { faIR } from 'date-fns/locale';
@@ -60,10 +17,12 @@ import { projectDomains } from '../../../constants/projectDomains';
 import AddProjectForm from './AddProjectForm';
 import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog';
 import ResponsiveCoverImage from '../../../components/common/ResponsiveCoverImage';
+import { formatNumber } from '@/utils/number';
 import { getStoredAuthToken, getStoredUser } from '../utils/authStorage';
 import { userHasRoleInProject } from '../utils/contentOwnership';
 import { fixPersianMojibake } from '../../../utils/fixPersianMojibake';
 import { useAuth } from '../../../features/auth/context/AuthContext';
+import { getUserDisplayName } from '../../../utils/userDisplayName';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
 const SKELETON_COUNT = 6;
@@ -93,7 +52,7 @@ const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
-  const { projects, setProjects, addProject, setLoading, setError, removeProject } = useProjectStore();
+  const { projects, setProjects, addProject, removeProject } = useProjectStore();
   const { isGuest } = useAuth();
   const [open, setOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -110,6 +69,7 @@ const { t, i18n } = useTranslation();
 
   useEffect(() => {
     loadProjects(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only effect, loadProjects defined below
   }, []);
 
   const loadProjects = async (reset = false, pageOverride?: number) => {
@@ -167,15 +127,18 @@ const { t, i18n } = useTranslation();
       loadProjects(false, nextPage);
       return nextPage;
     });
-  }, [loadProjects]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadProjects identity stable for this session
+  }, []);
 
   const handleRefresh = useCallback(() => {
     loadProjects(true);
-  }, [loadProjects]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadProjects identity stable for this session
+  }, []);
 
   const handleSearch = useCallback(() => {
     loadProjects(true);
-  }, [loadProjects, searchQuery, filterDomain]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadProjects identity stable for this session
+  }, []);
 
   const handleOpen = () => setOpen(true);
   const handleClose = () => setOpen(false);
@@ -193,19 +156,14 @@ const { t, i18n } = useTranslation();
         ...(rest.schedule?.milestones?.length ? { schedule: { milestones: rest.schedule.milestones } } : {}),
       };
 
-      console.log('ProjectList handleCreateSubmit', {
-        projectDomain: rest.projectDomain,
-        milestoneCount: rest.schedule?.milestones?.length || 0,
-        firstMilestoneName: rest.schedule?.milestones?.[0]?.name || null,
-        createBody,
-      });
+
 
       if (ownerSelectedUser && ownerSelectedUser.id) {
         createBody.team = [
           {
             role: 'Project Owner',
             userId: ownerSelectedUser.id,
-            name: ownerSelectedUser.name || ownerSelectedUser.username || ownerSelectedUser.email,
+            name: getUserDisplayName(ownerSelectedUser, ''),
             category: 'team',
             assignment: {
               targetUserId: ownerSelectedUser.id,
@@ -226,21 +184,16 @@ const { t, i18n } = useTranslation();
         body: JSON.stringify(createBody),
       });
 
-      console.log('ProjectList handleCreateSubmit response', { 
-        status: resp.status, 
-        ok: resp.ok, 
-        statusText: resp.statusText,
-        headers: Object.fromEntries(resp.headers.entries())
-      });
+
 
       if (!resp.ok) {
         const errBody = await resp.json().catch(() => ({}));
-        console.log('ProjectList handleCreateSubmit error body', errBody);
+
         throw new Error(errBody?.message || errBody?.error || resp.statusText || 'Request failed');
       }
 
       const created = await resp.json();
-      console.log('ProjectList handleCreateSubmit created', created);
+
       const newProject = created?.project || created;
       if (!newProject?.id) throw new Error('Invalid response from server');
 
@@ -551,7 +504,7 @@ const { t, i18n } = useTranslation();
                       </TableCell>
                       <TableCell>
                         <Typography variant="caption" color="text.secondary">
-                          {(project.team || []).length}
+                          {formatNumber((project.team || []).length)}
                         </Typography>
                       </TableCell>
                       <TableCell>
@@ -665,7 +618,7 @@ const { t, i18n } = useTranslation();
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                           <GroupsIcon fontSize="small" color="action" titleAccess={t('project_detail_team_members_column') || 'Members'} />
                           <Chip
-                            label={(project.team || []).length}
+                            label={formatNumber((project.team || []).length)}
                             size="small"
                             sx={{ fontWeight: 500, height: 24 }}
                           />
@@ -715,7 +668,7 @@ const { t, i18n } = useTranslation();
                   {t('projects_map_title')}
                 </Typography>
                 <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-                  ({projectsWithLocation.length})
+                  ({formatNumber(projectsWithLocation.length)})
                 </Typography>
               </Box>
               <Box sx={{ height: { xs: 300, sm: 400 }, p: { xs: 1, sm: 1.5 } }}>

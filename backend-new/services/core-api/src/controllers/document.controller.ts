@@ -27,7 +27,7 @@ class DocumentController {
       };
 
       const conditions: string[] = ['deleted_at IS NULL'];
-      const params: any[] = [];
+      const params: unknown[] = [];
       let paramIndex = 1;
 
       if (filters.project_id) {
@@ -111,7 +111,7 @@ class DocumentController {
 
   async create(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -202,7 +202,7 @@ class DocumentController {
       }
 
       const updates: string[] = [];
-      const params: any[] = [];
+      const params: unknown[] = [];
       let paramIndex = 1;
 
       if (body.title !== undefined) {
@@ -368,7 +368,7 @@ class DocumentController {
         ...req.body,
         project_id: projectId
       };
-      (req as any).body = body;
+      req.body = body;
       await this.create(req, res, next);
     } catch (error) {
       next(error);
@@ -391,9 +391,9 @@ class DocumentController {
       const body: CreateDocumentData = {
         ...req.body,
         activity_id: activityId,
-        title: (req.body as any)?.title || (req.body as any)?.name
+        title: req.body?.title || req.body?.name
       };
-      (req as any).body = body;
+      req.body = body;
       await this.create(req, res, next);
     } catch (error) {
       next(error);
@@ -417,7 +417,7 @@ class DocumentController {
         ...req.body,
         resource_id: resourceId
       };
-      (req as any).body = body;
+      req.body = body;
       await this.create(req, res, next);
     } catch (error) {
       next(error);
@@ -451,7 +451,7 @@ class DocumentController {
         ...req.body,
         uploaded_by: userId
       };
-      (req as any).body = body;
+      req.body = body;
       await this.create(req, res, next);
     } catch (error) {
       next(error);

@@ -14,6 +14,7 @@ const RTLContext = createContext<RTLContextValue>({
   toggleDirection: () => {},
 });
 
+// eslint-disable-next-line react-refresh/only-export-components -- context hook consumed app-wide; moving it would require changing many import paths
 export const useRTL = (): RTLContextValue => {
   const context = useContext(RTLContext);
   if (!context) {

@@ -45,7 +45,13 @@ const formatBytes = (bytes: number): string => {
 const formatNumber = (num: number | 'unlimited'): string => {
   if (num === 'unlimited') return i18n.t('unlimited');
   const locale = i18n.language === 'fa' ? 'fa-IR' : 'en-US';
-  return num.toLocaleString(locale);
+  return new Intl.NumberFormat(locale).format(num);
+};
+
+const PLAN_RANK: Record<'basic' | 'professional' | 'unlimited', number> = {
+  basic: 0,
+  professional: 1,
+  unlimited: 2
 };
 
 const PlansPage = () => {
@@ -105,12 +111,6 @@ const PlansPage = () => {
     if (name.includes('unlimited')) return 'unlimited';
     if (name.includes('professional')) return 'professional';
     return 'basic';
-  };
-
-  const PLAN_RANK: Record<'basic' | 'professional' | 'unlimited', number> = {
-    basic: 0,
-    professional: 1,
-    unlimited: 2
   };
 
   const visiblePlans = useMemo(() => {
@@ -258,7 +258,7 @@ const PlansPage = () => {
                         {label}
                       </Typography>
                       <Typography variant="body2" fontWeight={600}>
-                        {used.toLocaleString(i18n.language === 'fa' ? 'fa-IR' : 'en-US')} / {formatNumber(limit)}
+                        {formatNumber(used)} / {formatNumber(limit)}
                       </Typography>
                     </Stack>
                     <LinearProgress
@@ -315,7 +315,6 @@ const PlansPage = () => {
           const maxProjects = plan.maxProjects;
           const maxActivities = plan.maxActivities;
           const maxResources = plan.maxResources;
-          const price = plan.pricePerMonth;
 
           return (
             <Grid item xs={12} sm={6} md={4} key={planType}>
@@ -441,7 +440,7 @@ const PlansPage = () => {
                   <Typography variant="body2" fontWeight={600}>
                     {selectedPlanType.pricePerMonth === 0
                       ? t('free')
-                      : `${selectedPlanType.pricePerMonth.toLocaleString()} ${t('upgrade_confirm_thousand_tomans')}`}
+                      : `${formatNumber(selectedPlanType.pricePerMonth)} ${t('upgrade_confirm_thousand_tomans')}`}
                   </Typography>
                 </Stack>
 
@@ -451,7 +450,7 @@ const PlansPage = () => {
                       {t('upgrade_confirm_extra_storage')}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                      {t('upgrade_extra_storage_hint', { price: PRICE_PER_EXTRA_GB.toLocaleString() })}
+                      {t('upgrade_extra_storage_hint', { price: formatNumber(PRICE_PER_EXTRA_GB) })}
                     </Typography>
                   </Box>
                   <TextField
@@ -474,7 +473,7 @@ const PlansPage = () => {
                       {t('upgrade_confirm_extra_storage')} ({extraStorageGB} GB)
                     </Typography>
                     <Typography variant="body2" fontWeight={600} color="primary.main">
-                      {(extraStorageGB * PRICE_PER_EXTRA_GB).toLocaleString()} {t('upgrade_confirm_thousand_tomans')}
+                      {formatNumber(extraStorageGB * PRICE_PER_EXTRA_GB)} {t('upgrade_confirm_thousand_tomans')}
                     </Typography>
                   </Stack>
                 )}
@@ -488,7 +487,7 @@ const PlansPage = () => {
                   <Typography variant="subtitle2" fontWeight={700} color="primary.main">
                     {selectedPlanTotal === 0
                       ? t('free')
-                      : `${selectedPlanTotal.toLocaleString()} ${t('upgrade_confirm_thousand_tomans')}`}
+                      : `${formatNumber(selectedPlanTotal)} ${t('upgrade_confirm_thousand_tomans')}`}
                   </Typography>
                 </Stack>
               </Stack>

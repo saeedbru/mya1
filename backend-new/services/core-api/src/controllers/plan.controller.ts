@@ -16,7 +16,7 @@ class PlanController {
 
   async getMyPlan(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       if (!userId) {
         res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
         return;
@@ -57,7 +57,7 @@ class PlanController {
 
   async upgradePlan(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       if (!userId) {
         res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
         return;

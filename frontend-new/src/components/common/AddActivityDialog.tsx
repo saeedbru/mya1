@@ -1,27 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Box,
-  Button,
-  TextField,
-  Paper,
-  Alert,
-  CircularProgress,
-  IconButton,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-} from '@mui/material';
-import {
-  AddRounded as TaskAltRoundedIcon,
-  WorkspacesRounded as BusinessIcon,
-  CloseRounded as CloseRoundedIcon,
-} from '@mui/icons-material';
+import { Box, Button, TextField, Alert, CircularProgress, FormControl, InputLabel, Select, MenuItem } from '@mui/material';
+import { AddRounded as TaskAltRoundedIcon, WorkspacesRounded as BusinessIcon } from '@mui/icons-material';
 import DateInputL10n from './DateInputL10n';
 import EntityAutocomplete from './EntityAutocomplete';
 import StandardDialog from './StandardDialog';
 import { useRTL } from '../../contexts/RTLContext';
+import { getUserDisplayName } from '../../utils/userDisplayName';
 
 export interface AddActivityDialogProps {
   open: boolean;
@@ -54,7 +39,6 @@ const AddActivityDialog: React.FC<AddActivityDialogProps> = ({
   isSubmitting = false,
   error,
   allUsers,
-  projects,
   lockedProjectName,
   lockedProjectId,
   milestones = [],
@@ -72,7 +56,7 @@ const AddActivityDialog: React.FC<AddActivityDialogProps> = ({
   const [milestoneId, setMilestoneId] = useState<string | undefined>(defaultMilestoneId || (defaultMilestoneIndex !== undefined && milestones[defaultMilestoneIndex]?.id ? milestones[defaultMilestoneIndex].id : undefined));
   const [milestoneIndex, setMilestoneIndex] = useState<number | undefined>(defaultMilestoneIndex);
   const [localMilestones, setLocalMilestones] = useState<{ id?: string; name?: string; title?: string }[]>([]);
-  const [milestonesLoading, setMilestonesLoading] = useState(false);
+  const [milestonesLoading] = useState(false);
   const { t } = useTranslation();
   const { isRTL } = useRTL();
 
@@ -91,7 +75,7 @@ const AddActivityDialog: React.FC<AddActivityDialogProps> = ({
       setMilestoneId(initialId);
       setMilestoneIndex(defaultMilestoneIndex);
     }
-  }, [open, lockedProjectId, defaultMilestoneId, defaultMilestoneIndex]);
+  }, [open, lockedProjectId, defaultMilestoneId, defaultMilestoneIndex, milestones]);
 
   useEffect(() => {
     if (lockedProjectName) {
@@ -115,26 +99,6 @@ const AddActivityDialog: React.FC<AddActivityDialogProps> = ({
 
   const handleClose = () => {
     onClose();
-  };
-
-  const loadMilestones = async (pid: string) => {
-    setMilestonesLoading(true);
-    setLocalMilestones([]);
-    try {
-      const token = localStorage.getItem('access_token') || localStorage.getItem('token');
-      const response = await fetch(`/api/v1/projects/${pid}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (response.ok) {
-        const data = await response.json();
-        const projectMilestones = data?.schedule?.milestones || data?.milestones || [];
-        setLocalMilestones(Array.isArray(projectMilestones) ? projectMilestones : []);
-      }
-    } catch (error) {
-      console.error('Error loading milestones:', error);
-    } finally {
-      setMilestonesLoading(false);
-    }
   };
 
   return (
@@ -228,7 +192,7 @@ const AddActivityDialog: React.FC<AddActivityDialogProps> = ({
               variant="outlined"
               onSelect={(u) => {
               setCoordinatorSelectedUser(u);
-              setCoordinatorName(u?.username || u?.name || u?.email || '');
+              setCoordinatorName(getUserDisplayName({ ...u, id: undefined }, ''));
             }}
             onValueChange={(v) => {
               setCoordinatorName(v);
@@ -244,7 +208,7 @@ const AddActivityDialog: React.FC<AddActivityDialogProps> = ({
             roleLabel={t('coordinator_role')}
             allUsers={allUsers}
             createEndpoint="/users/create-placeholder"
-            createPayload={{ role: 'user' }}
+            createPayload={{ role: 'user', entityType: t('activity'), entityName: title }}
           />
         </Box>
 

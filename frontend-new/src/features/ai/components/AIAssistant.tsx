@@ -17,6 +17,7 @@ import {
   ChevronRight as ChevronRightIcon,
 } from '@mui/icons-material';
 import { useI18n } from '../../../contexts/I18nProvider';
+import { formatNumber } from '@/utils/number';
 
 interface AIAssistantProps {
   project?: any;
@@ -65,7 +66,7 @@ const AIAssistant: React.FC<AIAssistantProps> = ({
       newInsights.push({
         type: 'warning',
         icon: '⚠️',
-        title: `${overdueActivities.length} ${t('ai_overdue_activities')}`,
+        title: `${formatNumber(overdueActivities.length)} ${t('ai_overdue_activities')}`,
         description: t('ai_overdue_activities_desc', { activities: activityNames }),
         action: t('ai_view_action'),
         priority: 'high',
@@ -119,10 +120,11 @@ if (entityType !== 'material') {
     setInsights(newInsights);
   };
 
-useEffect(() => {
+  useEffect(() => {
     if (project || activity || material) {
       generateInsights();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- generateInsights reads same deps, defined above
   }, [project, activity, material, activities, team, materials, tools]);
 
   const handleAskQuestion = async () => {

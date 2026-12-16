@@ -51,8 +51,10 @@ class MessagingController {
         return;
       }
 
-      const conversations = await conversationService.getConversationsByUserId(userId);
-      res.json(conversations);
+      const limit = parseInt(req.query.limit as string) || 50;
+      const offset = parseInt(req.query.offset as string) || 0;
+      const { conversations, totalUnreadCount, totalCount } = await conversationService.getConversationsByUserId(userId, limit, offset);
+      res.json({ conversations, totalUnreadCount, hasMore: offset + conversations.length < totalCount });
     } catch (error) {
       next(error);
     }
@@ -191,8 +193,9 @@ class MessagingController {
       }
 
       const limit = parseInt(req.query.limit as string) || 20;
-      const conversations = await conversationService.searchConversations(userId, q, limit);
-      res.json(conversations);
+      const offset = parseInt(req.query.offset as string) || 0;
+      const { conversations, totalCount, hasMore } = await conversationService.searchConversations(userId, q, limit, offset);
+      res.json({ conversations, totalCount, hasMore });
     } catch (error) {
       next(error);
     }

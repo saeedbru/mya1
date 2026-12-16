@@ -3,24 +3,10 @@ import {
   Box,
   Container,
   Typography,
-  Card,
-  CardContent,
-  Chip,
   CircularProgress,
   Alert,
-  Tabs,
-  Tab,
-  Divider,
   Button,
   TextField,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
-  IconButton,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -29,33 +15,21 @@ import {
   MenuItem,
   FormControl,
   InputLabel,
-  Collapse,
-  Grid,
+  Accordion,
+  AccordionSummary,
+  AccordionDetails,
+  Skeleton,
 } from '@mui/material';
-import { MapContainer, TileLayer, Marker } from 'react-leaflet';
-import 'leaflet/dist/leaflet.css';
 import {
-  EditRounded as EditRoundedIcon,
-  DeleteRounded as DeleteRoundedIcon,
   AddRounded as AddRoundedIcon,
-  Public as PublicIcon,
-  Lock as LockIcon,
-  Block as RejectedIcon,
-  Schedule as PendingIcon,
-  Link as LinkIcon,
-  Favorite as LikeIcon,
-  FavoriteBorder as LikeBorderIcon,
-  Comment as CommentIcon,
-  DynamicFeedRounded as PostIcon,
-  LocalOffer as MarketplaceIcon,
-  WorkspacesRounded as WorkspacesRoundedIcon,
+  ExpandMore as ExpandMoreIcon,
 } from '@mui/icons-material';
-import { useParams, Link, useSearchParams, useNavigate } from 'react-router-dom';
+import { useParams, useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import projectService from '../services/project.service';
 import activityService from '../../activities/services/activity.service';
 import resourceService from '../../resources/services/resource.service';
 import { useProjectStore } from '../store/project.store';
-import { Project, ProjectTeamMember } from '../types/project.types';
+import { Project, ProjectSchedule, ProjectTeamMember } from '../types/project.types';
 import { Activity } from '../../activities/types/activity.types';
 import { UserProfile } from '../../../features/users/types/user.types';
 import { Resource } from '../../resources/types/resource.types';
@@ -69,72 +43,23 @@ import {
   tUI,
 } from '../../../constants/projectDomainTranslations';
 import { projectDomains } from '../../../constants/projectDomains';
+import { getUserDisplayName } from '../../../utils/userDisplayName';
 import { getDomainRoles, getRoleLabelForDisplay } from '../../../constants/projectDomainRoles';
-import MapAddressPicker from '../../../components/common/MapAddressPicker';
 import { getStoredAuthToken, getStoredUser } from '../utils/authStorage';
-import EntityComments from '../../../components/common/EntityComments';
-import Timeline from './Timeline';
-import ProjectWBS from './ProjectWBS';
-import DocumentsTable from '../../../components/common/DocumentsTable';
-import ViewCount from '../../../components/common/ViewCount';
 import { getProjectDisplayName } from '../utils/projectName';
-import ContentAccessTab from '../../shared/components/ContentAccessTab';
-import { toDisplayDate } from '../../../utils/date';
 import { apiFetch } from '../../../utils/api';
 import EntityAutocomplete from '../../../components/common/EntityAutocomplete';
-import { useUserStore } from '../../../features/users/store/user.store';
-import AddActivityDialog from '../../../components/common/AddActivityDialog';
-import ScheduleEditor from './ScheduleEditor';
 import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog';
-import { useRTL } from '../../../contexts/RTLContext';
 import { DetailEditActions, DetailFieldLabel } from '../../../components/common/detailEditForm';
-import { detailEditActionsSx, detailEditCancelButtonSx, detailEditCoverBoxSx, detailEditFieldSx, detailEditGridSx, detailEditHeadingSx, detailEditSaveButtonSx, detailEditSectionSx, detailEditTextareaSx, detailEditTriggerButtonSx } from '../../../components/common/detailEditStyles';
-interface ProjectDocument {
-  id: string;
-  name?: string;
-  title?: string;
-  url?: string;
-  description?: string;
-  fileName?: string;
-  file?: string;
-  file_url?: string;
-  fileSize?: number;
-  file_size?: number;
-  file_name?: string;
-  size?: number;
-  uploadedBy?: string;
-  uploaded_by?: string;
-  uploadedAt?: string;
-  uploaded_at?: string;
-  created_at?: string;
-  status?: string;
-  visibility?: string;
-}
-
-interface TabPanelProps {
-  children?: React.ReactNode;
-  index: number;
-  value: number;
-}
-function TabPanel(props: TabPanelProps) {
-  const { children, value, index, ...other } = props;
-  return (
-    <div
-      role="tabpanel"
-      hidden={value !== index}
-      id={`project-tabpanel-${index}`}
-      aria-labelledby={`project-tab-${index}`}
-      {...other}
-    >
-      {value === index && <Box sx={{ px: { xs: 1, sm: 2 }, py: 1.5 }}>{children}</Box>}
-    </div>
-  );
-}
+import { detailEditCancelButtonSx, detailEditCoverBoxSx, detailEditFieldSx, detailEditGridSx, detailEditSaveButtonSx, detailEditTextareaSx, detailEditTriggerButtonSx } from '../../../components/common/detailEditStyles';
+import ProjectDetailHeader from './projectDetail/ProjectDetailHeader';
+import ProjectDetailDescription from './projectDetail/ProjectDetailDescription';
+import ProjectDetailTabs, { type ProjectDocument, TabPanelSkeleton } from './projectDetail/ProjectDetailTabs';
 const ProjectDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { isRTL } = useRTL();
+  const location = useLocation();
   const { currentProject, setCurrentProject, addTeamMember } = useProjectStore();
   const [tabValue, setTabValue] = useState<number>(() => {
     const stored = sessionStorage.getItem('project-detail-tab');
@@ -150,9 +75,10 @@ const ProjectDetail: React.FC = () => {
   const [pendingOpenAddMember, setPendingOpenAddMember] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
-  const [descriptionDraft, setDescriptionDraft] = useState<Record<string, string>>({});
+  const [descriptionDraft, setDescriptionDraft] = useState<Record<string, string | undefined>>({});
   const [activities, setActivities] = useState<Activity[]>([]);
-  const [activityMilestoneMap, setActivityMilestoneMap] = useState<Record<string, string | number>>({});
+  const [loadingActivities, setLoadingActivities] = useState(false);
+  const [, setActivityMilestoneMap] = useState<Record<string, string | number>>({});
   const [showAddActivity, setShowAddActivity] = useState(false);
   const [savingActivity, setSavingActivity] = useState(false);
   const [editingLocation, setEditingLocation] = useState(false);
@@ -162,10 +88,11 @@ const ProjectDetail: React.FC = () => {
   } | null>(null);
   const [savingLocation, setSavingLocation] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState(false);
-  const [showWbs, setShowWbs] = useState(true);
-  const [showTimeline, setShowTimeline] = useState(true);
-  const [isEditing, setIsEditing] = useState(false);
-  const [showDescription, setShowDescription] = useState(true);
+  const [highlightedActivityId, setHighlightedActivityId] = useState<string | null>(null);
+  const [savingBaseline, setSavingBaseline] = useState(false);
+  const [baselineMessage, setBaselineMessage] = useState<{ text: string; isError: boolean } | null>(null);
+  const [showEditProjectDialog, setShowEditProjectDialog] = useState(false);
+  const autoEditProjectRef = useRef(false);
   const [showComments, setShowComments] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectDomain, setNewProjectDomain] = useState('');
@@ -179,31 +106,14 @@ const ProjectDetail: React.FC = () => {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ type: string; id: string; name?: string } | null>(null);
-  const normalizeAcl = (acl: Record<string, string[]>) => ({
-    view: Array.isArray(acl?.view) ? acl.view : [],
-    edit: Array.isArray(acl?.edit) ? acl.edit : [],
-    delete: Array.isArray(acl?.delete) ? acl.delete : [],
-  });
-
-  const getImplementationMilestoneId = (): string => {
-    const milestones = Array.isArray(currentProject?.schedule?.milestones)
-      ? currentProject.schedule.milestones
-      : [];
-    const implementationNames = ['Implementation', 'اجرا'];
-    const milestone = milestones.find((m: Record<string, unknown>) =>
-      implementationNames.includes(String(m?.name || m?.title || ''))
-    );
-    return milestone?.id || '';
-  };
-
   const updateActivityMilestoneMap = async (activityId: string, milestoneId: string | number | null | undefined) => {
-    console.log('updateActivityMilestoneMap start', { activityId, milestoneId, hasCurrentProject: !!currentProject, schedule: currentProject?.schedule });
+
     if (!id || !currentProject) return;
     const currentSchedule = currentProject.schedule || {};
     const currentMap = currentSchedule.activityMilestoneMap || {};
     const updatedMap = milestoneId !== undefined && milestoneId !== null ? { ...currentMap, [activityId]: milestoneId } : (({ [activityId]: _, ...rest }) => rest)(currentMap);
     const schedulePayload = { ...currentSchedule, activityMilestoneMap: updatedMap };
-    console.log('updateActivityMilestoneMap payload', { schedulePayload, activityId, milestoneId });
+
     const scheduleResp = await apiFetch(`/api/v1/projects/${id}`, {
       method: 'PUT',
       body: JSON.stringify({ schedule: schedulePayload }),
@@ -221,27 +131,13 @@ const ProjectDetail: React.FC = () => {
       }
       return { ...prev, [activityId]: milestoneId };
     });
-    console.log('updateActivityMilestoneMap success', { activityId, milestoneId });
+
     if (id) loadProject(id);
   };
 
   const [albumFiles, setAlbumFiles] = useState<File[]>([]);
   const [albumPreviews, setAlbumPreviews] = useState<string[]>([]);
   const [savingAlbum, setSavingAlbum] = useState(false);
-  const isVideoSrc = (src: string) => {
-    const ext = src.split('.').pop()?.toLowerCase().split('?')[0];
-    return ['mp4', 'webm', 'ogg', 'mov', 'avi', 'mkv', 'm4v'].includes(ext || '');
-  };
-  const toMediaSrc = (url: string) => {
-    if (!url) return url;
-    if (/^https?:\/\//i.test(url)) return url;
-    try {
-      const parsed = new URL(url, window.location.origin);
-      return parsed.pathname + parsed.search;
-    } catch {
-      return url;
-    }
-  };
   // Team member addition states
   const [showAddTeamMember, setShowAddTeamMember] = useState(false);
   const [newTeamRole, setNewTeamRole] = useState('');
@@ -251,6 +147,10 @@ const ProjectDetail: React.FC = () => {
   const currentUser = getStoredUser();
   const currentUserId = currentUser?.id || '';
   const isAdmin = String(currentUser?.role || '').toLowerCase() === 'admin';
+  const teamMembers = useMemo(() => {
+    if (!Array.isArray(currentProject?.team)) return [];
+    return currentProject.team.filter((m: ProjectTeamMember) => String(m.role || '').toLowerCase() !== 'creator');
+  }, [currentProject?.team]);
   const userLookup = useMemo(() => {
     const map = new Map<string, UserProfile>();
     (allUsers || []).forEach((user: UserProfile) => {
@@ -262,37 +162,7 @@ const ProjectDetail: React.FC = () => {
       map.set(String(currentUser.id), currentUser as unknown as UserProfile);
     }
     return map;
-  }, [allUsers, currentUserId]);
-  const getMemberDisplayName = (member: ProjectTeamMember & { user?: UserProfile }): string => {
-    if (!member) return '';
-    if (member.user) {
-      return [member.user.firstName, member.user.lastName].filter(Boolean).join(' ') || member.user.name || member.user.username || member.user.email || '';
-    }
-    if (member.name) return member.name;
-    const userId = String(member.userId || '');
-    if (userId) {
-      const user = userLookup.get(userId);
-      if (user) {
-        return [user.firstName, user.lastName].filter(Boolean).join(' ') || user.name || user.username || user.email || userId;
-      }
-    }
-    return member.userId || '';
-  };
-  const getCoordinatorDisplayName = (activity: Activity | Record<string, unknown>): string => {
-    if (!activity) return '';
-    if (activity.coordinator_id) {
-      const user = userLookup.get(String(activity.coordinator_id));
-      if (user) {
-        return user.name || user.username || user.email || '';
-      }
-    }
-    if (activity.coordinator) {
-      const str = String(activity.coordinator);
-      const match = (allUsers || []).find((u: UserProfile) => u.username === str || u.email === str);
-      if (match) return match.name || match.username || match.email || str;
-    }
-    return '';
-  };
+  }, [allUsers, currentUser]);
   const [showEditTeamMember, setShowEditTeamMember] = useState(false);
   const [editingTeamMember, setEditingTeamMember] = useState<ProjectTeamMember | null>(null);
   const [editTeamName, setEditTeamName] = useState('');
@@ -329,7 +199,7 @@ const ProjectDetail: React.FC = () => {
   const [documentDescription, setDocumentDescription] = useState('');
   const [documentFile, setDocumentFile] = useState<File | null>(null);
   const [documentFileName, setDocumentFileName] = useState('');
-  const [documentFileUrl, setDocumentFileUrl] = useState('');
+  const [, setDocumentFileUrl] = useState('');
   const [documentVisibility, setDocumentVisibility] = useState('public');
   const [savingDocument, setSavingDocument] = useState(false);
   const [editingDocumentId, setEditingDocumentId] = useState<string | null>(null);
@@ -392,7 +262,9 @@ const ProjectDetail: React.FC = () => {
              setCurrentProject((prev) => prev ? { ...prev, views: viewData.views } : prev);
            }
          }
-       } catch {}
+        } catch {
+          /* ignore view-count errors */
+        }
      } catch (err) {
        console.error('loadProject error', err);
        setError(err instanceof Error ? err.message : 'Failed to load project');
@@ -401,6 +273,7 @@ const ProjectDetail: React.FC = () => {
      }
    }, [setCurrentProject]);
   const loadActivities = useCallback(async (projectId: string) => {
+    setLoadingActivities(true);
     try {
       const data = await projectService.getActivities(projectId);
       const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
@@ -446,6 +319,8 @@ const ProjectDetail: React.FC = () => {
     } catch (err) {
       console.error('Failed to load activities:', err);
       setActivities([]);
+    } finally {
+      setLoadingActivities(false);
     }
   }, [setCurrentProject]);
   const loadProjectResources = useCallback(async (projectId: string) => {
@@ -459,13 +334,16 @@ const ProjectDetail: React.FC = () => {
         projectService.getResources(projectId, { isDeliverable: true }),
         projectService.getResources(projectId, { isDeliverable: false }),
       ]);
-      const normalizeList = (data: any) => Array.isArray(data?.data)
-        ? data.data
-        : Array.isArray(data?.resources)
-          ? data.resources
-          : Array.isArray(data)
-            ? data
-            : [];
+      const normalizeList = (data: unknown): Resource[] => {
+        const record = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+        return Array.isArray(record.data)
+          ? (record.data as Resource[])
+          : Array.isArray(record.resources)
+            ? (record.resources as Resource[])
+            : Array.isArray(data)
+              ? (data as Resource[])
+              : [];
+      };
       setProjectDeliverables(normalizeList(deliverables));
       setProjectInputResources(normalizeList(inputResources));
     } catch (err) {
@@ -579,8 +457,8 @@ useEffect(() => {
   const handleResourceStatusChange = async (resourceId: string, newStatus: string) => {
     setProjectResourcesError('');
     try {
-      const response = await resourceService.updateStatus(resourceId, newStatus);
-      console.log('Resource status update response:', response);
+      await resourceService.updateStatus(resourceId, newStatus);
+
       if (id) await loadProjectResources(id);
     } catch (err: unknown) {
       const error = err as Record<string, unknown> | undefined;
@@ -736,7 +614,7 @@ useEffect(() => {
       const created = await resp.json();
       const createdId = created.id || created.activity_id || created.activityId || `new-${Date.now()}`;
       const selectedMilestoneId = data.milestone?.id || data.milestoneId || data.milestoneIndex || currentProject?.schedule?.milestones?.[0]?.id || '';
-      console.log('handleAddActivity created', { createdId, selectedMilestoneId, data });
+
       if (selectedMilestoneId) {
         await updateActivityMilestoneMap(createdId, String(selectedMilestoneId));
       }
@@ -783,7 +661,7 @@ useEffect(() => {
       } else if (coverRemoved) {
         await projectService.removeCoverImage(id);
       }
-      const currentDesc: Record<string, any> = (currentProject.description as Record<string, any>) || {};
+      const currentDesc: Record<string, string | undefined> = (currentProject.description as unknown as Record<string, string | undefined>) || {};
       const descChanged = Object.keys(descriptionDraft).some(
         (key) => descriptionDraft[key] !== currentDesc[key]
       );
@@ -799,14 +677,37 @@ useEffect(() => {
       setCoverPreview('');
       setNewProjectName('');
       setNewProjectDomain('');
-      setIsEditing(false);
-      setShowDescription(false);
+      setShowEditProjectDialog(false);
     } catch (err: unknown) {
       const error = err as Record<string, unknown> | undefined;
       setError((error?.message as string | undefined) || 'Failed to save project');
     } finally {
       setSavingProject(false);
     }
+  };
+  const handleOpenProjectEdit = useCallback(() => {
+    if (!currentProject) return;
+    setNewProjectName(getProjectDisplayName(currentProject));
+    setNewProjectDomain(
+      currentProject.projectDomain || currentProject.project_domain || ''
+    );
+    setOriginalCoverUrl(currentProject.coverimage || '');
+    setCoverRemoved(false);
+    setDescriptionDraft((currentProject.description as Project['description']) || {});
+    setShowEditProjectDialog(true);
+  }, [currentProject]);
+  const handleCloseProjectEdit = () => {
+    if (savingProject) return;
+    setShowEditProjectDialog(false);
+    setNewProjectName('');
+    setNewProjectDomain('');
+    setCoverRemoved(false);
+    setCoverFile(null);
+    setCoverPreview('');
+    setCurrentProject((prev: Project | null) =>
+      prev ? { ...prev, coverimage: originalCoverUrl } : prev
+    );
+    setDescriptionDraft((currentProject?.description as Project['description']) || {});
   };
   const handleCoverFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -823,7 +724,107 @@ useEffect(() => {
     setCoverPreview('');
     setCoverFile(null);
   };
-  const handleScheduleSave = async ({ schedule }: { schedule: any }) => {
+  const handleActivityDatesChange = async (activityId: string, start: Date, finish: Date | null) => {
+    const act = activities.find((a) => String(a.id) === activityId);
+    if (!act) return;
+    const prevActivities = activities;
+    const startStr = typeof start === 'string' ? start : start.toISOString().slice(0, 10);
+    const finishStr = finish ? (typeof finish === 'string' ? finish : finish.toISOString().slice(0, 10)) : undefined;
+    const newSchedule = {
+      ...(act.schedule || {}),
+      plannedStartDate: startStr,
+      ...(finishStr !== undefined ? { plannedFinishDate: finishStr } : {}),
+    };
+    setActivities((prev) =>
+      prev.map((a) =>
+        String(a.id) === activityId
+          ? {
+              ...a,
+              schedule: newSchedule,
+              planned_start_date: startStr,
+              ...(finishStr !== undefined ? { planned_finish_date: finishStr } : {}),
+            }
+          : a
+      )
+    );
+    try {
+      await activityService.updateSchedule(activityId, newSchedule);
+    } catch (err: unknown) {
+      setActivities(prevActivities);
+      const error = err as Record<string, unknown> | undefined;
+      setError((error?.message as string | undefined) || t('schedule_editor_failed_save_schedule'));
+    }
+  };
+  const handleLinkCreate = async (predecessorId: string, successorId: string) => {
+    const succ = activities.find((a) => String(a.id) === successorId);
+    if (!succ) return;
+    const prevActivities = activities;
+    const existingDeps = Array.isArray(succ.schedule?.dependencies) ? succ.schedule.dependencies : [];
+    const newDeps = [...existingDeps, { predecessorId, type: 'FS', lagDays: 0 }];
+    const newSchedule = { ...(succ.schedule || {}), dependencies: newDeps };
+    setActivities((prev) =>
+      prev.map((a) => (String(a.id) === successorId ? { ...a, schedule: newSchedule } : a))
+    );
+    try {
+      await activityService.updateSchedule(successorId, newSchedule);
+    } catch {
+      setActivities(prevActivities);
+      setError(t('pmp_link_save_failed'));
+    }
+  };
+  const handleLinkDelete = async (successorId: string, predecessorId: string) => {
+    const succ = activities.find((a) => String(a.id) === successorId);
+    if (!succ) return;
+    const prevActivities = activities;
+    const existingDeps = Array.isArray(succ.schedule?.dependencies) ? succ.schedule.dependencies : [];
+    const newDeps = existingDeps.filter((d) => String(d.predecessorId) !== String(predecessorId));
+    const newSchedule = { ...(succ.schedule || {}), dependencies: newDeps };
+    setActivities((prev) =>
+      prev.map((a) => (String(a.id) === successorId ? { ...a, schedule: newSchedule } : a))
+    );
+    try {
+      await activityService.updateSchedule(successorId, newSchedule);
+    } catch {
+      setActivities(prevActivities);
+      setError(t('pmp_link_save_failed'));
+    }
+  };
+  const handleCaptureBaseline = async () => {
+    if (!canEditProject) return;
+    setSavingBaseline(true);
+    setBaselineMessage(null);
+    const capturedAt = new Date().toISOString();
+    const prevActivities = activities;
+    let count = 0;
+    const optimistic = activities.map((a) => {
+      const s = a.schedule?.plannedStartDate || a.startDate || a.date || a.createdAt || null;
+      const f = a.schedule?.plannedFinishDate || a.finishDate || a.endDate || null;
+      if (!s && !f) return a;
+      count += 1;
+      return {
+        ...a,
+        schedule: {
+          ...(a.schedule || {}),
+          baseline: { plannedStartDate: s, plannedFinishDate: f, capturedAt },
+        },
+      };
+    });
+    setActivities(optimistic);
+    try {
+      for (const a of optimistic) {
+        if (a.id && a.schedule?.baseline) {
+          await activityService.updateSchedule(String(a.id), a.schedule);
+        }
+      }
+      setBaselineMessage({ text: t('pmp_baseline_saved', { count }), isError: false });
+    } catch {
+      setActivities(prevActivities);
+      setBaselineMessage({ text: t('pmp_baseline_failed'), isError: true });
+    } finally {
+      setSavingBaseline(false);
+    }
+  };
+  const handleScheduleSave = async ({ schedule }: { schedule: ProjectSchedule }) => {
     if (!id) return;
     try {
       await projectService.updateSchedule(id, schedule);
@@ -909,19 +910,6 @@ useEffect(() => {
     'Business Analyst': 'contributor',
     Other: 'other',
   };
-  const maskingIconMap: Record<string, React.ElementType> = {
-    public: PublicIcon,
-    private: LockIcon,
-    rejected: RejectedIcon,
-  };
-  const maskingColorMap: Record<
-    string,
-    'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'
-  > = { public: 'success', private: 'info', rejected: 'error' };
-  const roleColorMap: Record<
-    string,
-    'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'
-  > = { owner: 'success', 'project owner': 'success' };
   // Handle adding team member
   const handleAddTeamMember = async () => {
     if (!id || !canEditProject) return;
@@ -1019,6 +1007,9 @@ useEffect(() => {
       setNewTeamRole('');
       setNewTeamSelectedUser(null);
       setShowAddTeamMember(false);
+      if (id) {
+        navigate(`/projects/${id}?tab=team`, { replace: true });
+      }
     } catch (e) {
       console.error('add team member failed', e);
     } finally {
@@ -1029,7 +1020,7 @@ useEffect(() => {
   const handleDeleteTeamMember = async (memberId: string) => {
     if (!id || !canEditProject) return;
     const member = (currentProject?.team || []).find((m: ProjectTeamMember) => m.id === memberId || m.userId === memberId);
-    setDeleteTarget({ type: 'teamMember', id: memberId, name: member?.name || member?.username || member?.email });
+    setDeleteTarget({ type: 'teamMember', id: memberId, name: getUserDisplayName(member?.user || member, '') });
     setDeleteConfirmOpen(true);
   };
 
@@ -1094,9 +1085,9 @@ useEffect(() => {
       return;
     }
     try {
-      console.log('Updating masking', { memberId, newMasking, currentMasking: member.assignment?.masking });
+
       await projectService.updateTeamMemberMasking(id, memberId, newMasking);
-      console.log('Masking updated, reloading project');
+
       if (id) loadProject(id);
     } catch (err: unknown) {
       const error = err as Record<string, unknown> | undefined;
@@ -1177,7 +1168,7 @@ useEffect(() => {
     }
   };
   const handleEditDocument = (doc: ProjectDocument) => {
-    console.log('handleEditDocument', { doc, canEditProject: !!canEditProject, docId: doc?.id, docName: doc?.name, docUrl: doc?.url });
+
     if (!canEditProject || !doc?.id) return;
     setEditingDocumentId(doc.id);
     setDocumentTitle(doc.name || doc.title || '');
@@ -1185,7 +1176,7 @@ useEffect(() => {
     setDocumentFileUrl(doc.url || doc.file || '');
     setDocumentFileName(doc.fileName || doc.name || '');
     setDocumentFile(null);
-    setDocumentVisibility((doc as any).visibility || 'public');
+    setDocumentVisibility(doc.visibility || 'public');
     setShowAddDocument(true);
   };
   const handleDocumentVisibilityChange = async (doc: ProjectDocument, newVisibility: string) => {
@@ -1408,6 +1399,14 @@ useEffect(() => {
       return false;
     }
   })();
+  useEffect(() => {
+    if (autoEditProjectRef.current) return;
+    const isEditRoute = location.pathname.endsWith('/edit');
+    if (isEditRoute && currentProject && canEditProject && !showEditProjectDialog) {
+      autoEditProjectRef.current = true;
+      handleOpenProjectEdit();
+    }
+  }, [location.pathname, currentProject, canEditProject, showEditProjectDialog, handleOpenProjectEdit]);
   const normalizedDocuments = useMemo(() => {
     const docs = currentProject?.documents;
     let list: ProjectDocument[] = [];
@@ -1426,13 +1425,13 @@ useEffect(() => {
       const str = String(raw);
       const byId = userLookup.get(str);
       if (byId) {
-        return [byId.firstName, byId.lastName].filter(Boolean).join(' ') || byId.name || byId.username || byId.email || str;
+        return getUserDisplayName(byId, str);
       }
       const match = (allUsers || []).find(
         (u: UserProfile) => u.username === str || u.email === str || u.name === str
       );
       if (match) {
-        return [match.firstName, match.lastName].filter(Boolean).join(' ') || match.name || match.username || match.email || str;
+        return getUserDisplayName(match, str);
       }
       return str;
     };
@@ -1463,8 +1462,17 @@ useEffect(() => {
   if (isLoading) {
     return (
       <Container maxWidth="lg" sx={{ px: { xs: 1, sm: 2, md: 3 } }}>
-        <Box sx={{ display: 'flex', justifyContent: 'center', mt: 8 }}>
-          <CircularProgress />
+        <Box sx={{ my: { xs: 2, sm: 3, md: 4 } }}>
+          <TabPanelSkeleton variant="cards" />
+          <Box sx={{ mt: 2, borderBottom: '1px solid', borderColor: 'divider', mb: 2 }} />
+          <Skeleton variant="text" width="40%" height={36} sx={{ mb: 2 }} />
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 2 }}>
+            {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+              <Skeleton key={i} variant="rectangular" width={120} height={36} />
+            ))}
+          </Box>
+          <Skeleton variant="rectangular" height={1} sx={{ mb: 2, borderRadius: 1 }} />
+          <TabPanelSkeleton variant="table" />
         </Box>
       </Container>
     );
@@ -1487,1865 +1495,101 @@ useEffect(() => {
               {error}
             </Alert>
           )}
-        {/* Project Name Section */}
-        <Box sx={{ position: 'fixed', top: { xs: 56, sm: 64 }, left: isRTL ? { xs: 0, sm: 0 } : { xs: 0, sm: 240 }, right: isRTL ? { xs: 0, sm: 240 } : { xs: 0, sm: 0 }, zIndex: 1200, backgroundColor: 'background.paper', py: 2.5, borderBottom: '1px solid', borderColor: 'divider', boxShadow: 0, maxWidth: { xs: '100%', sm: 1200 }, marginLeft: isRTL ? 'auto' : { sm: 'auto' }, marginRight: isRTL ? { sm: 'auto' } : 'auto' }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', px: { xs: 1.5, sm: 2, md: 3 } }}>
-              <IconButton size="small" aria-label={t('posts_title')} onClick={() => navigate(`/feed?entityType=project&entityId=${id}`)} sx={{ mr: 1 }}>
-                <PostIcon fontSize="small" />
-              </IconButton>
-              <Typography variant="h3" sx={{ fontWeight: 800, fontSize: { xs: '2rem', sm: '2.75rem' }, mb: 0, textAlign: 'center', color: 'text.primary' }}>
-                {getProjectDisplayName(currentProject)}
-              </Typography>
-            </Box>
-          </Box>
-          {/* Header */}
-          <Box sx={{ pt: 2, pb: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
-            <Card sx={{ mb: 0, borderBottom: 'none', pt: 4, pb: 2, pl: 2, pr: 2 }}>
-            {(currentProject.coverimage || coverPreview) && (
-              <ResponsiveCoverImage
-                src={coverPreview || currentProject.coverimage || ''}
-                alt={currentProject.projectname || 'Project cover'}
-              >
-                {canEditProject && isEditing && (
-                  <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', p: { xs: 1, sm: 1.5 } }}>
-                    <Button
-                      size="small"
-                      variant="contained"
-                      component="label"
-                      sx={{ minHeight: { xs: 40, sm: 32 }, flex: { xs: '1 1 140px', sm: '0 0 auto' } }}
-                    >
-                      {t('project_detail_change_cover')}
-                      <input type="file" accept="image/*" hidden onChange={handleCoverFileChange} />
-                    </Button>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      color="error"
-                      onClick={handleRemoveCover}
-                      sx={{ minHeight: { xs: 40, sm: 32 }, flex: { xs: '1 1 140px', sm: '0 0 auto' } }}
-                    >
-                      {t('project_detail_delete_cover')}
-                    </Button>
-                  </Box>
-                )}
-              </ResponsiveCoverImage>
-            )}
-            {canEditProject && isEditing && !currentProject.coverimage && !coverPreview && (
-              <Box sx={detailEditCoverBoxSx}>
-                <Button size="small" variant="outlined" component="label" sx={detailEditTriggerButtonSx}>
-                  {t('project_detail_upload_cover_image')}
-                  <input type="file" accept="image/*" hidden onChange={handleCoverFileChange} />
-                </Button>
-              </Box>
-            )}
-            <CardContent>
-              <Box
-                sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2, flexWrap: 'wrap', minWidth: 0 }}
-              >
-                <Box sx={{ flexGrow: 1, minWidth: 0, width: '100%' }}>
-                  {isEditing ? (
-                    <Box
-                      sx={{
-                        display: 'grid',
-                        gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
-                        gap: { xs: 1.5, sm: 2 },
-                        alignItems: 'start',
-                        mb: 2,
-                        width: '100%',
-                      }}
-                    >
-                      <TextField
-                        fullWidth
-                        size="small"
-                        label={t('projectName')}
-                        value={newProjectName}
-                        onChange={(e) => setNewProjectName(e.target.value)}
-                        disabled={savingProject}
-                        sx={detailEditFieldSx}
-                      />
-                      <FormControl fullWidth size="small" sx={detailEditFieldSx}>
-                        <InputLabel id="edit-project-domain-label">
-                          {tUI('projectDomain')}
-                        </InputLabel>
-                        <Select
-                          labelId="edit-project-domain-label"
-                          value={newProjectDomain}
-                          label={tUI('projectDomain')}
-                          onChange={(e) => setNewProjectDomain(e.target.value)}
-                          disabled={savingProject}
-                        >
-                          <MenuItem value="">{tUI('selectDomain')}</MenuItem>
-                          {projectDomains.map((group) =>
-                            group.options.map((opt) => (
-                              <MenuItem key={opt.value} value={opt.value}>
-                                {getTranslatedDomainLabel(opt.value, getCurrentLanguage())}
-                              </MenuItem>
-                            ))
-                          )}
-                        </Select>
-                      </FormControl>
-                    </Box>
-                  ) : (
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }} />
-                  )}
-                  <Box
-                    sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 2, alignItems: 'center' }}
-                  >
-                    <Typography variant="body2" color="text.secondary">
-                      {tUI('projectDomain')}:
-                    </Typography>
-                    {currentProject.projectDomain || currentProject.project_domain ? (
-                      <Chip
-                        label={getTranslatedDomainLabel(
-                          (currentProject.projectDomain || currentProject.project_domain) as string,
-                          getCurrentLanguage()
-                        )}
-                        size="small"
-                        variant="outlined"
-                      />
-                    ) : null}
-                  </Box>
-                </Box>
-                <Box>
-                  {canEditProject && !isEditing && (
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<EditRoundedIcon />}
-                      sx={detailEditTriggerButtonSx}
-                      onClick={() => {
-                        setIsEditing(true);
-                        setNewProjectName(getProjectDisplayName(currentProject));
-                        setNewProjectDomain(
-                          currentProject.projectDomain || currentProject.project_domain || ''
-                        );
-                        setOriginalCoverUrl(currentProject.coverimage || '');
-                        setCoverRemoved(false);
-                        setDescriptionDraft((currentProject.description as Project['description']) || {});
-                        setShowDescription(true);
-                      }}
-                    >
-                      {t('edit')}
-                    </Button>
-                  )}
-                </Box>
-              </Box>
-              {/* Collapsible DescriptionRounded */}
-              <Box sx={{ mt: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-                <Box
-                  sx={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    cursor: 'pointer',
-                    p: 2,
-                  }}
-                  onClick={() => setShowDescription((v) => !v)}
-                >
-                  <Typography variant="h6" sx={[detailEditHeadingSx, { mb: 0 }]}>
-                    {t('project_detail_description')}
-                  </Typography>
-                  <Box
-                    component="button"
-                    type="button"
-                    aria-expanded={showDescription}
-                    sx={{
-                      background: 'none',
-                      border: 'none',
-                      cursor: 'pointer',
-                      color: 'text.secondary',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      fontSize: { xs: '1.125rem', sm: '1.25rem' },
-                      lineHeight: 1,
-                      p: 0,
-                      gap: 0.5,
-                    }}
-                  >
-                    <span
-                      aria-hidden="true"
-                      style={{ display: 'inline-block', width: 14, textAlign: 'center' }}
-                    >
-                      {showDescription ? '▾' : '▸'}
-                    </span>
-                  </Box>
-                </Box>
-                <Collapse in={showDescription}>
-                  <Box sx={{ p: 2, pt: 0 }}>
-                    {isEditing ? (
-                      <Box sx={detailEditGridSx}>
-                        {[
-                          { key: 'Objectives', label: t('objectives') },
-                          { key: 'Scope', label: t('scope') },
-                          { key: 'Deliverables', label: t('deliverables') },
-                          { key: 'SuccessCriteria', label: t('successCriteria') },
-                          { key: 'RisksAssumptions', label: t('risksAssumptions') },
-                          { key: 'OtherInformation', label: t('otherInformation') },
-                        ].map((section) => (
-                          <Box key={section.key} sx={{ minWidth: 0 }}>
-                            <DetailFieldLabel>{section.label}</DetailFieldLabel>
-                            <TextField
-                              value={descriptionDraft?.[section.key] || ''}
-                              onChange={(e) =>
-                                setDescriptionDraft((prev) => ({
-                                  ...prev,
-                                  [section.key]: e.target.value,
-                                }))
-                              }
-                              multiline
-                              minRows={3}
-                              variant="outlined"
-                              size="small"
-                              fullWidth
-                              disabled={savingProject}
-                              InputLabelProps={{ shrink: true }}
-                              sx={detailEditTextareaSx}
-                            />
-                          </Box>
-                        ))}
-                      </Box>
-                    ) : (
-                      <Box
-                        sx={{
-                          display: 'grid',
-                          gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
-                          gap: 2,
-                        }}
-                      >
-                        {[
-                          { key: 'Objectives', label: t('objectives') },
-                          { key: 'Scope', label: t('scope') },
-                          { key: 'Deliverables', label: t('deliverables') },
-                          { key: 'SuccessCriteria', label: t('successCriteria') },
-                          { key: 'RisksAssumptions', label: t('risksAssumptions') },
-                          { key: 'OtherInformation', label: t('otherInformation') },
-                        ].map((section) => {
-                          const value =
-                            typeof currentProject.description === 'object'
-                              ? (currentProject.description as Record<string, string | undefined>)[
-                                  section.key
-                                ]
-                              : undefined;
-                          if (!value) return null;
-                          return (
-                            <Box key={section.key}>
-                              <DetailFieldLabel>{section.label}</DetailFieldLabel>
-                              <Typography
-                                variant="body2"
-                                color="text.secondary"
-                                sx={{ whiteSpace: 'pre-wrap' }}
-                              >
-                                {value}
-                              </Typography>
-                            </Box>
-                          );
-                        })}
-                        {(!currentProject.description ||
-                          typeof currentProject.description !== 'object' ||
-                          !Object.values(currentProject.description).some((v) => v)) && (
-                          <Box sx={{ gridColumn: '1 / -1' }}>
-                            <Typography variant="body2" color="text.secondary">
-                              {t('noDescriptionYet')}
-                            </Typography>
-                          </Box>
-                        )}
-                      </Box>
-                    )}
-                  </Box>
-
-                   </Collapse>
-              </Box>
-                  <Divider sx={{ my: 1 }} />
-                {isEditing && (
-                  <DetailEditActions
-                    saving={savingProject}
-                    cancelLabel={t('cancel')}
-                    saveLabel={t('save')}
-                    savingLabel={t('savingEllipsis')}
-                    onSave={handleSaveScheduleProject}
-                    onCancel={() => {
-                      setIsEditing(false);
-                      setNewProjectName('');
-                      setNewProjectDomain('');
-                      setCoverRemoved(false);
-                      setCoverFile(null);
-                      setCoverPreview('');
-                      setCurrentProject((prev: Project | null) =>
-                        prev ? { ...prev, coverimage: originalCoverUrl } : prev
-                      );
-                      setDescriptionDraft((currentProject.description as Project['description']) || {});
-                      setShowDescription(false);
-                    }}
-                  />
-                )}
-               {/* Likes & Comments Row */}
-               <Box sx={{ mt: 2, display: 'flex', gap: 2, alignItems: 'center' }}>
-                 <ViewCount count={currentProject.views || 0} />
-                 <Box
-                   sx={{ display: 'flex', alignItems: 'center', gap: 0.5, cursor: 'pointer' }}
-                   onClick={async () => {
-                     try {
-                       const user = JSON.parse(localStorage.getItem('user') || '{}');
-                       const userEmail = String(user.email || '').toLowerCase();
-                       const likedBy = currentProject.likedBy || [];
-                       const isLiked = likedBy.some(
-                         (email: string) => String(email || '').toLowerCase() === userEmail
-                       );
-                       const method = isLiked ? 'DELETE' : 'POST';
-                       const resp = await apiFetch(`/api/v1/projects/${id}/like`, {
-                         method,
-                       });
-                       if (resp.ok) {
-                         const data = await resp.json();
-                         setCurrentProject((prev: Project | null) => {
-                           if (!prev) return prev;
-                           return {
-                             ...prev,
-                             likes:
-                               data.likes ??
-                               (isLiked ? (prev.likes || 0) - 1 : (prev.likes || 0) + 1),
-                             likedBy:
-                               data.likedBy ??
-                               (isLiked
-                                 ? [...(prev.likedBy || [])].filter(
-                                     (email: string) =>
-                                       String(email || '').toLowerCase() !== userEmail
-                                   )
-                                 : [...(prev.likedBy || []), user.email]),
-                           };
-                         });
-                       }
-                     } catch (_) {
-                       /* ignore like error */
-                     }
-                    }}
-                  >
-                    <IconButton
-                     size="small"
-                     color={
-                       (currentProject.likedBy || []).some((email: string) => {
-                         try {
-                           const user = JSON.parse(localStorage.getItem('user') || '{}');
-                           return (
-                             String(user.email || '').toLowerCase() ===
-                             String(email || '').toLowerCase()
-                           );
-                         } catch (_) {
-                           return false;
-                         }
-                       })
-                         ? 'error'
-                         : 'default'
-                     }
-                    >
-                      {(currentProject.likedBy || []).some((email: string) => {
-                        try {
-                          const user = JSON.parse(localStorage.getItem('user') || '{}');
-                          return (
-                            String(user.email || '').toLowerCase() ===
-                            String(email || '').toLowerCase()
-                          );
-                        } catch (_) {
-                          return false;
-                        }
-                      })
-                         ? <LikeIcon sx={{ color: 'error.main' }} />
-                         : <LikeBorderIcon />}
-                    </IconButton>
-                   <Typography variant="body2" color="text.secondary">
-                     {currentProject.likes || 0}
-                   </Typography>
-                 </Box>
-                 <Box
-                  sx={{ display: 'flex', alignItems: 'center', gap: 0.5, cursor: 'pointer' }}
-                  onClick={() => setShowComments((v) => !v)}
-                >
-                   <IconButton size="small">
-                     <CommentIcon />
-                   </IconButton>
-                  <Typography variant="body2" color="text.secondary">
-                    {typeof currentProject.comments === 'number' ? currentProject.comments : 0}
-                  </Typography>
-                </Box>
-              </Box>
-              {showComments && id && (
-                <Box sx={{ mt: 2 }}>
-                  <EntityComments
-                    entityType="project"
-                    entityId={id}
-                    currentUser={getStoredUser()}
-                    onCommentAdded={() => setCurrentProject(p => p ? { ...p, comments: (p.comments || 0) + 1 } : p)}
-                    onCommentDeleted={() => setCurrentProject(p => p ? { ...p, comments: Math.max(0, (p.comments || 0) - 1) } : p)}
-                  />
-                </Box>
-              )}
-              </CardContent>
-            </Card>
-          </Box>
-           <Card>
-            <Tabs
-              value={tabValue}
-              onChange={(e, newValue) => setTabValue(newValue)}
-              variant="scrollable"
-              allowScrollButtonsMobile
-            >
-              <Tab label={t('project_detail_activities_tab')} />
-              <Tab label={t('schedulePmp')} />
-              <Tab label={t('project_detail_team_tab')} />
-              <Tab label={t('documents_section')} />
-              <Tab label={t('project_detail_media_tab')} />
-               <Tab label={t('in_and_out')} />
-              <Tab label={t('project_detail_location')} />
-              {canEditProject && (
-                <Tab label={t('content_access_tab')} />
-              )}
-            </Tabs>
-            <Divider />
-            <TabPanel value={tabValue} index={4}>
-              {/* Media */}
-              <Box sx={{ mb: 3 }}>
-                <Box
-                  sx={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    mb: { xs: 2, sm: 3 },
-                  }}
-                >
-                  <Typography variant="h6" gutterBottom sx={{ mb: 0, fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>
-                    {t('project_detail_media', {
-                      count: currentProject.imageAlbum?.length || 0,
-                    })}
-                  </Typography>
-                  {canEditProject && (
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      component="label"
-                      disabled={savingAlbum}
-                    >
-                      {t('project_detail_add_media')}
-                      <input
-                        type="file"
-                        accept="image/*,video/*"
-                        multiple
-                        hidden
-                        onChange={handleAlbumFileChange}
-                      />
-                    </Button>
-                  )}
-                </Box>
-                {albumPreviews.length > 0 && (
-                  <Box
-                    sx={{
-                      mb: 2,
-                      p: 1,
-                      border: '1px dashed',
-                      borderColor: 'divider',
-                      borderRadius: 1,
-                    }}
-                  >
-                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
-                      {albumPreviews.map((src, idx) => {
-                        const file = albumFiles[idx];
-                        const video = file?.type?.startsWith('video/');
-                        if (video) {
-                          return (
-                            <video
-                              key={idx}
-                              src={src}
-                              controls
-                              style={{ height: 80, borderRadius: 8, objectFit: 'cover' }}
-                            />
-                          );
-                        }
-                        return (
-                          <Box
-                            key={idx}
-                            component="img"
-                            src={src}
-                            alt={`Preview ${idx + 1}`}
-                            sx={{ height: 80, width: 'auto', borderRadius: 1, objectFit: 'cover' }}
-                          />
-                        );
-                      })}
-                    </Box>
-                    <Box sx={{ display: 'flex', gap: 1 }}>
-                      <Button
-                        size="small"
-                        variant="contained"
-                        onClick={handleAddAlbumImage}
-                        disabled={savingAlbum}
-                      >
-                        {savingAlbum ? t('saving') : t('save')}
-                      </Button>
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => {
-                          setAlbumFiles([]);
-                          setAlbumPreviews([]);
-                        }}
-                      >
-                        {t('cancel')}
-                      </Button>
-                    </Box>
-                  </Box>
-                )}
-                {Array.isArray(currentProject.imageAlbum) &&
-                currentProject.imageAlbum.length > 0 ? (
-                  <Box sx={{ display: 'flex', gap: 2, overflowX: 'auto', pb: 1 }}>
-                    {currentProject.imageAlbum.map((src: string, idx: number) => {
-                      const mediaSrc = toMediaSrc(src);
-                      return (
-                      <Box key={idx} sx={{ position: 'relative', display: 'inline-block' }}>
-                        {isVideoSrc(mediaSrc) ? (
-                          <video
-                            src={mediaSrc}
-                            controls
-                            preload="metadata"
-                            style={{ height: 180, width: 320, borderRadius: 8, objectFit: 'cover', background: '#000' }}
-                            onError={(e) => {
-                              const target = e.target as HTMLVideoElement;
-                              target.style.display = 'none';
-                            }}
-                          />
-                        ) : (
-                          <Box
-                            component="img"
-                            src={mediaSrc}
-                            alt={`Album ${idx + 1}`}
-                            sx={{
-                              height: { xs: 150, sm: 180 },
-                              width: 'auto',
-                              borderRadius: 1,
-                              objectFit: 'cover',
-                              cursor: 'pointer',
-                            }}
-                            onClick={() => window.open(mediaSrc, '_blank')}
-                          />
-                        )}
-                        {canEditProject && (
-                          <IconButton
-                            size="small"
-                            color="error"
-                            onClick={() => handleRemoveAlbumImage(src)}
-                            aria-label={t('delete')}
-                            sx={{
-                              position: 'absolute',
-                              top: 4,
-                              right: 4,
-                              bgcolor: 'background.paper',
-                              '&:hover': { bgcolor: 'background.paper' },
-                            }}
-                          >
-                            <DeleteRoundedIcon fontSize="inherit" />
-                          </IconButton>
-                        )}
-                      </Box>
-                    );
-                    })}
-                  </Box>
-                ) : (
-                  <Typography variant="body2" color="text.secondary">
-                    {t('project_detail_no_media')}
-                  </Typography>
-                )}
-              </Box>
-</TabPanel>
-<TabPanel value={tabValue} index={6}>
-                {/* Location */}
-                <Box>
-                  <Box
-                   sx={{
-                     display: 'flex',
-                     justifyContent: 'space-between',
-                     alignItems: 'center',
-                     flexWrap: 'wrap',
-                     gap: 1.5,
-                     mb: { xs: 2, sm: 3 },
-                   }}
-                 >
-                   <Typography variant="h6" sx={[detailEditHeadingSx, { mb: 0 }]}>
-                     {t('project_detail_location')}
-                   </Typography>
-                  {canEditProject && !editingLocation && (
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<EditRoundedIcon />}
-                      sx={detailEditTriggerButtonSx}
-                    onClick={() => {
-                      const structured = currentProject?.structuredAddress || {};
-                      const address = currentProject?.address?.trim();
-                      const isCoordinates = /^-?\d+\.?\d*,\s*-?\d+\.?\d*$/.test(address || '');
-                      const displayAddress = !isCoordinates ? address : undefined;
-                      const combinedAddress = [
-                        structured.addressLine,
-                        structured.city,
-                        structured.country,
-                        displayAddress,
-                      ].filter(Boolean).join(', ') || '';
-
-                      setLocationDraft({
-                        address: combinedAddress,
-                        location: {
-                          lat: currentProject?.location?.lat ?? null,
-                          lng: currentProject?.location?.lng ?? null,
-                        },
-                      });
-                      setEditingLocation(true);
-                    }}
-                    >
-                      {t('edit')}
-                    </Button>
-                  )}
-                </Box>
-                {editingLocation ? (
-                  <Box sx={detailEditSectionSx}>
-                    <MapAddressPicker
-                      value={{
-                        address: locationDraft?.address ?? currentProject?.address ?? '',
-                        latitude:
-                          locationDraft?.location?.lat ??
-                          currentProject?.location?.lat ??
-                          undefined,
-                        longitude:
-                          locationDraft?.location?.lng ??
-                          currentProject?.location?.lng ??
-                          undefined,
-                      }}
-                      onChange={(val) => {
-                        setLocationDraft((prev) => {
-                          if (!prev) return prev;
-                          return {
-                            ...prev,
-                            ...(val.address !== undefined ? { address: val.address } : {}),
-                            location: { lat: val.latitude ?? null, lng: val.longitude ?? null },
-                          };
-                        });
-                      }}
-                    />
-                  <Box sx={detailEditActionsSx}>
-                      <Button size="small" variant="outlined" sx={detailEditCancelButtonSx} disabled={savingLocation} onClick={() => setEditingLocation(false)}>
-                        {t('cancel')}
-                      </Button>
-                      <Button
-                        size="small"
-                        variant="contained"
-                        sx={detailEditSaveButtonSx}
-                        onClick={async () => {
-                          if (!currentProject || !id || !locationDraft) return;
-                          setSavingLocation(true);
-                          try {
-                            const data = await projectService.updateProject(id, {
-                              address: locationDraft.address,
-                              location: locationDraft.location,
-                            });
-                            setCurrentProject((prev: Project | null) =>
-                              prev ? ({ ...prev, ...data } as Project) : prev
-                            );
-                            setEditingLocation(false);
-                            setLocationDraft(null);
-                          } catch (err: unknown) {
-                            const error = err as Record<string, unknown> | undefined;
-                            const response = error?.response as Record<string, unknown> | undefined;
-                            const data = response?.data as Record<string, unknown> | undefined;
-                            const detail =
-                              (typeof data !== 'undefined' ? data : undefined) || (error?.message as string | undefined) || t('saveFailed');
-                            setError(typeof detail === 'string' ? detail : JSON.stringify(detail));
-                          } finally {
-                            setSavingLocation(false);
-                          }
-                        }}
-                        disabled={savingLocation}
-                      >
-                        {savingLocation ? t('saving') : t('project_detail_save_location')}
-                      </Button>
-                    </Box>
-                  </Box>
-                ) : (
-                  <Box>
-                    {(() => {
-                      const structured = currentProject.structuredAddress || {};
-                      const hasStructuredContent =
-                        structured.country || structured.city || structured.addressLine;
-                      const address = currentProject.address?.trim();
-                      const isCoordinates = /^-?\d+\.?\d*,\s*-?\d+\.?\d*$/.test(address || '');
-                      const displayAddress = !isCoordinates ? address : undefined;
-                      const combinedAddress = [
-                        structured.addressLine,
-                        structured.city,
-                        structured.country,
-                        displayAddress,
-                      ].filter(Boolean).join(', ') || null;
-                      const hasLocation =
-                        displayAddress ||
-                        combinedAddress ||
-                        (currentProject.location?.lat != null && currentProject.location?.lng != null);
-
-                      if (!hasLocation) {
-                        return (
-                          <Typography variant="body2" color="text.secondary">
-                            {t('project_detail_no_location')}
-                          </Typography>
-                        );
-                      }
-
-                      return (
-                        <>
-                          {hasStructuredContent && (
-                            <Box sx={{ mb: 1 }}>
-                              <Typography variant="subtitle2" gutterBottom>
-                                {t('project_detail_structured_address')}
-                              </Typography>
-                              {structured.country && (
-                                <Typography variant="body2" color="text.secondary">
-                                  {t('project_detail_country')}
-                                  {structured.country}
-                                </Typography>
-                              )}
-                              {structured.city && (
-                                <Typography variant="body2" color="text.secondary">
-                                  {t('project_detail_city')} {structured.city}
-                                </Typography>
-                              )}
-                              {structured.addressLine && (
-                                <Typography variant="body2" color="text.secondary">
-                                  {t('project_detail_address_line')}
-                                  {structured.addressLine}
-                                 </Typography>
-                 )}
-             </Box>
-                          )}
-                          {combinedAddress && (
-                            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                              {t('location')}: {combinedAddress}
-                            </Typography>
-                          )}
-                          {currentProject.location?.lat != null &&
-                            currentProject.location?.lng != null && (
-                              <Typography variant="body2" color="text.secondary">
-                                {t('project_detail_coordinates')}
-                                {Number(currentProject.location.lat).toFixed(5)},
-                                {Number(currentProject.location.lng).toFixed(5)}
-                              </Typography>
-                            )}
-                          {currentProject.location?.lat != null &&
-                            currentProject.location?.lng != null && (
-                              <Box
-                                sx={{
-                                  height: { xs: 180, sm: 250 },
-                                  borderRadius: 1,
-                                  overflow: 'hidden',
-                                  border: '1px solid',
-                                  borderColor: 'divider',
-                                  mt: 1,
-                                }}
-                              >
-                                <MapContainer
-                                  key={`${currentProject.location.lat}-${currentProject.location.lng}`}
-                                  center={[currentProject.location.lat, currentProject.location.lng]}
-                                  zoom={13}
-                                  style={{ height: '100%', width: '100%' }}
-                                >
-                                  <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-                                  <Marker
-                                    position={[currentProject.location.lat, currentProject.location.lng]}
-                                  />
-                                </MapContainer>
-                              </Box>
-                            )}
-                        </>
-                      );
-                    })()}
-                  </Box>
-                )}
-              </Box>
-            </TabPanel>
-            <TabPanel value={tabValue} index={2}>
-              {/* Team Members */}
-              <Box
-                sx={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  mb: { xs: 2, sm: 3 },
-                }}
-              >
-                <Typography variant="h6" gutterBottom sx={{ mb: 0, fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>
-                  {t('project_detail_team_members', {
-                     count: Array.isArray(currentProject.team)
-                       ? currentProject.team.filter((m: ProjectTeamMember) => String(m.role || '').toLowerCase() !== 'creator').length
-                       : 0,
-                  })}
-                </Typography>
-                {canEditProject && (
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    startIcon={<AddRoundedIcon />}
-                    onClick={() => setShowAddTeamMember(true)}
-                  >
-                    {t('project_detail_add_member')}
-                  </Button>
-                )}
-              </Box>
-              {Array.isArray(currentProject.team) && currentProject.team.length > 0 ? (
-                <TableContainer sx={{ overflowX: 'auto' }}>
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>#</TableCell>
-                        <TableCell>{t('project_detail_team_members_column')}</TableCell>
-                        <TableCell>{t('role')}</TableCell>
-                        <TableCell>{t('masking_status')}</TableCell>
-                        {canEditProject && (
-                          <TableCell align="right">{t('actions_label')}</TableCell>
-                        )}
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {(Array.isArray(currentProject.team) ? currentProject.team.filter((m: ProjectTeamMember) => String(m.role || '').toLowerCase() !== 'creator') : []).map(
-                        (member: ProjectTeamMember, idx: number) => {
-                           const masking = (member.assignment?.masking || 'private') as
-                              'public' | 'private' | 'rejected';
-                          const MaskingIcon = maskingIconMap[masking] || LockIcon;
-                          const maskingColor = maskingColorMap[masking] || 'default';
-                            const canChangeMasking =
-                             String(member.role || '').toLowerCase() === 'project owner'
-                               ? ((currentUser?.role || '').toString().trim().toLowerCase() === 'admin' ||
-                                  canEditProject ||
-                                  String(member.userId || '') === currentUserId)
-                               : (canEditProject || String(member.userId || '') === currentUserId);
-                          return (
-                            <TableRow key={member.id || idx}>
-                              <TableCell>{idx + 1}</TableCell>
-                              <TableCell>
-                                {member.userId ? (
-                                  <Link
-                                    to={`/users/${member.userId}`}
-                                    style={{
-                                      textDecoration: 'none',
-                                      color: 'inherit',
-                                      cursor: 'pointer',
-                                    }}
-                                  >
-                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                      <LinkIcon fontSize="small" color="primary" />
-                                      {getMemberDisplayName(member)}
-                                    </Box>
-                                  </Link>
-                                ) : (
-                                  getMemberDisplayName(member)
-                                )}
-                              </TableCell>
-                               <TableCell>
-                                 {editingRoleMemberId === member.id ? (
-                                   <FormControl size="small" variant="standard" sx={{ minWidth: { xs: 130, sm: 150 } }}>
-                                     {editingRoleValue !== 'other' ? (
-                                       <Select
-                                         value={editingRoleValue}
-                                          onChange={(e) => {
-                                             const val = e.target.value;
-                                             setEditingRoleValue(val);
-                                             if (val !== 'other') {
-                                               handleSaveRole(member, val);
-                                             } else {
-                                               editingOtherRef.current = true;
-                                             }
-                                          }}
-                                          onClose={() => {
-                                            if (!editingOtherRef.current) {
-                                              handleCancelRole();
-                                            }
-                                          }}
-                                         autoFocus
-                                         displayEmpty
-                                         inputProps={{ 'aria-label': t('role') }}
-                     >
-                       {getDomainRoles(currentProject.projectDomain || currentProject.project_domain)
-                         .filter((role) => role.value.toLowerCase() !== 'owner')
-                         .map((role) => (
-                           <MenuItem key={role.value} value={role.value}>
-                             {t(role.labelKey) || role.labelEn}
-                           </MenuItem>
-                         ))}
-                       <MenuItem value="other">{t('other')}</MenuItem>
-                     </Select>
-                                     ) : (
-                                        <TextField
-                                          value={editingRoleCustomValue}
-                                          onChange={(e) => setEditingRoleCustomValue(e.target.value)}
-                                          onKeyDown={(e) => {
-                                            if (e.key === 'Enter') {
-                                              const customRole = editingRoleCustomValue.trim();
-                                              if (customRole) {
-                                                handleSaveRole(member, customRole);
-                                              } else {
-                                                handleCancelRole();
-                                              }
-                                            }
-                                          }}
-                                          onBlur={() => {
-                                            if (editingRoleCustomValue.trim()) {
-                                              handleSaveRole(member, editingRoleCustomValue.trim());
-                                            } else {
-                                              handleCancelRole();
-                                            }
-                                          }}
-                                          autoFocus
-                                          label={t('customRole')}
-                                          placeholder={t('customRolePlaceholder')}
-                                          size="small"
-                                          fullWidth
-                                          sx={detailEditFieldSx}
-                                          InputLabelProps={{ shrink: true }}
-                                        />
-                                     )}
-                                   </FormControl>
-                                  ) : (
-                                    <Typography
-                                      variant="body2"
-                                      sx={{
-                                        cursor: canEditProject ? 'pointer' : 'default',
-                                        color: roleColorMap[String(member.role || member.displayRole || '').toLowerCase()],
-                                        '&:hover': canEditProject
-                                          ? { textDecoration: 'underline' }
-                                          : {},
-                                      }}
-                                      onClick={() => handleStartEditRole(member)}
-                                    >
-                                      {getRoleLabelForDisplay(
-                                        member.role || member.displayRole || '',
-                                        currentProject.projectDomain || currentProject.project_domain
-                                      )}
-                                    </Typography>
-                                  )}
-                              </TableCell>
-                              <TableCell>
-                                {canChangeMasking ? (
-                                  <FormControl size="small" variant="standard">
-                                    <Select
-                                      value={masking}
-                                      onChange={(e) =>
-                                        handleUpdateTeamMemberMasking(member, e.target.value)
-                                      }
-                                      displayEmpty
-                                      inputProps={{ 'aria-label': 'Without label' }}
-                                    >
-                                      <MenuItem value="public">{t('masking_public')}</MenuItem>
-                                      <MenuItem value="private">{t('masking_private')}</MenuItem>
-                                      <MenuItem value="rejected">{t('masking_rejected')}</MenuItem>
-                                    </Select>
-                                  </FormControl>
-                                ) : (
-                                  <Chip
-                                    icon={<MaskingIcon />}
-                                    label={masking}
-                                    color={maskingColor}
-                                    size="small"
-                                    variant="outlined"
-                                  />
-                              )}
-</TableCell>
-                               {canEditProject && (
-                                 <TableCell align="right">
-                                   {String(member.role || '').toLowerCase() === 'project owner' && (String(currentUserId || '') === String(member.userId || '') || isAdmin) && (
-                                     <IconButton
-                                       size="small"
-                                       color="warning"
-                                       onClick={() => setShowTransferDialog(true)}
-                                       title={t('transfer_ownership')}
-                                     >
-                                       <WorkspacesRoundedIcon fontSize="small" />
-                                     </IconButton>
-                                   )}
-                                    <IconButton
-                                      size="small"
-                                      color="error"
-                                       onClick={() => handleDeleteTeamMember(member.id || member.userId)}
-                                      aria-label={t('delete')}
-                                    >
-                                      <DeleteRoundedIcon fontSize="small" />
-                                    </IconButton>
-                                 </TableCell>
-                               )}
-                            </TableRow>
-                          );
-                        }
-                      )}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              ) : (
-                <Typography variant="body2" color="text.secondary">
-                  {t('project_detail_no_team_members')}
-                </Typography>
-              )}
-            </TabPanel>
-{canEditProject && (
-                 <TabPanel value={tabValue} index={7}>
-                   <ContentAccessTab
-                 contentType="project"
-                 contentId={currentProject.id}
-                 contentName={currentProject.projectname || ''}
-                 heading={t('content_access_tab')}
-                 acl={normalizeAcl(currentProject.acl)}
-                 canEdit={!!canEditProject}
-                 allUsers={allUsers}
-                 assignments={
-                   Array.isArray(currentProject.team)
-                     ? currentProject.team.map((member: any) => ({
-                         id: member.id || member.userId || `team-${member.userId}`,
-                         userId: member.userId,
-                         targetUserId: member.userId,
-                         targetEmail: member.user?.email || member.email || '',
-                         role: member.displayRole || member.role,
-                         masking: member.assignment?.masking || 'private',
-                         displayName: member.name || member.user?.name || member.user?.email || 'Unknown',
-                         isCreator: String(member.role || '').toLowerCase() === 'project owner',
-                         status: member.assignment?.status || 'pending',
-                       }))
-                     : []
-                 }
-                 showMembersTab={false}
-                 visibility={currentProject.visibility}
-                 onVisibilityChanged={handleVisibilityChange}
-                 status={currentProject.status}
-                 onStatusChanged={handleStatusChange}
-                  onAclChanged={() => {
-                    projectService
-                      .getProject(currentProject.id)
-                      .then((p) => setCurrentProject(p))
-                      .catch((err) => {
-                        console.error('Failed to reload project after ACL update:', err);
-                      });
-                  }}
-                  onAssignmentAdded={() => {
-                    if (currentProject?.id) {
-                      projectService.getProject(currentProject.id).then(setCurrentProject).catch(console.error);
-                    }
-                  }}
-                />
-                </TabPanel>
-              )}
-              <TabPanel value={tabValue} index={5}>
-              {/* Project Deliverables */}
-              <Box
-                sx={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  mb: { xs: 2, sm: 3 },
-                }}
-              >
-                <Box>
-                  <Typography variant="h6" gutterBottom sx={{ mb: 0, fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>
-                    {t('deliverables')}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    {t('deliverablesDescription')}
-                  </Typography>
-                </Box>
-                    {canEditProject && (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        startIcon={<AddRoundedIcon />}
-                        onClick={() => { setAddResourceSource('deliverables'); setIsAddResourceModalOpen(true); }}
-                      >
-                         {t('deliverables_add')}
-                       </Button>
-                 )}
-             </Box>
-              {projectResourcesError && (
-                <Alert severity="error" sx={{ mb: 2 }} onClose={() => setProjectResourcesError('')}>
-                  {projectResourcesError}
-                </Alert>
-              )}
-              {loadingProjectResources ? (
-                <Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}>
-                  <CircularProgress />
-                </Box>
-              ) : Array.isArray(projectDeliverables) && projectDeliverables.length > 0 ? (
-                 <TableContainer component={Paper} elevation={0} variant="outlined" sx={{ overflowX: 'auto' }}>
-                   <Table size="small">
-                     <TableHead>
-                       <TableRow sx={{ bgcolor: 'action.hover' }}>
-                         <TableCell sx={{ fontWeight: 700 }}>{t('resources_title')}</TableCell>
-                         <TableCell sx={{ fontWeight: 700, minWidth: 120 }}>{t('resources_type')}</TableCell>
-                          <TableCell sx={{ fontWeight: 700, minWidth: 100 }}>{t('visibility_header')}</TableCell>
-                          <TableCell sx={{ fontWeight: 700, minWidth: 100 }}>{t('status_header')}</TableCell>
-                          <TableCell sx={{ fontWeight: 700, minWidth: 100 }} align="right">{t('action_header')}</TableCell>
-                       </TableRow>
-                     </TableHead>
-                    <TableBody>
-                      {projectDeliverables.map((resource: Resource) => (
-                        <TableRow key={resource.id} hover>
-                          <TableCell>
-                            <Link
-                              to={`/resources/${resource.id}`}
-                              style={{ textDecoration: 'none', color: 'inherit' }}
-                            >
-                                <Typography variant="body2" sx={{ fontWeight: 700, lineHeight: 1.3, fontSize: '1rem' }}>
-                                  {resource.title || t('resources_untitled')}
-                                </Typography>
-                            </Link>
-                          </TableCell>
-                          <TableCell>
-                            <Chip
-                              label={resource.type || 'resource'}
-                              size="small"
-                              color={
-                                resource.type === 'material'
-                                  ? 'primary'
-                                  : resource.type === 'equipment'
-                                    ? 'warning'
-                                    : resource.type === 'service'
-                                      ? 'success'
-                                      : 'default'
-                              }
-                            />
-                          </TableCell>
-                          <TableCell>
-                            {canEditProject ? (
-                              <FormControl size="small" variant="standard">
-                                <Select
-                                  value={resource.visibility || 'private'}
-                                  onChange={(e) => handleResourceVisibilityChange(resource.id, e.target.value)}
-                                  displayEmpty
-                                  inputProps={{ 'aria-label': 'Without label' }}
-                                >
-                                   <MenuItem value="public">{t('visibility_public')}</MenuItem>
-                                   <MenuItem value="private">{t('visibility_private')}</MenuItem>
-                                   <MenuItem value="hidden">{t('visibility_hidden')}</MenuItem>
-                                </Select>
-                              </FormControl>
-                            ) : (
-                              <Typography variant="caption" color="text.secondary">
-                                {resource.visibility || '—'}
-                              </Typography>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            {canEditProject ? (
-                              <FormControl size="small" variant="standard">
-                                <Select
-                                  value={resource.status || 'active'}
-                                  onChange={(e) => handleResourceStatusChange(resource.id, e.target.value)}
-                                  displayEmpty
-                                  inputProps={{ 'aria-label': 'Without label' }}
-                                >
-                                   <MenuItem value="draft">{t('status_draft')}</MenuItem>
-                                   <MenuItem value="active">{t('status_active')}</MenuItem>
-                                   <MenuItem value="completed">{t('status_completed')}</MenuItem>
-                                   <MenuItem value="archived">{t('status_archived')}</MenuItem>
-                                </Select>
-                              </FormControl>
-                            ) : (
-                              <Typography variant="caption" color="text.secondary">
-                                {resource.status || '—'}
-                              </Typography>
-                            )}
-                          </TableCell>
-                          <TableCell align="right">
-                            {canEditProject && (
-                              <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
-                                {!['for_sale', 'reserved', 'sold'].includes(resource.listing_status || '') && (
-                                  <IconButton
-                                    size="small"
-                                    color="secondary"
-                                    onClick={() => handleOpenMarketplaceDialog(resource)}
-                                    title={t('marketplace_list_for_sale')}
-                                  >
-                                    <MarketplaceIcon fontSize="small" />
-                                  </IconButton>
-                                )}
-                                <IconButton
-                                  size="small"
-                                  onClick={() => {
-                                    window.location.href = `/resources/${resource.id}/edit`;
-                                  }}
-                                  title={t('resources_edit_action')}
-                                >
-                                  <EditRoundedIcon fontSize="small" />
-                                </IconButton>
-                                <IconButton
-                                  size="small"
-                                  color="error"
-                                  onClick={() => handleDeleteResource(resource.id)}
-                                  title={t('resources_delete_action')}
-                                >
-                                  <DeleteRoundedIcon fontSize="small" />
-                                </IconButton>
-                              </Box>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              ) : (
-                <Typography variant="body2" color="text.secondary">
-                  {t('noDeliverables')}
-                </Typography>
-              )}
-              <Divider sx={{ my: 3 }} />
-              {/* Project Resources */}
-              <Box sx={{ mb: 3 }}>
-                <Box
-                  sx={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    mb: { xs: 2, sm: 3 },
-                  }}
-                >
-                  <Box>
-                    <Typography variant="h6" gutterBottom sx={{ mb: 0, fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>
-                      {t('resources')}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {t('resourcesDescription')}
-                    </Typography>
-                  </Box>
-                  {canEditProject && (
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<AddRoundedIcon />}
-                      onClick={() => { setAddResourceSource('resources'); setIsAddResourceModalOpen(true); }}
-                    >
-                      {t('resources_upload_resource')}
-                    </Button>
-                  )}
-                </Box>
-                {projectResourcesError && (
-                  <Alert severity="error" sx={{ mb: 2 }} onClose={() => setProjectResourcesError('')}>
-                    {projectResourcesError}
-                  </Alert>
-                )}
-                {loadingProjectInputResources ? (
-                  <Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}>
-                    <CircularProgress />
-                  </Box>
-                ) : Array.isArray(projectInputResources) && projectInputResources.length > 0 ? (
-                  <TableContainer component={Paper} elevation={0} variant="outlined" sx={{ overflowX: 'auto' }}>
-                    <Table size="small">
-                      <TableHead>
-                        <TableRow sx={{ bgcolor: 'action.hover' }}>
-                          <TableCell sx={{ fontWeight: 700 }}>{t('resources_title')}</TableCell>
-                          <TableCell sx={{ fontWeight: 700, minWidth: 120 }}>{t('resources_type')}</TableCell>
-                          <TableCell sx={{ fontWeight: 700, minWidth: 100 }}>{t('visibility_header')}</TableCell>
-                          <TableCell sx={{ fontWeight: 700, minWidth: 100 }}>{t('status_header')}</TableCell>
-                          <TableCell sx={{ fontWeight: 700, minWidth: 100 }} align="right">{t('action_header')}</TableCell>
-                        </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        {projectInputResources.map((resource: Resource) => (
-                          <TableRow key={resource.id} hover>
-                            <TableCell>
-                              <Link
-                                to={`/resources/${resource.id}`}
-                                style={{ textDecoration: 'none', color: 'inherit' }}
-                              >
-                                <Typography variant="body2" sx={{ fontWeight: 700, lineHeight: 1.3, fontSize: '1rem' }}>
-                                  {resource.resourcename || resource.name || resource.title || t('resources_untitled')}
-                                </Typography>
-                              </Link>
-                            </TableCell>
-                            <TableCell>
-                              <Chip
-                                label={resource.type || 'resource'}
-                                size="small"
-                                color={
-                                  resource.type === 'material'
-                                    ? 'primary'
-                                    : resource.type === 'equipment'
-                                      ? 'warning'
-                                      : resource.type === 'service'
-                                        ? 'success'
-                                        : 'default'
-                                }
-                              />
-                            </TableCell>
-                            <TableCell>
-                              {canEditProject ? (
-                                <FormControl size="small" variant="standard">
-                                  <Select
-                                    value={resource.visibility || 'private'}
-                                    onChange={(e) => handleResourceVisibilityChange(resource.id, e.target.value)}
-                                    displayEmpty
-                                    inputProps={{ 'aria-label': 'Without label' }}
-                                  >
-                                    <MenuItem value="public">{t('visibility_public')}</MenuItem>
-                                    <MenuItem value="private">{t('visibility_private')}</MenuItem>
-                                    <MenuItem value="hidden">{t('visibility_hidden')}</MenuItem>
-                                  </Select>
-                                </FormControl>
-                              ) : (
-                                <Typography variant="caption" color="text.secondary">
-                                  {resource.visibility || '—'}
-                                </Typography>
-                              )}
-                            </TableCell>
-                            <TableCell>
-                              {canEditProject ? (
-                                <FormControl size="small" variant="standard">
-                                  <Select
-                                    value={resource.status || 'active'}
-                                    onChange={(e) => handleResourceStatusChange(resource.id, e.target.value)}
-                                    displayEmpty
-                                    inputProps={{ 'aria-label': 'Without label' }}
-                                  >
-                                    <MenuItem value="draft">{t('status_draft')}</MenuItem>
-                                    <MenuItem value="active">{t('status_active')}</MenuItem>
-                                    <MenuItem value="completed">{t('status_completed')}</MenuItem>
-                                    <MenuItem value="archived">{t('status_archived')}</MenuItem>
-                                  </Select>
-                                </FormControl>
-                              ) : (
-                                <Typography variant="caption" color="text.secondary">
-                                  {resource.status || '—'}
-                                </Typography>
-                              )}
-                            </TableCell>
-                            <TableCell align="right">
-                              {canEditProject && (
-                                <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
-                                  <IconButton
-                                    size="small"
-                                    component={Link}
-                                    to={`/resources/${resource.id}/edit`}
-                                    title={t('resources_edit_action')}
-                                  >
-                                    <EditRoundedIcon fontSize="small" />
-                                  </IconButton>
-                                  <IconButton
-                                    size="small"
-                                    color="error"
-                                    onClick={() => handleDeleteResource(resource.id)}
-                                    title={t('resources_delete_action')}
-                                  >
-                                    <DeleteRoundedIcon fontSize="small" />
-                                  </IconButton>
-                                </Box>
-                              )}
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </TableContainer>
-                ) : (
-                  <Typography variant="body2" color="text.secondary">
-                    {t('noResourcesInput')}
-                  </Typography>
-                )}
-              </Box>
-            </TabPanel>
-            <TabPanel value={tabValue} index={3}>
-              {/* Documents */}
-              <Box
-                sx={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  mb: { xs: 2, sm: 3 },
-                }}
-              >
-                <Typography variant="h6" gutterBottom sx={{ mb: 0, fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>
-                  {t('documents_section')}
-                </Typography>
-                {canEditProject && (
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    startIcon={<AddRoundedIcon />}
-                    onClick={() => {
-                      setShowAddDocument(true);
-                      setEditingDocumentId(null);
-                    }}
-                  >
-                    {t('project_detail_add_document')}
-                  </Button>
-                )}
-              </Box>
-              <DocumentsTable
-                documents={normalizedDocuments}
-                showActions={!!canEditProject}
-                canEdit={!!canEditProject}
-                onEdit={handleEditDocument}
-                onDelete={handleDeleteDocument}
-                onVisibilityChange={handleDocumentVisibilityChange}
-                onView={(doc: ProjectDocument) => {
-                  if (doc.url) window.open(doc.url, '_blank');
-                }}
-                onDownload={(doc: ProjectDocument) => {
-                  if (doc.url) {
-                    const a = document.createElement('a');
-                    a.href = doc.url;
-                    a.download = doc.name || 'download';
-                    document.body.appendChild(a);
-                    a.click();
-                    document.body.removeChild(a);
-                  }
-                }}
-              />
-              </TabPanel>
-              <TabPanel value={tabValue} index={1}>
-               {/* PMP Schedule */}
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                {editingSchedule ? (
-                  <ScheduleEditor
-                    project={currentProject}
-                    activities={activities}
-                    onSave={handleScheduleSave}
-                    onCancel={handleScheduleCancel}
-                  />
-                ) : (
-                  <>
-                     <Box
-                       sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1.5, mb: { xs: 2, sm: 3 } }}
-                     >
-                       <Typography variant="h6" sx={detailEditHeadingSx}>{t('schedulePmp')}</Typography>
-                      {canEditProject && (
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          startIcon={<EditRoundedIcon />}
-                          sx={detailEditTriggerButtonSx}
-                          onClick={() => setEditingSchedule(true)}
-                        >
-                          {t('edit')}
-                        </Button>
-                      )}
-                    </Box>
-
-                    <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
-                      <Box
-                        sx={{
-                          flex: '1 1 280px',
-                          border: '1px solid',
-                          borderColor: 'primary.main',
-                          borderRadius: 1,
-                          p: { xs: 2, sm: 3 },
-                          bgcolor: 'background.paper',
-                          position: 'relative',
-                          mt: 2,
-                          overflow: 'visible',
-                        }}
-                      >
-                        <Typography
-                          variant="subtitle2"
-                          sx={{
-                            position: 'absolute',
-                            top: -10,
-                            left: '50%',
-                            transform: 'translateX(-50%)',
-                            px: 1,
-                            color: 'primary.main',
-                            fontWeight: 600,
-                            bgcolor: 'background.paper',
-                            fontSize: { xs: '0.8125rem', sm: '0.875rem' },
-                          }}
-                        >
-                          {t('schedule_editor_planned_start_date')?.replace('Start Date', '').replace('Finish Date', '').trim() || 'Planned'}
-                        </Typography>
-                        <Grid container spacing={2} sx={{ mt: 1 }}>
-                          <Grid item xs={6}>
-                            <Box sx={{ textAlign: 'center' }}>
-                              <Typography variant="body2" color="text.secondary">
-                                {t('schedule_editor_planned_start_date')?.replace('Planned ', '') || 'Start'}
-                              </Typography>
-                              <Typography variant="body1" sx={{ fontWeight: 500 }}>
-                                {(() => {
-                                  return toDisplayDate(
-                                    currentProject?.schedule?.plannedStartDate ?? '',
-                                    useUserStore.getState().settings?.dateFormat
-                                  ) || '-';
-                                })()}
-                              </Typography>
-                            </Box>
-                          </Grid>
-                          <Grid item xs={6}>
-                            <Box sx={{ textAlign: 'center' }}>
-                              <Typography variant="body2" color="text.secondary">
-                                {t('schedule_editor_planned_finish_date')?.replace('Planned ', '') || 'Finish'}
-                              </Typography>
-                              <Typography variant="body1" sx={{ fontWeight: 500 }}>
-                                {(() => {
-                                  return toDisplayDate(
-                                    currentProject?.schedule?.plannedFinishDate ?? '',
-                                    useUserStore.getState().settings?.dateFormat
-                                  ) || '-';
-                                })()}
-                              </Typography>
-                            </Box>
-                          </Grid>
-                        </Grid>
-                      </Box>
-                      {(currentProject?.schedule?.actualStartDate || currentProject?.schedule?.actualFinishDate) && (
-                      <Box
-                        sx={{
-                          flex: '1 1 280px',
-                          border: '1px solid',
-                          borderColor: 'success.main',
-                          borderRadius: 1,
-                          p: { xs: 2, sm: 3 },
-                          bgcolor: 'background.paper',
-                          position: 'relative',
-                          mt: 2,
-                          overflow: 'visible',
-                        }}
-                      >
-                        <Typography
-                          variant="subtitle2"
-                          sx={{
-                            position: 'absolute',
-                            top: -10,
-                            left: '50%',
-                            transform: 'translateX(-50%)',
-                            px: 1,
-                            color: 'success.main',
-                            fontWeight: 600,
-                            bgcolor: 'background.paper',
-                            fontSize: { xs: '0.8125rem', sm: '0.875rem' },
-                          }}
-                        >
-                            {t('actual_start_date')?.replace('Start Date', '').replace('Finish Date', '').trim() || 'Actual'}
-                          </Typography>
-                          <Grid container spacing={2} sx={{ mt: 1 }}>
-                            <Grid item xs={6}>
-                              <Box sx={{ textAlign: 'center' }}>
-                                <Typography variant="body2" color="text.secondary">
-                                  {t('actual_start_date')?.replace('Actual ', '') || 'Start'}
-                                </Typography>
-                                <Typography variant="body1" sx={{ fontWeight: 500 }}>
-                                  {(() => {
-                                    return toDisplayDate(
-                                      currentProject?.schedule?.actualStartDate || '',
-                                      useUserStore.getState().settings?.dateFormat
-                                    ) || '-';
-                                  })()}
-                                </Typography>
-                              </Box>
-                            </Grid>
-                            <Grid item xs={6}>
-                              <Box sx={{ textAlign: 'center' }}>
-                                <Typography variant="body2" color="text.secondary">
-                                  {t('actual_finish_date')?.replace('Actual ', '') || 'Finish'}
-                                </Typography>
-                                <Typography variant="body1" sx={{ fontWeight: 500 }}>
-                                  {(() => {
-                                    return toDisplayDate(
-                                      currentProject?.schedule?.actualFinishDate || '',
-                                      useUserStore.getState().settings?.dateFormat
-                                    ) || '-';
-                                  })()}
-                                </Typography>
-                              </Box>
-                            </Grid>
-                          </Grid>
-                        </Box>
-                      )}
-                    </Box>
-                  </>
-                )}
-                {/* Project Structure (WBS) */}
-                {!editingSchedule && (
-                  <>
-                    <Box sx={{ mb: 0 }}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-                        <Typography variant="h6">{t('projectStructureWbs')}</Typography>
-                        <Box
-                          component="button"
-                          type="button"
-                          onClick={() => setShowWbs((v) => !v)}
-                          aria-expanded={showWbs}
-                          sx={{
-                            background: 'none',
-                            border: 'none',
-                            cursor: 'pointer',
-                            color: 'text.secondary',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            fontSize: { xs: '1.125rem', sm: '1.25rem' },
-                            lineHeight: 1,
-                            p: 0,
-                            gap: 0.5,
-                          }}
-                        >
-                          <span
-                            aria-hidden="true"
-                            style={{ display: 'inline-block', width: 14, textAlign: 'center' }}
-                          >
-                            {showWbs ? '▾' : '▸'}
-                          </span>
-                          <span style={{ fontSize: '0.75rem' }}>
-                             {showWbs ? t('collapseWbs') : t('expandWbs')}
-                           </span>
-                   </Box>
-               </Box>
-                      {showWbs && (
-                       <Box>
-                           <ProjectWBS
-                             project={currentProject}
-                             activities={activities}
-                             expanded={showWbs}
-                           />
-                       </Box>
-                     )}
-                   </Box>
-                  {/* Timeline */}
-                  <Box>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-                      <Typography variant="h6">{t('timeline')}</Typography>
-                       <Box
-                         component="button"
-                         type="button"
-                         onClick={() => setShowTimeline((v) => !v)}
-                         aria-expanded={showTimeline}
-                         sx={{
-                           background: 'none',
-                           border: 'none',
-                           cursor: 'pointer',
-                           color: 'text.secondary',
-                           display: 'inline-flex',
-                           alignItems: 'center',
-                           fontSize: { xs: '1.125rem', sm: '1.25rem' },
-                           lineHeight: 1,
-                           p: 0,
-                           gap: 0.5,
-                         }}
-                       >
-                         <span
-                           aria-hidden="true"
-                           style={{ display: 'inline-block', width: 14, textAlign: 'center' }}
-                         >
-                           {showTimeline ? '▾' : '▸'}
-                         </span>
-                         <span style={{ fontSize: '0.75rem' }}>
-                           {showTimeline ? t('collapseTimeline') : t('expandTimeline')}
-                         </span>
-                       </Box>
-                    </Box>
-                    {showTimeline && (
-                      <Timeline
-                        title={t('schedule_editor_project_timeline')}
-                        items={
-                          Array.isArray(activities)
-                            ? activities
-                                 .map((a: Activity, i: number) => {
-                                  const s =
-                                    a.schedule?.plannedStartDate ||
-                                    a.startDate ||
-                                    a.date ||
-                                    a.createdAt;
-                                  const f =
-                                    a.schedule?.plannedFinishDate ||
-                                    a.finishDate ||
-                                    a.endDate ||
-                                    null;
-                                  const startD = s ? new Date(s) : null;
-                                  const finishD = f ? new Date(f) : null;
-                                  const key = String(a.id || a.title || `act-${i}`);
-                                  const palette = [
-                                    '#1e88e5',
-                                    '#43a047',
-                                    '#8e24aa',
-                                    '#fb8c00',
-                                    '#e53935',
-                                    '#00acc1',
-                                    '#7cb342',
-                                    '#5e35b1',
-                                    '#00897b',
-                                    '#f4511e',
-                                  ];
-                                  const hashCode = (str: string) => {
-                                    let h = 0;
-                                    for (let k = 0; k < str.length; k++)
-                                      h = (h * 31 + str.charCodeAt(k)) | 0;
-                                    return Math.abs(h);
-                                  };
-                                  const color = palette[hashCode(key) % palette.length];
-                                  if (!startD) return null;
-                                  return {
-                                    key,
-                                    title: a.title || 'Activity',
-                                    start: startD,
-                                    finish:
-                                      finishD && finishD.getTime() >= startD.getTime()
-                                        ? finishD
-                                        : null,
-                                    color,
-                                  };
-                                })
-                                .filter(
-                                  (
-                                    x
-                                  ): x is {
-                                    key: string;
-                                    title: string;
-                                    start: Date;
-                                    finish: Date | null;
-                                    color: string;
-                                  } => x !== null
-                                )
-                            : []
-                        }
-                        milestones={
-                          Array.isArray(currentProject?.schedule?.milestones)
-                             ? currentProject.schedule.milestones.filter((m: any) => m && typeof m === 'object').map((m: Record<string, unknown>, i: number) => ({
-                                id: String(m.id || `m-${i}`),
-                                name: String(m.name || m.title || ''),
-                                plannedDate: m.plannedDate == null ? undefined : String(m.plannedDate),
-                                endDate: m.endDate == null ? undefined : String(m.endDate),
-                                date: m.date == null ? undefined : String(m.date),
-                              }))
-                            : []
-                        }
-                        forcedStart={
-                          currentProject?.schedule?.plannedStartDate
-                            ? new Date(currentProject.schedule.plannedStartDate)
-                            : null
-                        }
-                        forcedEnd={
-                          currentProject?.schedule?.plannedFinishDate
-                            ? new Date(currentProject.schedule.plannedFinishDate)
-                            : null
-                        }
-                         canEdit={!!canEditProject}
-                         expanded={showTimeline}
-                         dateFormat={useUserStore.getState().settings?.dateFormat}
-                           activityMilestoneMap={activityMilestoneMap as Record<string, string | number>}
-                       />
-                     )}
-                   </Box>
-                  </>
-                )}
-              </Box>
-             </TabPanel>
-             <TabPanel value={tabValue} index={0}>
-               {/* Activities */}
-              <Box
-                sx={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  mb: { xs: 2, sm: 3 },
-                }}
-              >
-                <Typography variant="h6" gutterBottom sx={{ mb: 0, fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>
-                  {t('project_detail_activities_tab')}
-                </Typography>
-                {canEditProject && (
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    startIcon={<AddRoundedIcon />}
-                    onClick={() => {
-                      if (!currentProject || !Array.isArray(currentProject?.schedule?.milestones)) {
-                        setError(t('project_detail_schedule_not_ready'));
-                        return;
-                      }
-                      setShowAddActivity(true);
-                    }}
-                  >
-                    {t('project_detail_add_activity')}
-                  </Button>
-                )}
-              </Box>
-              <AddActivityDialog
-                open={showAddActivity}
-                onClose={() => setShowAddActivity(false)}
-                onSubmit={handleAddActivity}
-                isSubmitting={savingActivity}
-                error={error}
-                allUsers={allUsers}
-                projects={[]}
-                lockedProjectName={currentProject?.projectname || id}
-                lockedProjectId={id}
-                milestones={Array.isArray(currentProject?.schedule?.milestones) ? currentProject.schedule.milestones : []}
-                defaultMilestoneId={getImplementationMilestoneId()}
-                defaultMilestoneIndex={0}
-              />
-              {Array.isArray(activities) && activities.length > 0 ? (
-                <TableContainer sx={{ overflowX: 'auto' }}>
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>#</TableCell>
-                        <TableCell>{t('project_detail_activity_name')}</TableCell>
-                        <TableCell>{t('project_detail_activity_start')}</TableCell>
-                        <TableCell>{t('project_detail_activity_end')}</TableCell>
-                        <TableCell>{t('activity_coordinator')}</TableCell>
-                        <TableCell>{t('actions')}</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                       {(Array.isArray(activities) ? activities : []).map(
-                         (activity: Activity, idx: number) => {
-                          return (
-                            <TableRow key={activity.id || idx}>
-                              <TableCell>{idx + 1}</TableCell>
-                              <TableCell>
-                                <Link
-                                  to={`/activities/${activity.id}`}
-                                  style={{ textDecoration: 'none', color: 'inherit' }}
-                                >
-                                  <Typography variant="body2" sx={{ fontWeight: 700, lineHeight: 1.3, fontSize: '1rem' }}>
-                                    {activity.title || ''}
-                                  </Typography>
-                                </Link>
-                              </TableCell>
-                              <TableCell>
-                                {toDisplayDate(
-                                  activity.schedule?.plannedStartDate ||
-                                    activity.start_date ||
-                                    activity.planned_start_date ||
-                                    '',
-                                  useUserStore.getState().settings?.dateFormat
-                                ) || '—'}
-                              </TableCell>
-                              <TableCell>
-                                {toDisplayDate(
-                                  activity.schedule?.plannedFinishDate ||
-                                    activity.finish_date ||
-                                    activity.planned_finish_date ||
-                                    '',
-                                  useUserStore.getState().settings?.dateFormat
-                                ) || '—'}
-                              </TableCell>
-                              <TableCell> {getCoordinatorDisplayName(activity)} </TableCell>
-                              <TableCell>
-                                {canEditProject && (
-                                  <IconButton
-                                    size="small"
-                                    color="error"
-                                    onClick={() => handleDeleteActivity(activity.id)}
-                                    aria-label={t('delete')}
-                                  >
-                                    <DeleteRoundedIcon fontSize="small" />
-                                  </IconButton>
-                                )}
-                              </TableCell>
-                            </TableRow>
-                          );
-                        }
-                      )}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              ) : (
-                <Typography variant="body2" color="text.secondary">
-                  {t('project_detail_no_activities')}
-                </Typography>
-              )}
-            </TabPanel>
-          </Card>
+        <ProjectDetailHeader
+            currentProject={currentProject}
+            coverPreview={coverPreview}
+            canEditProject={canEditProject}
+            showEditProjectDialog={showEditProjectDialog}
+            handleOpenProjectEdit={handleOpenProjectEdit}
+            id={id}
+            setCurrentProject={setCurrentProject}
+            showComments={showComments}
+            setShowComments={setShowComments}
+          >
+            <ProjectDetailDescription currentProject={currentProject} />
+          </ProjectDetailHeader>
+          <ProjectDetailTabs
+            tabValue={tabValue}
+            setTabValue={setTabValue}
+            canEditProject={canEditProject}
+            currentProject={currentProject}
+            id={id}
+            activities={activities}
+            loadingActivities={loadingActivities}
+            teamMembers={teamMembers}
+            allUsers={allUsers}
+            userLookup={userLookup}
+            currentUser={currentUser}
+            currentUserId={currentUserId}
+            isAdmin={isAdmin}
+            error={error}
+            albumFiles={albumFiles}
+            albumPreviews={albumPreviews}
+            savingAlbum={savingAlbum}
+            handleAlbumFileChange={handleAlbumFileChange}
+            handleAddAlbumImage={handleAddAlbumImage}
+            handleRemoveAlbumImage={handleRemoveAlbumImage}
+            setAlbumFiles={setAlbumFiles}
+            setAlbumPreviews={setAlbumPreviews}
+            editingLocation={editingLocation}
+            locationDraft={locationDraft}
+            savingLocation={savingLocation}
+            setEditingLocation={setEditingLocation}
+            setLocationDraft={setLocationDraft}
+            setSavingLocation={setSavingLocation}
+            setCurrentProject={setCurrentProject}
+            setError={setError}
+            editingRoleMemberId={editingRoleMemberId}
+            editingRoleValue={editingRoleValue}
+            editingRoleCustomValue={editingRoleCustomValue}
+            setEditingRoleValue={setEditingRoleValue}
+            setEditingRoleCustomValue={setEditingRoleCustomValue}
+            handleSaveRole={handleSaveRole}
+            handleCancelRole={handleCancelRole}
+            handleStartEditRole={handleStartEditRole}
+            handleUpdateTeamMemberMasking={handleUpdateTeamMemberMasking}
+            handleDeleteTeamMember={handleDeleteTeamMember}
+            setShowTransferDialog={setShowTransferDialog}
+            setShowAddTeamMember={setShowAddTeamMember}
+            editingOtherRef={editingOtherRef}
+            handleVisibilityChange={handleVisibilityChange}
+            handleStatusChange={handleStatusChange}
+            projectResourcesError={projectResourcesError}
+            setProjectResourcesError={setProjectResourcesError}
+            loadingProjectResources={loadingProjectResources}
+            projectDeliverables={projectDeliverables}
+            loadingProjectInputResources={loadingProjectInputResources}
+            projectInputResources={projectInputResources}
+            setAddResourceSource={setAddResourceSource}
+            setIsAddResourceModalOpen={setIsAddResourceModalOpen}
+            handleResourceVisibilityChange={handleResourceVisibilityChange}
+            handleResourceStatusChange={handleResourceStatusChange}
+            handleOpenMarketplaceDialog={handleOpenMarketplaceDialog}
+            handleDeleteResource={handleDeleteResource}
+            normalizedDocuments={normalizedDocuments}
+            setShowAddDocument={setShowAddDocument}
+            setEditingDocumentId={setEditingDocumentId}
+            handleEditDocument={handleEditDocument}
+            handleDeleteDocument={handleDeleteDocument}
+            handleDocumentVisibilityChange={handleDocumentVisibilityChange}
+            editingSchedule={editingSchedule}
+            setEditingSchedule={setEditingSchedule}
+            handleScheduleSave={handleScheduleSave}
+            handleScheduleCancel={handleScheduleCancel}
+            showAddActivity={showAddActivity}
+            savingActivity={savingActivity}
+            setShowAddActivity={setShowAddActivity}
+            handleAddActivity={handleAddActivity}
+            handleDeleteActivity={handleDeleteActivity}
+            highlightedActivityId={highlightedActivityId}
+            setHighlightedActivityId={setHighlightedActivityId}
+            savingBaseline={savingBaseline}
+            baselineMessage={baselineMessage}
+            handleCaptureBaseline={handleCaptureBaseline}
+            handleActivityDatesChange={handleActivityDatesChange}
+            handleLinkCreate={handleLinkCreate}
+            handleLinkDelete={handleLinkDelete}
+          />
           {/* Marketplace Listing Dialog */}
           {showMarketplaceDialog && (
             <Dialog open={showMarketplaceDialog} onClose={handleCloseMarketplaceDialog} maxWidth="xs" fullWidth>
@@ -3539,7 +1783,7 @@ useEffect(() => {
                        roleLabel={t('role')}
                        allUsers={allUsers}
                        createEndpoint="/users/create-placeholder"
-                       createPayload={{ role: 'user' }}
+                       createPayload={{ role: 'user', entityType: t('project'), entityName: currentProject.projectname || currentProject.name || '', roleLabel: newTeamRole === 'other' ? newTeamCustomRole : getRoleLabelForDisplay(newTeamRole, currentProject.projectDomain || currentProject.project_domain) }}
                        label={t('name')}
                        variant="outlined"
                      />
@@ -3618,7 +1862,7 @@ useEffect(() => {
                     entityType="user"
                     onSelect={(user) => {
                       setEditTeamSelectedUser(user);
-                      setEditTeamName(user?.username || user?.name || user?.email || '');
+                      setEditTeamName(getUserDisplayName({ ...user, id: undefined }, ''));
                     }}
                     onValueChange={(val) => {
                       setEditTeamName(val);
@@ -3633,7 +1877,7 @@ useEffect(() => {
                     initialValue={editTeamName}
                     selectedItemId={editTeamSelectedUser?.id}
                     createEndpoint="/users/create-placeholder"
-                    createPayload={{ role: 'user' }}
+                    createPayload={{ role: 'user', entityType: t('project'), entityName: currentProject.projectname || currentProject.name || '', roleLabel: editTeamRole === 'other' ? editTeamCustomRole : getRoleLabelForDisplay(editTeamRole, currentProject.projectDomain || currentProject.project_domain) }}
                   />
                 </Box>
                 <Box sx={{ mb: 2 }}>
@@ -3682,6 +1926,145 @@ useEffect(() => {
               >
                 {savingEditTeam ? t('savingEllipsis') : t('save')}
               </Button>
+            </DialogActions>
+          </Dialog>
+
+          {/* Edit Project Dialog */}
+          <Dialog
+            open={showEditProjectDialog}
+            onClose={handleCloseProjectEdit}
+            maxWidth="md"
+            fullWidth
+          >
+            <DialogTitle>{t('edit_project')}</DialogTitle>
+            <DialogContent>
+              {(currentProject.coverimage || coverPreview) ? (
+                <Box sx={{ mb: 2 }}>
+                  <ResponsiveCoverImage
+                    src={coverPreview || currentProject.coverimage || ''}
+                    alt={currentProject.projectname || 'Project cover'}
+                  />
+                  <Box sx={{ display: 'flex', gap: 1, mt: 1, flexWrap: 'wrap' }}>
+                    <Button size="small" variant="contained" component="label">
+                      {t('project_detail_change_cover')}
+                      <input type="file" accept="image/*" hidden onChange={handleCoverFileChange} />
+                    </Button>
+                    <Button size="small" variant="outlined" color="error" onClick={handleRemoveCover}>
+                      {t('project_detail_delete_cover')}
+                    </Button>
+                  </Box>
+                </Box>
+              ) : (
+                <Box sx={detailEditCoverBoxSx}>
+                  <Button size="small" variant="outlined" component="label" sx={detailEditTriggerButtonSx}>
+                    {t('project_detail_upload_cover_image')}
+                    <input type="file" accept="image/*" hidden onChange={handleCoverFileChange} />
+                  </Button>
+                </Box>
+              )}
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+                  gap: { xs: 1.5, sm: 2 },
+                  alignItems: 'start',
+                  mb: 2,
+                  width: '100%',
+                }}
+              >
+                <TextField
+                  fullWidth
+                  size="small"
+                  label={t('projectName')}
+                  value={newProjectName}
+                  onChange={(e) => setNewProjectName(e.target.value)}
+                  disabled={savingProject}
+                  sx={detailEditFieldSx}
+                />
+                <FormControl fullWidth size="small" sx={detailEditFieldSx}>
+                  <InputLabel id="edit-project-domain-label">
+                    {tUI('projectDomain')}
+                  </InputLabel>
+                  <Select
+                    labelId="edit-project-domain-label"
+                    value={newProjectDomain}
+                    label={tUI('projectDomain')}
+                    onChange={(e) => setNewProjectDomain(e.target.value)}
+                    disabled={savingProject}
+                  >
+                    <MenuItem value="">{tUI('selectDomain')}</MenuItem>
+                    {projectDomains.map((group) =>
+                      group.options.map((opt) => (
+                        <MenuItem key={opt.value} value={opt.value}>
+                          {getTranslatedDomainLabel(opt.value, getCurrentLanguage())}
+                        </MenuItem>
+                      ))
+                    )}
+                  </Select>
+                </FormControl>
+              </Box>
+              <Box sx={detailEditGridSx}>
+                {[
+                  { key: 'Objectives', label: t('objectives') },
+                  { key: 'Scope', label: t('scope') },
+                  { key: 'Deliverables', label: t('deliverables') },
+                  { key: 'SuccessCriteria', label: t('successCriteria') },
+                  { key: 'RisksAssumptions', label: t('risksAssumptions') },
+                  { key: 'OtherInformation', label: t('otherInformation') },
+                ].map((section) => (
+                  <Accordion
+                    key={section.key}
+                    defaultExpanded
+                    disableGutters
+                    elevation={0}
+                    sx={{
+                      border: '1px solid',
+                      borderColor: 'divider',
+                      borderRadius: 1,
+                      minWidth: 0,
+                      '&:before': { display: 'none' },
+                    }}
+                  >
+                    <AccordionSummary
+                      expandIcon={<ExpandMoreIcon />}
+                      aria-controls={`${section.key}-edit-content`}
+                      id={`${section.key}-edit-header`}
+                    >
+                      <DetailFieldLabel sx={{ mb: 0 }}>{section.label}</DetailFieldLabel>
+                    </AccordionSummary>
+                    <AccordionDetails id={`${section.key}-edit-content`}>
+                      <TextField
+                        value={descriptionDraft?.[section.key] || ''}
+                        onChange={(e) =>
+                          setDescriptionDraft((prev) => ({
+                            ...prev,
+                            [section.key]: e.target.value,
+                          }))
+                        }
+                        multiline
+                        minRows={2}
+                        variant="outlined"
+                        size="small"
+                        fullWidth
+                        disabled={savingProject}
+                        InputLabelProps={{ shrink: true }}
+                        aria-label={section.label}
+                        sx={detailEditTextareaSx}
+                      />
+                    </AccordionDetails>
+                  </Accordion>
+                ))}
+              </Box>
+            </DialogContent>
+            <DialogActions>
+              <DetailEditActions
+                saving={savingProject}
+                cancelLabel={t('cancel')}
+                saveLabel={t('save')}
+                savingLabel={t('savingEllipsis')}
+                onSave={handleSaveScheduleProject}
+                onCancel={handleCloseProjectEdit}
+              />
             </DialogActions>
           </Dialog>
 

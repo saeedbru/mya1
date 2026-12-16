@@ -51,9 +51,11 @@ interface CreatePostProps {
   defaultContent?: string;
   entityId?: string;
   entityType?: 'project' | 'activity' | 'resource';
+  entityCoverImage?: string;
+  entityMediaUrls?: string[];
 }
 
-const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCreated, defaultContent, entityId, entityType }) => {
+const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCreated, defaultContent, entityId, entityType, entityCoverImage, entityMediaUrls }) => {
   const _navigate = useNavigate();
   const location = useLocation();
   const routeState = location.state as { defaultContent?: string; entityName?: string; entityId?: string; entityType?: 'project' | 'activity' | 'resource'; returnTo?: string } | null;
@@ -65,7 +67,7 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
   const [internalOpen, setInternalOpen] = useState(location.pathname === '/posts/create');
   const [images, setImages] = useState<File[]>([]);
   const [videos, setVideos] = useState<File[]>([]);
-  const [imageUrls, setImageUrls] = useState<string[]>([]);
+  const [imageUrls, setImageUrls] = useState<string[]>(entityCoverImage ? [entityCoverImage] : (entityMediaUrls || []));
   const [videoUrls, setVideoUrls] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState('');
   const [tags, setTags] = useState<string[]>([]);
@@ -110,8 +112,10 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
         content_fa: defaultContentFa || '',
         content_en: defaultContentEn || '',
       });
+      setImageUrls(entityCoverImage ? [entityCoverImage] : (entityMediaUrls || []));
+      setVideoUrls([]);
     }
-  }, [dialogOpen, postDefaultContent, defaultContentFa, defaultContentEn, reset]);
+  }, [dialogOpen, postDefaultContent, defaultContentFa, defaultContentEn, reset, entityCoverImage, entityMediaUrls]);
 
   const handleOpen = () => {
     if (isControlled && onOpen) {
@@ -129,7 +133,7 @@ const CreatePost: React.FC<CreatePostProps> = ({ open, onOpen, onClose, onPostCr
     reset();
     setImages([]);
     setVideos([]);
-    setImageUrls([]);
+    setImageUrls(entityCoverImage ? [entityCoverImage] : (entityMediaUrls || []));
     setVideoUrls([]);
     setTags([]);
     setErrorState('');

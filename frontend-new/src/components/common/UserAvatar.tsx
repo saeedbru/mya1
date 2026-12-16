@@ -1,15 +1,16 @@
-﻿import React, { useState, useEffect } from 'react';
-import { Avatar } from '@mui/material';
+import React, { useState, useEffect } from 'react';
+import { Avatar, type SxProps, type Theme } from '@mui/material';
 import { getAPIBaseURL } from '../../utils/api';
-import { getUserDisplayName } from '../../utils/userDisplayName';
+import { getUserDisplayName, type UserDisplayFields } from '../../utils/userDisplayName';
+// eslint-disable-next-line react-refresh/only-export-components -- shared helper exported alongside component
 export const displayName = getUserDisplayName;
 
 interface UserAvatarProps {
-  user?: any;
+  user?: (UserDisplayFields & { avatar?: string; avatarThumb?: string }) | null;
   size?: number;
-  sx?: any;
+  sx?: SxProps<Theme>;
   isGuest?: boolean;
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 const UserAvatar: React.FC<UserAvatarProps> = ({ user, size = 36, sx, isGuest, ...rest }) => {
@@ -143,7 +144,7 @@ const UserAvatar: React.FC<UserAvatarProps> = ({ user, size = 36, sx, isGuest, .
         fontSize: size > 40 ? '1.2rem' : '0.9rem',
         border: '2px solid rgba(255, 255, 255, 0.1)',
         boxShadow: '0 2px 8px rgba(0, 0, 0, 0.15)',
-        ...(sx || {})
+        ...((sx && typeof sx === 'object' && !Array.isArray(sx) ? sx : {}) as Record<string, unknown>)
       }}
       {...rest}
     >

@@ -1,27 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import StandardDialog from './StandardDialog';
 import ReactDOM from 'react-dom';
-import {
-  TextField,
-  CircularProgress, Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Button,
-  InputAdornment,
-  Box,
-  Typography,
-  Chip,
-  Avatar,
-  List,
-  ListItem,
-  ListItemAvatar,
-  ListItemText,
-  Card } from '@mui/material';
+import { TextField, CircularProgress, Button, InputAdornment, Box, Typography, Avatar, List, ListItem, ListItemAvatar, ListItemText, Card } from '@mui/material';
 import { ManageSearchRounded,
   PersonAdd, CheckCircle } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import { normalizeAvatarUrl } from '../../utils/api';
+import { getUserDisplayName } from '../../utils/userDisplayName';
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -130,37 +115,15 @@ export interface EntityAutocompleteProps<T extends EntityItem = EntityItem> {
 /* ------------------------------------------------------------------ */
 
 const DEFAULT_DISPLAY: Record<EntityKind, (item: EntityItem) => string> = {
-  user: (u) => {
-    const displayName = String(u.displayName || (u as any).display_name || '').trim();
-    if (displayName) return displayName;
-    const first = String(u.firstName || '').trim();
-    const last = String(u.lastName || '').trim();
-    const fullName = [first, last].filter(Boolean).join(' ').trim();
-    if (fullName) return fullName;
-
-    const nm = String(u.name || '').trim();
-    if (nm && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(nm)) return nm;
-
-    const un = String(u.username || '').trim();
-    if (un && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(un)) return un;
-
-    const em = String(u.email || '').trim();
-    if (em && u.privacy?.showEmail) return em;
-    const phone = String(u.phone || '').trim();
-    if (phone && u.privacy?.showPhone) return phone;
-
-    if (u.id) return `User ${String(u.id).slice(0, 8)}`;
-    return 'User';
-  },
+  user: (u) => getUserDisplayName(u),
   project: (p) => p.projectname || p.name || p.title || '',
   activity: (a) => a.name || a.title || '',
   resource: (r) => r.resourcename || r.name || r.title || '',
 };
 
 const SECONDARY_DEFAULT: Record<EntityKind, (item: EntityItem) => string> = {
-  user: (u) => {
+  user: (_u) => {
     const parts: string[] = [];
-    const privacy = (u as any).privacy || {};
     // Contact information is never appended as secondary text; it may be the
     // primary fallback only when the user's privacy setting permits it.
     return parts.join(' � ') || '';
@@ -212,10 +175,10 @@ function scoreMatch(item: EntityItem, term: string, matchByNameOnly: boolean): n
   } else {
     if (displayName.startsWith(s)) score = Math.max(score, 4);
     else if (displayName.includes(s)) score = Math.max(score, 2);
-    if (uname.startsWith(s)) score = Math.max(score, 3);
-    else if (uname.includes(s)) score = Math.max(score, 1);
-    if (name.startsWith(s)) score = Math.max(score, 2);
-    else if (name.includes(s)) score = Math.max(score, 0.5);
+    if (uname.startsWith(s)) score = Math.max(score, 2);
+    else if (uname.includes(s)) score = Math.max(score, 0.5);
+    if (name.startsWith(s)) score = Math.max(score, 3);
+    else if (name.includes(s)) score = Math.max(score, 1);
     if (first.startsWith(s)) score = Math.max(score, 2);
     else if (first.includes(s)) score = Math.max(score, 0.5);
     if (last.startsWith(s)) score = Math.max(score, 2);
@@ -313,7 +276,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
       const display = resolveDisplay(found, displayField, entityType);
       setValue(display);
     }
-  }, [selectedItemId, items, valueField, displayField]);
+  }, [selectedItemId, items, valueField, displayField, entityType]);
 
   const prevShowCreateDialog = useRef(showCreateDialog);
 
@@ -451,6 +414,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
       const token = localStorage.getItem('access_token') || localStorage.getItem('token');
       const body = {
         ...createPayload,
+        ...(roleLabel ? { roleLabel } : {}),
         ...(payload || {}),
       };
       const res = await fetch(createEndpoint, {

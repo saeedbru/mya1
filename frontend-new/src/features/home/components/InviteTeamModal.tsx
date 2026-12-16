@@ -1,20 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import {
-  IconButton,
-  Typography,
-  Button,
-  Box,
-  List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  CircularProgress,
-  Alert,
-  Chip,
-} from '@mui/material';
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import { Typography, Button, Box, List, ListItemButton, ListItemIcon, ListItemText, CircularProgress, Alert, Chip } from '@mui/material';
+
 import WorkspacesRounded from '@mui/icons-material/WorkspacesRounded';
 import TaskAltRounded from '@mui/icons-material/TaskAltRounded';
 import Inventory2Rounded from '@mui/icons-material/Inventory2Rounded';

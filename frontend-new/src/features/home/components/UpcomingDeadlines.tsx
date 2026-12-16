@@ -1,21 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Card,
-  CardContent,
-  Typography,
-  List,
-  ListItem, Box,
-  Chip,
-  Avatar,
-  Button,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Grid,
-  Paper,
-} from '@mui/material';
+import { Card, CardContent, Typography, List, ListItem, Box, Chip, Avatar, Button, Dialog, DialogTitle, DialogContent, DialogActions } from '@mui/material';
 import {
   TaskAltRounded as ActivityIcon,
   WorkspacesRounded as ProjectIcon,
@@ -26,8 +11,9 @@ import {
   KeyboardArrowLeft,
   KeyboardArrowRight,
 } from '@mui/icons-material';
-import { safeFormatDistanceToNow } from '@/utils/date';
+
 import { UpcomingDeadline } from '../types/home.types';
+import { toDisplayDate, getJalaliParts, jalaliMonthDays, toPersianDigits, MONTH_NAMES_FA } from '@/utils/date';
 import EmptyState from '@/components/common/EmptyState';
 
 interface UpcomingDeadlinesProps {
@@ -37,12 +23,53 @@ interface UpcomingDeadlinesProps {
 }
 
 const UpcomingDeadlines: React.FC<UpcomingDeadlinesProps> = ({ deadlines, onNavigate, isGuest }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isFa = String(i18n.language || '').toLowerCase().startsWith('fa');
   const [visibleCount, setVisibleCount] = React.useState(5);
   const [calendarOpen, setCalendarOpen] = React.useState(false);
   const [calendarDate, setCalendarDate] = React.useState(new Date());
+  const displayJalali = getJalaliParts(calendarDate);
+
+  const shiftCalendarMonth = (delta: number) => {
+    setCalendarDate((prev) => {
+      if (isFa) {
+        const { jy, jm, jd } = getJalaliParts(prev);
+        const firstOfMonth = new Date(prev);
+        firstOfMonth.setDate(prev.getDate() - (jd - 1));
+        const prevJy = jm === 1 ? jy - 1 : jy;
+        const prevJm = jm === 1 ? 12 : jm - 1;
+        const daysToMove = delta > 0 ? jalaliMonthDays(jy, jm) : -jalaliMonthDays(prevJy, prevJm);
+        firstOfMonth.setDate(firstOfMonth.getDate() + daysToMove);
+        return firstOfMonth;
+      }
+      const d = new Date(prev);
+      d.setMonth(d.getMonth() + delta);
+      return d;
+    });
+  };
 
   const getCalendarWeeks = () => {
+    if (isFa) {
+      const { jy, jm, jd } = displayJalali;
+      const firstOfMonth = new Date(calendarDate);
+      firstOfMonth.setDate(calendarDate.getDate() - (jd - 1));
+      const startOffset = (firstOfMonth.getDay() + 1) % 7;
+      const start = new Date(firstOfMonth);
+      start.setDate(firstOfMonth.getDate() - startOffset);
+      const cellCount = Math.ceil((startOffset + jalaliMonthDays(jy, jm)) / 7) * 7;
+      const weeks = [];
+      let currentWeek = [];
+      for (let i = 0; i < cellCount; i++) {
+        const d = new Date(start);
+        d.setDate(start.getDate() + i);
+        currentWeek.push(d);
+        if (currentWeek.length === 7) {
+          weeks.push(currentWeek);
+          currentWeek = [];
+        }
+      }
+      return weeks;
+    }
     const year = calendarDate.getFullYear();
     const month = calendarDate.getMonth();
     const firstDay = new Date(year, month, 1);
@@ -198,7 +225,7 @@ const UpcomingDeadlines: React.FC<UpcomingDeadlinesProps> = ({ deadlines, onNavi
               {t('calendar_view') || 'Calendar View'}
             </Button>
           </Box>
-          <List sx={{ p: 0, flex: 1, overflow: 'auto' }}>
+          <List sx={{ p: 0, flex: 1, minHeight: 0, overflow: 'auto' }}>
             {safeDeadlines.slice(0, visibleCount).map((deadline) => {
               const item = safeDeadline(deadline);
               const overdue = isOverdue(item.dueDate);
@@ -299,7 +326,7 @@ const UpcomingDeadlines: React.FC<UpcomingDeadlinesProps> = ({ deadlines, onNavi
                             mb: 0.5,
                           }}
                         >
-                          {t('home_start_date') || 'Start'}: {item.startDate.split('T')[0]}
+                          {t('home_start_date') || 'Start'}: {toDisplayDate(item.startDate)}
                         </Typography>
                       )}
                       {(item.type === 'project' || item.type === 'activity') && item.plannedStartDate && (
@@ -313,7 +340,7 @@ const UpcomingDeadlines: React.FC<UpcomingDeadlinesProps> = ({ deadlines, onNavi
                             mb: 0.5,
                           }}
                         >
-                          {t('home_planned_start') || 'Planned Start'}: {item.plannedStartDate.split('T')[0]}
+                          {t('home_planned_start') || 'Planned Start'}: {toDisplayDate(item.plannedStartDate)}
                         </Typography>
                       )}
                       {(item.type === 'project' || item.type === 'activity') && item.actualStartDate && item.actualStartDate !== item.plannedStartDate && (
@@ -327,7 +354,7 @@ const UpcomingDeadlines: React.FC<UpcomingDeadlinesProps> = ({ deadlines, onNavi
                             mb: 0.5,
                           }}
                         >
-                          {t('home_actual_start') || 'Actual Start'}: {item.actualStartDate.split('T')[0]}
+                          {t('home_actual_start') || 'Actual Start'}: {toDisplayDate(item.actualStartDate)}
                         </Typography>
                       )}
                       {(item.type === 'project' || item.type === 'activity') && item.plannedFinishDate && (
@@ -341,7 +368,7 @@ const UpcomingDeadlines: React.FC<UpcomingDeadlinesProps> = ({ deadlines, onNavi
                             mb: 0.5,
                           }}
                         >
-                          {t('home_planned_finish') || 'Planned Finish'}: {item.plannedFinishDate.split('T')[0]}
+                          {t('home_planned_finish') || 'Planned Finish'}: {toDisplayDate(item.plannedFinishDate)}
                         </Typography>
                       )}
                       {(item.type === 'project' || item.type === 'activity') && item.actualFinishDate && item.actualFinishDate !== item.plannedFinishDate && (
@@ -355,7 +382,7 @@ const UpcomingDeadlines: React.FC<UpcomingDeadlinesProps> = ({ deadlines, onNavi
                             mb: 0.5,
                           }}
                         >
-                          {t('home_actual_finish') || 'Actual Finish'}: {item.actualFinishDate.split('T')[0]}
+                          {t('home_actual_finish') || 'Actual Finish'}: {toDisplayDate(item.actualFinishDate)}
                         </Typography>
                       )}
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
@@ -385,7 +412,7 @@ const UpcomingDeadlines: React.FC<UpcomingDeadlinesProps> = ({ deadlines, onNavi
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                           <TimeIcon sx={{ fontSize: 12, color: 'text.secondary' }} />
                           <Typography variant="caption" color="text.secondary">
-                            {t('home_end_date') || 'End'}: {item.dueDate.split('T')[0]}
+                            {t('home_end_date') || 'End'}: {toDisplayDate(item.dueDate)}
                           </Typography>
                         </Box>
                       </Box>
@@ -395,15 +422,25 @@ const UpcomingDeadlines: React.FC<UpcomingDeadlinesProps> = ({ deadlines, onNavi
               );
             })}
           </List>
-          {visibleCount < safeDeadlines.length && (
-            <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2 }}>
-              <Button
-                variant="outlined"
-                onClick={() => setVisibleCount((prev) => prev + 5)}
-                sx={{ borderRadius: 2 }}
-              >
-                {t('load_more')}
-              </Button>
+          {(visibleCount < safeDeadlines.length || visibleCount > 5) && (
+            <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2, flexShrink: 0 }}>
+              {visibleCount < safeDeadlines.length ? (
+                <Button
+                  variant="outlined"
+                  onClick={() => setVisibleCount((prev) => prev + 5)}
+                  sx={{ borderRadius: 2 }}
+                >
+                  {t('showMore')}
+                </Button>
+              ) : (
+                <Button
+                  variant="text"
+                  onClick={() => setVisibleCount(5)}
+                  sx={{ borderRadius: 2 }}
+                >
+                  {t('showLess')}
+                </Button>
+              )}
             </Box>
           )}
         </CardContent>
@@ -416,21 +453,15 @@ const UpcomingDeadlines: React.FC<UpcomingDeadlinesProps> = ({ deadlines, onNavi
             <Typography variant="h6">{t('calendar_view') || 'Calendar View'}</Typography>
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Button size="small" variant="outlined" onClick={() => setCalendarDate(prev => {
-              const d = new Date(prev);
-              d.setMonth(d.getMonth() - 1);
-              return d;
-            })}>
+            <Button size="small" variant="outlined" onClick={() => shiftCalendarMonth(-1)}>
               <KeyboardArrowLeft />
             </Button>
             <Typography variant="subtitle2" sx={{ fontWeight: 600, minWidth: 120, textAlign: 'center' }}>
-              {calendarDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+              {isFa
+                ? `${MONTH_NAMES_FA[displayJalali.jm - 1]} ${toPersianDigits(displayJalali.jy)}`
+                : calendarDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
             </Typography>
-            <Button size="small" variant="outlined" onClick={() => setCalendarDate(prev => {
-              const d = new Date(prev);
-              d.setMonth(d.getMonth() + 1);
-              return d;
-            })}>
+            <Button size="small" variant="outlined" onClick={() => shiftCalendarMonth(1)}>
               <KeyboardArrowRight />
             </Button>
           </Box>
@@ -443,7 +474,7 @@ const UpcomingDeadlines: React.FC<UpcomingDeadlinesProps> = ({ deadlines, onNavi
           </Box>
           <Box sx={{ width: '100%' }}>
             <Box sx={{ display: 'flex', justifyContent: 'center', mb: 2 }}>
-              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day, i) => (
+              {(isFa ? ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']).map((day, i) => (
                 <Box key={i} sx={{ width: '14.28%', textAlign: 'center', fontWeight: 600, color: 'text.secondary', fontSize: '0.85rem' }}>
                   {day}
                 </Box>
@@ -452,7 +483,10 @@ const UpcomingDeadlines: React.FC<UpcomingDeadlinesProps> = ({ deadlines, onNavi
             {getCalendarWeeks().map((week, weekIdx) => (
               <Box key={weekIdx} sx={{ display: 'flex', justifyContent: 'center', mb: 1 }}>
                 {week.map((day) => {
-                  const isCurrentMonth = day.getMonth() === calendarDate.getMonth();
+                  const cellJalali = isFa ? getJalaliParts(day) : null;
+                  const isCurrentMonth = cellJalali
+                    ? cellJalali.jy === displayJalali.jy && cellJalali.jm === displayJalali.jm
+                    : day.getMonth() === calendarDate.getMonth();
                   const dayDeadlines = safeDeadlines.filter(d => {
                     const due = new Date(d.dueDate);
                     return due.getDate() === day.getDate() && due.getMonth() === day.getMonth() && due.getFullYear() === day.getFullYear();
@@ -474,7 +508,7 @@ const UpcomingDeadlines: React.FC<UpcomingDeadlinesProps> = ({ deadlines, onNavi
                       >
                         <Box sx={{ mb: 0.5 }}>
                           <Typography variant="caption" sx={{ fontWeight: 600, fontSize: '0.8rem' }}>
-                            {day.getDate()}
+                            {cellJalali ? toPersianDigits(cellJalali.jd) : day.getDate()}
                           </Typography>
                         </Box>
                         {dayDeadlines.length > 0 && (

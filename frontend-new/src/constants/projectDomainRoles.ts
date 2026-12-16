@@ -1,3 +1,5 @@
+import i18n from '@/i18n';
+
 export interface DomainRoleOption {
   value: string;
   labelKey: string;
@@ -258,7 +260,7 @@ export const projectDomainRoles: Record<string, DomainRoles> = {
     ],
     specific: [
       { value: 'artist', labelKey: 'team_role_artist', labelEn: 'Artist', labelFa: 'هنرمند' },
-      { value: 'curator', labelKey: 'team_role_curator', labelEn: 'Curator', labelFa: 'سرک遁' },
+      { value: 'curator', labelKey: 'team_role_curator', labelEn: 'Curator', labelFa: 'کوراتور' },
       { value: 'cultural_manager', labelKey: 'team_role_cultural_manager', labelEn: 'Cultural Manager', labelFa: 'مدیر فرهنگی' },
     ],
   },
@@ -506,13 +508,10 @@ export function getBilingualRoleLabelForDisplay(roleValue: string, domain?: stri
   return readable;
 }
 
-function getCurrentLanguage(): string {
+export function getCurrentLanguage(): string {
   try {
-    const l =
-      (typeof localStorage !== 'undefined' &&
-        (localStorage.getItem('locale') || localStorage.getItem('language') || localStorage.getItem('lang'))) ||
-      null;
-    const lc = String(l || 'en').toLowerCase();
+    const lng = i18n.language || 'en';
+    const lc = String(lng).toLowerCase();
     return lc === 'en' ? 'en' : 'fa';
   } catch (_) {
     return 'en';

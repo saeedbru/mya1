@@ -12,6 +12,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import RTLProvider from './contexts/RTLContext';
 import ToastProvider from './components/common/Toast';
+import LanguageSuggestionDialog from './components/common/LanguageSuggestionDialog';
 import ThemeModeProvider from './contexts/ThemeModeContext';
 import { I18nextProvider } from 'react-i18next';
 import i18n from './i18n';
@@ -19,7 +20,6 @@ import { useTranslation } from 'react-i18next';
 import IndexRouter from './features/home/components/IndexRouter';
 
 // Admin Pages
-const AdminDashboard = lazy(() => import('./features/admin/pages/AdminDashboard'));
 const AdminUsers = lazy(() => import('./features/admin/pages/AdminUsers'));
 const AdminSmsPage = lazy(() => import('./features/admin/pages/AdminSmsPage'));
 const AdminEmailPage = lazy(() => import('./features/admin/pages/AdminEmailPage'));
@@ -154,24 +154,6 @@ const queryClient = new QueryClient({
   },
 });
 
-function prefetchProjectRoutes() {
-  queryClient.prefetchQuery({
-    queryKey: ['projects'],
-    queryFn: () => Promise.resolve([]),
-  });
-  queryClient.prefetchQuery({
-    queryKey: ['activities'],
-    queryFn: () => Promise.resolve([]),
-  });
-  queryClient.prefetchQuery({
-    queryKey: ['network'],
-    queryFn: () => Promise.resolve([]),
-  });
-  queryClient.prefetchQuery({
-    queryKey: ['inbox'],
-    queryFn: () => Promise.resolve([]),
-  });
-}
 
 function App() {
   return (
@@ -184,7 +166,8 @@ function App() {
               <ToastProvider>
                 <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
                   <ScrollRestoration />
-                  <AuthProvider>
+                    <AuthProvider>
+                    <LanguageSuggestionDialog />
                     <Routes>
               {/* Public Routes */}
               <Route path="/" element={

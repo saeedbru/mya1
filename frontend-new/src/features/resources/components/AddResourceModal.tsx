@@ -1,36 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Button,
-  Box,
-  Typography,
-  TextField,
-  CircularProgress,
-  Alert,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  IconButton,
-  InputAdornment,
-  useMediaQuery,
-  useTheme,
-  ToggleButton,
-  ToggleButtonGroup,
-} from '@mui/material';
-import {
-  CloseRounded as CloseRoundedIcon,
-  Inventory2Rounded as Inventory2RoundedIcon,
-  Category as MaterialIcon,
-  Refresh as RefreshIcon,
-  CheckCircle as SuccessIcon,
-  Link as LinkIcon,
-} from '@mui/icons-material';
+import { Button, Box, Typography, TextField, CircularProgress, Alert, FormControl, InputLabel, Select, MenuItem, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { Inventory2Rounded as Inventory2RoundedIcon, Link as LinkIcon } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import { useCreateResource } from '../hooks/useCreateResource';
 import { useResourceStore } from '../store/resource.store';
 import EntityAutocomplete from '../../../components/common/EntityAutocomplete';
 import resourceService from '../services/resource.service';
 import StandardDialog from '../../../components/common/StandardDialog';
+import { getUserDisplayName } from '../../../utils/userDisplayName';
 
 interface AddResourceModalProps {
   open: boolean;
@@ -46,8 +23,6 @@ type ResourceMode = 'create' | 'existing';
 
 const AddResourceModal: React.FC<AddResourceModalProps> = ({ open, onClose, source, activityId, projectId, onSuccess, hideModeToggle }) => {
   const { t } = useTranslation();
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const {
     isLoading,
     error,
@@ -63,6 +38,7 @@ const AddResourceModal: React.FC<AddResourceModalProps> = ({ open, onClose, sour
     filteredActivities,
     resourceType,
     register,
+    watch,
     handleSubmit,
     errors,
     onSubmit,
@@ -286,7 +262,7 @@ const AddResourceModal: React.FC<AddResourceModalProps> = ({ open, onClose, sour
               <EntityAutocomplete entityType="activity" items={filteredActivities} onSelect={(activity) => { setActivitySearch(activity?.name || activity?.title || ''); }} onValueChange={(val) => setActivitySearch(val)} label={t('activity')} placeholder={t('create_resource_search_activity')} disabled={isActivityLocked || isLoading} showAllOnFocus={true} allowCreate={false} variant="outlined" initialValue={activitySearch} />
             )}
             <Box>
-              <EntityAutocomplete entityType="user" onSelect={(user) => { setSelectedProvider(user); setProviderName(user?.username || user?.name || user?.email || ''); }} onValueChange={(val) => { setProviderName(val); if (!val) setSelectedProvider(null); }} inputName="no-autofill-resource-provider-modal" label={t('resource_provider')} placeholder={t('create_resource_search_provider')} showAllOnFocus={true} allowCreate={true} variant="outlined" roleLabel={t('resource_provider')} allUsers={allUsers} createEndpoint="/users/create-placeholder" createPayload={{ role: 'user' }} />
+              <EntityAutocomplete entityType="user" onSelect={(user) => { setSelectedProvider(user); setProviderName(getUserDisplayName({ ...user, id: undefined }, '')); }} onValueChange={(val) => { setProviderName(val); if (!val) setSelectedProvider(null); }} inputName="no-autofill-resource-provider-modal" label={t('resource_provider')} placeholder={t('create_resource_search_provider')} showAllOnFocus={true} allowCreate={true} variant="outlined" roleLabel={t('resource_provider')} allUsers={allUsers} createEndpoint="/users/create-placeholder" createPayload={{ role: 'user', entityType: t('resource'), entityName: watch('title') || '' }} />
               <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
                 {t('create_resource_search_user')}
               </Typography>

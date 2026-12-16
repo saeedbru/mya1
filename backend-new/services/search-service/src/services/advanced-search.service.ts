@@ -1,5 +1,6 @@
 import { Pool } from 'pg';
 import { SearchResult } from '../types/search.types';
+import { getUserDisplayName } from '@shared/services/masking.service';
 
 let pool: Pool | null = null;
 
@@ -21,7 +22,7 @@ class AdvancedSearchService {
     const results: SearchResult[] = [];
 
     const tables = [
-      { name: 'users', type: 'user' as const, fields: ['name', 'username', 'email'] },
+      { name: 'users', type: 'user' as const, fields: ['name', 'display_name', 'username', 'email'] },
       { name: 'projects', type: 'project' as const, fields: ['title', 'description'] },
       { name: 'activities', type: 'activity' as const, fields: ['title', 'description'] },
       { name: 'resources', type: 'resource' as const, fields: ['title', 'description'] }
@@ -39,7 +40,7 @@ class AdvancedSearchService {
       results.push(...result.rows.map((row: any) => ({
         type: table.type,
         id: row.id,
-        title: row.title || row.name || row.username,
+        title: row.title || getUserDisplayName({ ...row, id: undefined }, ''),
         description: row.description || row.email,
         relevance_score: row.rank || 0.1,
         created_at: row.created_at

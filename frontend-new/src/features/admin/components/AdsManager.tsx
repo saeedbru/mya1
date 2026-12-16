@@ -18,21 +18,13 @@ import {
   TextField,
   Chip,
 } from '@mui/material';
-import {
-  DeleteRounded,
-  Inventory2Rounded,
-  ArrowUpward,
-  ArrowDownward,
-  CloseRounded,
-  EditRounded,
-  VisibilityRounded,
-  TouchApp,
-  Link as LinkIcon,
-} from '@mui/icons-material';
+import { DeleteRounded, Inventory2Rounded, ArrowUpward, ArrowDownward, CloseRounded, EditRounded, TouchApp, Link as LinkIcon } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/utils/api';
 import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog';
-import { toDisplayDate } from '@/utils/date';
+import { toDisplayDate, toYmd } from '@/utils/date';
+import { formatNumber } from '@/utils/number';
+import DateInputL10n from '../../../components/common/DateInputL10n';
 import { useUserStore } from '@/features/users/store/user.store';
 import ViewCount from '../../../components/common/ViewCount';
 
@@ -99,6 +91,7 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
     if (open) {
       fetchAds();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchAds defined below, mount-only effect
   }, [open]);
 
   useEffect(() => {
@@ -287,6 +280,16 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
     return toDisplayDate(dateString, settings?.dateFormat);
   };
 
+  const getTimePart = (value?: string) => {
+    if (!value) return '00:00';
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return '00:00';
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
+
+  const combineDateTime = (datePart: string | null, current?: string) =>
+    datePart ? `${datePart}T${getTimePart(current)}` : undefined;
+
   return (
     <>
       <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth>
@@ -330,7 +333,7 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
                 disabled={uploading}
                 startIcon={uploading ? <CircularProgress size={20} /> : <Inventory2Rounded />}
               >
-                {t('slideshow_upload', 'Upload')} {selectedFiles.length} {t('ads_ad', 'Ad')}
+                {t('slideshow_upload', 'Upload')} {formatNumber(selectedFiles.length)} {t('ads_ad', 'Ad')}
               </Button>
             )}
           </Box>
@@ -357,7 +360,7 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
 
         {/* Existing Ads */}
         <Typography variant="subtitle1" gutterBottom fontWeight="bold">
-          {t('ads_existing', 'Existing Ads')} ({ads.length})
+          {t('ads_existing', 'Existing Ads')} ({formatNumber(ads.length)})
         </Typography>
 
         {loading ? (
@@ -471,23 +474,41 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
             margin="normal"
             placeholder={t('example_url', 'Example URL')}
           />
-          <TextField
-            fullWidth
+          <DateInputL10n
             label={t('ads_start_date', 'Start Date')}
-            type="datetime-local"
-            value={editingAd?.startDate ? new Date(editingAd.startDate).toISOString().slice(0, 16) : ''}
-            onChange={(e) => setEditingAd({ ...editingAd!, startDate: e.target.value || undefined })}
-            margin="normal"
-            InputLabelProps={{ shrink: true }}
+            value={editingAd?.startDate ? toYmd(editingAd.startDate) : ''}
+            onChange={(val) => setEditingAd({ ...editingAd!, startDate: combineDateTime(val, editingAd?.startDate) })}
           />
           <TextField
             fullWidth
-            label={t('ads_end_date', 'End Date')}
-            type="datetime-local"
-            value={editingAd?.endDate ? new Date(editingAd.endDate).toISOString().slice(0, 16) : ''}
-            onChange={(e) => setEditingAd({ ...editingAd!, endDate: e.target.value || undefined })}
+            label={t('ads_start_time', 'Start Time')}
+            type="time"
+            value={getTimePart(editingAd?.startDate)}
+            onChange={(e) => {
+              const datePart = editingAd?.startDate ? toYmd(editingAd.startDate) : '';
+              setEditingAd({ ...editingAd!, startDate: datePart ? `${datePart}T${e.target.value || '00:00'}` : undefined });
+            }}
             margin="normal"
             InputLabelProps={{ shrink: true }}
+            disabled={!editingAd?.startDate}
+          />
+          <DateInputL10n
+            label={t('ads_end_date', 'End Date')}
+            value={editingAd?.endDate ? toYmd(editingAd.endDate) : ''}
+            onChange={(val) => setEditingAd({ ...editingAd!, endDate: combineDateTime(val, editingAd?.endDate) })}
+          />
+          <TextField
+            fullWidth
+            label={t('ads_end_time', 'End Time')}
+            type="time"
+            value={getTimePart(editingAd?.endDate)}
+            onChange={(e) => {
+              const datePart = editingAd?.endDate ? toYmd(editingAd.endDate) : '';
+              setEditingAd({ ...editingAd!, endDate: datePart ? `${datePart}T${e.target.value || '00:00'}` : undefined });
+            }}
+            margin="normal"
+            InputLabelProps={{ shrink: true }}
+            disabled={!editingAd?.endDate}
           />
         </DialogContent>
         <DialogActions>

@@ -12,6 +12,8 @@ import authRoutes from './routes/auth.routes';
 import { getDatabase, closeDatabase } from '@shared/database/connection';
 import { testRedisConnection, closeRedis } from '@shared/database/redis.connection';
 import { initMailer } from './services/email.service';
+import { sendSms } from './services/sms.service';
+import { startSmsRetryWorker, closeNotificationQueues } from '@shared/services/notification-queue.service';
 import securityHeadersMiddleware from '@shared/middleware/security-headers.middleware';
 import httpsEnforcementMiddleware from '@shared/middleware/https-enforcement.middleware';
 import xssSanitizationMiddleware from '@shared/middleware/xss-sanitization.middleware';
@@ -144,6 +146,16 @@ async function startServer() {
     }
   }
 
+  startSmsRetryWorker(async (data) => {
+    if (data.source && data.source !== 'auth') return;
+    await sendSms(data.to, data.text, {
+      appendWebsiteUrl: false,
+      templateKey: data.templateKey,
+      locale: data.locale,
+      fromQueue: true,
+    });
+  });
+
   const server = app.listen(PORT, () => {
     console.log(`Auth service running on port ${PORT}`);
   });
@@ -151,7 +163,8 @@ async function startServer() {
   // Graceful shutdown
   process.on('SIGTERM', () => {
     console.log('SIGTERM signal received: closing HTTP server');
-    server.close(() => {
+    server.close(async () => {
+      await closeNotificationQueues().catch(() => undefined);
       closeDatabase();
       closeRedis();
       process.exit(0);
@@ -160,7 +173,8 @@ async function startServer() {
 
   process.on('SIGINT', () => {
     console.log('SIGINT signal received: closing HTTP server');
-    server.close(() => {
+    server.close(async () => {
+      await closeNotificationQueues().catch(() => undefined);
       closeDatabase();
       closeRedis();
       process.exit(0);

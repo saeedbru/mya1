@@ -20,6 +20,12 @@ export { default as inboxService } from '../services/inbox.service';
 export { default as maskingService } from '../services/masking.service';
 export { default as passwordService } from '../services/password.service';
 export { default as permissionService } from '../services/permission.service';
+export * from '../services/email-template.service';
+export * from '../services/email.service';
+export * from '../services/date-formatter.service';
+export * from '../services/notification-queue.service';
+export * from '../services/sms.service';
+export * from '../services/push.service';
 
 // Types
 export * from './types/common.types';

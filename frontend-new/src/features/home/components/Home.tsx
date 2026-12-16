@@ -1,21 +1,22 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Box, Container, Typography, CircularProgress, Alert, Button, Grid, IconButton, Tooltip } from '@mui/material';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Box, Container, Typography, Alert, Button, Grid } from '@mui/material';
 import { RefreshRounded as RefreshIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/features/auth/context/AuthContext';
+import { useUserStore } from '@/features/users/store/user.store';
 import homeService from '../services/home.service';
 import { useHomeStore } from '../store/home.store';
 import StatsCards from './StatsCards';
 import UpcomingDeadlines from './UpcomingDeadlines';
 import QuickActions from './QuickActions';
-import NotificationPanel from './NotificationPanel';
 import ErrorBoundary from '../components/ErrorBoundary';
 import WelcomeBanner from './WelcomeBanner';
 import InviteTeamModal from './InviteTeamModal';
 import SlideshowBackground from '@/components/common/SlideshowBackground';
 import ImageUploadDialog from '@/components/common/ImageUploadDialog';
 import CreatePost from '@/features/posts/components/CreatePost';
+import { getUserDisplayName } from '@/utils/userDisplayName';
 
 const HOME_LOAD_DEADLINE_MS = 15000;
 
@@ -37,32 +38,47 @@ const Home: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { user, isGuest } = useAuth();
+  const { profile } = useUserStore();
   const {
     stats,
     upcomingDeadlines,
-    notifications,
     setStats,
     setUpcomingDeadlines,
-    setNotifications,
-    markNotificationAsRead,
   } = useHomeStore();
 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setErrorState] = useState('');
-  const [showNotifications, setShowNotifications] = useState(false);
   const [showInviteTeam, setShowInviteTeam] = useState(false);
   const [createPostOpen, setCreatePostOpen] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [showImageUpload, setShowImageUpload] = useState(false);
+  const rightColumnRef = useRef<HTMLDivElement>(null);
+  const [deadlinesHeight, setDeadlinesHeight] = useState<number | undefined>(undefined);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (isGuest) {
-      setIsLoading(false);
-      return;
+    const mediaQuery = window.matchMedia('(min-width: 1200px)');
+    const updateHeight = () => {
+      const column = rightColumnRef.current;
+      if (!column || !mediaQuery.matches) {
+        setDeadlinesHeight(undefined);
+        return;
+      }
+      setDeadlinesHeight(column.offsetHeight);
+    };
+    updateHeight();
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateHeight) : null;
+    if (resizeObserver && rightColumnRef.current) {
+      resizeObserver.observe(rightColumnRef.current);
     }
-    loadHomeData();
-  }, [isGuest]);
+    mediaQuery.addEventListener('change', updateHeight);
+    window.addEventListener('resize', updateHeight);
+    return () => {
+      resizeObserver?.disconnect();
+      mediaQuery.removeEventListener('change', updateHeight);
+      window.removeEventListener('resize', updateHeight);
+    };
+  }, [isLoading]);
 
   const loadHomeData = useCallback(async () => {
     setIsLoading(true);
@@ -74,35 +90,35 @@ const Home: React.FC = () => {
 
       setStats(dashboardData.stats);
       setUpcomingDeadlines(dashboardData.deadlines);
-      setNotifications(dashboardData.notifications);
-    } catch (err: any) {
-      setErrorState(err.message || t('home_failed_load'));
+    } catch (err) {
+      setErrorState(err instanceof Error && err.message ? err.message : t('home_failed_load'));
     } finally {
       setIsLoading(false);
     }
-  }, [t, setStats, setUpcomingDeadlines, setNotifications]);
+  }, [t, setStats, setUpcomingDeadlines]);
+
+  useEffect(() => {
+    if (isGuest) {
+      setIsLoading(false);
+      return;
+    }
+    loadHomeData();
+  }, [isGuest, loadHomeData]);
 
   const handleRefresh = () => {
     loadHomeData();
   };
 
-  const handleHomeNotificationClick = async (notification: { id: string }) => {
-    try {
-      await homeService.markNotificationAsRead(notification.id);
-      markNotificationAsRead(notification.id);
-    } catch (err) {
-      console.error('Failed to mark home notification as read:', err);
-    }
-  };
-
   if (isLoading && !stats) {
     return (
       <Container maxWidth="lg">
-        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', mt: { xs: 4, sm: 6, md: 8 }, gap: 2 }}>
-          <CircularProgress />
-          <Typography variant="body2" color="text.secondary">
-            {t('home_loading_home')}
-          </Typography>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, my: { xs: 2, sm: 3, md: 4 } }}>
+          <Box sx={{ height: 48, borderRadius: 2, bgcolor: 'action.hover' }} />
+          <Box sx={{ height: 220, borderRadius: 2, bgcolor: 'action.hover' }} />
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' }, gap: 2 }}>
+            <Box sx={{ height: 120, borderRadius: 2, bgcolor: 'action.hover' }} />
+            <Box sx={{ height: 120, borderRadius: 2, bgcolor: 'action.hover' }} />
+          </Box>
         </Box>
       </Container>
     );
@@ -159,7 +175,7 @@ const Home: React.FC = () => {
                 }}
               />
               <Box sx={{ position: 'relative', zIndex: 2 }}>
-                <WelcomeBanner userName={user?.name || user?.firstName || user?.username || t('home_welcome')} userRole={user?.role} transparent />
+                <WelcomeBanner userName={getUserDisplayName(profile || user, t('home_welcome'))} userRole={user?.role} transparent />
               </Box>
             </Box>
 
@@ -173,35 +189,39 @@ const Home: React.FC = () => {
               <Grid item xs={12}>
                 <StatsCards stats={displayStats} />
               </Grid>
-
-              {!isGuest && (
-                <Grid item xs={12}>
-                  <QuickActions
-                    onNavigate={navigate}
-                    onNewPost={() => setCreatePostOpen(true)}
-                    onInviteTeam={() => setShowInviteTeam(true)}
-                    onUpload={() => setShowImageUpload(true)}
-                  />
-                </Grid>
-              )}
             </Grid>
+
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, my: { xs: 2, sm: 3, md: 4 } }}>
+              <Typography variant="h5" sx={{ fontWeight: 700 }}>
+                {t('home_upcoming_deadlines')}
+              </Typography>
+              <Button variant="outlined" startIcon={<RefreshIcon />} onClick={handleRefresh} disabled={isLoading}>
+                {t('home_refresh')}
+              </Button>
+            </Box>
 
             <Grid container spacing={{ xs: 2, sm: 2, md: 3 }}>
-              {!isGuest && (
-                <Grid item xs={12}>
-                  <UpcomingDeadlines deadlines={upcomingDeadlines || []} onNavigate={navigate} isGuest={isGuest} />
-                </Grid>
-              )}
-
-              <Grid item xs={12}>
-                <NotificationPanel
-                  notifications={notifications || []}
-                  showPanel={showNotifications}
-                  onClose={() => setShowNotifications(false)}
-                  onNotificationClick={handleHomeNotificationClick}
-                />
+              <Grid item xs={12} lg={8} sx={{ minWidth: 0 }}>
+                {!isGuest && (
+                  <Box sx={{ height: deadlinesHeight, minWidth: 0 }}>
+                    <UpcomingDeadlines deadlines={upcomingDeadlines || []} onNavigate={navigate} isGuest={isGuest} />
+                  </Box>
+                )}
+              </Grid>
+              <Grid item xs={12} lg={4}>
+                <Box ref={rightColumnRef} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  {!isGuest && (
+                    <QuickActions
+                      onNavigate={navigate}
+                      onNewPost={() => setCreatePostOpen(true)}
+                      onInviteTeam={() => setShowInviteTeam(true)}
+                    />
+                  )}
+                </Box>
               </Grid>
             </Grid>
+
+          </Box>
 
             <InviteTeamModal open={showInviteTeam} onClose={() => setShowInviteTeam(false)} />
             <ImageUploadDialog open={showImageUpload} onClose={() => setShowImageUpload(false)} />
@@ -210,31 +230,21 @@ const Home: React.FC = () => {
               onClose={() => setCreatePostOpen(false)}
               onPostCreated={() => navigate('/feed')}
             />
-
-            <Box sx={{ mt: { xs: 2, sm: 3, md: 4 }, display: 'flex', justifyContent: 'flex-end' }}>
-              <Button
-                variant="outlined"
-                startIcon={<RefreshIcon />}
-                onClick={handleRefresh}
-                disabled={isLoading}
-              >
-                {t('home_refresh')}
-              </Button>
-            </Box>
-          </Box>
         </Container>
       </ErrorBoundary>
     );
-  } catch (renderError: any) {
+  } catch (renderError) {
     console.error('HomeRounded render error:', renderError);
+    const renderErrorMessage = renderError instanceof Error ? renderError.message : 'Unknown error';
+    const renderErrorStack = renderError instanceof Error ? renderError.stack : String(renderError);
     return (
       <Container maxWidth="lg">
         <Box sx={{ my: { xs: 2, sm: 3, md: 4 } }}>
           <Alert severity="error">
-            {t('home_render_error', { message: renderError?.message || 'Unknown error' })}
+            {t('home_render_error', { message: renderErrorMessage || 'Unknown error' })}
           </Alert>
           <pre style={{ whiteSpace: 'pre-wrap', marginTop: 16 }}>
-            {renderError?.stack || String(renderError)}
+            {renderErrorStack || String(renderError)}
           </pre>
         </Box>
       </Container>

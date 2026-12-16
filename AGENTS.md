@@ -34,10 +34,87 @@
 5. سه خط مشابه بهتر از یک abstraction عجولانه است؛ helper جدید فقط وقتی بساز که واقعاً
    تکرارِ موجود را حذف کند (بند ۴) یا تسک خواسته باشد.
 
+## 2-ب) انتخاب ایجنت متخصص متناسب با تسک (اجباری برای کارهای غیربدیهی)
+
+منبع ایجنت‌ها: ریپوی [`msitarzewski/agency-agents`](https://github.com/msitarzewski/agency-agents)
+(دسته‌ها/divisionها: `engineering, design, testing, security, product, project-management,
+support, specialized, research, gis, marketing, finance, ...`). بخشی از آن‌ها همین حالا به‌صورت
+محلی در `.kilo/agent/*.md` نصب‌اند. قانون اجرا:
+
+1. **اول نوع تسک را تشخیص بده، بعد ایجنت را انتخاب کن** — از روی جدول پایین. اگر کاربر در
+   تسک نام ایجنت مشخصی را گفته («با ایجنت X انجام بده») یا گفته «خودت مستقیم انجام بده»،
+   همان دستور مقدم است و جدول فقط پیشنهاد پیش‌فرض است.
+2. **تسک‌های کوچک و بدیهی** (اصلاح ۱ فایل، typo، تغییر متن ساده، سؤال خواندن کد) را ایجنت
+   اصلی مستقیم انجام می‌دهد؛ برایشان subagent نساز. ایجنت صدا کردن هزینه و ریسک تداخل دارد.
+3. برای کارهای متوسط/بزرگ یا چنددامنه‌ای: **یک ایجنت اصلی** انتخاب کن و فقط اگر زیرکارها
+   واقعاً مستقل و موازی‌پذیرند حداکثر ۲ ایجنت کمکی کنارش بیاور (مجموع ≤ ۳). ایجنت‌های موازی
+   باید اسکوپ فایل جدا داشته باشند؛ اسکوپ مشترک = اجرای ترتیبی، نه موازی.
+4. **نحوه استفاده در Kilo:** اگر معادل محلی در `.kilo/agent/` هست (ستون «ایجنت محلی») همان را
+   با ابزار task صدا کن. اگر نیست، فایل ایجنت را از ریپو بخوان:
+   `https://raw.githubusercontent.com/msitarzewski/agency-agents/main/<division>/<file>.md`
+   و نقش/چک‌لیست/خروجی موردانتظارش را برای آن زیرکار به‌کار بگیر (یا همان پرسونای خوانده‌شده را
+   داخل پرامپت subagent عمومی بگذار). نام ایجنت را از خودت نساز — اول وجود فایلش را در ریپو چک کن.
+   کل ریپو را دانلود/کپی نکن و ایجنت‌ها را دسته‌جمعی وارد `.kilo/agent/` نکن مگر کاربر صریحاً بگوید.
+5. **قوانین پروژه مقدم بر پرسونای ایجنت‌اند:** بندهای ۱ تا ۱۰ این فایل (حداقل تغییر، مناطق
+   محافظت‌شده، همگام‌سازی اسناد، امنیت، راستی‌آزمایی) روی پیشنهاد هر ایجنتی اولویت دارند.
+   اگر پرسونای یک ایجنت refactor گسترده پیشنهاد داد، طبق بند ۲ عمل کن و در گزارش بگو.
+6. **شفافیت:** قبل از شروع کار غیربدیهی یک خط بگو: «ایجنت انتخابی: … (agency: …) چون …».
+   در گزارش نهایی هم خط «ایجنت‌ها: …» بیاور. ایجنت اصلی (تو) مسئول یکپارچه‌سازی، بازبینی دیف
+   و راستی‌آزمایی نهایی می‌مانی؛ خروجی subagent را کورکورانه قبول نکن.
+7. ایجنتِ «پرس‌وجو/اکتشاف فقط‌خواندنی» (explore، codebase-onboarding) فایل تغییر نمی‌دهد؛
+   برای فهمیدن کد، نقشه اثر و پیدا کردن مصرف‌کننده‌هاست (بند ۳).
+
+**جدول نگاشت نوع تسک ← ایجنت (ستون agency نام فایل در ریپوست، بدون پسوند .md):**
+
+| نوع درخواست | ایجنت اصلی | agency | ایجنت محلی Kilo |
+|---|---|---|---|
+| فرانت‌اند React/MUI، UI پیاده‌سازی، performance فرانت | Frontend Developer | `engineering/engineering-frontend-developer` | `frontend-developer` |
+| بک‌اند، API، میکروسرویس، معماری سرویس‌ها | Backend Architect | `engineering/engineering-backend-architect` | `backend-architect` |
+| تصمیم معماری کلان سیستم، DDD، trade-off | Software Architect | `engineering/engineering-software-architect` | — (از ریپو بخوان) |
+| باگ‌فیکس کوچک، تغییر محدود، جلوگیری از scope creep | Minimal Change Engineer | `engineering/engineering-minimal-change-engineer` | `minimal-change` |
+| پیاده‌سازی پیچیده چندبخشی | Senior Developer | `engineering/engineering-senior-developer` | `senior-developer` |
+| نمونه اولیه سریع / MVP آزمایشی | Rapid Prototyper | `engineering/engineering-rapid-prototyper` | `rapid-prototyper` |
+| بازبینی کد، quality gate قبل از تحویل | Code Reviewer | `engineering/engineering-code-reviewer` | `code-reviewer` |
+| بهینه‌سازی PostgreSQL، کوئری کند، index/migration | Database Optimizer | `engineering/engineering-database-optimizer` | — |
+| احراز هویت، JWT/MFA/session، RBAC | Identity & Access Engineer | `engineering/engineering-identity-access-engineer` | — |
+| امنیت اپ، ممیزی امنیتی، OWASP | AppSec Engineer | `security/security-appsec-engineer` | — |
+| حریم خصوصی، PII، حذف/نگهداری داده | Privacy Engineer | `engineering/engineering-privacy-engineer` | — |
+| DevOps، Docker، دیپلوی، CI/CD، زیرساخت | DevOps Automator | `engineering/engineering-devops-automator` | — |
+| قابلیت اطمینان پرود، مانیتورینگ، incident | SRE / Incident Response Commander | `engineering/engineering-sre` / `engineering-incident-response-commander` | — |
+| پیام‌رسانی بلادرنگ، Socket.IO، همگام‌سازی | Realtime Collaboration Engineer | `engineering/engineering-realtime-collaboration-engineer` | — |
+| جستجو، ranking و relevance | Search Relevance Engineer | `engineering/engineering-search-relevance-engineer` | — |
+| درگاه/API Gateway، rate limiting، versioning | API Platform Engineer | `engineering/engineering-api-platform-engineer` | — |
+| پرداخت/صورتحساب/اشتراک (بازار و پلن‌ها) | Payments & Billing Engineer | `engineering/engineering-payments-billing-engineer` | — |
+| AI، دستیار هوشمند، RAG | AI Engineer / RAG Pipeline Engineer | `engineering/engineering-ai-engineer` / `engineering-rag-pipeline-engineer` | — |
+| i18n، فارسی/RTL، فرمت تاریخ و عدد منطقه‌ای | Internationalization Engineer | `engineering/engineering-i18n-engineer` | — |
+| نقشه Leaflet/GIS | Web GIS Developer | `gis/gis-web-gis-developer` | — |
+| طراحی UI، دیزاین سیستم، کامپوننت بصری | UI Designer | `design/design-ui-designer` | `ui-designer` |
+| UX، جریان کاربر، usability، research | UX Architect / UX Researcher | `design/design-ux-architect` / `design-design-ux-researcher` | `ux-architect` / `ux-researcher` |
+| دسترسی‌پذیری (a11y/WCAG) | Accessibility Auditor | `testing/testing-accessibility-auditor` | — |
+| تست API/end-to-end، استراتژی تست | API Tester / Test Automation Engineer | `testing/testing-api-tester` / `testing/testing-test-automation-engineer` | — |
+| راستی‌آزمایی تحویل، «واقعاً کار می‌کند؟» | Reality Checker / Evidence Collector | `testing/testing-reality-checker` / `testing/testing-evidence-collector` | — |
+| بنچمارک و performance | Performance Benchmarker | `testing/testing-performance-benchmarker` | — |
+| اسناد فنی، راهنما، API reference | Technical Writer | `engineering/engineering-technical-writer` | — |
+| آنبوردینگ/فهمیدن کدبیس ناآشنا، توضیح ساختار | Codebase Onboarding Engineer | `engineering/engineering-codebase-onboarding-engineer` | `explore` (فقط‌خواندنی) |
+| تغییر قوانین/پرامپت خودِ ایجنت‌ها و این فایل‌ها | Prompt Engineer | `engineering/engineering-prompt-engineer` | — |
+| چندایجته‌کردن یک تسک بزرگ، orchestration | Multi-Agent Systems Architect | `engineering/engineering-multi-agent-systems-architect` | — |
+| اولویت‌بندی فیچر، برنامه محصول (غیرکدی/نیمه‌کدی) | Product Manager / Sprint Prioritizer | `product/product-manager` / `product/product-sprint-prioritizer` | — |
+| مدیریت پروژه، پیگیری، تحویل | Senior Project Manager | `project-management/project-manager-senior` | — |
+| تحقیق بازار/وب، جمع‌بندی منابع | Trend Researcher / Synthesist | `product/product-trend-researcher` / `research/research-synthesist` | — |
+| بررسی حقوقی صفحات قوانین سایت | Legal Compliance Checker / Data Privacy Officer | `support/support-legal-compliance-checker` / `specialized/data-privacy-officer` | — |
+| پشتیبانی/پاسخ‌گویی/گزارش مدیریتی | Support Responder / Analytics Reporter | `support/support-support-responder` / `support/support-analytics-reporter` | — |
+| کارهای جنبی: git workflow، داده | Git Workflow Master / Data Engineer | `engineering/engineering-git-workflow-master` / `engineering/engineering-data-engineer` | — |
+
+یادداشت: نام فایل‌های testing/support/specialized را قبل از استناد حتماً در ریپو چک کن
+(ساختار نام‌گذاری به‌مرور عوض می‌شود)؛ اگر فایلی پیدا نشد نزدیک‌ترین ایجنت موجود همان
+division را انتخاب و در گزارش ذکر کن، نام جعلی نساز.
+
 ## 3) قبل از هر ویرایش — پروتکل بررسی (اجباری)
 
 قبل از اولین edit این‌ها را انجام بده و در ذهنت/گزارشت داشته باش:
 
+0. **ایجنت را انتخاب کن** (بند ۲-ب): نوع تسک را مشخص کن؛ معلوم باشد ایجنت اصلی کدام
+   است و آیا subagent لازم است یا نه. برای تسک بدیهی همین‌جا مستقیم شروع کن.
 1. **کد موجود را پیدا کن:** grep کن روی نام تابع/روت/کمپوننت/هوک/تایپ/ثابت/env var/event
    و همه callerها و importکننده‌ها را مشخص کن. هیچ‌وقت فرض نکن چیزی وجود ندارد/استفاده نمی‌شود.
 2. **Reuse قبل از نوشتن (به ترتیب):** کد موجود در همان فایل ← کد موجود در همان سرویس/feature ←
@@ -144,6 +221,7 @@
 
 ```text
 خلاصه: چه چیزی و چرا تغییر کرد (۱ تا ۳ خط)
+ایجنت‌ها: کدام ایجنت(ها) از agency انتخاب/استفاده شد و چرا؛ یا صریحاً «مستقیم، تسک بدیهی» (بند ۲-ب)
 فایل‌های تغییرکرده: هر فایل + دلیلش (با ارجاع file:line)
 اسناد همگام‌شده: کدام سند/صفحه/راهنما به‌روز شد، یا صریحاً چرا هیچ‌کدام لازم نبود (بند ۷)
 Reuse: چه کد/کامپوننت/هوک/تایپ موجودی استفاده شد؛ اگر کد جدید ساختی چرا معادل موجود نبود

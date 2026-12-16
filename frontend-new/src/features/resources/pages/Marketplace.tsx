@@ -56,6 +56,7 @@ import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog'
 import ResponsiveCoverImage from '../../../components/common/ResponsiveCoverImage';
 import { normalizeAvatarUrl } from '../../../utils/api';
 import { safeFormatDistanceToNow } from '@/utils/date';
+import { formatNumber } from '@/utils/number';
 import { tokens } from '../../../styles/tokens';
 
 const Marketplace: React.FC = () => {
@@ -92,13 +93,7 @@ const Marketplace: React.FC = () => {
       if (searchQuery) filters.search = searchQuery;
 
       const response = await resourceService.getMarketplaceListings(filters);
-      const items = Array.isArray(response)
-        ? response
-        : Array.isArray(response?.resources)
-        ? response.resources
-        : Array.isArray(response?.data)
-        ? response.data
-        : [];
+      const items = Array.isArray(response) ? response : [];
 
       setListings((prev) => (reset ? items : [...prev, ...items]));
     } catch (err: any) {
@@ -106,7 +101,7 @@ const Marketplace: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [filterType, searchQuery, t]);
+  }, [contentScope, filterType, searchQuery, t]);
 
   useEffect(() => {
     if (!didInitialLoad.current) {
@@ -230,7 +225,7 @@ const Marketplace: React.FC = () => {
     const currency = listing.listing_currency || 'USD';
     const confirmed = window.confirm(t('marketplace_confirm_purchase', {
       defaultValue: 'Buy one item for {{price}} {{currency}}?',
-      price: price.toLocaleString(),
+      price: formatNumber(price),
       currency,
     }));
     if (!confirmed) return;
@@ -312,7 +307,7 @@ const Marketplace: React.FC = () => {
         </Tooltip>
         {listing.listing_price != null && Number(listing.listing_price) > 0 && (
           <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-            {`${Number(listing.listing_price).toLocaleString()} ${listing.listing_currency || 'USD'}`}
+            {`${formatNumber(Number(listing.listing_price))} ${listing.listing_currency || 'USD'}`}
           </Typography>
         )}
         <Box sx={{ display: 'flex', gap: 1 }}>
@@ -557,7 +552,7 @@ const Marketplace: React.FC = () => {
                       </Box>
                     </TableCell>
                     <TableCell>
-                      <Chip label={listing.type} size="small" color={getTypeColor(listing.type) as any} variant="outlined" />
+                      <Chip label={t(`resource_type_${listing.type}`) || listing.type} size="small" color={getTypeColor(listing.type) as any} variant="outlined" />
                     </TableCell>
                     <TableCell>
                       <Chip label={getListingStatusLabel(listing.listing_status)} size="small" color={getListingStatusColor(listing.listing_status) as any} variant="outlined" />
@@ -565,7 +560,7 @@ const Marketplace: React.FC = () => {
                     <TableCell>
                     {listing.listing_price != null && Number(listing.listing_price) > 0 && (
                       <Typography variant="body2">
-                        {`${Number(listing.listing_price).toLocaleString()} ${listing.listing_currency || 'USD'}`}
+                        {`${formatNumber(Number(listing.listing_price))} ${listing.listing_currency || 'USD'}`}
                       </Typography>
                     )}
                     </TableCell>

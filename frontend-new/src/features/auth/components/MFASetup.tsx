@@ -2,25 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
-import {
-  Box,
-  Button,
-  TextField,
-  Typography,
-  Container,
-  Paper,
-  Avatar,
-  CssBaseline,
-  Alert,
-  CircularProgress,
-  Grid,
-  Card,
-  CardContent,
-  List,
-  ListItem,
-  ListItemText,
-  Divider,
-} from '@mui/material';
+import { Box, Button, Typography, Container, Paper, Avatar, CssBaseline, Alert, CircularProgress, Grid, Card, CardContent, List, ListItem, ListItemText, Divider } from '@mui/material';
 import { Security } from '@mui/icons-material';
 import authService from '../services/auth.service';
 import { MFAVerifyData } from '../types/auth.types';

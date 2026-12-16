@@ -3,12 +3,17 @@ import ActivityService from '../services/activity.service';
 import SmartPostService from '../services/smart-post.service';
 import { getDatabase } from '@shared/database/connection';
 import { InteractionService } from '../services/interaction.service';
-import { CreateActivityData, UpdateActivityData, ActivityFilters } from '../types/activity.types';
+import { CreateActivityData, UpdateActivityData, ActivityFilters, ActivityAssignment } from '../types/activity.types';
 import assignmentService from '@shared/services/assignment.service';
 import { sendEmail } from '../services/email.service';
 import { getRequestLocale } from '@shared/middleware/locale.middleware';
-import inboxService from '@shared/services/inbox.service';
+import inboxService, { isSmsEnabledForUser, getRecipientLocale } from '@shared/services/inbox.service';
+import { recordSmsLog } from '../services/sms-log.service';
+import { enqueueSmsRetry } from '@shared/services/notification-queue.service';
+import { sendSms } from '@shared/services/sms.service';
 import permissionService from '@shared/services/permission.service';
+import { getUserDisplayName } from '@shared/services/masking.service';
+import { i18nService } from '@shared/i18n/i18n.service';
 
 class ActivityController {
   private activityService: ActivityService;
@@ -23,11 +28,11 @@ class ActivityController {
 
   async getAll(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const currentUserId = (req as any).user?.userId;
+      const currentUserId = req.user?.userId;
 
       const filters: ActivityFilters = {
         projectID: req.query.projectID as string || req.query.project_id as string,
-        visibility: req.query.visibility as any,
+        visibility: req.query.visibility as 'public' | 'private' | 'hidden',
         search: req.query.search as string,
         creator_id: req.query.creator_id as string,
         parent_activity_id: req.query.parent_activity_id as string,
@@ -78,7 +83,7 @@ class ActivityController {
       }
       const viewer = permissionService.getUserFromRequest(req);
       if (Array.isArray(activity.assignments)) {
-        activity.assignments = activity.assignments.filter((a: any) =>
+        activity.assignments = activity.assignments.filter((a) =>
           permissionService.canViewRole({
             ...a,
             targetUserId: a.targetUserId || a.userId || a.user?.id,
@@ -94,8 +99,8 @@ class ActivityController {
 
   async create(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
-      const userEmail = (req as any).user?.email;
+      const userId = req.user?.userId;
+      const userEmail = req.user?.email;
 
       if (!userId) {
         res.status(401).json({
@@ -111,7 +116,7 @@ class ActivityController {
         data.projectID = data.project_id;
       }
       
-      const activity = await this.activityService.create(data, userId, userEmail);
+      const activity = await this.activityService.create(data, userId as string, userEmail as string);
 
       res.status(201).json(activity);
     } catch (error) {
@@ -143,7 +148,7 @@ class ActivityController {
   async delete(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const user = (req as any).user;
+      const user = req.user;
 
       const activity = await this.activityService.getById(id);
       if (!activity) {
@@ -221,12 +226,12 @@ class ActivityController {
    async addDocument(req: Request, res: Response, next: NextFunction): Promise<void> {
      try {
        const { id } = req.params;
-       const file = (req as any).file as Express.Multer.File | undefined;
+       const file = req.file as Express.Multer.File | undefined;
        if (file) {
          const fileUrl = `/uploads/activities/${id}/documents/${file.filename}`;
-         const title = (req as any).body?.title || file.originalname || 'Untitled';
-         const description = (req as any).body?.description || null;
-         const visibility = (req as any).body?.visibility || 'public';
+         const title = req.body?.title || file.originalname || 'Untitled';
+         const description = req.body?.description || null;
+         const visibility = req.body?.visibility || 'public';
          const docs = await this.activityService.addDocument(id, {
            file: fileUrl,
            title,
@@ -235,14 +240,14 @@ class ActivityController {
            mime_type: file.mimetype,
            file_size: file.size,
            file_name: file.originalname,
-           uploadedBy: (req as any).user?.userId || 'User'
+           uploadedBy: req.user?.userId || 'User'
          });
          res.status(201).json({ data: docs });
          return;
        }
        const body = {
          ...req.body,
-         uploadedBy: (req as any).user?.userId || 'User',
+         uploadedBy: req.user?.userId || 'User',
        };
        const docs = await this.activityService.addDocument(id, body);
        res.status(201).json({ data: docs });
@@ -320,24 +325,17 @@ class ActivityController {
       if (req.body.assignees && Array.isArray(req.body.assignees) && req.body.assignees.length > 0) {
         try {
           const activity = await this.activityService.getById(id);
-          const smsConfigResult = await this.db.query("SELECT value FROM system_settings WHERE key = 'sms_config' LIMIT 1");
-          const smsConfig = smsConfigResult.rows.length > 0 ? smsConfigResult.rows[0].value : null;
-          if (smsConfig && smsConfig.enabled && smsConfig.api_key) {
-            for (const assigneeId of req.body.assignees) {
-              const userResult = await this.db.query('SELECT phone FROM users WHERE id = $1', [assigneeId]);
-              const phone = userResult.rows[0]?.phone;
-              if (phone) {
-                const ippanel = require('ippanel-node-sdk');
-                const client = ippanel.createClient(smsConfig.api_key);
-                const sender = smsConfig.sender_id || smsConfig.from_number || '';
-                const taskName = req.body.title || req.body.name || 'یک تسک';
-                const smsText = `تسک "${taskName}" در فعالیت ${activity?.title || 'بدون عنوان'} در پلتفرم A1 به شما اساین شد.`;
-                if (smsConfig.pattern_code) {
-                  await client.sendPattern(smsConfig.pattern_code, sender, phone, { code: smsText });
-                } else {
-                  await client.sendWebservice(smsText, sender, [phone]);
-                }
-                console.log(`[sms/ippanel] Sent to ${phone}`);
+          for (const assigneeId of req.body.assignees) {
+            const userResult = await this.db.query('SELECT phone FROM users WHERE id = $1', [assigneeId]);
+            const phone = userResult.rows[0]?.phone;
+            if (phone && (await isSmsEnabledForUser(assigneeId, 'activity'))) {
+              const taskName = req.body.title || req.body.name || 'یک تسک';
+              const smsText = `تسک "${taskName}" در فعالیت ${activity?.title || 'بدون عنوان'} در پلتفرم ایوان به شما اساین شد.`;
+              try {
+                await sendSms(phone, smsText, { templateKey: 'activity_task_assignment_sms', locale: getRequestLocale(req) });
+                console.log(`[sms/shared] Sent to ${phone}`);
+              } catch (sendError) {
+                console.error('[sms] Failed to send SMS:', sendError);
               }
             }
           }
@@ -355,9 +353,10 @@ class ActivityController {
             const email = userResult.rows[0]?.email;
             if (email) {
               const taskName = req.body.title || req.body.name || 'یک تسک';
-              const emailSubject = `New task assigned / تسک جدید اساین شد`;
-              const emailHtml = `<p>Task "<b>${taskName}</b>" assigned in activity <b>${activity?.title || 'untitled'}</b> / تسک "<b>${taskName}</b>" در فعالیت <b>${activity?.title || 'بدون عنوان'}</b> اساین شد.</p>`;
-              await sendEmail(email, emailSubject, emailHtml).catch(console.error);
+              const recipientLocale = await getRecipientLocale(assigneeId, getRequestLocale(req));
+              const emailSubject = recipientLocale === 'fa' ? 'تسک جدید اساین شد' : 'New task assigned';
+              const emailHtml = recipientLocale === 'fa' ? `<p>تسک "<b>${taskName}</b>" در فعالیت <b>${activity?.title || 'بدون عنوان'}</b> اساین شد.</p>` : `<p>Task "<b>${taskName}</b>" assigned in activity <b>${activity?.title || 'untitled'}</b>.</p>`;
+              await sendEmail(email, emailSubject, emailHtml, recipientLocale).catch(console.error);
             }
           }
         } catch (emailError) {
@@ -384,7 +383,7 @@ class ActivityController {
   async updateACL(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const user = (req as any).user;
+      const user = req.user;
 
       const activity = await this.activityService.getById(id);
       if (!activity) {
@@ -455,8 +454,8 @@ class ActivityController {
   async addAssignment(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const userId = (req as any).user?.userId;
-      const userEmail = (req as any).user?.email;
+      const userId = req.user?.userId;
+      const userEmail = req.user?.email;
       const locale = getRequestLocale(req);
       const body = req.body || {};
 
@@ -472,7 +471,7 @@ class ActivityController {
       const normalizedRole = String(body.role || '').toLowerCase();
       if (normalizedRole === 'coordinator') {
         const assignments = Array.isArray(activity.assignments) ? activity.assignments : [];
-        const existingCoordinator = assignments.find((a: any) => String(a.role || '').toLowerCase() === 'coordinator');
+        const existingCoordinator = assignments.find((a) => String(a.role || '').toLowerCase() === 'coordinator');
         if (existingCoordinator && String(existingCoordinator.targetUserId || '') !== String(body.targetUserId || '')) {
           res.status(403).json({
             error: 'FORBIDDEN',
@@ -492,7 +491,7 @@ class ActivityController {
 
 try {
         const currentUserResult = await this.db.query(
-          'SELECT username, name, email, metadata FROM users WHERE id = $1',
+          'SELECT username, name, display_name, email, metadata FROM users WHERE id = $1',
           [userId]
         );
         const currentUser = currentUserResult.rows[0];
@@ -509,17 +508,16 @@ try {
             // ignore metadata parse errors
           }
         }
-        const fullName = [firstName, lastName].filter(Boolean).join(' ');
-        const fromUserName = fullName || currentUser?.name || currentUser?.username || null;
+        const fromUserName = getUserDisplayName({ ...currentUser, firstName, lastName }, '') || null;
         const notificationType = assignment.category === 'team' ? 'teamAssignment' : 'activity';
         await inboxService.createAssignmentNotification(
           notificationType,
           id,
           activity.title || i18nService.t('untitled', locale),
-          assignment.targetUserId,
-          assignment.targetEmail,
-          userId,
-          userEmail,
+          assignment.targetUserId as string,
+          assignment.targetEmail as string,
+          userId as string,
+          userEmail as string,
           fromUserName,
           assignment.role,
           locale
@@ -530,22 +528,18 @@ try {
 
       // Send SMS to assigned user
       try {
-        const smsConfigResult = await this.db.query("SELECT value FROM system_settings WHERE key = 'sms_config' LIMIT 1");
-        const smsConfig = smsConfigResult.rows.length > 0 ? smsConfigResult.rows[0].value : null;
-        if (smsConfig && smsConfig.enabled && smsConfig.api_key && assignment.targetUserId) {
+        if (assignment.targetUserId) {
           const userResult = await this.db.query('SELECT phone FROM users WHERE id = $1', [assignment.targetUserId]);
           const phone = userResult.rows[0]?.phone;
-          if (phone) {
-            const ippanel = require('ippanel-node-sdk');
-            const client = ippanel.createClient(smsConfig.api_key);
-            const sender = smsConfig.sender_id || smsConfig.from_number || '';
-            const smsText = `شما به فعالیت ${activity.title || 'بدون عنوان'} در پلتفرم A1 اضافه شدید.`;
-            if (smsConfig.pattern_code) {
-              await client.sendPattern(smsConfig.pattern_code, sender, phone, { code: smsText });
-            } else {
-              await client.sendWebservice(smsText, sender, [phone]);
+          if (phone && (await isSmsEnabledForUser(assignment.targetUserId, 'activity'))) {
+            const appUrl = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'https://a1platform.com').replace(/\/$/, '');
+            const smsText = `شما به فعالیت ${activity.title || 'بدون عنوان'} در نقش ${assignment.role} در پلتفرم ایوان اضافه شدید. لینک فعالیت: ${appUrl}/activities/${id}`;
+            try {
+              await sendSms(phone, smsText, { templateKey: 'activity_assignment_sms', locale });
+              console.log(`[sms/shared] Sent to ${phone}`);
+            } catch (sendError) {
+              console.error('[sms] Failed to send SMS:', sendError);
             }
-            console.log(`[sms/ippanel] Sent to ${phone}`);
           }
         }
       } catch (smsError) {
@@ -558,9 +552,10 @@ try {
           const emailResult = await this.db.query('SELECT email FROM users WHERE id = $1', [assignment.targetUserId]);
           const email = emailResult.rows[0]?.email;
           if (email) {
-            const emailSubject = `You were added to activity / شما به فعالیت اضافه شدید`;
-            const emailHtml = `<p>You were added to activity <b>${activity.title || 'untitled'}</b> / شما به فعالیت <b>${activity.title || 'بدون عنوان'}</b> اضافه شدید.</p>`;
-            await sendEmail(email, emailSubject, emailHtml).catch(console.error);
+            const recipientLocale = await getRecipientLocale(assignment.targetUserId, locale);
+            const emailSubject = recipientLocale === 'fa' ? 'شما به فعالیت اضافه شدید' : 'You were added to activity';
+            const emailHtml = recipientLocale === 'fa' ? `<p>شما به فعالیت <b>${activity.title || 'بدون عنوان'}</b> اضافه شدید.</p>` : `<p>You were added to activity <b>${activity.title || 'untitled'}</b>.</p>`;
+            await sendEmail(email, emailSubject, emailHtml, recipientLocale).catch(console.error);
           }
         } catch (emailError) {
           console.error('[email] Failed to send email:', emailError);
@@ -590,7 +585,7 @@ try {
     try {
       const { id } = req.params;
       const { assignmentId, status } = req.body;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -614,8 +609,8 @@ try {
         return;
       }
 
-      const assignments = activity.rows[0].assignments || [];
-      const assignment = assignments.find((a: any) => a.id === assignmentId);
+      const assignments: ActivityAssignment[] = activity.rows[0].assignments || [];
+      const assignment = assignments.find((a) => a.id === assignmentId);
 
       if (!assignment) {
         res.status(404).json({
@@ -626,7 +621,7 @@ try {
       }
 
       // Check if user can update this assignment
-      if (assignment.userId !== userId && (req as any).user?.role !== 'admin') {
+      if (assignment.userId !== userId && req.user?.role !== 'admin') {
         res.status(403).json({
           error: 'FORBIDDEN',
           message: 'You can only update your own assignments'
@@ -635,7 +630,7 @@ try {
       }
 
       // Validate status transition
-      if (!assignmentService.canTransitionStatus(assignment.status, status)) {
+      if (!assignmentService.canTransitionStatus(assignment.status as string, status)) {
         res.status(400).json({
           error: 'INVALID_STATUS_TRANSITION',
           message: `Cannot transition from ${assignment.status} to ${status}`
@@ -644,7 +639,7 @@ try {
       }
 
       // Update assignment status
-      const updatedAssignments = assignments.map((a: any) => 
+      const updatedAssignments = assignments.map((a) => 
         a.id === assignmentId 
           ? { ...a, status, respondedAt: new Date().toISOString() }
           : a
@@ -684,14 +679,14 @@ try {
         res.status(404).json({ error: 'ACTIVITY_NOT_FOUND', message: 'Activity not found' });
         return;
       }
-      const updatedAssignments = activity.assignments.map((a: any) =>
+      const updatedAssignments = activity.assignments.map((a) =>
         String(a.targetUserId) === String(assigneeId) ? { ...a, ...req.body } : a
       );
       await this.db.query(
         'UPDATE activities SET assignments = $1, updated_at = NOW() WHERE id = $2',
         [JSON.stringify(updatedAssignments), id]
       );
-      res.json({ data: updatedAssignments.find((a: any) => String(a.targetUserId) === String(assigneeId)) });
+      res.json({ data: updatedAssignments.find((a) => String(a.targetUserId) === String(assigneeId)) });
     } catch (error) {
       next(error);
     }
@@ -784,7 +779,7 @@ try {
     try {
       const { domain } = req.params;
       const filters: ActivityFilters = {
-        visibility: req.query.visibility as any,
+        visibility: req.query.visibility as 'public' | 'private' | 'hidden',
         search: req.query.search as string,
         page: req.query.page ? Math.max(1, parseInt(req.query.page as string) || 1) : 1,
         limit: req.query.limit ? Math.max(1, parseInt(req.query.limit as string) || 20) : 20
@@ -891,7 +886,7 @@ try {
   async uploadCover(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -901,7 +896,7 @@ try {
         return;
       }
 
-      const file = (req as any).file as Express.Multer.File | undefined;
+      const file = req.file as Express.Multer.File | undefined;
 
       if (!file) {
         res.status(400).json({
@@ -936,7 +931,7 @@ try {
   async uploadMedia(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -946,7 +941,7 @@ try {
         return;
       }
 
-      const file = (req as any).file as Express.Multer.File | undefined;
+      const file = req.file as Express.Multer.File | undefined;
 
       if (!file) {
         res.status(400).json({
@@ -982,7 +977,7 @@ try {
   async removeCoverImage(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -1033,7 +1028,7 @@ try {
   async incrementViews(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const user = (req as any).user;
+      const user = req.user;
       const userId = user?.userId;
       const userEmail = user?.email || null;
 
@@ -1084,8 +1079,8 @@ try {
   async addLaborRow(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const userId = (req as any).user?.userId;
-      const userEmail = (req as any).user?.email || 'User';
+      const userId = req.user?.userId;
+      const userEmail = req.user?.email || 'User';
 
       const laborRow = await this.activityService.addLaborRow(id, {
         ...req.body,
@@ -1244,7 +1239,7 @@ try {
 
   async getStats(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const filters: any = req.query;
+      const filters = req.query as unknown as ActivityFilters;
       const activities = await this.activityService.getAll(filters);
       const count = await this.activityService.count(filters);
       res.json({
@@ -1259,7 +1254,7 @@ try {
   async searchActivities(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const query = req.query.q as string || '';
-      const filters: any = req.query;
+      const filters = req.query as unknown as ActivityFilters;
       const activities = await this.activityService.getAll({ ...filters, search: query });
       res.json({ data: activities });
     } catch (error) {
@@ -1278,8 +1273,8 @@ try {
       const { projectID, ...rest } = activity;
       const newActivity = await this.activityService.create(
         { ...rest, projectID },
-        (req as any).user?.userId || '',
-        (req as any).user?.email || ''
+        req.user?.userId || '',
+        req.user?.email || ''
       );
       res.status(201).json(newActivity);
     } catch (error) {
@@ -1293,8 +1288,8 @@ try {
       const body = req.body || {};
       const laborRow = await this.activityService.addLaborRow(id, {
         ...body,
-        user_id: (req as any).user?.userId,
-        user_name: (req as any).user?.email || 'User'
+        user_id: req.user?.userId,
+        user_name: req.user?.email || 'User'
       });
       res.status(201).json(laborRow);
     } catch (error) {
@@ -1316,7 +1311,7 @@ try {
     try {
       const { id } = req.params;
       const { newCoordinatorId } = req.body;
-      const currentUserId = (req as any).user?.userId;
+      const currentUserId = req.user?.userId;
 
       if (!newCoordinatorId) {
         res.status(400).json({
@@ -1336,7 +1331,7 @@ try {
       }
 
       const assignments = Array.isArray(activity.assignments) ? activity.assignments : [];
-      const coordinator = assignments.find((a: any) => String(a.role || '').toLowerCase() === 'coordinator');
+      const coordinator = assignments.find((a) => String(a.role || '').toLowerCase() === 'coordinator');
 
       if (!coordinator) {
         res.status(400).json({
@@ -1346,7 +1341,7 @@ try {
         return;
       }
 
-      const user = (req as any).user;
+      const user = req.user;
       const isAdmin = String(user?.role || '').toLowerCase() === 'admin';
 
       if (!isAdmin && String(coordinator.targetUserId || '') !== String(currentUserId || '')) {

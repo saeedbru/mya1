@@ -181,6 +181,7 @@ class SessionService {
         u.email ILIKE $${paramIndex} OR 
         u.username ILIKE $${paramIndex} OR 
         u.name ILIKE $${paramIndex} OR
+        u.display_name ILIKE $${paramIndex} OR
         COALESCE(s.ip_address::text, '') ILIKE $${paramIndex}
       )`);
       queryParams.push(`%${search}%`);
@@ -219,7 +220,7 @@ class SessionService {
     const total = parseInt(countResult.rows[0].count, 10);
 
     const dataQuery = `
-      SELECT s.*, u.email, u.username, u.name, u.role
+      SELECT s.*, u.email, u.username, u.name, u.display_name, u.role
       FROM sessions s
       JOIN users u ON u.id = s.user_id
       ${whereClause}

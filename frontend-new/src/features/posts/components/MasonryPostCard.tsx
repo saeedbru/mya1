@@ -1,7 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Card, CardContent, CardActions, IconButton, Typography, Box, Chip, Tooltip, Menu, MenuItem, Divider, 
-Dialog, DialogTitle, DialogContent, DialogActions, TextField, Button, Autocomplete, TextField as MuiTextField, 
-CircularProgress, Alert, Avatar } from '@mui/material';
+import { Card, CardContent, CardActions, IconButton, Typography, Box, Chip, Tooltip, Menu, MenuItem, Dialog, DialogTitle, DialogContent, DialogActions, Button, Autocomplete, TextField as MuiTextField, CircularProgress, Alert, Avatar } from '@mui/material';
 import {
   Favorite as FavoriteIcon,
   FavoriteBorder as FavoriteBorderIcon,
@@ -29,10 +27,12 @@ import userService from '../../../features/users/services/user.service';
 import renderContentWithMentions, { type EntityLink } from '../../../utils/contentLinks.tsx';
 import { useAllUsers } from '../../../utils/userLinks';
 import { useEntityName } from '../../../utils/entityName';
+import { formatNumber } from '@/utils/number';
 import { normalizeAvatarUrl } from '@/utils/api';
 import ResponsiveCoverImage from '../../../components/common/ResponsiveCoverImage';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { getPostMedia, getPostCoverImage, isVideoUrl } from '../utils/postMedia';
+import { getUserDisplayName } from '../../../utils/userDisplayName';
 
 interface MasonryPostCardProps {
   post: Post;
@@ -222,7 +222,7 @@ const handlePin = async () => {
               'Content-Type': 'application/json',
               ...(token ? { Authorization: `Bearer ${token}` } : {}),
             },
-            body: JSON.stringify({ username: selectedUser.query, role: 'user' }),
+            body: JSON.stringify({ username: selectedUser.query, role: 'user', entityType: t('post'), roleLabel: t('viewer') }),
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) {
@@ -249,14 +249,14 @@ const handlePin = async () => {
       }
       const userEmail = selectedUser.email || selectedUser.user_email || selectedUser.username;
       if (!userEmail) {
-        failed.push(selectedUser.name || selectedUser.username || 'Unknown');
+        failed.push(getUserDisplayName(selectedUser, 'Unknown'));
         continue;
       }
       try {
         await postService.sharePostWithUser(post.id, userEmail);
       } catch (error: any) {
         console.error('Failed to share post with user:', error);
-        const name = selectedUser.name || selectedUser.username || userEmail;
+        const name = getUserDisplayName(selectedUser, '') || userEmail;
         if (error?.response?.status === 409 || String(error?.message || '').includes('duplicate')) {
           failed.push(t('post_already_shared_with', { name }));
         } else {
@@ -402,7 +402,7 @@ if (liked) {
             >
                <FavoriteIcon color="error" sx={{ fontSize: 14 }} />
               <Typography variant="caption" sx={{ color: 'white' }}>
-                {post.likes}
+                {formatNumber(post.likes)}
               </Typography>
             </Box>
           )}
@@ -488,7 +488,7 @@ if (liked) {
           </IconButton>
         </Tooltip>
         <Typography variant="caption" color="text.secondary" sx={{ minWidth: 24 }}>
-          {likesCount}
+          {formatNumber(likesCount)}
         </Typography>
         <Tooltip title={t('comments')}>
           <IconButton size="small" onClick={(e) => { e.stopPropagation(); }}>
@@ -496,7 +496,7 @@ if (liked) {
           </IconButton>
         </Tooltip>
         <Typography variant="caption" color="text.secondary" sx={{ minWidth: 24 }}>
-          {post.comments}
+          {formatNumber(post.comments)}
         </Typography>
         <Tooltip title={t('bookmark')} disableInteractive>
           <IconButton size="small" onClick={handleBookmark} sx={{ color: bookmarked ? 'error.main' : 'default' }} disabled={isBookmarking}>
@@ -510,7 +510,7 @@ if (liked) {
           </IconButton>
         </Tooltip>
         <Typography variant="caption" color="text.secondary" sx={{ minWidth: 24 }}>
-          {sharesCount}
+          {formatNumber(sharesCount)}
         </Typography>
 
         {canManagePost() && (
@@ -571,7 +571,7 @@ if (liked) {
                     <Chip
                       key={idx}
                       size="small"
-                      label={u.name || u.username || u.target_user_email || 'Unknown'}
+                      label={getUserDisplayName({ ...u, id: undefined }, '') || u.target_user_email || 'Unknown'}
                     />
                   ))}
                 </Box>
@@ -586,7 +586,7 @@ if (liked) {
                 multiple
                 options={shareUserOptions}
                 value={selectedShareUsers}
-                getOptionLabel={(option: any) => (option.type === 'create' ? `Create new user: ${option.query}` : `${option.name || option.email || option.username || ''}`.trim())}
+                getOptionLabel={(option: any) => (option.type === 'create' ? `Create new user: ${option.query}` : getUserDisplayName(option, '').trim())}
                 loading={shareUserLoading}
                 onInputChange={(_, value) => handleShareUserSearch(value)}
                 onChange={(_, value) => {
@@ -618,9 +618,9 @@ if (liked) {
                     <li {...props} key={option.id || option.email || option.username}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <Avatar src={normalizeAvatarUrl(option.avatar || option.avatar_url || option.avatarUrl || option.avatarThumb, option.id)} sx={{ width: 24, height: 24 }}>
-                          {(option.name || option.email || option.username || 'U')[0]}
+                          {(getUserDisplayName(option, 'U'))[0]}
                         </Avatar>
-                        <Typography>{option.name || option.email || option.username || 'Unknown'}</Typography>
+                        <Typography>{getUserDisplayName(option, 'Unknown')}</Typography>
                       </Box>
                     </li>
                   );

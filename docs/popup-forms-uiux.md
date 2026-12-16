@@ -3,7 +3,7 @@
 ## Popup Form Inventory (MUI Dialog-based)
 - common/AddActivityDialog, ConfirmDeleteDialog, ImageUploadDialog, Modal, EntityAutocomplete create-dialog
 - activities: ActivityDetails dialogs (add member, task, document, marketplace list/confirm, transfer), ActivityList delete-confirm
-- projects: ProjectList create, ProjectDetail (marketplace list/confirm, transfer, team add/edit)
+- projects: ProjectList create, ProjectDetail (edit project dialog, marketplace list/confirm, transfer, team add/edit)
 - resources: ResourceDetails (add member, upload docs/images, transfer, delete), AddResourceModal
 - users/profile: UserProfile (document, CV, education, resource, task), CoverUpload/AvatarUpload dialogs
 - admin: AdminUsers (edit/add/delete/status/password), Settings (disable-confirm, ads, slideshow), AdsManager, SlideshowManager

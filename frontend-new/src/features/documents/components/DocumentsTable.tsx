@@ -35,7 +35,7 @@ const DocumentsTable: React.FC<DocumentsTableProps> = ({
 }) => {
   const { t } = useTranslation();
 
-  const getVisibilityColor = (visibility?: string) => {
+  const getVisibilityColor = (visibility?: string): 'success' | 'default' | 'warning' => {
     switch (visibility) {
       case 'public':
         return 'success';
@@ -50,9 +50,9 @@ const DocumentsTable: React.FC<DocumentsTableProps> = ({
 
   const formatFileSize = (bytes?: number) => {
     if (!bytes) return '-';
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+    const sizes = ['bytes', 'kilobytes', 'megabytes', 'gigabytes'];
     const i = Math.floor(Math.log(bytes) / Math.log(1024));
-    return `${(bytes / Math.pow(1024, i)).toFixed(2)} ${sizes[i]}`;
+    return `${(bytes / Math.pow(1024, i)).toFixed(2)} ${t(sizes[i])}`;
   };
 
   if (!documents || documents.length === 0) {
@@ -71,7 +71,7 @@ const DocumentsTable: React.FC<DocumentsTableProps> = ({
         <TableHead>
           <TableRow>
             <TableCell>{t('title')}</TableCell>
-            <TableCell>File</TableCell>
+            <TableCell>{t('file')}</TableCell>
             <TableCell>{t('visibility')}</TableCell>
             <TableCell align="right">{t('actions')}</TableCell>
           </TableRow>
@@ -93,9 +93,9 @@ const DocumentsTable: React.FC<DocumentsTableProps> = ({
               </TableCell>
               <TableCell>
                 <Chip
-                  label={doc.visibility || 'private'}
+                  label={t(`visibility_${doc.visibility}`) || t('visibility_private')}
                   size="small"
-                  color={getVisibilityColor(doc.visibility) as any}
+                  color={getVisibilityColor(doc.visibility)}
                 />
               </TableCell>
               <TableCell align="right">

@@ -7,7 +7,7 @@ import {
   Card,
   CardContent,
   Grid,
-  IconButton, Alert, } from '@mui/material';
+  IconButton, Alert, alpha, useTheme, } from '@mui/material';
 import {
   AddRounded as AddRoundedIcon,
   DeleteRounded as DeleteRoundedIcon,
@@ -35,6 +35,7 @@ interface ScheduleData {
   actualStartDate?: string | null;
   actualFinishDate?: string | null;
   milestones?: Milestone[];
+  baseline?: any;
 }
 
 interface ScheduleEditorProps {
@@ -63,6 +64,7 @@ const ScheduleEditor: React.FC<ScheduleEditorProps> = ({
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [warnings, setWarnings] = useState<string[]>([]);
+  const theme = useTheme();
   const { t } = useTranslation();
 
   const getDateValue = (v: string | null | undefined): Date | null => {
@@ -216,7 +218,20 @@ const ScheduleEditor: React.FC<ScheduleEditorProps> = ({
         <DetailFieldLabel sx={{ mt: 1.5, mb: 1, fontSize: { xs: '0.9375rem', sm: '1rem' } }}>
           {t('schedule_editor_project_timeline')}
         </DetailFieldLabel>
-        <Grid container spacing={1.5} sx={{ mb: 2 }}>
+        <Box
+          sx={{
+            border: '1px solid',
+            borderColor: alpha(theme.palette.primary.main, 0.35),
+            borderRadius: 2,
+            bgcolor: alpha(theme.palette.primary.main, 0.05),
+            p: { xs: 1.5, sm: 2 },
+            mb: 2,
+          }}
+        >
+          <Typography variant="subtitle2" fontWeight={700} color="primary.main" sx={{ mb: 1.25 }}>
+            {t('pmp_planned_dates')}
+          </Typography>
+          <Grid container spacing={1.5}>
           <Grid item xs={12} sm={6}>
             <DateInputL10n
               label={t('schedule_editor_planned_start_date')}
@@ -243,7 +258,22 @@ const ScheduleEditor: React.FC<ScheduleEditorProps> = ({
               sx={{ width: '100%' }}
             />
           </Grid>
-          <Grid item xs={12} sm={6}>
+          </Grid>
+          </Box>
+          <Box
+            sx={{
+              border: '1px solid',
+              borderColor: 'divider',
+              borderRadius: 2,
+              p: { xs: 1.5, sm: 2 },
+              mb: 2,
+            }}
+          >
+            <Typography variant="subtitle2" fontWeight={700} color="success.main" sx={{ mb: 1.25 }}>
+              {t('pmp_actual_dates')}
+            </Typography>
+            <Grid container spacing={1.5}>
+              <Grid item xs={12} sm={6}>
             <DateInputL10n
               label={t('actual_start_date')}
               value={draftSchedule.actualStartDate}
@@ -269,7 +299,8 @@ const ScheduleEditor: React.FC<ScheduleEditorProps> = ({
               sx={{ width: '100%' }}
             />
           </Grid>
-         </Grid>
+            </Grid>
+          </Box>
 
          {/* Milestones */}
         <DetailFieldLabel sx={{ mb: 1, fontSize: { xs: '0.9375rem', sm: '1rem' } }}>

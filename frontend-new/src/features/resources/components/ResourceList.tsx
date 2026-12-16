@@ -31,7 +31,6 @@ import {
   ManageSearchRounded as ManageSearchRoundedIcon,
   CloseRounded as CloseRoundedIcon,
   Refresh as RefreshIcon,
-  Inventory2Rounded as Inventory2RoundedIcon,
   InsertDriveFile as FileIcon,
   Inventory as MaterialIcon,
   Construction as EquipmentIcon,
@@ -59,7 +58,7 @@ import { useAuth } from '../../../features/auth/context/AuthContext';
 
 const SKELETON_COUNT = 6;
 
-const fixContent = (val: any): string => fixPersianMojibake(String(val ?? ''));
+const fixContent = (val: unknown): string => fixPersianMojibake(String(val ?? ''));
 
 const SkeletonRow = () => (
   <Card sx={{ mb: 1.5 }}>
@@ -82,7 +81,7 @@ interface ResourceListProps {
 const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { resources, setResources, addResource, setLoading, setError } = useResourceStore();
+  const { resources, setResources } = useResourceStore();
   const { isGuest } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setErrorState] = useState('');
@@ -119,13 +118,7 @@ const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) =>
       if (searchQuery) filters.search = searchQuery;
 
       const data = await resourceService.getResources(filters);
-      const resourcesArray = Array.isArray(data)
-        ? data
-        : Array.isArray(data?.resources)
-        ? data.resources
-        : Array.isArray(data?.data)
-        ? data.data
-        : [];
+      const resourcesArray = Array.isArray(data) ? data : [];
       const seen = new Set<string>();
       const currentResources = useResourceStore.getState().resources;
       const existingKeys = new Set(currentResources.map((r: any) => String(r.id ?? JSON.stringify(r))));
@@ -143,7 +136,7 @@ const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) =>
     } finally {
       setIsLoading(false);
     }
-  }, [filterType, searchQuery, page, t]);
+  }, [filterType, searchQuery, page, t, setResources]);
 
   useEffect(() => {
     if (!didInitialLoad.current) {
@@ -191,7 +184,7 @@ const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) =>
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
     if (typeDebounceRef.current) clearTimeout(typeDebounceRef.current);
     loadResources(true);
-  }, [loadResources, searchQuery, filterType]);
+  }, [loadResources]);
 
   const handleDelete = async (resource: Resource) => {
     setResourceToDelete(resource);
@@ -262,11 +255,6 @@ const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) =>
   const getListingStatusLabel = (status?: string) => {
     if (!status) return '';
     return t(`marketplace_status_${status}`) || status;
-  };
-
-  const formatAvailableCount = (count?: number) => {
-    if (count == null) return '';
-    return `${t('marketplace_available_count') || 'Available'}: ${count}`;
   };
 
   const formatOfferedCount = (resource: Resource) =>
@@ -488,7 +476,7 @@ const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) =>
                         </Box>
                       </TableCell>
                        <TableCell>
-                         <Chip label={resource.type} size="small" color={getTypeColor(resource.type) as any} variant="outlined" />
+                          <Chip label={t(`resource_type_${resource.type}`) || resource.type} size="small" color={getTypeColor(resource.type) as any} variant="outlined" />
                        </TableCell>
                        <TableCell>{resource.offered_count ?? 1}</TableCell>
                        <TableCell>

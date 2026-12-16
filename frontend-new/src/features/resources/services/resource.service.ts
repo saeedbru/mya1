@@ -1,72 +1,76 @@
 import { apiClient } from '@/utils/api';
+import {
+  Resource,
+  ResourceDocument,
+  ResourceImage,
+  ResourceTransaction,
+  ResourceUser,
+  ResourceFilters,
+  ResourceTransactionFilters,
+  CreateResourceData,
+  UpdateResourceListingData,
+  CreateResourceTransactionData,
+  UpdateResourceTransactionData,
+} from '../types/resource.types';
 
 const BASE = '/resources';
 
-const normalizeResource = (resource: any) => {
-  if (!resource || typeof resource !== 'object') return resource;
-  const normalized = { ...resource };
-  if (typeof normalized.commentsCount === 'number') {
-    normalized.comments = normalized.commentsCount;
-  }
-  return normalized;
-};
-
 class ResourceService {
-  async getResources(filters?: any): Promise<any> {
+  async getResources(filters?: ResourceFilters): Promise<Resource[]> {
     const response = await apiClient.get(BASE, { params: filters });
-    return response.data;
+    return Array.isArray(response.data) ? response.data : response.data?.data || [];
   }
 
-  async getResource(resourceId: string): Promise<any> {
+  async getResource(resourceId: string): Promise<(Resource & { resource?: Resource; users?: ResourceUser[]; team?: ResourceUser[] }) | null> {
     const response = await apiClient.get(`${BASE}/${resourceId}`);
-    return normalizeResource(response.data);
+    return response.data || null;
   }
 
-  async getByActivityId(activityId: string, isDeliverable?: boolean): Promise<any> {
-    const params: any = {};
+  async getByActivityId(activityId: string, isDeliverable?: boolean): Promise<Resource[]> {
+    const params: Record<string, unknown> = {};
     if (isDeliverable !== undefined) {
       params.isDeliverable = isDeliverable;
     }
     const response = await apiClient.get(`/api/v1/activities/${activityId}/resources`, { params });
-    return response.data;
+    return Array.isArray(response.data) ? response.data : response.data?.data || [];
   }
 
-  async createResource(data: any): Promise<any> {
+  async createResource(data: CreateResourceData): Promise<Resource> {
     try {
       if (data?.file instanceof File) {
-        const formData = this.toFormData(data);
+        const formData = this.toFormData(data as unknown as Record<string, unknown>);
         const response = await apiClient.post(`${BASE}/create-temp`, formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
         });
         return response.data;
       }
-      const response = await apiClient.post(`${BASE}/create-temp`, this.toJsonBody(data));
+      const response = await apiClient.post(`${BASE}/create-temp`, this.toJsonBody(data as unknown as Record<string, unknown>));
       return response.data;
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Resource service error:', error);
       throw error;
     }
   }
 
-  async updateResource(resourceId: string, data: any): Promise<any> {
+  async updateResource(resourceId: string, data: Partial<CreateResourceData> | Record<string, unknown>): Promise<Resource> {
     if (data?.file instanceof File) {
-      const formData = this.toFormData(data);
+      const formData = this.toFormData(data as Record<string, unknown>);
       const response = await apiClient.put(`/api/v1/resources/${resourceId}`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       return response.data;
     }
-    const response = await apiClient.put(`/api/v1/resources/${resourceId}`, this.toJsonBody(data));
+    const response = await apiClient.put(`/api/v1/resources/${resourceId}`, this.toJsonBody(data as Record<string, unknown>));
     return response.data;
   }
 
-  async updateACL(resourceId: string, acl: any): Promise<any> {
+  async updateACL(resourceId: string, acl: { view?: string[]; edit?: string[]; delete?: string[] }): Promise<Resource> {
     const response = await apiClient.patch(`/api/v1/resources/${resourceId}/acl`, acl);
     return response.data;
   }
 
-  async linkResourceToProjectActivity(resourceId: string, projectId?: string, activityId?: string, isDeliverable?: boolean): Promise<any> {
-    const payload: any = {};
+  async linkResourceToProjectActivity(resourceId: string, projectId?: string, activityId?: string, isDeliverable?: boolean): Promise<Resource> {
+    const payload: Record<string, unknown> = {};
     if (projectId !== undefined) payload.project_id = projectId;
     if (activityId !== undefined) payload.activity_id = activityId;
     if (isDeliverable !== undefined) {
@@ -79,12 +83,12 @@ class ResourceService {
     await apiClient.delete(`/api/v1/resources/${resourceId}`);
   }
 
-  async updateVisibility(resourceId: string, visibility: string): Promise<any> {
+  async updateVisibility(resourceId: string, visibility: string): Promise<Resource> {
     const response = await apiClient.patch(`/api/v1/resources/${resourceId}/visibility`, { visibility });
     return response.data;
   }
 
-  async updateStatus(resourceId: string, status: string): Promise<any> {
+  async updateStatus(resourceId: string, status: string): Promise<Resource> {
     const url = `/api/v1/resources/${resourceId}/status`;
     console.log('Resource updateStatus request:', { url, status });
     const response = await apiClient.patch(url, { status });
@@ -99,16 +103,16 @@ class ResourceService {
     return response.data;
   }
 
-  async trackView(resourceId: string): Promise<any> {
+  async trackView(resourceId: string): Promise<unknown> {
     const response = await apiClient.post(`${BASE}/${resourceId}/view`);
     return response.data;
   }
 
-  async viewResource(resourceId: string): Promise<any> {
+  async viewResource(resourceId: string): Promise<unknown> {
     return this.trackView(resourceId);
   }
 
-  async shareResource(resourceId: string, data: any): Promise<any> {
+  async shareResource(resourceId: string, data: Record<string, unknown>): Promise<unknown> {
     const response = await apiClient.post(`${BASE}/${resourceId}/share`, data);
     return response.data;
   }
@@ -117,61 +121,61 @@ class ResourceService {
     await apiClient.delete(`${BASE}/${resourceId}/share/${userId}`);
   }
 
-  async getSharedResources(filters?: any): Promise<any> {
+  async getSharedResources(filters?: ResourceFilters): Promise<Resource[]> {
     const response = await apiClient.get(`${BASE}/shared`, { params: filters });
-    return response.data;
+    return Array.isArray(response.data) ? response.data : response.data?.data || [];
   }
 
-  async getStats(filters?: any): Promise<any> {
+  async getStats(filters?: Record<string, unknown>): Promise<unknown> {
     const response = await apiClient.get(`${BASE}/stats`, { params: filters });
     return response.data;
   }
 
-  async searchResources(query: string, filters?: any): Promise<any> {
+  async searchResources(query: string, filters?: ResourceFilters): Promise<Resource[]> {
     const response = await apiClient.get(`${BASE}/search`, {
       params: { q: query, ...filters },
     });
-    return response.data;
+    return Array.isArray(response.data) ? response.data : response.data?.data || [];
   }
 
-  async duplicateResource(resourceId: string): Promise<any> {
+  async duplicateResource(resourceId: string): Promise<Resource> {
     const response = await apiClient.post(`${BASE}/${resourceId}/duplicate`);
     return response.data;
   }
 
-  async getVersions(resourceId: string): Promise<any> {
+  async getVersions(resourceId: string): Promise<unknown[]> {
     const response = await apiClient.get(`${BASE}/${resourceId}/versions`);
-    return response.data;
+    return Array.isArray(response.data) ? response.data : [];
   }
 
-  async restoreVersion(resourceId: string, version: string | number): Promise<any> {
+  async restoreVersion(resourceId: string, version: string | number): Promise<Resource> {
     const response = await apiClient.post(`${BASE}/${resourceId}/versions/${version}/restore`);
     return response.data;
   }
 
-  async getComments(resourceId: string, filters?: any): Promise<any> {
+  async getComments(resourceId: string, filters?: Record<string, unknown>): Promise<unknown[]> {
     const response = await apiClient.get(`${BASE}/${resourceId}/comments`, {
       params: filters,
     });
-    return response.data;
+    return Array.isArray(response.data) ? response.data : [];
   }
 
-  async addComment(resourceId: string, data: any): Promise<any> {
+  async addComment(resourceId: string, data: Record<string, unknown>): Promise<unknown> {
     const response = await apiClient.post(`${BASE}/${resourceId}/comment`, data);
     return response.data;
   }
 
-  async updatePermissions(resourceId: string, data: any): Promise<any> {
+  async updatePermissions(resourceId: string, data: Record<string, unknown>): Promise<unknown> {
     const response = await apiClient.put(`${BASE}/${resourceId}/permissions`, data);
     return response.data;
   }
 
-  async getDocuments(resourceId: string): Promise<any> {
+  async getDocuments(resourceId: string): Promise<ResourceDocument[]> {
     const response = await apiClient.get(`${BASE}/${resourceId}/documents`);
-    return response.data;
+    return Array.isArray(response.data) ? response.data : response.data?.data || [];
   }
 
-  async addDocument(resourceId: string, document: FormData): Promise<any> {
+  async addDocument(resourceId: string, document: FormData): Promise<ResourceDocument> {
     const response = await apiClient.post(`${BASE}/${resourceId}/documents`, document, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
@@ -182,12 +186,12 @@ class ResourceService {
     await apiClient.delete(`${BASE}/${resourceId}/documents/${docId}`);
   }
 
-  async getImages(resourceId: string): Promise<any> {
+  async getImages(resourceId: string): Promise<ResourceImage[]> {
     const response = await apiClient.get(`${BASE}/${resourceId}/images`);
-    return response.data;
+    return Array.isArray(response.data) ? response.data : response.data?.data || [];
   }
 
-  async addImage(resourceId: string, image: FormData): Promise<any> {
+  async addImage(resourceId: string, image: FormData): Promise<ResourceImage> {
     const response = await apiClient.post(`${BASE}/${resourceId}/images`, image, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
@@ -198,22 +202,22 @@ class ResourceService {
     await apiClient.delete(`${BASE}/${resourceId}/images/${imageId}`);
   }
 
-  async addAlbumImage(resourceId: string, imageUrl: string): Promise<any> {
+  async addAlbumImage(resourceId: string, imageUrl: string): Promise<Resource> {
     const response = await apiClient.post(`${BASE}/${resourceId}/album`, { url: imageUrl });
     return response.data;
   }
 
-  async removeAlbumImage(resourceId: string, imageUrl: string): Promise<any> {
+  async removeAlbumImage(resourceId: string, imageUrl: string): Promise<Resource> {
     const response = await apiClient.delete(`${BASE}/${resourceId}/album/${encodeURIComponent(imageUrl)}`, { data: { imageUrl } });
     return response.data;
   }
 
-  async getUsers(resourceId: string): Promise<any> {
+  async getUsers(resourceId: string): Promise<Resource[]> {
     const response = await apiClient.get(`${BASE}/${resourceId}/users`);
-    return response.data;
+    return Array.isArray(response.data) ? response.data : response.data?.data || [];
   }
 
-  async addUser(resourceId: string, userId: string, role: string, userEmail?: string, userName?: string, category?: string, displayRole?: string): Promise<any> {
+  async addUser(resourceId: string, userId: string, role: string, userEmail?: string, userName?: string, category?: string, displayRole?: string): Promise<Resource> {
     const response = await apiClient.post(`${BASE}/${resourceId}/users`, { 
       userId, 
       role, 
@@ -225,30 +229,30 @@ class ResourceService {
     return response.data;
   }
 
-  async removeUser(resourceId: string, userId: string): Promise<void> {
-    await apiClient.delete(`${BASE}/${resourceId}/users/${userId}`);
+  async removeUser(resourceId: string, userIdOrAssignmentId: string): Promise<void> {
+    await apiClient.delete(`${BASE}/${resourceId}/users/${userIdOrAssignmentId}`);
   }
 
-  async updateAssignmentMasking(resourceId: string, targetUserId: string, masking: string, role?: string): Promise<any> {
+  async updateAssignmentMasking(resourceId: string, assignmentIdOrUserId: string, masking: string, role?: string): Promise<Resource> {
     const response = await apiClient.patch(`${BASE}/${resourceId}/assignments/masking`, {
-      targetUserId,
+      targetUserId: assignmentIdOrUserId,
       masking,
       role
     });
     return response.data;
   }
 
-  async updateTeamMember(resourceId: string, userId: string, data: { role?: string; name?: string; email?: string }): Promise<any> {
+  async updateTeamMember(resourceId: string, userId: string, data: { role?: string; name?: string; email?: string }): Promise<Resource> {
     const response = await apiClient.patch(`${BASE}/${resourceId}/team/${encodeURIComponent(userId)}`, data);
     return response.data;
   }
 
-  async updateTeamMemberMasking(resourceId: string, userId: string, masking: string): Promise<any> {
+  async updateTeamMemberMasking(resourceId: string, userId: string, masking: string): Promise<Resource> {
     const response = await apiClient.patch(`${BASE}/${resourceId}/team/${encodeURIComponent(userId)}/masking`, { masking });
     return response.data;
   }
 
-  async uploadImages(resourceId: string, files: Array<{ file: File; originalName: string; mimeType: string }>): Promise<any> {
+  async uploadImages(resourceId: string, files: Array<{ file: File; originalName: string; mimeType: string }>): Promise<Resource> {
     // Convert files to base64 for JSON transmission
     const processedFiles = await Promise.all(files.map(async (fileData) => {
       const base64 = await this.fileToBase64(fileData.file);
@@ -263,7 +267,7 @@ class ResourceService {
     return response.data;
   }
 
-  async updateCoverImage(resourceId: string, file: File, originalName: string, mimeType: string): Promise<any> {
+  async updateCoverImage(resourceId: string, file: File, originalName: string, mimeType: string): Promise<Resource> {
     const base64 = await this.fileToBase64(file);
     const response = await apiClient.post(`/api/v1/resources/${resourceId}/cover`, {
       file: base64,
@@ -287,32 +291,32 @@ class ResourceService {
     });
   }
 
-  async removeCoverImage(resourceId: string): Promise<any> {
+  async removeCoverImage(resourceId: string): Promise<Resource> {
     const response = await apiClient.delete(`/api/v1/resources/${resourceId}/cover`);
     return response.data;
   }
 
-  async getTeams(resourceId: string): Promise<any> {
+  async getTeams(resourceId: string): Promise<Resource[]> {
     const response = await apiClient.get(`${BASE}/${resourceId}/teams`);
-    return response.data;
+    return Array.isArray(response.data) ? response.data : response.data?.data || [];
   }
 
-  async likeResource(resourceId: string): Promise<any> {
+  async likeResource(resourceId: string): Promise<Resource> {
     const response = await apiClient.post(`/api/v1/resources/${resourceId}/like`);
     return response.data;
   }
 
-  async unlikeResource(resourceId: string): Promise<any> {
+  async unlikeResource(resourceId: string): Promise<Resource> {
     const response = await apiClient.delete(`/api/v1/resources/${resourceId}/like`);
     return response.data;
   }
 
-  async commentResource(resourceId: string, comment: any): Promise<any> {
+  async commentResource(resourceId: string, comment: Record<string, unknown>): Promise<Resource> {
     const response = await apiClient.post(`${BASE}/${resourceId}/comment`, comment);
     return response.data;
   }
 
-  private toJsonBody(data: any) {
+  private toJsonBody(data: Record<string, unknown>) {
     if (!data) return {};
 
     const legacyTitle = data.resourcename || data.name || data.title;
@@ -343,7 +347,7 @@ class ResourceService {
     return body;
   }
 
-  private toFormData(data: any): FormData {
+  private toFormData(data: Record<string, unknown>): FormData {
     const formData = new FormData();
     Object.entries(data || {}).forEach(([key, value]) => {
       if (value === undefined || value === null) return;
@@ -358,7 +362,7 @@ class ResourceService {
     return formData;
   }
 
-  async transferProvider(resourceId: string, newProviderId: string): Promise<any> {
+  async transferProvider(resourceId: string, newProviderId: string): Promise<Resource> {
     const url = `${BASE}/${resourceId}/transfer-provider`;
     console.log('[transferProvider] URL:', url, 'body:', { newProviderId });
     const response = await apiClient.post(url, { newProviderId });
@@ -366,27 +370,27 @@ class ResourceService {
     return response.data;
   }
 
-  async listResource(resourceId: string, data: any): Promise<any> {
+  async listResource(resourceId: string, data: UpdateResourceListingData): Promise<Resource> {
     const response = await apiClient.post(`/api/v1/resources/${resourceId}/list`, data);
     return response.data;
   }
 
-  async updateListing(resourceId: string, data: any): Promise<any> {
+  async updateListing(resourceId: string, data: UpdateResourceListingData): Promise<Resource> {
     const response = await apiClient.patch(`/api/v1/resources/${resourceId}/listing`, data);
     return response.data;
   }
 
-  async unlistResource(resourceId: string): Promise<any> {
+  async unlistResource(resourceId: string): Promise<Resource> {
     const response = await apiClient.delete(`/api/v1/resources/${resourceId}/listing`);
     return response.data;
   }
 
-  async createTransaction(data: any): Promise<any> {
+  async createTransaction(data: CreateResourceTransactionData): Promise<ResourceTransaction> {
     const response = await apiClient.post(`${BASE}/transactions`, data);
     return response.data;
   }
 
-  async actOnAvailableItem(resourceId: string, itemIndex: number, action: 'sell' | 'reserve', buyerId: string, quantity = 1, saleAmount?: number): Promise<any> {
+  async actOnAvailableItem(resourceId: string, itemIndex: number, action: 'sell' | 'reserve', buyerId: string, quantity = 1, saleAmount?: number): Promise<{ resource: Resource; transaction?: ResourceTransaction }> {
     const response = await apiClient.patch(`/api/v1/resources/${resourceId}/listing`, {
       [`${action}_available_item_index`]: itemIndex,
       buyer_id: buyerId,
@@ -396,12 +400,12 @@ class ResourceService {
     return response.data;
   }
 
-  async updateTransaction(transactionId: string, data: any): Promise<any> {
+  async updateTransaction(transactionId: string, data: UpdateResourceTransactionData): Promise<ResourceTransaction> {
     const response = await apiClient.patch(`/api/v1/resources/transactions/${transactionId}`, data);
     return response.data;
   }
 
-  async updateTransactionGroupAmounts(transactionId: string, cellUpdate: { soldQuantity?: number; reservedQuantity?: number; notes?: string }): Promise<any> {
+  async updateTransactionGroupAmounts(transactionId: string, cellUpdate: { soldQuantity?: number; reservedQuantity?: number; notes?: string }): Promise<{ transactions: ResourceTransaction[]; resource?: Resource }> {
     const response = await apiClient.patch(`/api/v1/resources/transactions/${transactionId}`, {
       action: 'update_group_cell',
       ...(cellUpdate.soldQuantity !== undefined ? { sold_quantity: cellUpdate.soldQuantity } : {}),
@@ -411,13 +415,13 @@ class ResourceService {
     return response.data;
   }
 
-  async deleteTransaction(transactionId: string): Promise<any> {
+  async deleteTransaction(transactionId: string): Promise<ResourceTransaction> {
     // Use the already registered transaction PATCH gateway route for compatibility with running gateways.
     const response = await apiClient.patch(`/api/v1/resources/transactions/${transactionId}`, { action: 'delete' });
     return response.data;
   }
 
-  async updateTransactionBuyerMasking(transactionId: string, buyerMasking: 'public' | 'private' | 'rejected'): Promise<any> {
+  async updateTransactionBuyerMasking(transactionId: string, buyerMasking: 'public' | 'private' | 'rejected'): Promise<ResourceTransaction> {
     const response = await apiClient.patch(`/api/v1/resources/transactions/${transactionId}`, {
       action: 'update_buyer_masking',
       buyer_masking: buyerMasking,
@@ -425,19 +429,19 @@ class ResourceService {
     return response.data;
   }
 
-  async getTransactions(resourceId: string, filters?: any): Promise<any> {
+  async getTransactions(resourceId: string, filters?: ResourceTransactionFilters): Promise<ResourceTransaction[]> {
     const response = await apiClient.get(`/api/v1/resources/${resourceId}/transactions`, { params: filters });
     return Array.isArray(response.data) ? response.data : response.data?.data || [];
   }
 
-  async getMarketplaceListings(filters?: any): Promise<any> {
+  async getMarketplaceListings(filters?: ResourceFilters): Promise<Resource[]> {
     const response = await apiClient.get('/api/v1/marketplace/listings', { params: filters });
-    return response.data;
+    return Array.isArray(response.data) ? response.data : response.data?.data || [];
   }
 
-  async getMyTransactions(filters?: any): Promise<any> {
+  async getMyTransactions(filters?: ResourceTransactionFilters): Promise<ResourceTransaction[]> {
     const response = await apiClient.get('/api/v1/users/me/transactions', { params: filters });
-    return response.data;
+    return Array.isArray(response.data) ? response.data : response.data?.data || [];
   }
 }
 

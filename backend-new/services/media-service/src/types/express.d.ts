@@ -6,6 +6,7 @@ declare global {
       requestId?: string;
       user?: {
         userId: string;
+        id?: string;
         email?: string;
         username?: string;
         role: string;

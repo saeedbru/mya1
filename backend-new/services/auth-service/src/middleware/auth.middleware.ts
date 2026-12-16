@@ -3,18 +3,6 @@ import jwtService from '../services/jwt.service';
 import SessionService from '../services/session.service';
 import { getDatabase } from '@shared/database/connection';
 
-declare module 'express' {
-  interface Request {
-    user?: {
-      userId: string;
-      email?: string;
-      username?: string;
-      role: string;
-    };
-    requestId?: string;
-  }
-}
-
 class AuthMiddleware {
   private sessionService: SessionService;
 

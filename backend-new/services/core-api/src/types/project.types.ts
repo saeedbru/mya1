@@ -1,13 +1,17 @@
+import type { Milestone, Task } from '../utils/schedule.utils';
+
 export interface Project {
   id: string;
   projectname: string;
   projectDomain?: string;
+  project_domain?: string;
   description: {
     Objectives?: string;
     Scope?: string;
   };
   team: ProjectTeamMember[];
   creatorId: string;
+  creator_id?: string;
   coverimage?: string;
   cover_image_url?: string;
   createdAt: string;
@@ -19,6 +23,8 @@ export interface Project {
     delete: string[];
   };
   schedule: ProjectSchedule;
+  documents?: Array<{ title?: string; id?: string | number; file?: string; file_url?: string; url?: string; [key: string]: unknown }>;
+  settings?: Record<string, unknown>;
 }
 
 export interface ProjectTeamMember {
@@ -26,11 +32,20 @@ export interface ProjectTeamMember {
   userId?: string;
   name?: string;
   role: string;
+  displayRole?: string;
+  user?: {
+    id?: string;
+    name?: string;
+    display_name?: string | null;
+    displayName?: string | null;
+    username?: string;
+    email?: string;
+  };
   category: 'team';
   assignment: {
     targetUserId: string;
     masking: 'public' | 'private' | 'rejected';
-    createdAt: string;
+    createdAt?: string;
     updatedAt?: string;
   };
   updatedAt?: string;
@@ -63,11 +78,11 @@ export interface CreateProjectData {
   location_lat?: number | null;
   location_lng?: number | null;
   location_address?: string | null;
-  structured_address?: any | null;
+  structured_address?: Record<string, unknown> | null;
   project_domain?: string;
-  image_album?: any[];
-  documents?: any[];
-  assignment?: any;
+  image_album?: (string | { url?: string })[];
+  documents?: Record<string, unknown>[];
+  assignment?: Record<string, unknown>;
 }
 
 export interface UpdateProjectData {
@@ -97,11 +112,18 @@ export interface UpdateProjectData {
   location_lat?: number | null;
   location_lng?: number | null;
   location_address?: string | null;
-  structured_address?: any | null;
+  structured_address?: Record<string, unknown> | null;
   project_domain?: string;
-  image_album?: any[];
-  documents?: any[];
-  assignment?: any;
+  image_album?: (string | { url?: string })[];
+  imageAlbum?: unknown[];
+  documents?: Record<string, unknown>[];
+  assignment?: Record<string, unknown>;
+  location?: { lat?: number | null; lng?: number | null; address?: string | null } | null;
+  address?: string | null;
+  __mediaChangeType?: string;
+  __addedMediaUrls?: string[];
+  __removedMediaUrls?: string[];
+  settings?: Record<string, unknown>;
 }
 
 export interface ProjectFilters {
@@ -118,14 +140,14 @@ export interface ProjectFilters {
 export interface ProjectSchedule {
   plannedStartDate?: string | null;
   plannedFinishDate?: string | null;
-  milestones?: any[];
-  tasks?: any[];
-  current?: any;
-  baseline?: any;
-  actuals?: any;
+  milestones?: Milestone[];
+  tasks?: Task[];
+  current?: Record<string, unknown>;
+  baseline?: Record<string, unknown>;
+  actuals?: Record<string, unknown>;
   lastUpdatedAt?: string;
-  activityDateMap?: any;
-  activityMilestoneMap?: any;
+  activityDateMap?: Record<string, unknown>;
+  activityMilestoneMap?: Record<string, unknown>;
   baselineVersion?: number;
   percentComplete?: number;
   spi?: number | null;

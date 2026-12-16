@@ -181,7 +181,7 @@ class ProxyEngine {
       // Strip headers containing non-Latin1 characters (ByteString-safe)
       for (const key of Object.keys(headers)) {
         const val = headers[key];
-        if (typeof val === 'string' && /[^\x00-\xFF]/.test(val)) {
+        if (typeof val === 'string' && val.split('').some((ch) => ch.charCodeAt(0) > 255)) {
           delete headers[key];
         }
       }

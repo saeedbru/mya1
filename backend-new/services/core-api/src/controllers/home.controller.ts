@@ -1,13 +1,14 @@
 import { Request, Response, NextFunction } from 'express';
 import { getDatabase } from '@shared/database/connection';
 import { getUserStorageBreakdown } from '../utils/storage.utils';
+import { getUserDisplayName } from '@shared/services/masking.service';
 
 class HomeController {
   private db = getDatabase();
 
   async getHome(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       console.log('HOME_CONTROLLER userId:', userId);
 
       const [usersCount, projectsCount, activitiesCount, resourcesCount, postsCount] = await Promise.all([
@@ -413,7 +414,7 @@ const upcomingDeadlinesResult = await this.db.query(
       );
 
       const now = new Date();
-      const upcomingDeadlines = upcomingDeadlinesResult.rows.map((deadline: any) => {
+      const upcomingDeadlines = upcomingDeadlinesResult.rows.map((deadline) => {
         const dueDate = deadline.dueDate ? new Date(deadline.dueDate).toISOString() : new Date().toISOString();
         const due = deadline.dueDate ? new Date(deadline.dueDate) : null;
         const daysRemaining = due ? Math.max(0, Math.ceil((due.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))) : 0;
@@ -440,7 +441,7 @@ const upcomingDeadlinesResult = await this.db.query(
         const assignments = Array.isArray(metadata.assignments) ? metadata.assignments : [];
         const firstAssignee = assignments[0] || {};
         const assigneeId = firstAssignee.targetUserId || firstAssignee.userId || undefined;
-        const assigneeName = firstAssignee.name || firstAssignee.username || undefined;
+        const assigneeName = getUserDisplayName(firstAssignee, '') || undefined;
 
         // Include parent activity title in description for sub-tasks
         let description = deadline.description || '';
@@ -481,7 +482,7 @@ const upcomingDeadlinesResult = await this.db.query(
           )
         : { rows: [] };
 
-      const notifications = notificationsResult.rows.map((notification: any) => {
+      const notifications = notificationsResult.rows.map((notification) => {
         const type = notification.type || 'info';
         const itemId = notification.item_id;
         const actionUrl = itemId ? `/${type}/${itemId}` : undefined;
@@ -507,7 +508,7 @@ const upcomingDeadlinesResult = await this.db.query(
          ORDER BY date ASC`
       );
 
-      const activityChart = activityChartResult.rows.map((row: any) => ({
+      const activityChart = activityChartResult.rows.map((row) => ({
         date: row.date,
         activities: parseInt(row.count || '0', 10),
         projects: 0,
@@ -528,7 +529,7 @@ const upcomingDeadlinesResult = await this.db.query(
 
   async getUserStorage(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       if (!userId) {
         res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
         return;

@@ -20,6 +20,7 @@ import {
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { safeFormatDistanceToNow } from '@/utils/date';
+import { formatNumber } from '@/utils/number';
 import { Notification } from '../types/home.types';
 
 interface NotificationPanelProps {
@@ -74,7 +75,7 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ notifications, sh
               <Typography variant="h6" sx={{ fontWeight: 600 }}>
                 {t('home_notifications')}
               </Typography>
-              <Badge badgeContent={0} color="error">
+              <Badge badgeContent={formatNumber(0)} color="error">
                 <NotificationsIcon />
               </Badge>
             </Box>
@@ -98,7 +99,7 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ notifications, sh
             <Typography variant="h6" sx={{ fontWeight: 600 }}>
               {t('home_notifications')}
             </Typography>
-            <Badge badgeContent={unreadCount} color="error">
+            <Badge badgeContent={formatNumber(unreadCount)} color="error">
               <NotificationsIcon />
             </Badge>
           </Box>
@@ -114,14 +115,14 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ notifications, sh
                 mb: 1,
                 p: 2,
                 borderRadius: 2,
-                borderLeft: notification.isRead ? 'none' : 4,
-                borderColor: `${getColor(notification.type)}.main`,
-                bgcolor: notification.isRead ? 'transparent' : `${getColor(notification.type)}.lighter`,
+              borderInlineStart: notification.isRead ? 'none' : 4,
+              borderColor: `${getColor(notification.type)}.main`,
+              bgcolor: notification.isRead ? 'transparent' : `${getColor(notification.type)}.lighter`,
                 cursor: notification.actionUrl ? 'pointer' : 'default',
                 transition: 'all 0.2s ease',
                 '&:hover': notification.actionUrl ? {
                   bgcolor: 'action.hover',
-                  transform: 'translateX(4px)',
+                  transform: isFa ? 'translateX(-4px)' : 'translateX(4px)',
                 } : undefined,
               }}
               onClick={() => {

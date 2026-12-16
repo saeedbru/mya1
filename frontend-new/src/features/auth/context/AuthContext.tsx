@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import authService from '../services/auth.service';
+import authService, { LoginResponse } from '../services/auth.service';
 import { getValidToken, normalizeAvatarUrl, clearAuth } from '../../../utils/api';
 import { useUserStore } from '../../users/store/user.store';
 import { useMessagingStore } from '../../messaging/store/messaging.store';
+import websocketService from '../../messaging/services/websocket.service';
 import { useInboxStore } from '../../inbox/store/inbox.store';
 import { usePostStore } from '../../posts/store/post.store';
 import { useHomeStore } from '../../home/store/home.store';
@@ -11,6 +12,7 @@ import { useProjectStore } from '../../projects/store/project.store';
 import { useActivityStore } from '../../activities/store/activity.store';
 import { useResourceStore } from '../../resources/store/resource.store';
 import { useSearchStore } from '../../search/store/search.store';
+import { useNetworkStore } from '../../network/store/network.store';
 
 const getErrorMessage = (error: any, fallback = 'An error occurred'): string => {
   const data = error?.response?.data;
@@ -28,6 +30,7 @@ interface User {
   name?: string;
   firstName?: string;
   lastName?: string;
+  displayName?: string;
   type?: 'individual' | 'legal';
   companyName?: string;
   avatar?: string;
@@ -43,7 +46,7 @@ interface AuthContextType {
   isLoading: boolean;
   login: (email: string, password: string, rememberMe?: boolean, captchaId?: string, captchaCode?: string) => Promise<void>;
   loginWithTokens: (data: any) => Promise<void>;
-  register: (data: RegisterData) => Promise<void>;
+  register: (data: RegisterData) => Promise<LoginResponse>;
   logout: () => void;
   loginAsGuest: () => void;
   refreshToken: () => Promise<void>;
@@ -84,6 +87,7 @@ interface RegisterData {
   captchaId?: string;
   captchaCode?: string;
   locale?: 'fa' | 'en';
+  detectedLocale?: 'fa' | 'en';
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -106,6 +110,7 @@ function mapUser(raw: any): User {
     name: raw.name,
     firstName: raw.firstName || nameParts[0],
     lastName: raw.lastName || nameParts.slice(1).join(' ') || undefined,
+    displayName: raw.displayName || raw.display_name,
     type: raw.type,
     companyName: raw.companyName || raw.name,
     avatar: normalizeAvatarUrl(raw.avatar || raw.avatar_url || raw.avatarThumb, raw.id),
@@ -113,6 +118,7 @@ function mapUser(raw: any): User {
   };
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- hook colocation with provider is intentional
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (context === undefined) {
@@ -221,6 +227,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       setIsLoading(false);
       useUserStore.getState().clearUser();
       useMessagingStore.getState().clearMessages();
+      websocketService.disconnect();
       useInboxStore.getState().clearInbox();
       usePostStore.getState().clearPosts();
       useHomeStore.getState().clearHome();
@@ -228,6 +235,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       useActivityStore.getState().clearActivities();
       useResourceStore.getState().clearResources();
       useSearchStore.getState().clearSearch();
+      useNetworkStore.getState().clearNetwork();
       navigate('/login');
     };
     window.addEventListener('auth:cleared', handleAuthCleared);
@@ -331,6 +339,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     localStorage.removeItem('search-storage');
     useUserStore.getState().clearUser();
     useMessagingStore.getState().clearMessages();
+    websocketService.disconnect();
     useInboxStore.getState().clearInbox();
     usePostStore.getState().clearPosts();
     useHomeStore.getState().clearHome();
@@ -338,6 +347,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     useActivityStore.getState().clearActivities();
     useResourceStore.getState().clearResources();
     useSearchStore.getState().clearSearch();
+    useNetworkStore.getState().clearNetwork();
     navigate('/feed');
   };
 
@@ -413,7 +423,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     try {
       // Registration must leave the user on this page so they can verify the
       // OTP before signing in.
-      await authService.register(data);
+      return await authService.register(data);
     } catch (error) {
       console.error('Registration error:', error);
       throw new Error(getErrorMessage(error, 'Registration failed'));
@@ -440,6 +450,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     localStorage.removeItem('search-storage');
     useUserStore.getState().clearUser();
     useMessagingStore.getState().clearMessages();
+    websocketService.disconnect();
     useInboxStore.getState().clearInbox();
     usePostStore.getState().clearPosts();
     useHomeStore.getState().clearHome();
@@ -447,6 +458,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     useActivityStore.getState().clearActivities();
     useResourceStore.getState().clearResources();
     useSearchStore.getState().clearSearch();
+    useNetworkStore.getState().clearNetwork();
     navigate('/login');
   };
 
@@ -566,6 +578,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const followUser = async (id: string) => {
     try {
       await authService.followUser(id);
+      await useNetworkStore.getState().fetchNetworkData(user?.id);
     } catch (error) {
       throw new Error(getErrorMessage(error, 'Failed to follow user'));
     }
@@ -574,6 +587,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const unfollowUser = async (id: string) => {
     try {
       await authService.unfollowUser(id);
+      await useNetworkStore.getState().fetchNetworkData(user?.id);
     } catch (error) {
       throw new Error(getErrorMessage(error, 'Failed to unfollow user'));
     }

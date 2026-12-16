@@ -18,11 +18,12 @@ import {
   Phone as PhoneIcon,
 } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
+import { formatDisplayYear } from '../../utils/date';
 
 const Footer: React.FC<{ sx?: React.CSSProperties }> = ({ sx }) => {
   const { t } = useTranslation();
   const theme = useTheme();
-  const currentYear = new Date().getFullYear();
+  const currentYear = formatDisplayYear();
   const isDark = theme.palette.mode === 'dark';
 
   const footerBackground = isDark

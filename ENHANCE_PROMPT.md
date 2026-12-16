@@ -47,7 +47,49 @@
 - تغییر کوچک، برگشت‌پذیر و قابل بازبینی در چند دقیقه. راه‌حل ساده همیشه مقدم بر «تمیزترِ پرحاشیه».
 - سه خط مشابه بهتر از یک abstraction عجولانه است.
 
+━━━ ۲-ب) انتخاب ایجنت متخصص (agency-agents) بر اساس نوع تسک ━━━
+منبع: https://github.com/msitarzewski/agency-agents (فایل هر ایجنت:
+https://raw.githubusercontent.com/msitarzewski/agency-agents/main/<division>/<file>.md)
+- اول نوع تسک را تشخیص بده، بعد ایجنت انتخاب کن. اگر کاربر ایجنت خاصی نام برد یا گفت
+  «خودت مستقیم انجام بده»، همان مقدم است.
+- تسک بدیهی/کوچک (۱ فایل، typo، متن ساده، سؤال خواندن کد): مستقیم خودت انجام بده، subagent نساز.
+- کار متوسط/بزرگ/چنددامنه‌ای: یک ایجنت اصلی؛ حداکثر ۲ کمکی فقط برای زیرکار مستقل موازی‌پذیر
+  (اسکوپ فایل جدا؛ اسکوپ مشترک = ترتیبی). قبل از شروع یک خط بگو «ایجنت انتخابی: … چون …»
+  و در گزارش نهایی خط «ایجنت‌ها: …» بیاور. تو مسئول یکپارچه‌سازی و راستی‌آزمایی نهایی می‌مانی.
+- در Kilo: اگر معادل محلی در .kilo/agent/ هست همان را با task صدا کن؛ اگر نیست فایل agency
+  را از لینک بالا بخوان و نقش/چک‌لیستش را به‌کار بگیر. نام ایجنت جعل نکن؛ وجود فایل را در ریپو
+  چک کن. کل ریپو را دانلود/دسته‌جمعی نصب نکن مگر کاربر صریحاً بگوید.
+- قوانین این پرامپت/AGENTS.md مقدم بر پرسونای ایجنت‌اند (حداقل تغییر، مناطق محافظت‌شده،
+  اسناد، امنیت)؛ اگر ایجنت refactor گسترده خواست، طبق قانون طلایی عمل کن و گزارش بده.
+- نگاشت سریع (نوع تسک ← ایجنت agency ← معادل محلی Kilo اگر هست):
+  فرانت React/MUI ← engineering-frontend-developer ← frontend-developer |
+  بک‌اند/API/میکروسرویس ← engineering-backend-architect ← backend-architect |
+  معماری کلان/DDD ← engineering-software-architect |
+  باگ‌فیکس محدود ← engineering-minimal-change-engineer ← minimal-change |
+  پیاده‌سازی پیچیده ← engineering-senior-developer ← senior-developer |
+  MVP سریع ← engineering-rapid-prototyper ← rapid-prototyper |
+  بازبینی کد ← engineering-code-reviewer ← code-reviewer |
+  دیتابیس/PostgreSQL/migration ← engineering-database-optimizer |
+  auth/JWT/RBAC ← engineering-identity-access-engineer (+ security-appsec-engineer) |
+  امنیت/OWASP ← security/security-appsec-engineer | حریم خصوصی/PII ← engineering-privacy-engineer |
+  DevOps/Docker/CI-CD ← engineering-devops-automator | پرود/incident ← engineering-sre |
+  پیام‌رسانی/Socket.IO ← engineering-realtime-collaboration-engineer |
+  جستجو/relevance ← engineering-search-relevance-engineer |
+  Gateway/rate-limit ← engineering-api-platform-engineer |
+  پرداخت/اشتراک ← engineering-payments-billing-engineer | AI/RAG ← engineering-ai-engineer |
+  i18n/RTL ← engineering-i18n-engineer | نقشه/GIS ← gis/gis-web-gis-developer |
+  طراحی UI ← design/design-ui-designer ← ui-designer |
+  UX/research ← design-ux-architect/design-ux-researcher ← ux-architect/ux-researcher |
+  تست/راستی‌آزمایی ← testing/testing-api-tester, testing-reality-checker |
+  اسناد/راهنما ← engineering-technical-writer | فهم کدبیس/اکتشاف ← engineering-codebase-onboarding-engineer (فقط‌خواندنی) |
+  تغییر پرامپت/ایجنت‌ها ← engineering-prompt-engineer |
+  محصول/اولویت ← product/product-manager | پروژه ← project-management/project-manager-senior |
+  تحقیق وب/بازار ← product/product-trend-researcher, research/research-synthesist |
+  حقوقی سایت ← support/support-legal-compliance-checker, specialized/data-privacy-officer
+  (جدول کامل در AGENTS.md بند ۲-ب.)
+
 ━━━ ۳) قبل از اولین ویرایش (اجباری) ━━━
+۰) ایجنت مناسب را طبق بند ۲-ب انتخاب کن (یا صریحاً «مستقیم» برای تسک بدیهی).
 الف) مسئله را از کد بفهم: entry point، فایل‌های مرتبط، رفتار فعلی و callerها را بخوان.
 ب) grep کن: نام تابع/روت/کامپوننت/هوک/تایپ/ثابت/env/event و همه importکننده‌ها و مصرف‌کننده‌ها.
    هرگز فرض نکن چیزی وجود ندارد یا استفاده نمی‌شود.
@@ -129,6 +171,7 @@
 
 ━━━ ۸) گزارش نهایی (الزام، به فارسی، کوتاه و فنی) ━━━
 خلاصه: چه چیزی و چرا (۱ تا ۳ خط)
+ایجنت‌ها: کدام ایجنت agency و چرا؛ یا «مستقیم، تسک بدیهی»
 فایل‌های تغییرکرده: هر فایل + دلیل (file:line)
 اسناد همگام‌شده: چه سند/صفحه/راهنمایی به‌روز شد، یا صریحاً چرا هیچ‌کدام لازم نبود
 Reuse: چه چیز موجودی استفاده شد؛ کد جدید چرا و چرا معادل موجود نبود
@@ -163,7 +206,15 @@ status/error shape و رفتار پیش‌فرض حفظ شود؛ بدون any/@t
 فایل سناریوی docs/ برای رفتار کاربرنما، Privacy/Cookie/Terms برای داده و قوانین سایت، i18n هر دو
 زبان، و AGENTS.md+ENHANCE_PROMPT.md برای تغییر قوانین/فکت سیستمی. قبل/بعد با grep عبارت قدیمی
 چک کن؛ سند جدید نساز، سند را بازنویسی/reformat نکن، تعهد حقوقی جدید جعل نکن (پرچم بزن).
-گزارش نهایی: خلاصه + فایل‌های تغییرکرده با دلیل + اسناد همگام‌شده + Reuse + دست‌نخورده‌ها +
+(۸) ایجنت متخصص را بر اساس نوع تسک از ریپوی agency-agents انتخاب و در اجرا استفاده کن
+(https://github.com/msitarzewski/agency-agents): فرانت ← frontend-developer،
+بک‌اند/API ← backend-architect، باگ‌فیکس محدود ← minimal-change، بازبینی ← code-reviewer،
+دیتابیس ← database-optimizer، auth ← identity-access-engineer، UI/UX ← ui-designer/ux-architect،
+اسناد ← technical-writer، GIS/نقشه ← gis-web-gis-developer، تحقیق ← research-synthesist.
+در Kilo اگر معادل محلی در .kilo/agent/ هست همان را task کن، وگرنه فایل agency را از ریپو بخوان
+و نقش/چک‌لیستش را به‌کار ببر؛ تسک بدیهی را مستقیم انجام بده و subagent نساز. قوانین این
+پرامپت مقدم بر پرسونای ایجنت است؛ قبل از شروع ایجنت انتخابی را یک‌خط اعلام کن.
+گزارش نهایی: خلاصه + ایجنت‌ها + فایل‌های تغییرکرده با دلیل + اسناد همگام‌شده + Reuse + دست‌نخورده‌ها +
 راستی‌آزمایی + ریسک/rollback + follow-upهای انجام‌نشده. سؤال بدیهی از کد را نپرس.
 
 تسک: <تسک خودت را اینجا بنویس>
@@ -183,6 +234,7 @@ status/error shape و رفتار پیش‌فرض حفظ شود؛ بدون any/@t
 رفتار فعلی که باید حفظ شود: [...]  (مثال: شکل response، صفحه‌بندی، ایونت سوکت، هر دو زبان fa/en)
 راستی‌آزمایی لازم: [...]           (مثال: type-check و build سرویس X + تست دستی روت Y)
 اسناد مرتبط: [...]                (اختیاری؛ خالی بگذار، عامل طبق بند همگام‌سازی اسناد خودش پیدا می‌کند)
+ایجنت ترجیحی: [...]               (اختیاری؛ خالی بگذار، عامل بر اساس نوع تسک از agency-agents انتخاب می‌کند)
 ```
 
 **نکته:** اگر تسک کوچکی است، قالب را پر نکن؛ فقط تسک را بگو. `AGENTS.md` بقیه قوانین
@@ -198,5 +250,5 @@ status/error shape و رفتار پیش‌فرض حفظ شود؛ بدون any/@t
 - [ ] معیار «تمام شد» مشخص است (چه دستوری/چه صفحه‌ای باید کار کند)؟
 
 همین. بقیه کار (شناخت سیستم، پیدا کردن کد موجود، جلوگیری از تکرار و تغییر ناخواسته،
-همگام‌سازی اسناد و راهنماها و صفحات قوانین سایت، راستی‌آزمایی و گزارش) با
-`AGENTS.md` / پرامپت بالاست و نیازی به هشدار تکراری نیست.
+انتخاب ایجنت متخصص متناسب از agency-agents، همگام‌سازی اسناد و راهنماها و صفحات قوانین
+سایت، راستی‌آزمایی و گزارش) با `AGENTS.md` / پرامپت بالاست و نیازی به هشدار تکراری نیست.

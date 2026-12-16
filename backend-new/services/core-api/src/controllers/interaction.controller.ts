@@ -7,6 +7,43 @@ import { getRequestLocale } from '@shared/middleware/locale.middleware';
 import { InteractionService } from '../services/interaction.service';
 import SmartPostService from '../services/smart-post.service';
 import PermissionService from '@shared/services/permission.service';
+import { getUserDisplayName } from '@shared/services/masking.service';
+
+interface PostRow {
+  author?: {
+    name?: string;
+    username?: string;
+    email?: string;
+    avatar?: string;
+    avatarThumb?: string;
+    role?: string;
+  };
+  author_display_name?: string;
+  author_name?: string;
+  author_username?: string;
+  author_email?: string;
+  author_avatar?: string;
+  author_avatar_thumb?: string;
+  author_role?: string;
+  user_id?: string;
+  authorId?: string;
+  likes?: number;
+  likes_count?: number;
+  comments?: number;
+  comments_count?: number;
+  shares?: number;
+  shares_count?: number;
+  bookmarks?: number;
+  bookmarks_count?: number;
+  isLiked?: boolean;
+  isBookmarked?: boolean;
+  createdAt?: string;
+  created_at?: string;
+  updatedAt?: string;
+  updated_at?: string;
+  entity_data?: unknown;
+  [key: string]: unknown;
+}
 
 class InteractionController {
   private interactionService: InteractionService | null = null;
@@ -30,8 +67,8 @@ class InteractionController {
 
   private async like(req: Request, res: Response, next: NextFunction, table: string) {
     try {
-      const userId = (req as any).user?.userId;
-      const userEmail = (req as any).user?.email;
+      const userId = req.user?.userId;
+      const userEmail = req.user?.email;
       const { id } = req.params;
       const db = getDatabase();
       
@@ -56,7 +93,7 @@ class InteractionController {
       `SELECT user_email FROM likes WHERE entity_type = $1 AND entity_id = $2`,
       [table, id]
     );
-    const likedBy = likedByResult.rows.map((r: any) => r.user_email).filter(Boolean);
+    const likedBy = likedByResult.rows.map((r) => r.user_email).filter(Boolean);
 
     res.status(201).json({
       likes: likesCount,
@@ -71,7 +108,7 @@ class InteractionController {
 
    private async unlike(req: Request, res: Response, next: NextFunction, table: string) {
      try {
-      const _userId = (req as any).user?.userId;
+      const _userId = req.user?.userId;
        const { id } = req.params;
        const db = getDatabase();
 
@@ -94,7 +131,7 @@ class InteractionController {
          `SELECT user_email FROM likes WHERE entity_type = $1 AND entity_id = $2`,
          [table, id]
        );
-       const likedBy = likedByResult.rows.map((r: any) => r.user_email).filter(Boolean);
+       const likedBy = likedByResult.rows.map((r) => r.user_email).filter(Boolean);
 
        res.json({
          likes: likesCount,
@@ -109,8 +146,8 @@ class InteractionController {
 
   private async comment(req: Request, res: Response, next: NextFunction, table: string) {
     try {
-      const userId = (req as any).user?.userId;
-      const userEmail = (req as any).user?.email;
+      const userId = req.user?.userId;
+      const userEmail = req.user?.email;
       const { id } = req.params;
       const { comment: commentText, parent_id } = req.body || {};
       const db = getDatabase();
@@ -135,7 +172,7 @@ class InteractionController {
 
   private async share(req: Request, res: Response, next: NextFunction, table: string) {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const { id } = req.params;
       const { target_user_email } = req.body || {};
       const db = getDatabase();
@@ -158,7 +195,7 @@ class InteractionController {
 
   async bookmark(req: Request, res: Response, next: NextFunction, table: string): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const { id } = req.params;
       const db = getDatabase();
 
@@ -175,7 +212,7 @@ class InteractionController {
 
   async unbookmark(req: Request, res: Response, next: NextFunction, table: string): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const { id } = req.params;
       const db = getDatabase();
 
@@ -192,12 +229,12 @@ class InteractionController {
 
   async getBookmarks(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const db = getDatabase();
       const entityType = req.query.entity_type as string | undefined;
 
       let query = `SELECT b.* FROM bookmarks b WHERE b.user_id = $1`;
-      const params: any[] = [userId];
+      const params: unknown[] = [userId];
       let paramIndex = 2;
 
       if (entityType) {
@@ -249,7 +286,7 @@ class InteractionController {
         `SELECT user_email FROM likes WHERE entity_type = $1 AND entity_id = $2`,
         [type, id]
       );
-      const likedBy = likedByResult.rows.map((r: any) => r.user_email).filter(Boolean);
+      const likedBy = likedByResult.rows.map((r) => r.user_email).filter(Boolean);
 
       res.json({ likes: count, likedBy });
     } catch (error) {
@@ -259,8 +296,8 @@ class InteractionController {
 
   async likeComment(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
-      const userEmail = (req as any).user?.email;
+      const userId = req.user?.userId;
+      const userEmail = req.user?.email;
       const { id } = req.params;
       const db = getDatabase();
 
@@ -285,7 +322,7 @@ class InteractionController {
         `SELECT user_email FROM likes WHERE entity_type = 'comment' AND entity_id = $1`,
         [id]
       );
-      const likedBy = likedByResult.rows.map((r: any) => r.user_email).filter(Boolean);
+      const likedBy = likedByResult.rows.map((r) => r.user_email).filter(Boolean);
 
       res.status(201).json({
         likes: likesCount,
@@ -300,7 +337,7 @@ class InteractionController {
 
   async unlikeComment(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const { id } = req.params;
       const db = getDatabase();
 
@@ -321,7 +358,7 @@ class InteractionController {
         `SELECT user_email FROM likes WHERE entity_type = 'comment' AND entity_id = $1`,
         [id]
       );
-      const likedBy = likedByResult.rows.map((r: any) => r.user_email).filter(Boolean);
+      const likedBy = likedByResult.rows.map((r) => r.user_email).filter(Boolean);
 
       res.json({
         likes: likesCount,
@@ -336,8 +373,8 @@ class InteractionController {
 
   async bookmarkEntity(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
-      const userEmail = (req as any).user?.email;
+      const userId = req.user?.userId;
+      const userEmail = req.user?.email;
       const { id } = req.params;
       const { entity_type } = req.body || {};
       const db = getDatabase();
@@ -376,7 +413,7 @@ class InteractionController {
 
   async unbookmarkEntity(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const { id } = req.params;
       const { entity_type } = req.body || {};
       const db = getDatabase();
@@ -413,7 +450,7 @@ class InteractionController {
 
   async isBookmarked(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const { id } = req.params;
       const { entity_type = 'project' } = req.query;
       const db = getDatabase();
@@ -431,7 +468,7 @@ class InteractionController {
 
   async updateComment(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const { commentId } = req.params;
       const { content } = req.body || {};
       const db = getDatabase();
@@ -455,7 +492,7 @@ class InteractionController {
 
   async deleteComment(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const { commentId } = req.params;
       const db = getDatabase();
 
@@ -686,7 +723,7 @@ class InteractionController {
 
   async enrichEntity(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const { type, id } = req.params;
       const locale = getRequestLocale(req);
       const db = getDatabase();
@@ -725,9 +762,9 @@ class PostController {
     try {
       const page = Math.max(1, parseInt(req.query.page as string || '1', 10) || 1);
       const limit = Math.max(1, parseInt(req.query.limit as string || '20', 10) || 20);
-      const viewer = (req as any).user;
+      const viewer = req.user;
       const conditions = ['p.deleted_at IS NULL'];
-      const params: any[] = [];
+      const params: unknown[] = [];
       let paramIndex = 1;
 
       if (req.query.status) {
@@ -778,7 +815,7 @@ class PostController {
       const whereClause = `WHERE ${conditions.join(' AND ')}`;
         const limitOffsetIndex = params.length + 1;
         const query = `
-          SELECT p.*, u.name as author_name, u.username as author_username, u.email as author_email, u.avatar_url as author_avatar, u.avatar_url as author_avatar_thumb, u.role as author_role,
+          SELECT p.*, u.name as author_name, u.display_name as author_display_name, u.username as author_username, u.email as author_email, u.avatar_url as author_avatar, u.avatar_url as author_avatar_thumb, u.role as author_role,
                  CASE WHEN l.user_id IS NOT NULL THEN true ELSE false END as "isLiked",
                  CASE WHEN b.id IS NOT NULL THEN true ELSE false END as "isBookmarked"
           FROM posts p
@@ -793,7 +830,7 @@ class PostController {
         const result = await this.db.query(query, params);
         const totalResult = await this.db.query(`SELECT COUNT(*) FROM posts p ${whereClause}`, whereParams);
       const total = parseInt(totalResult.rows[0].count, 10);
-      const data = await Promise.all(result.rows.map((row: any) => this.mapPostWithPermissions(row, viewer)));
+      const data = await Promise.all(result.rows.map((row) => this.mapPostWithPermissions(row, viewer)));
       res.json({ data, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
     } catch (error) {
       next(error);
@@ -803,7 +840,7 @@ class PostController {
   async getById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const user = (req as any).user || null;
+      const user = req.user || null;
       const userId = user?.userId;
       const likeJoin = userId
         ? `LEFT JOIN likes l ON l.entity_type = 'post' AND l.entity_id = p.id AND l.user_id = $2`
@@ -812,7 +849,7 @@ class PostController {
         ? `LEFT JOIN bookmarks b ON b.entity_type = 'post' AND b.entity_id = p.id AND b.user_id = $2`
         : `LEFT JOIN bookmarks b ON b.entity_type = 'post' AND b.entity_id = p.id AND false`;
       const result = await this.db.query(
-        `SELECT p.*, u.name as author_name, u.username as author_username, u.email as author_email, u.avatar_url as author_avatar, u.avatar_url as author_avatar_thumb, u.role as author_role,
+        `SELECT p.*, u.name as author_name, u.display_name as author_display_name, u.username as author_username, u.email as author_email, u.avatar_url as author_avatar, u.avatar_url as author_avatar_thumb, u.role as author_role,
                 CASE WHEN l.user_id IS NOT NULL THEN true ELSE false END as "isLiked",
                 CASE WHEN b.id IS NOT NULL THEN true ELSE false END as "isBookmarked"
          FROM posts p
@@ -835,8 +872,8 @@ class PostController {
     }
   }
 
-  private mapPostRow(row: any): any {
-    const author = row.author && typeof row.author === 'object' ? row.author : {};
+  private mapPostRow(row: PostRow) {
+    const author = (row.author && typeof row.author === 'object' ? row.author : {}) as NonNullable<PostRow['author']>;
     let entityData = row.entity_data;
     if (typeof entityData === 'string') {
       try {
@@ -847,7 +884,7 @@ class PostController {
     }
     return {
       ...row,
-      authorName: row.author_name || author.name || 'Unknown',
+      authorName: getUserDisplayName({ display_name: row.author_display_name, name: row.author_name || author.name, username: row.author_username || author.username, email: row.author_email || author.email }, 'Unknown'),
       authorUsername: row.author_username || author.username || '',
       authorAvatar: row.author_avatar || author.avatar || '',
       authorAvatarThumb: row.author_avatar_thumb || author.avatarThumb || '',
@@ -866,7 +903,7 @@ class PostController {
     };
   }
 
-  private async mapPostWithPermissions(row: any, user: any): Promise<any> {
+  private async mapPostWithPermissions(row: PostRow, user: { userId?: string; id?: string; role?: string } | null | undefined) {
     const post = this.mapPostRow(row);
     const [canEdit, canDelete] = await Promise.all([
       PermissionService.canEditPost(user, post),
@@ -875,23 +912,26 @@ class PostController {
     return { ...post, canEdit, canDelete };
   }
 
-  private resolvePostAuthor(author: any, userId?: string): any {
+  private resolvePostAuthor(author: unknown, userId?: string) {
     if (!author || typeof author !== 'object') {
-      return author ? { ...author } : undefined;
+      return author ? { ...(author as Record<string, unknown>) } : undefined;
     }
+    const authorRecord = author as Record<string, unknown>;
     return {
-      id: author.id || userId || '',
-      username: author.username || '',
-      name: author.name || '',
-      email: author.email || '',
-      avatar: author.avatar || '',
-      avatarThumb: author.avatarThumb || '',
+      id: authorRecord.id || userId || '',
+      username: authorRecord.username || '',
+      name: authorRecord.name || '',
+      displayName: authorRecord.displayName || authorRecord.display_name || '',
+      display_name: authorRecord.display_name || authorRecord.displayName || '',
+      email: authorRecord.email || '',
+      avatar: authorRecord.avatar || '',
+      avatarThumb: authorRecord.avatarThumb || '',
     };
   }
 
   async create(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const body = req.body || {};
 
       let privacyLevel = body.privacyLevel || body.visibility || 'public';
@@ -1020,7 +1060,7 @@ const result = await this.db.query(
   async update(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const user = (req as any).user || null;
+      const user = req.user || null;
       const body = req.body || {};
       const author = body.author ? this.resolvePostAuthor(body.author) : undefined;
 
@@ -1038,7 +1078,7 @@ const result = await this.db.query(
       }
 
       const updates: string[] = [];
-      const params: any[] = [];
+      const params: unknown[] = [];
       let idx = 1;
 
       const allowed = ['content', 'content_fa', 'content_en', 'tags', 'visibility', 'allow_comments', 'pinned', 'status', 'privacy_level', 'entity_id', 'entity_type', 'project_id', 'project_name', 'activity_id', 'activity_name'];
@@ -1100,7 +1140,7 @@ const result = await this.db.query(
   async getVersions(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const viewer = (req as any).user || null;
+      const viewer = req.user || null;
 
       const postResult = await this.db.query('SELECT entity_id, entity_type, user_id FROM posts WHERE id = $1 AND deleted_at IS NULL', [id]);
       if (postResult.rows.length === 0) {
@@ -1109,7 +1149,7 @@ const result = await this.db.query(
       }
 
       const postRow = postResult.rows[0];
-      const postForCheck: any = {
+      const postForCheck = {
         id,
         entity_id: postRow.entity_id,
         entity_type: postRow.entity_type,
@@ -1131,7 +1171,7 @@ const result = await this.db.query(
   async delete(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const user = (req as any).user || null;
+      const user = req.user || null;
 
       const postResult = await this.db.query('SELECT * FROM posts WHERE id = $1 AND deleted_at IS NULL', [id]);
       if (postResult.rows.length === 0) {
@@ -1166,13 +1206,13 @@ const result = await this.db.query(
 
    async getFeed(req: Request, res: Response, next: NextFunction): Promise<void> {
      try {
-       const viewer = (req as any).user || null;
+       const viewer = req.user || null;
        const userId = viewer?.userId;
        const page = Math.max(1, parseInt(req.query.page as string || '1', 10) || 1);
        const limit = Math.max(1, parseInt(req.query.limit as string || '20', 10) || 20);
 
        let whereClause = 'WHERE p.deleted_at IS NULL';
-       const params: any[] = [];
+       const params: unknown[] = [];
        let paramIndex = 1;
 
          if (!userId) {
@@ -1195,7 +1235,7 @@ const result = await this.db.query(
 
         const limitOffsetIndex = params.length + 1;
         const query = `
-          SELECT p.*, u.name as author_name, u.username as author_username, u.email as author_email, u.avatar_url as author_avatar, u.avatar_url as author_avatar_thumb, u.role as author_role,
+          SELECT p.*, u.name as author_name, u.display_name as author_display_name, u.username as author_username, u.email as author_email, u.avatar_url as author_avatar, u.avatar_url as author_avatar_thumb, u.role as author_role,
                  CASE WHEN l.user_id IS NOT NULL THEN true ELSE false END as "isLiked",
                  CASE WHEN b.id IS NOT NULL THEN true ELSE false END as "isBookmarked"
           FROM posts p
@@ -1211,7 +1251,7 @@ const result = await this.db.query(
          const totalResult = await this.db.query(`SELECT COUNT(*) FROM posts p ${whereClause}`, params.slice(0, -2));
        const total = parseInt(totalResult.rows[0].count, 10);
 
-       const data = await Promise.all(result.rows.map((row: any) => this.mapPostWithPermissions(row, viewer)));
+       const data = await Promise.all(result.rows.map((row) => this.mapPostWithPermissions(row, viewer)));
        res.json({
          data,
          pagination: { page, limit, total, totalPages: Math.ceil(total / limit) }
@@ -1248,19 +1288,19 @@ const result = await this.db.query(
       try {
         const { id } = req.params;
         const parent_id = req.query.parent_id as string || null;
-        let query = `SELECT c.*, u.name as author_name, u.username as author_username, u.email as author_email, u.avatar_url as author_avatar, u.avatar_url as author_avatar_thumb, u.role as author_role
+        let query = `SELECT c.*, u.name as author_name, u.display_name as author_display_name, u.username as author_username, u.email as author_email, u.avatar_url as author_avatar, u.avatar_url as author_avatar_thumb, u.role as author_role
                      FROM comments c
                      LEFT JOIN users u ON c.user_id = u.id
                      WHERE c.entity_type = 'post' AND c.entity_id = $1 AND c.deleted_at IS NULL`;
-        const params: any[] = [id];
+        const params: unknown[] = [id];
         if (parent_id) { query += ' AND c.parent_id = $2'; params.push(parent_id); }
         const result = await this.db.query(query + ' ORDER BY c.created_at ASC', params);
-        const comments = result.rows.map((row: any) => ({
+        const comments = result.rows.map((row) => ({
           ...row,
           comment: row.content,
           likes: parseInt(row.likes_count || '0', 10),
           likedBy: [],
-          authorName: row.author_name || 'Unknown',
+          authorName: getUserDisplayName({ display_name: row.author_display_name, name: row.author_name, username: row.author_username, email: row.author_email }, 'Unknown'),
           authorUsername: row.author_username || '',
           authorAvatar: row.author_avatar || '',
           authorAvatarThumb: row.author_avatar_thumb || '',
@@ -1269,11 +1309,12 @@ const result = await this.db.query(
         }));
 
         if (comments.length > 0) {
-          const commentIds = comments.map((c: any) => c.id);
+          const commentIds = comments.map((c) => c.id);
           const likesMap = await this.interactionService.getCommentLikes(commentIds);
           for (const comment of comments) {
-            if (likesMap.has(comment.id)) {
-              comment.likedBy = likesMap.get(comment.id)!.filter(Boolean);
+            const likedBy = likesMap.get(comment.id);
+            if (likedBy) {
+              comment.likedBy = likedBy.filter(Boolean);
             }
           }
         }
@@ -1286,8 +1327,8 @@ const result = await this.db.query(
 
    async addComment(req: Request, res: Response, next: NextFunction): Promise<void> {
      try {
-       const userId = (req as any).user?.userId;
-       const userEmail = (req as any).user?.email;
+       const userId = req.user?.userId;
+       const userEmail = req.user?.email;
        const { id } = req.params;
        const { content, parent_id } = req.body || {};
        const result = await this.db.query(
@@ -1296,12 +1337,12 @@ const result = await this.db.query(
        );
        await this.db.query(`UPDATE posts SET comments_count = COALESCE(comments_count, 0) + 1 WHERE id = $1`, [id]);
        const row = result.rows[0];
-       const userResult = await this.db.query(`SELECT name, username, email, avatar_url, avatar_url as avatar_thumb, role FROM users WHERE id = $1`, [userId]);
+        const userResult = await this.db.query(`SELECT name, display_name, username, email, avatar_url, avatar_url as avatar_thumb, role FROM users WHERE id = $1`, [userId]);
        const userRow = userResult.rows[0] || {};
        const commentWithAuthor = {
          ...row,
          comment: row.content,
-         authorName: userRow.name || userRow.username || userEmail || 'Unknown',
+          authorName: getUserDisplayName({ ...userRow, email: userRow.email || userEmail }, 'Unknown'),
          authorUsername: userRow.username || '',
          authorAvatar: userRow.avatar_url || '',
          authorAvatarThumb: userRow.avatar_url || '',
@@ -1318,7 +1359,7 @@ const result = await this.db.query(
     try {
       const limit = Math.max(1, parseInt(req.query.limit as string || '10', 10) || 10);
       const days = parseInt(req.query.days as string || '7', 10);
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       
       const sinceDate = new Date();
       sinceDate.setDate(sinceDate.getDate() - days);
@@ -1332,6 +1373,7 @@ const result = await this.db.query(
                 (SELECT COUNT(*) FROM likes WHERE entity_type = 'post' AND entity_id = p.id) as like_count,
                 (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count,
                 u.name as author_name,
+                u.display_name as author_display_name,
                 u.username as author_username,
                 u.email as author_email,
                 u.avatar_url as author_avatar,
@@ -1348,7 +1390,7 @@ const result = await this.db.query(
         userId ? [sinceDate.toISOString(), limit, userId] : [sinceDate.toISOString(), limit]
       );
 
-      const posts = result.rows.map((row: any) => {
+      const posts = result.rows.map((row) => {
         const mapped = this.mapPostRow(row);
         return {
           ...mapped,
@@ -1395,7 +1437,7 @@ const result = await this.db.query(
 
   async getMyPosts(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const viewer = (req as any).user || null;
+      const viewer = req.user || null;
       const userId = viewer?.userId;
       if (!userId) {
         res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
@@ -1406,7 +1448,7 @@ const result = await this.db.query(
       const limit = Math.max(1, parseInt(req.query.limit as string || '20', 10) || 20);
 
       const result = await this.db.query(
-        `SELECT p.*, u.name as author_name, u.username as author_username, u.email as author_email, u.avatar_url as author_avatar, u.avatar_url as author_avatar_thumb, u.role as author_role,
+        `SELECT p.*, u.name as author_name, u.display_name as author_display_name, u.username as author_username, u.email as author_email, u.avatar_url as author_avatar, u.avatar_url as author_avatar_thumb, u.role as author_role,
                 CASE WHEN l.user_id IS NOT NULL THEN true ELSE false END as "isLiked"
          FROM posts p
          LEFT JOIN users u ON p.user_id = u.id
@@ -1424,7 +1466,7 @@ const result = await this.db.query(
            )
           ORDER BY GREATEST(p.created_at, p.updated_at) DESC
           LIMIT $3 OFFSET $4`,
-        [userId, (req as any).user?.email, limit, (page - 1) * limit]
+        [userId, req.user?.email, limit, (page - 1) * limit]
       );
 
       const totalResult = await this.db.query(
@@ -1440,11 +1482,11 @@ const result = await this.db.query(
                  AND (ea.user_id = $1 OR ea.email = $2)
              )
            )`,
-        [userId, (req as any).user?.email]
+        [userId, req.user?.email]
       );
 
       const total = parseInt(totalResult.rows[0].count, 10);
-      const data = await Promise.all(result.rows.map((row: any) => this.mapPostWithPermissions(row, viewer)));
+      const data = await Promise.all(result.rows.map((row) => this.mapPostWithPermissions(row, viewer)));
       res.json({ data, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
     } catch (error) {
       next(error);
@@ -1455,12 +1497,12 @@ const result = await this.db.query(
     try {
       const q = req.query.q as string || '';
       const searchTerm = `%${q}%`;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const likeJoin = userId
         ? `LEFT JOIN likes l ON l.entity_type = 'post' AND l.entity_id = p.id AND l.user_id = $2`
         : `LEFT JOIN likes l ON l.entity_type = 'post' AND l.entity_id = p.id AND false`;
       const result = await this.db.query(
-        `SELECT p.*, u.name as author_name, u.username as author_username, u.email as author_email, u.avatar_url as author_avatar, u.avatar_url as author_avatar_thumb, u.role as author_role,
+        `SELECT p.*, u.name as author_name, u.display_name as author_display_name, u.username as author_username, u.email as author_email, u.avatar_url as author_avatar, u.avatar_url as author_avatar_thumb, u.role as author_role,
                 CASE WHEN l.user_id IS NOT NULL THEN true ELSE false END as "isLiked"
          FROM posts p
          LEFT JOIN users u ON p.user_id = u.id
@@ -1469,7 +1511,7 @@ const result = await this.db.query(
           ORDER BY GREATEST(p.created_at, p.updated_at) DESC`,
         userId ? [searchTerm, userId] : [searchTerm]
       );
-      const posts = result.rows.map((row: any) => this.mapPostRow(row));
+      const posts = result.rows.map((row) => this.mapPostRow(row));
       res.json({ data: posts });
     } catch (error) {
       next(error);
@@ -1489,7 +1531,7 @@ const result = await this.db.query(
   async approvePost(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const user = (req as any).user;
+      const user = req.user;
       if (!user?.userId) {
         res.status(401).json({ error: 'Unauthorized' });
         return;
@@ -1510,7 +1552,7 @@ const result = await this.db.query(
     try {
       const { id } = req.params;
       const { reason } = req.body;
-      const user = (req as any).user;
+      const user = req.user;
       if (!user?.userId) {
         res.status(401).json({ error: 'Unauthorized' });
         return;
@@ -1530,7 +1572,7 @@ const result = await this.db.query(
   async deletePostByOwner(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const user = (req as any).user;
+      const user = req.user;
       if (!user?.userId) {
         res.status(401).json({ error: 'Unauthorized' });
         return;
@@ -1549,7 +1591,7 @@ const result = await this.db.query(
 
   async getPendingApprovalPosts(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const user = (req as any).user;
+      const user = req.user;
       if (!user?.userId) {
         res.status(401).json({ error: 'Unauthorized' });
         return;
@@ -1562,7 +1604,7 @@ const result = await this.db.query(
     }
   }
 
-  private async fetchEntityData(entityId: string, entityType: string): Promise<any> {
+  private async fetchEntityData(entityId: string, entityType: string) {
     try {
       let title = '';
       let coverImageUrl: string | null = null;

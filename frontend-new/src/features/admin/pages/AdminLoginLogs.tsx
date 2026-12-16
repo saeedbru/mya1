@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../../auth/context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import adminService, { LoginLog, LoginLogsResponse } from '../services/admin.service';
 import {
   Box,
@@ -30,19 +29,10 @@ import {
   SelectChangeEvent,
   Tooltip,
 } from '@mui/material';
-import {
-  ArrowBack as ArrowBackIcon,
-  ManageSearchRounded as ManageSearchRoundedIcon,
-  Refresh as RefreshIcon,
-  Download as DownloadIcon,
-  FilterList as FilterListIcon,
-  VisibilityRounded as VisibilityRoundedIcon,
-  Block as BlockIcon,
-  MoreVert as MoreVertIcon,
-  ArrowDownward as ArrowDownwardIcon,
-  ArrowUpward as ArrowUpwardIcon,
-} from '@mui/icons-material';
+import { ArrowBack as ArrowBackIcon, ManageSearchRounded as ManageSearchRoundedIcon, Refresh as RefreshIcon, Download as DownloadIcon, VisibilityRounded as VisibilityRoundedIcon, Block as BlockIcon } from '@mui/icons-material';
 import { toDisplayDate } from '../../../utils/date';
+import DateInputL10n from '../../../components/common/DateInputL10n';
+import { getUserDisplayName } from '../../../utils/userDisplayName';
 import { useUserStore } from '../../../features/users/store/user.store';
 
 interface Order {
@@ -77,7 +67,6 @@ const AdminLoginLogs: React.FC = () => {
     return val === key ? fallback : val;
   };
   const navigate = useNavigate();
-  const { user: currentUser } = useAuth();
   const { settings } = useUserStore();
   const [logs, setLogs] = useState<LoginLog[]>([]);
   const [loading, setLoading] = useState(true);
@@ -91,7 +80,7 @@ const AdminLoginLogs: React.FC = () => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [order, setOrder] = useState<Order>({ key: 'created_at', direction: 'desc' });
-  const [sortLoading, setSortLoading] = useState(false);
+  const [, setSortLoading] = useState(false);
 
   const statusOptions = [
     { value: '', label: t('all_statuses') || 'همه وضعیت‌ها' },
@@ -140,6 +129,7 @@ const AdminLoginLogs: React.FC = () => {
 
   useEffect(() => {
     loadLogs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadLogs defined above, reads all filter state
   }, [page, rowsPerPage]);
 
   useEffect(() => {
@@ -148,6 +138,7 @@ const AdminLoginLogs: React.FC = () => {
       loadLogs();
     }, 300);
     return () => clearTimeout(timeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadLogs defined above, reads all filter state
   }, [searchQuery, statusFilter, startDate, endDate]);
 
   const handleRequestSort = (property: string) => {
@@ -174,12 +165,12 @@ const AdminLoginLogs: React.FC = () => {
     setStatusFilter(event.target.value);
   };
 
-  const handleStartDateChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setStartDate(event.target.value);
+  const handleStartDateChange = (value: string | null) => {
+    setStartDate(value || '');
   };
 
-  const handleEndDateChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setEndDate(event.target.value);
+  const handleEndDateChange = (value: string | null) => {
+    setEndDate(value || '');
   };
 
   const handleRefresh = () => {
@@ -240,22 +231,16 @@ const AdminLoginLogs: React.FC = () => {
                 ))}
               </Select>
             </FormControl>
-            <TextField
-              size="small"
-              type="date"
+            <DateInputL10n
               label={t('admin_login_logs_start_date') || 'تاریخ شروع'}
               value={startDate}
               onChange={handleStartDateChange}
-              InputLabelProps={{ shrink: true }}
               sx={{ minWidth: 150 }}
             />
-            <TextField
-              size="small"
-              type="date"
+            <DateInputL10n
               label={t('admin_login_logs_end_date') || 'تاریخ پایان'}
               value={endDate}
               onChange={handleEndDateChange}
-              InputLabelProps={{ shrink: true }}
               sx={{ minWidth: 150 }}
             />
             <Button variant="outlined" startIcon={<RefreshIcon fontSize="small" />} onClick={handleRefresh} disabled={loading} sx={{ ml: 'auto' }}>
@@ -374,7 +359,7 @@ const AdminLoginLogs: React.FC = () => {
                 ) : (
                   logs.map((log) => {
                     const status = getStatusText(log);
-                    const displayName = log.name || log.username || log.email || '—';
+                    const displayName = getUserDisplayName(log, '—');
                     const initials = displayName.charAt(0).toUpperCase();
                     return (
                       <TableRow key={log.id} hover>

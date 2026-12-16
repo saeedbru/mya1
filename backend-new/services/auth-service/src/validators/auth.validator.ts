@@ -3,11 +3,9 @@ import { i18nService } from '@shared/i18n/i18n.service';
 
 const t = (key: string, locale: string) => i18nService.t(key, locale as any);
 
-const isDev = process.env.NODE_ENV === 'development';
-
 const captchaSchema = (locale: string) => ({
-  captchaId: isDev ? Joi.string().optional() : Joi.string().required().messages({ 'any.required': t('auth.captcha_required', locale) }),
-  captchaCode: isDev ? Joi.string().optional() : Joi.string().required().messages({ 'any.required': t('auth.captcha_code_required', locale) })
+  captchaId: Joi.string().required().messages({ 'any.required': t('auth.captcha_required', locale) }),
+  captchaCode: Joi.string().required().messages({ 'any.required': t('auth.captcha_code_required', locale) })
 });
 
 const createRegisterSchema = (locale: string) => Joi.object({
@@ -42,6 +40,7 @@ const createRegisterSchema = (locale: string) => Joi.object({
   firstName: Joi.string().min(1).max(50).optional(),
   lastName: Joi.string().min(1).max(50).optional(),
   locale: Joi.string().valid('fa', 'en').optional(),
+  detectedLocale: Joi.string().valid('fa', 'en').optional(),
   type: Joi.string().valid('individual', 'legal').default('individual').messages({
     'any.only': t('auth.type_invalid', locale)
   }),

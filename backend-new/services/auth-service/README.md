@@ -61,7 +61,7 @@ The service will be available at `http://localhost:3001`
 
 ### Authentication
 
-- `POST /auth/register` - Register a new user
+- `POST /auth/register` - Register a new user. If no username is supplied and a phone number is given (mobile-only signup, including placeholder/admin-created users), the generated username is the normalized phone number itself. User display names everywhere follow: `displayName` → `name` → `username` → `email`.
 - `POST /auth/login` - Login with email/password
 - `POST /auth/logout` - Logout current session
 - `POST /auth/refresh` - Refresh access token

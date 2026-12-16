@@ -27,8 +27,10 @@ import {
   SettingsRounded as SettingsRoundedIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
+import { formatNumber } from '@/utils/number';
 import { useTranslation } from 'react-i18next';
 import adminService, { AdminSmsLog } from '../services/admin.service';
+import { formatDateTime } from '../../../utils/date';
 
 const AdminSmsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -87,10 +89,11 @@ const AdminSmsPage: React.FC = () => {
       }
     };
     loadSmsConfig();
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void loadSmsLogs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadSmsLogs defined above, mount-only effect
   }, []);
 
   const handleSend = async () => {
@@ -308,7 +311,7 @@ const AdminSmsPage: React.FC = () => {
                   multiline
                   rows={4}
                   InputLabelProps={{ shrink: true }}
-                  helperText={text.length > 0 ? `${text.length} ${t('sms_characters') || 'کاراکتر'}` : ''}
+                  helperText={text.length > 0 ? `${formatNumber(text.length)} ${t('sms_characters') || 'کاراکتر'}` : ''}
                 />
               </Grid>
 
@@ -348,7 +351,7 @@ const AdminSmsPage: React.FC = () => {
                       <TableRow key={log.id} hover>
                         <TableCell sx={{ whiteSpace: 'nowrap' }}>{log.recipient}</TableCell>
                         <TableCell sx={{ minWidth: 240, maxWidth: 480, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{log.message}</TableCell>
-                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{new Date(log.created_at).toLocaleString()}</TableCell>
+                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(log.created_at)}</TableCell>
                         <TableCell>
                           <Tooltip title={log.error ? (copiedLogId === log.id ? (t('copied') || 'کپی شد') : (t('sms_copy_error_hint') || 'برای کپی خطا کلیک کنید')) : ''}>
                             <Chip

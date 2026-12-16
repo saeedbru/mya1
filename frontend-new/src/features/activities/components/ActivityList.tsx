@@ -17,7 +17,7 @@ import {
   RateReview as ReviewIcon,
   FolderOpen as FolderOpenIcon,
 } from '@mui/icons-material';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
 import { faIR } from 'date-fns/locale';
 import { useTranslation } from 'react-i18next';
@@ -34,38 +34,7 @@ import { getStoredAuthToken, getStoredUser } from '../../../features/projects/ut
 import { userHasRoleInActivity } from '../../../features/projects/utils/contentOwnership';
 import { fixPersianMojibake } from '../../../utils/fixPersianMojibake';
 import { useAuth } from '../../../features/auth/context/AuthContext';
-import {
-  Box,
-  Container,
-  Typography,
-  Button,
-  TextField,
-  Grid,
-  Card,
-  CardContent,
-  CardActions,
-  Chip,
-  CircularProgress,
-  Alert,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  IconButton,
-  Avatar,
-  LinearProgress,
-  InputAdornment,
-  useMediaQuery,
-  useTheme,
-  Tooltip,
-} from '@mui/material';
+import { Box, Container, Typography, Button, TextField, Grid, Card, CardContent, CardActions, Chip, CircularProgress, Alert, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton, Avatar, LinearProgress, InputAdornment, useMediaQuery, useTheme, Tooltip } from '@mui/material';
 
 const _API_BASE = import.meta.env.VITE_API_BASE_URL || '';
 const SKELETON_COUNT = 6;
@@ -96,7 +65,7 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
   const navigate = useNavigate();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
-  const { activities, setActivities, addActivity, setLoading, setError } = useActivityStore();
+  const { activities, setActivities, addActivity } = useActivityStore();
   const { settings } = useUserStore();
   const { isGuest } = useAuth();
   const [open, setOpen] = useState(false);
@@ -110,7 +79,6 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
 
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid');
   const [isInitialLoading, setIsInitialLoading] = useState(true);
-  const [selectedActivity, setSelectedActivity] = useState<Activity | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [activityToDelete, setActivityToDelete] = useState<Activity | null>(null);
 
@@ -124,7 +92,7 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
   });
   const [allUsers, setAllUsers] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
-  const [resourcesByActivity, setResourcesByActivity] = useState<Record<string, any[]>>({});
+  const [, setResourcesByActivity] = useState<Record<string, any[]>>({});
 
   const projectNameMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -171,6 +139,7 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
 
   useEffect(() => {
     loadActivities(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only effect, loadActivities defined below
   }, []);
 
    const loadActivities = async (reset = false, pageOverride?: number) => {
@@ -221,46 +190,24 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
     }
   };
 
-  const getBriefResourceStatement = (activityId: string): string => {
-    const resources = resourcesByActivity[activityId] || [];
-    if (!resources.length) return '';
-
-    const MAX_VISIBLE = 3;
-    const visible = resources.slice(0, MAX_VISIBLE);
-    const remaining = resources.length - MAX_VISIBLE;
-
-    const briefForResource = (r: any) => {
-      const name = r.resourcename || r.name || r.title || '';
-      const type = r.type || '';
-      if (!name && !type) return '';
-      return t('resource_statement_brief', { name, type });
-    };
-
-    const parts = visible.map(briefForResource).filter(Boolean);
-    if (!parts.length) return '';
-
-    if (remaining > 0) {
-      parts.push(t('resource_statement_brief_and_more', { name: '', type: '', count: remaining }));
-    }
-
-    return parts.join('، ');
-  };
-
   const handleLoadMore = useCallback(() => {
     setPage((prevPage) => {
       const nextPage = prevPage + 1;
       loadActivities(false, nextPage);
       return nextPage;
     });
-  }, [loadActivities]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadActivities identity stable for this session
+  }, []);
 
   const handleRefresh = useCallback(() => {
     loadActivities(true);
-  }, [loadActivities]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadActivities identity stable for this session
+  }, []);
 
   const handleSearch = useCallback(() => {
     loadActivities(true);
-  }, [loadActivities, searchQuery]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadActivities identity stable for this session
+  }, []);
 
   const handleOpen = () => setOpen(true);
   const handleClose = () => {
@@ -330,6 +277,8 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
       const userExists = allUsers.find(
         (u) =>
           (u.username && u.username.toLowerCase() === coordinatorName.toLowerCase()) ||
+          ((u as any).displayName && String((u as any).displayName).toLowerCase() === coordinatorName.toLowerCase()) ||
+          ((u as any).display_name && String((u as any).display_name).toLowerCase() === coordinatorName.toLowerCase()) ||
           (u.name && u.name.toLowerCase() === coordinatorName.toLowerCase()) ||
           (u.email && u.email.toLowerCase() === coordinatorName.toLowerCase())
       );

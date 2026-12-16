@@ -28,7 +28,9 @@ import {
 } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import _UserAvatar from '../../../components/common/UserAvatar';
+import { getUserDisplayName } from '../../../utils/userDisplayName';
 import userService from '../services/user.service';
+import { formatNumber } from '@/utils/number';
 import { legalEntityRoles } from '../../../constants/legalEntityRoles';
 import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog';
 import { normalizeAvatarUrl } from '@/utils/api';
@@ -92,7 +94,7 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
         organizationId: m.organizationId,
         role: m.role,
         isPrimary: m.isPrimary,
-        name: m.name || m.username || m.email || 'Unknown',
+        name: getUserDisplayName(m, 'Unknown'),
         username: m.username,
         email: m.email,
         avatarUrl: m.avatarUrl,
@@ -112,6 +114,7 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
     if (userId) {
       loadTeam();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
 
   const handleAddMember = async () => {
@@ -256,7 +259,7 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
         }}
       >
         <Typography variant="h6" gutterBottom sx={{ mb: 0 }}>
-          {t('legal_team_tab_title') || 'Organization Team'} ({team.length})
+          {t('legal_team_tab_title') || 'Organization Team'} ({formatNumber(team.length)})
         </Typography>
         {isOwner && (
           <Button

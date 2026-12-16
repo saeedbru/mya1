@@ -22,6 +22,10 @@ export interface InboxItem {
   project_id?: string;
   activity_id?: string;
   resource_id?: string;
+  title?: string;
+  template_key?: string;
+  template_params?: Record<string, any>;
+  locale?: string;
   created_at: Date;
   updated_at: Date;
   accepted_at?: Date;
@@ -46,6 +50,10 @@ export interface CreateInboxItemData {
   project_id?: string;
   activity_id?: string;
   resource_id?: string;
+  title?: string;
+  template_key?: string;
+  template_params?: Record<string, any>;
+  locale?: string;
 }
 
 export interface UpdateInboxItemData {

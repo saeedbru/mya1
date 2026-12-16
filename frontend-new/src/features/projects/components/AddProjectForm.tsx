@@ -25,6 +25,7 @@ import { getTranslatedDomainLabel, getTranslatedGroupLabel, getCurrentLanguage, 
 import { useTranslation } from 'react-i18next';
 import { getMilestoneTemplatesForDomain } from '../../../constants/milestoneTemplates';
 import DateInputL10n from './DateInputL10n';
+import { getUserDisplayName } from '../../../utils/userDisplayName';
 
 const createProjectSchema = yup.object().shape({
   projectname: yup.string().min(3, tUI('projectNameMin') || 'Name must be at least 3 characters').max(100, tUI('projectNameMax') || 'Name must not exceed 100 characters').required(tUI('projectNameRequired') || 'Name is required'),
@@ -41,7 +42,7 @@ interface AddProjectFormProps {
   onError?: (message: string) => void;
 }
 
-const ProjectOwnerField: React.FC<{ onOwnerReady: (user: any) => void; allUsers: any[] }> = ({ onOwnerReady, allUsers }) => {
+const ProjectOwnerField: React.FC<{ onOwnerReady: (user: any) => void; allUsers: any[]; projectName?: string }> = ({ onOwnerReady, allUsers, projectName }) => {
   const { t } = useTranslation();
 
   return (
@@ -62,7 +63,7 @@ const ProjectOwnerField: React.FC<{ onOwnerReady: (user: any) => void; allUsers:
         roleLabel={t('add_project_form_project_owner')}
         allUsers={allUsers}
         createEndpoint="/users/create-placeholder"
-        createPayload={{ role: 'user' }}
+        createPayload={{ role: 'user', entityType: t('project'), entityName: projectName || '' }}
       />
     </Grid>
   );
@@ -97,7 +98,7 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
   const watchedDomain = methods.watch('projectDomain', '');
 
   useEffect(() => {
-    console.log('AddProjectForm watchedDomain changed', { watchedDomain, milestonesBefore: milestones.length });
+
     if (watchedDomain) {
       const templates = getMilestoneTemplatesForDomain(watchedDomain, currentLanguage);
       setMilestones(templates);
@@ -156,7 +157,7 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
       ? [
           {
             userId: String(ownerSelectedUser.id || ownerSelectedUser._id || ''),
-            name: ownerSelectedUser.name || ownerSelectedUser.username || ownerSelectedUser.email,
+            name: getUserDisplayName(ownerSelectedUser, ''),
             role: 'Project Owner',
             category: 'team',
             assignment: {
@@ -178,20 +179,13 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
       team,
     };
 
-    console.log('AddProjectForm handleSubmitWrapper', {
-      projectDomain: data.projectDomain,
-      milestoneCount: milestones.length,
-      firstMilestoneName: milestones[0]?.name || null,
-      hasSchedule: !!payload.schedule,
-      hasMilestones: !!(payload.schedule?.milestones?.length),
-      hasOnSubmit: !!onSubmit,
-    });
-    console.log('AddProjectForm milestones', milestones);
-    console.log('AddProjectForm payload.schedule', payload.schedule);
+
+
+
 
     await onSubmit(payload);
 
-    console.log('AddProjectForm handleSubmitWrapper after onSubmit');
+
     setOwnerSelectedUser(null);
     methods.reset({
       projectname: '',
@@ -223,7 +217,7 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
             />
           </Grid>
 
-          <ProjectOwnerField onOwnerReady={setOwnerSelectedUser} allUsers={allUsers} />
+          <ProjectOwnerField onOwnerReady={setOwnerSelectedUser} allUsers={allUsers} projectName={methods.watch('projectname') || ''} />
 
           <Grid item xs={12} sm={6}>
             <Typography variant="subtitle2" gutterBottom>

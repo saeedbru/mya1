@@ -18,21 +18,21 @@ export interface UserSettings {
   language?: string;
   timezone?: string;
   theme?: string;
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 class SettingsService {
-  async getSystemSetting(key: string): Promise<any> {
+  async getSystemSetting(key: string): Promise<unknown> {
     const response = await apiClient.get(`/settings/${key}`);
     return response.data;
   }
 
-  async setSystemSetting(key: string, value: any): Promise<any> {
+  async setSystemSetting(key: string, value: unknown): Promise<unknown> {
     const response = await apiClient.patch(`/settings/${key}`, { value });
     return response.data;
   }
 
-  async getAllSystemSettings(): Promise<any> {
+  async getAllSystemSettings(): Promise<unknown> {
     const response = await apiClient.get('/settings');
     return response.data;
   }
@@ -42,7 +42,7 @@ class SettingsService {
     return response.data;
   }
 
-  async updateUserSettings(userId: string, settings: Partial<UserSettings>): Promise<any> {
+  async updateUserSettings(userId: string, settings: Partial<UserSettings>): Promise<unknown> {
     const response = await apiClient.put(`/users/${userId}/settings`, settings);
     return response.data;
   }
@@ -54,7 +54,7 @@ class SettingsService {
       return data as { logo: string | null };
     }
     if (data && typeof data === 'object' && 'data' in data) {
-      const inner = (data as any).data;
+      const inner = (data as { data?: { value?: string | null } }).data;
       if (inner && typeof inner === 'object' && 'value' in inner) {
         return { logo: inner.value ?? null };
       }

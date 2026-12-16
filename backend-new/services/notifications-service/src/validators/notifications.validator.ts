@@ -18,6 +18,10 @@ export const createInboxItemSchema = Joi.object({
   project_id: Joi.string().uuid().allow(null).optional(),
   activity_id: Joi.string().uuid().allow(null).optional(),
   resource_id: Joi.string().uuid().allow(null).optional(),
+  title: Joi.string().max(500).optional(),
+  template_key: Joi.string().max(120).optional(),
+  template_params: Joi.object().optional(),
+  locale: Joi.string().valid('fa', 'en').optional(),
 });
 
 export const updateInboxItemSchema = Joi.object({

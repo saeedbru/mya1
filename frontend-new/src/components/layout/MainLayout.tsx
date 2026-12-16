@@ -1,31 +1,15 @@
-import React, { useState, useEffect } from 'react';
-import {
-  AppBar as MuiAppBar,
-  Toolbar,
-  Box,
-  Badge,
-  IconButton,
-  Paper,
-  Fab,
-  Tooltip,
-  Button,
-  Avatar,
-  Menu,
-  MenuItem,
-  Divider,
-  Typography,
-} from '@mui/material';
+import React, { useState, useEffect, useCallback } from 'react';
+import { AppBar as MuiAppBar, Toolbar, Box, Badge, IconButton, Paper, Tooltip, Avatar, Menu, MenuItem, Divider, Typography } from '@mui/material';
 import ManageSearchRoundedIcon from '@mui/icons-material/ManageSearchRounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
 import LibraryBooksRoundedIcon from '@mui/icons-material/LibraryBooksRounded';
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
-import CameraAltRoundedIcon from '@mui/icons-material/CameraAltRounded';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
 import MenuOpenRoundedIcon from '@mui/icons-material/MenuOpenRounded';
 import LoginRoundedIcon from '@mui/icons-material/LoginRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
-import AddRoundedIcon from '@mui/icons-material/AddRounded';
+
 import AccountCircleRoundedIcon from '@mui/icons-material/AccountCircleRounded';
 
 import { useTranslation } from 'react-i18next';
@@ -41,8 +25,14 @@ import Sidebar from './Sidebar';
 import { useRTL } from '../../contexts/RTLContext';
 import { tokens } from '../../styles/tokens';
 import settingsService from '../../features/settings/services/settings.service';
+import { formatNumber } from '@/utils/number';
 import { useInboxStore } from '../../features/inbox/store/inbox.store';
+import inboxService from '../../features/inbox/services/inbox.service';
+import { messagingService, ConversationsPage } from '../../features/messaging/services/messaging.service';
+import { useMessagingStore } from '../../features/messaging/store/messaging.store';
+import websocketService from '../../features/messaging/services/websocket.service';
 import { normalizeAvatarUrl } from '../../utils/api';
+import { getUserDisplayName } from '../../utils/userDisplayName';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
 
@@ -54,6 +44,8 @@ const MainLayout: React.FC = () => {
   const { user, logout, isGuest } = useAuth();
   const { profile } = useUserStore();
   const { unreadCount } = useInboxStore();
+  const messagesUnreadCount = useMessagingStore((state) => state.unreadCount);
+  const totalUnreadCount = unreadCount + messagesUnreadCount;
   const [showImageUpload, setShowImageUpload] = useState(false);
   const [showQuickSearch, setShowQuickSearch] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -73,6 +65,61 @@ const MainLayout: React.FC = () => {
     };
     loadLogo();
   }, []);
+
+  const fetchUnreadCounts = useCallback(async () => {
+    if (isGuest || !user) return;
+    const [inboxResult, conversationsResult] = await Promise.allSettled([
+      inboxService.getUnreadCount(user.id),
+      messagingService.getConversations(),
+    ]);
+
+    if (inboxResult.status === 'fulfilled') {
+      const data = inboxResult.value as { count?: number; data?: { count?: number } };
+      const rawCount = data?.count ?? data?.data?.count;
+      if (typeof rawCount === 'number') {
+        useInboxStore.getState().setUnreadCount(rawCount);
+      }
+    }
+
+    if (conversationsResult.status === 'fulfilled') {
+      const data = conversationsResult.value as ConversationsPage;
+      useMessagingStore.getState().setUnreadCount(Math.max(0, Number(data?.totalUnreadCount) || 0));
+    }
+  }, [isGuest, user]);
+
+  useEffect(() => {
+    fetchUnreadCounts();
+  }, [fetchUnreadCounts, location.pathname]);
+
+  useEffect(() => {
+    if (isGuest || !user) return;
+    const handleFocus = () => {
+      fetchUnreadCounts();
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [fetchUnreadCounts, isGuest, user]);
+
+  useEffect(() => {
+    if (isGuest || !user) return;
+    const token = localStorage.getItem('access_token');
+    if (token) {
+      websocketService.connect(token).catch(() => {});
+    }
+    const handleSocketMessage = (data: { senderId?: string; message?: { sender_id?: string } }) => {
+      const senderId = data?.senderId || data?.message?.sender_id;
+      if (senderId && String(senderId) === String(user.id)) return;
+      fetchUnreadCounts();
+    };
+    websocketService.on('message-notification', handleSocketMessage);
+    websocketService.on('new-message', handleSocketMessage);
+    websocketService.on('inbox-notification', handleSocketMessage);
+    return () => {
+      websocketService.off('message-notification', handleSocketMessage);
+      websocketService.off('new-message', handleSocketMessage);
+      websocketService.off('inbox-notification', handleSocketMessage);
+    };
+  }, [fetchUnreadCounts, isGuest, user]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -166,7 +213,7 @@ const MainLayout: React.FC = () => {
             {!isGuest && (
               <Tooltip title={t('layout_inbox')} arrow>
                 <IconButton color="inherit" onClick={() => navigate('/inbox')} size="small">
-                  <Badge color="error" badgeContent={unreadCount} max={99} invisible={unreadCount <= 0}>
+                  <Badge color="error" badgeContent={formatNumber(totalUnreadCount)} max={99} invisible={totalUnreadCount <= 0}>
                     <InboxRoundedIcon fontSize="small" />
                   </Badge>
                 </IconButton>
@@ -200,7 +247,7 @@ const MainLayout: React.FC = () => {
                       src={normalizeAvatarUrl(profile?.avatar || user?.avatar, profile?.id || user?.id)}
                       sx={{ width: 30, height: 30, border: '2px solid rgba(255,255,255,0.35)' }}
                     >
-                      {profile?.firstName?.[0] || user?.firstName?.[0] || user?.email?.[0]}
+                      {(getUserDisplayName(profile || user, '?'))[0]}
                     </Avatar>
                   </IconButton>
                 </Tooltip>
@@ -212,7 +259,7 @@ const MainLayout: React.FC = () => {
                   transformOrigin={{ vertical: 'top', horizontal: 'right' }}
                 >
                   <MenuItem disabled sx={{ opacity: '1 !important' }}>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{profile?.firstName || user?.firstName || user?.name || user?.email}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{getUserDisplayName(profile || user, '')}</Typography>
                   </MenuItem>
                   <Divider />
                   {!isGuest && (
@@ -294,34 +341,6 @@ const MainLayout: React.FC = () => {
 
           {location.pathname !== '/home' && <Footer sx={{ marginTop: 'auto' }} />}
           <ImageUploadDialog open={showImageUpload} onClose={() => setShowImageUpload(false)} />
-          <Box
-            sx={{
-              position: 'fixed',
-              bottom: { xs: 24, sm: 32 },
-              right: { xs: 16, sm: 24, md: 32 },
-              zIndex: 1400
-            }}
-          >
-              <Tooltip title={t('upload_media') || 'Upload Media'} arrow placement="left">
-                <Fab
-                  color="primary"
-                  onClick={() => setShowImageUpload(true)}
-                  sx={{
-                    width: { xs: 44, sm: 48 },
-                    height: { xs: 44, sm: 48 },
-                    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                    boxShadow: '0 4px 12px rgba(102, 126, 234, 0.4)',
-                    '&:hover': {
-                      transform: 'scale(1.1)',
-                      boxShadow: '0 6px 16px rgba(102, 126, 234, 0.6)'
-                    },
-                    transition: 'all 0.3s'
-                  }}
-                >
-                  <CameraAltRoundedIcon sx={{ fontSize: { xs: 24, sm: 26 }, color: 'white' }} />
-                </Fab>
-              </Tooltip>
-            </Box>
         </Box>
 
         <Box
@@ -338,6 +357,7 @@ const MainLayout: React.FC = () => {
             open={mobileSidebarOpen}
             onClose={() => setMobileSidebarOpen(false)}
             collapsed={sidebarCollapsed}
+            onUploadMedia={() => setShowImageUpload(true)}
           />
         </Box>
       </Box>

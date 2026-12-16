@@ -8,7 +8,7 @@ class MessagingController {
 
   async getConversations(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -40,7 +40,7 @@ class MessagingController {
   async getConversation(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -89,7 +89,7 @@ class MessagingController {
 
   async createConversation(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const { type = 'direct', participantIds } = req.body;
 
       if (!userId) {
@@ -135,7 +135,7 @@ class MessagingController {
   async deleteConversation(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -176,7 +176,7 @@ class MessagingController {
     try {
       const { conversationId } = req.params;
       const { limit = 50, offset = 0 } = req.query;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -223,7 +223,7 @@ class MessagingController {
     try {
       const { conversationId } = req.params;
       const { content, messageType = 'text', replyToId } = req.body;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -264,7 +264,7 @@ class MessagingController {
     try {
       const { conversationId } = req.params;
       const { content, messageType = 'file', replyToId, attachments } = req.body;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -328,7 +328,7 @@ class MessagingController {
     try {
       const { messageId } = req.params;
       const { content } = req.body;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -366,7 +366,7 @@ class MessagingController {
   async deleteMessage(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { messageId } = req.params;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -404,7 +404,7 @@ class MessagingController {
   async markAsRead(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { messageId } = req.params;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -447,7 +447,7 @@ class MessagingController {
   async getConversationWithUser(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { userId: targetUserId } = req.params;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({

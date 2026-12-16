@@ -2889,6 +2889,27 @@ export const routes: Route[] = [
     authenticated: true
   },
   {
+    path: '/push/vapid-public-key',
+    method: 'GET',
+    targetService: 'notifications-service',
+    targetPath: '/notifications/push/vapid-public-key',
+    authenticated: true
+  },
+  {
+    path: '/push/subscriptions',
+    method: 'POST',
+    targetService: 'notifications-service',
+    targetPath: '/notifications/push/subscriptions',
+    authenticated: true
+  },
+  {
+    path: '/push/subscriptions',
+    method: 'DELETE',
+    targetService: 'notifications-service',
+    targetPath: '/notifications/push/subscriptions',
+    authenticated: true
+  },
+  {
     path: '/network/follow',
     method: 'POST',
     targetService: 'notifications-service',

@@ -21,7 +21,8 @@ import { useNavigate } from 'react-router-dom';
 import postService from '../services/post.service';
 import UserAvatar from '../../../components/common/UserAvatar';
 import ViewCount from '../../../components/common/ViewCount';
-import { toDisplayDate } from '../../../utils/date';
+import { toDisplayDate, timeAgoDisplay } from '../../../utils/date';
+import { formatNumber } from '@/utils/number';
 import { useUserStore } from '../../../features/users/store/user.store';
 import renderContentWithMentions, { type EntityLink } from '../../../utils/contentLinks';
 import { useAllUsers } from '../../../utils/userLinks';
@@ -79,15 +80,9 @@ const PopularPosts: React.FC = () => {
   const formatDate = (dateString: string, dateFormat?: string) => {
     const date = new Date(dateString);
     const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
-    const diffHours = Math.floor(diffMs / 3600000);
-    const diffDays = Math.floor(diffMs / 86400000);
+    const diffDays = Math.floor((now.getTime() - date.getTime()) / 86400000);
 
-    if (diffMins < 1) return 'Just now';
-    if (diffMins < 60) return `${diffMins} minutes ago`;
-    if (diffHours < 24) return `${diffHours} hours ago`;
-    if (diffDays < 7) return `${diffDays} days ago`;
+    if (diffDays < 7) return timeAgoDisplay(dateString);
     return toDisplayDate(dateString, dateFormat);
   };
 
@@ -204,14 +199,14 @@ const PopularPosts: React.FC = () => {
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                      <FavoriteIcon fontSize="small" color="error" />
                     <Typography variant="caption" color="text.secondary">
-                      {post.likes || 0}
+                      {formatNumber(post.likes || 0)}
                     </Typography>
                   </Box>
 
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                     <CommentIcon fontSize="small" color="disabled" />
                     <Typography variant="caption" color="text.secondary">
-                      {post.comments || 0}
+                      {formatNumber(post.comments || 0)}
                     </Typography>
                   </Box>
                 </Box>

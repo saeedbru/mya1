@@ -18,6 +18,7 @@ import {
   Telegram as TelegramIcon,
 } from '@mui/icons-material';
 import AvatarUpload from './AvatarUpload';
+import { getUserDisplayName } from '../../../utils/userDisplayName';
 
 interface ProfileHeaderProps {
   profile: any;
@@ -195,18 +196,14 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({
                   bgcolor: 'grey.300',
                 }}
               >
-                {(profile?.firstName || profile?.lastName || profile?.name || '?')[0]}
+                {(getUserDisplayName(profile, '?'))[0]}
               </Avatar>
             )}
           </Box>
 
           <Box sx={{ textAlign: 'center' }}>
             <Typography variant="h4" sx={{ fontSize: { xs: '1.4rem', sm: '1.75rem', md: '2rem' }, fontWeight: 700 }}>
-              {profile?.type === 'legal'
-                ? profile?.companyName || profile?.name || profile?.username || profile?.email || 'Company'
-                : profile?.firstName && profile?.lastName
-                  ? `${profile.firstName} ${profile.lastName}`
-                  : profile?.name || profile?.username || profile?.email || 'User'}
+              {getUserDisplayName(profile)}
             </Typography>
             {plan?.planType && (
               <Chip

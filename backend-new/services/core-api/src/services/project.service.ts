@@ -2,20 +2,40 @@ import { Pool } from 'pg';
 import fs from 'fs/promises';
 import crypto from 'crypto';
 import path from 'path';
-import { Project, CreateProjectData, UpdateProjectData, ProjectFilters } from '../types/project.types';
+import { Project, CreateProjectData, UpdateProjectData, ProjectFilters, ProjectTeamMember, ProjectSchedule } from '../types/project.types';
+import { ActivityDocumentData } from '../types/activity.types';
+import type { Milestone, Task } from '../utils/schedule.utils';
 import SmartPostService from './smart-post.service';
-import { normalizeMaskingState, MaskingState } from '@shared/services/masking.service';
+import { normalizeMaskingState, MaskingState, getUserDisplayName } from '@shared/services/masking.service';
 import { i18nService, Locale } from '@shared/i18n/i18n.service';
 import permissionService from '@shared/services/permission.service';
+import { getRecipientLocale, isSmsEnabledForUser } from '@shared/services/inbox.service';
 import planService from './plan.service';
 import { AppError } from '@shared/middleware/error.middleware';
 import { sendEmail } from './email.service';
+import { recordSmsLog } from './sms-log.service';
+import { enqueueSmsRetry } from '@shared/services/notification-queue.service';
+import { sendSms } from '@shared/services/sms.service';
+
+type ProjectRecord = Record<string, unknown> & {
+  documents?: unknown;
+  image_album?: unknown;
+  team?: unknown;
+  schedule?: {
+    milestones?: Array<Record<string, unknown> & { id?: string; name?: string; title?: string }>;
+    plannedStartDate?: string | null;
+    plannedFinishDate?: string | null;
+    activityMilestoneMap?: Record<string, unknown>;
+    [key: string]: unknown;
+  };
+  metadata?: { schedule?: ProjectSchedule; [key: string]: unknown } | null;
+};
 
 class ProjectService {
   private db: Pool;
   private smartPostService: SmartPostService;
 
-  private normalizeProjectRecord(project: any): any {
+  private normalizeProjectRecord(project: ProjectRecord): Project {
     if (!project || typeof project !== 'object') return project;
 
     const coverImage = project.cover_image_url || project.coverimage || null;
@@ -42,7 +62,7 @@ class ProjectService {
     }
 
     if (Array.isArray(normalized.image_album)) {
-      normalized.image_album = normalized.image_album.filter((item: any) => {
+      normalized.image_album = normalized.image_album.filter((item: unknown) => {
         if (typeof item !== 'string') return false;
         const trimmed = item.trim();
         if (!trimmed) return false;
@@ -62,7 +82,7 @@ class ProjectService {
     }
 
     if (Array.isArray(normalized.team)) {
-      normalized.team = normalized.team.map((member: any) => {
+      normalized.team = normalized.team.map((member: ProjectTeamMember) => {
         if (!member || typeof member !== 'object') return member;
         const updated = { ...member };
         if (updated.assignment && typeof updated.assignment === 'object') {
@@ -84,25 +104,25 @@ class ProjectService {
     }
 
     normalized.schedule.milestones = (normalized.schedule.milestones || [])
-      .filter((m: any) => m && typeof m === 'object')
-      .map((m: any, index: number) => ({
+      .filter((m: { id?: string; name?: string; title?: string } | null) => m && typeof m === 'object')
+      .map((m: Record<string, unknown> & { id?: string }, index: number) => ({
         ...m,
         id: m.id || `milestone-${index}`,
       }));
 
     if (normalized.metadata && typeof normalized.metadata === 'object' && normalized.metadata.schedule) {
-      let metadataSchedule = normalized.metadata.schedule;
+      let metadataSchedule: ProjectSchedule | string = normalized.metadata.schedule;
       if (typeof metadataSchedule === 'string') {
         try { metadataSchedule = JSON.parse(metadataSchedule); } catch { metadataSchedule = {}; }
       }
-      const columnSchedule = normalized.schedule && typeof normalized.schedule === 'object' ? normalized.schedule : {};
+      const columnSchedule: NonNullable<ProjectRecord['schedule']> = normalized.schedule && typeof normalized.schedule === 'object' ? normalized.schedule : {};
 
       if ((!Array.isArray(columnSchedule.milestones) || columnSchedule.milestones.length === 0) &&
-          Array.isArray(metadataSchedule.milestones) && metadataSchedule.milestones.length > 0) {
-        normalized.schedule = { ...columnSchedule, milestones: metadataSchedule.milestones };
+          Array.isArray((metadataSchedule as ProjectSchedule).milestones) && ((metadataSchedule as ProjectSchedule).milestones as Milestone[]).length > 0) {
+        normalized.schedule = { ...columnSchedule, milestones: (metadataSchedule as ProjectSchedule).milestones as unknown as NonNullable<ProjectRecord['schedule']>['milestones'] };
       }
 
-      const metadataMap = metadataSchedule.activityMilestoneMap;
+      const metadataMap = (metadataSchedule as ProjectSchedule).activityMilestoneMap;
       if (metadataMap && typeof metadataMap === 'object' && Object.keys(metadataMap).length > 0) {
         normalized.schedule = {
           ...(normalized.schedule || {}),
@@ -114,7 +134,7 @@ class ProjectService {
       }
     }
 
-    const existingNames = (normalized.schedule.milestones || []).map((m: any) => (m?.name || m?.title || '').toLowerCase());
+    const existingNames = (normalized.schedule.milestones || []).map((m: { name?: string; title?: string } | null) => (m?.name || m?.title || '').toLowerCase());
     const legacyNames = ['start', 'finish', 'شروع', 'پایان'];
     const hasLegacy = legacyNames.some((n) => existingNames.includes(n));
 
@@ -133,14 +153,14 @@ class ProjectService {
         const date = d.key === 'closure' ? finish : start;
         return { id: `milestone-${d.key}-${now}`, name, plannedDate: date, date };
       });
-      const cleaned = (normalized.schedule.milestones || []).filter((m: any) => {
+      const cleaned = (normalized.schedule.milestones || []).filter((m: { name?: string; title?: string } | null) => {
         const n = (m?.name || m?.title || '').toLowerCase();
         return !legacyNames.includes(n) && !defaults.some((d) => d.names.includes(n));
       });
       normalized.schedule.milestones = [...cleaned, ...extras];
     }
 
-    return normalized;
+    return normalized as unknown as Project;
   }
 
   constructor(db: Pool) {
@@ -149,22 +169,21 @@ class ProjectService {
   }
 
   async getAll(filters: ProjectFilters = {}, viewerId?: string): Promise<Project[]> {
-    let {
+    const {
       visibility,
       status,
       project_domain,
       search,
       creator_id,
-      page = 1,
-      limit = 20,
       includeDrafts
     } = filters;
+    let { page = 1, limit = 20 } = filters;
 
     page = Math.max(1, parseInt(String(page), 10) || 1);
     limit = Math.max(1, parseInt(String(limit), 10) || 20);
     const offset = (page - 1) * limit;
     const conditions: string[] = [];
-    const params: any[] = [];
+    const params: unknown[] = [];
     let paramIndex = 1;
 
     if (visibility) {
@@ -237,7 +256,7 @@ class ProjectService {
     const project = result.rows[0];
 
     let likes = 0;
-    let likedBy: any[] = [];
+    let likedBy: string[] = [];
 
     try {
       const likesCountResult = await this.db.query(
@@ -254,7 +273,7 @@ class ProjectService {
         `SELECT user_email FROM likes WHERE entity_type = 'project' AND entity_id = $1`,
         [id]
       );
-      likedBy = likedByResult.rows.map((r: any) => r.user_email).filter(Boolean);
+      likedBy = likedByResult.rows.map((r) => r.user_email).filter(Boolean);
     } catch {
       likedBy = [];
     }
@@ -266,13 +285,13 @@ class ProjectService {
     });
 
     const creatorId = normalized.creator_id || normalized.creatorId;
-    const hasPrimaryOwner = Array.isArray(normalized.team) && normalized.team.some((member: any) => {
+    const hasPrimaryOwner = Array.isArray(normalized.team) && normalized.team.some((member: ProjectTeamMember) => {
       const role = String(member?.role || member?.displayRole || '').trim().toLowerCase();
       return role === 'project owner' || role === 'owner';
     });
     if (creatorId && !hasPrimaryOwner) {
       const creatorMember = normalized.team.find(
-        (member: any) => String(member?.userId || member?.id || '') === String(creatorId)
+        (member: ProjectTeamMember) => String(member?.userId || member?.id || '') === String(creatorId)
       );
       if (creatorMember) {
         creatorMember.id = creatorMember.id || creatorMember.userId || creatorId;
@@ -294,40 +313,42 @@ class ProjectService {
       projectId: normalized.id,
       schedule: normalized.schedule,
       activityMilestoneMap: normalized.schedule?.activityMilestoneMap,
-      milestones: normalized.schedule?.milestones?.map((m: any) => ({ id: m.id, name: m.name })),
+      milestones: normalized.schedule?.milestones?.map((m: Milestone) => ({ id: m.id, name: m.name })),
     });
 
     if (Array.isArray(normalized.team) && normalized.team.length > 0) {
       const userIds = normalized.team
-        .filter((m: any) => m && typeof m === 'object')
-        .map((m: any) => m.userId)
+        .filter((m: ProjectTeamMember) => m && typeof m === 'object')
+        .map((m: ProjectTeamMember) => m.userId)
         .filter((userId: string | undefined): userId is string => Boolean(userId));
 
       if (userIds.length > 0) {
         let usersResult;
         try {
           usersResult = await this.db.query(
-            'SELECT id, name, username, email FROM users WHERE id = ANY($1::uuid[])',
+            'SELECT id, name, display_name, username, email FROM users WHERE id = ANY($1::uuid[])',
             [userIds]
           );
         } catch {
           usersResult = { rows: [] };
         }
-        const usersMap = new Map(usersResult.rows.map((u: any) => [String(u.id), u]));
+        const usersMap = new Map(usersResult.rows.map((u) => [String(u.id), u]));
 
         normalized = {
           ...normalized,
-          team: normalized.team.map((member: any) => {
+          team: normalized.team.map((member: ProjectTeamMember) => {
             if (!member || typeof member !== 'object') return member;
             if (!member.userId) return member;
             const user = usersMap.get(String(member.userId));
             if (!user) return member;
             return {
               ...member,
-              name: user.name || user.username || user.email || member.name,
+              name: getUserDisplayName(user, '') || member.name,
               user: {
                 id: user.id,
                 name: user.name,
+                display_name: user.display_name,
+                displayName: user.display_name,
                 username: user.username,
                 email: user.email,
               },
@@ -347,7 +368,7 @@ class ProjectService {
           const key = String(doc?.id || doc?.file_url || doc?.file || '');
           if (!key || seen.has(key)) continue;
           seen.add(key);
-          const exists = merged.some((d: any) => String(d?.id || d?.file_url || d?.file || '') === key);
+          const exists = merged.some((d) => String(d?.id || d?.file_url || d?.file || '') === key);
           if (!exists) {
             merged.push(doc);
           }
@@ -391,7 +412,7 @@ class ProjectService {
     const normalizedTeam = Array.isArray(team) ? team : [];
 
     const seenOwnerUserIds = new Set<string>();
-    const dedupedTeam = normalizedTeam.filter((member: any) => {
+    const dedupedTeam = normalizedTeam.filter((member) => {
       if (!member || typeof member !== 'object') return false;
       const uid = String(member.userId || '');
       if (!uid) return true;
@@ -401,14 +422,14 @@ class ProjectService {
     });
 
     if (creatorId) {
-      const hasPrimaryOwner = dedupedTeam.some((member: any) => {
+      const hasPrimaryOwner = dedupedTeam.some((member) => {
         const role = String(member?.role || member?.displayRole || '').trim().toLowerCase();
         return role === 'project owner' || role === 'owner';
       });
 
       if (!hasPrimaryOwner) {
         const creatorMember = dedupedTeam.find(
-          (member: any) => String(member?.userId || member?.id || '') === String(creatorId)
+        (member: ProjectTeamMember) => String(member?.userId || member?.id || '') === String(creatorId)
         );
 
         if (creatorMember) {
@@ -438,7 +459,7 @@ class ProjectService {
     });
 
     const legacyNames = ['start', 'finish', 'شروع', 'پایان'];
-    const hasLegacy = (normalizedSchedule.milestones || []).some((m: any) => legacyNames.includes((m?.name || m?.title || '').toLowerCase()));
+    const hasLegacy = (normalizedSchedule.milestones || []).some((m) => legacyNames.includes(((m?.name || (m as { title?: string }).title || '') as string).toLowerCase()));
 
     console.log('ProjectService.create normalize check', {
       hasMilestonesArray: Array.isArray(normalizedSchedule.milestones),
@@ -471,7 +492,7 @@ class ProjectService {
           plannedDate: normalizedSchedule.plannedFinishDate || null,
           date: normalizedSchedule.plannedFinishDate || null,
         },
-      ];
+      ] as unknown as Milestone[];
     }
 
     const coverImageValue = coverimage || cover_image_url || null;
@@ -510,39 +531,39 @@ class ProjectService {
 
   async update(id: string, data: UpdateProjectData): Promise<Project | null> {
     const updates: string[] = [];
-    const params: any[] = [];
+    const params: unknown[] = [];
     let paramIndex = 1;
 
-    console.log('ProjectService.update called', { id, hasDocuments: 'documents' in data, documents: (data as any).documents, scheduleKeys: (data as any).schedule ? Object.keys((data as any).schedule) : [], activityMilestoneMap: (data as any).schedule?.activityMilestoneMap });
+    console.log('ProjectService.update called', { id, hasDocuments: 'documents' in data, documents: data.documents, scheduleKeys: data.schedule ? Object.keys(data.schedule) : [], activityMilestoneMap: data.schedule?.activityMilestoneMap });
 
     if ('projectname' in data) {
       updates.push(`projectname = $${paramIndex}`);
-      params.push((data as any).projectname || '');
+      params.push(data.projectname || '');
       paramIndex++;
     }
     if ('projectDomain' in data || 'project_domain' in data) {
       updates.push(`project_domain = $${paramIndex}`);
-      params.push((data as any).projectDomain || (data as any).project_domain);
+      params.push(data.projectDomain || data.project_domain);
       paramIndex++;
     }
     if ('description' in data) {
       updates.push(`description = $${paramIndex}`);
-      const desc = (data as any).description;
+      const desc = data.description;
       params.push(JSON.stringify(typeof desc === 'object' ? desc : { Objectives: String(desc || '') }));
       paramIndex++;
     }
     if ('visibility' in data) {
       updates.push(`visibility = $${paramIndex}`);
-      params.push((data as any).visibility);
+      params.push(data.visibility);
       paramIndex++;
     }
     if ('status' in data) {
       updates.push(`status = $${paramIndex}`);
-      params.push((data as any).status);
+      params.push(data.status);
       paramIndex++;
     }
     if ('coverimage' in data || 'cover_image_url' in data) {
-      const newCover = (data as any).coverimage || (data as any).cover_image_url || '';
+      const newCover = data.coverimage || data.cover_image_url || '';
       const existingResult = await this.db.query(
         'SELECT cover_image_url FROM projects WHERE id = $1 AND deleted_at IS NULL',
         [id]
@@ -584,63 +605,63 @@ class ProjectService {
     }
     if ('location_lat' in data || 'location' in data) {
       updates.push(`location_lat = $${paramIndex}`);
-      params.push((data as any).location_lat ?? (data as any).location?.lat ?? null);
+      params.push(data.location_lat ?? data.location?.lat ?? null);
       paramIndex++;
     }
     if ('location_lng' in data || 'location' in data) {
       updates.push(`location_lng = $${paramIndex}`);
-      params.push((data as any).location_lng ?? (data as any).location?.lng ?? null);
+      params.push(data.location_lng ?? data.location?.lng ?? null);
       paramIndex++;
     }
     if ('location_address' in data || 'address' in data) {
       updates.push(`location_address = $${paramIndex}`);
-      params.push((data as any).location_address ?? (data as any).address ?? null);
+      params.push(data.location_address ?? data.address ?? null);
       paramIndex++;
     }
     if ('structured_address' in data) {
       updates.push(`structured_address = $${paramIndex}`);
-      params.push((data as any).structured_address ? JSON.stringify((data as any).structured_address) : null);
+      params.push(data.structured_address ? JSON.stringify(data.structured_address) : null);
       paramIndex++;
     }
     if ('acl' in data) {
       updates.push(`acl = $${paramIndex}`);
-      params.push(JSON.stringify((data as any).acl || {}));
+      params.push(JSON.stringify(data.acl || {}));
       paramIndex++;
     }
     if ('planned_start_date' in data) {
       updates.push(`planned_start_date = $${paramIndex}`);
-      params.push((data as any).planned_start_date || null);
+      params.push(data.planned_start_date || null);
       paramIndex++;
     }
     if ('planned_finish_date' in data) {
       updates.push(`planned_finish_date = $${paramIndex}`);
-      params.push((data as any).planned_finish_date || null);
+      params.push(data.planned_finish_date || null);
       paramIndex++;
     }
     if ('actual_start_date' in data) {
       updates.push(`actual_start_date = $${paramIndex}`);
-      params.push((data as any).actual_start_date || null);
+      params.push(data.actual_start_date || null);
       paramIndex++;
     }
     if ('actual_finish_date' in data) {
       updates.push(`actual_finish_date = $${paramIndex}`);
-      params.push((data as any).actual_finish_date || null);
+      params.push(data.actual_finish_date || null);
       paramIndex++;
     }
     if ('schedule' in data) {
       updates.push(`schedule = $${paramIndex}`);
-      params.push(JSON.stringify((data as any).schedule || {}));
+      params.push(JSON.stringify(data.schedule || {}));
       paramIndex++;
     }
     console.log('ProjectService.update schedule param', {
-      schedule: (data as any).schedule,
-      activityMilestoneMap: (data as any).schedule?.activityMilestoneMap,
-      milestonesCount: Array.isArray((data as any).schedule?.milestones) ? (data as any).schedule.milestones.length : 0,
+      schedule: data.schedule,
+      activityMilestoneMap: data.schedule?.activityMilestoneMap,
+      milestonesCount: Array.isArray(data.schedule?.milestones) ? data.schedule.milestones.length : 0,
     });
     if ('team' in data) {
-      const incomingTeam = Array.isArray((data as any).team) ? (data as any).team : [];
+      const incomingTeam = Array.isArray(data.team) ? data.team : [];
       const ownerRole = String('Project Owner').toLowerCase();
-      const owners = incomingTeam.filter((m: any) => String(m.role || '').toLowerCase() === ownerRole);
+      const owners = incomingTeam.filter((m) => String(m.role || '').toLowerCase() === ownerRole);
       if (owners.length > 1) {
         throw new AppError('owner_already_exists', 403, 'owner_already_exists');
       }
@@ -649,7 +670,7 @@ class ProjectService {
       paramIndex++;
     }
     if ('image_album' in data || 'imageAlbum' in data) {
-      const newAlbum = (data as any).image_album || (data as any).imageAlbum || [];
+      const newAlbum = (data.image_album || data.imageAlbum || []) as string[];
       const currentProjectResult = await this.db.query(
         'SELECT image_album FROM projects WHERE id = $1 AND deleted_at IS NULL',
         [id]
@@ -700,14 +721,14 @@ class ProjectService {
 
       // Store media change info for smart post
       if (mediaChangeType) {
-        (data as any).__mediaChangeType = mediaChangeType;
-        (data as any).__addedMediaUrls = addedUrls;
-        (data as any).__removedMediaUrls = removedUrls;
+        data.__mediaChangeType = mediaChangeType;
+        data.__addedMediaUrls = addedUrls;
+        data.__removedMediaUrls = removedUrls;
       }
     }
     if ('documents' in data) {
       updates.push(`documents = $${paramIndex}`);
-      params.push(JSON.stringify((data as any).documents || []));
+      params.push(JSON.stringify(data.documents || []));
       paramIndex++;
     }
 
@@ -733,12 +754,12 @@ class ProjectService {
     const changedFields = updates
       .map((u) => u.split(' = ')[0])
       .filter(Boolean);
-    const changeDescription = this.buildProjectChangeDescription(changedFields, data);
+    const _changeDescription = this.buildProjectChangeDescription(changedFields, data);
 
     // Check if there was a media change and post accordingly
-    const mediaChangeType = (data as any).__mediaChangeType;
-    const addedMediaUrls = (data as any).__addedMediaUrls;
-    const removedMediaUrls = (data as any).__removedMediaUrls;
+    const mediaChangeType = data.__mediaChangeType;
+    const _addedMediaUrls = data.__addedMediaUrls;
+    const _removedMediaUrls = data.__removedMediaUrls;
 
     if (normalizedProject) {
       if (mediaChangeType) {
@@ -754,7 +775,7 @@ class ProjectService {
     return normalizedProject;
   }
 
-  private buildProjectChangeDescription(changedFields: string[], data: any): string {
+  private buildProjectChangeDescription(changedFields: string[], _data: object): string {
     const labels: Record<string, string> = {
       projectname: 'name',
       project_domain: 'domain',
@@ -802,7 +823,7 @@ class ProjectService {
 
     if (deleted) {
       try {
-          await planService.decrementUsage(existing.creator_id, 'project');
+          await planService.decrementUsage(existing.creator_id || existing.creatorId, 'project');
       } catch (planError) {
         console.error('Failed to decrement plan usage for deleted project:', planError);
       }
@@ -832,7 +853,7 @@ class ProjectService {
       masking?: string;
       targetUserId?: string;
     };
-  }, assignedByUserId?: string, assignedByName?: string, locale: Locale = 'en'): Promise<any> {
+  }, assignedByUserId?: string, assignedByName?: string, locale: Locale = 'en') {
     try {
       const project = await this.getById(projectId);
       if (!project) {
@@ -844,7 +865,7 @@ class ProjectService {
 
       if (normalizedRole === ownerRole) {
         const existingTeam = Array.isArray(project.team) ? project.team : [];
-        const currentOwner = existingTeam.find((m: any) => String(m.role || '').toLowerCase() === ownerRole);
+        const currentOwner = existingTeam.find((m) => String(m.role || '').toLowerCase() === ownerRole);
         const newOwnerId = teamMember.userId || teamMember.id;
         const assignedById = assignedByUserId;
 
@@ -855,14 +876,14 @@ class ProjectService {
         }
 
         const updatedTeam = existingTeam
-          .filter((m: any) => String(m.role || '').toLowerCase() !== ownerRole || String(m.userId || '') === String(newOwnerId || ''))
-          .map((m: any) => {
+          .filter((m) => String(m.role || '').toLowerCase() !== ownerRole || String(m.userId || '') === String(newOwnerId || ''))
+          .map((m) => {
             if (String(m.role || '').toLowerCase() === ownerRole && String(m.userId || '') !== String(newOwnerId || '')) {
               return null;
             }
             return m;
           })
-          .filter(Boolean);
+          .filter((m): m is ProjectTeamMember => Boolean(m));
 
         project.team = updatedTeam;
       }
@@ -886,11 +907,11 @@ class ProjectService {
       const existingTeam = Array.isArray(project.team) ? project.team : [];
       const newMemberUserId = teamMember.userId || teamMember.id;
       const existingMemberWithSameUserAndRole = existingTeam.find(
-        (m: any) => String(m.userId || '') === String(newMemberUserId || '') && String(m.role || '').toLowerCase() === String(teamMember.role || '').toLowerCase()
+        (m) => String(m.userId || '') === String(newMemberUserId || '') && String(m.role || '').toLowerCase() === String(teamMember.role || '').toLowerCase()
       );
 
       if (existingMemberWithSameUserAndRole) {
-        project.team = existingTeam.map((m: any) =>
+        project.team = existingTeam.map((m) =>
           String(m.userId || '') === String(newMemberUserId || '') && String(m.role || '').toLowerCase() === String(teamMember.role || '').toLowerCase()
             ? { ...newMember, id: m.id || newMember.id }
             : m
@@ -943,10 +964,10 @@ const assignedUserEmail = await this.getUserEmail(teamMember.userId, locale);
           projectName: project.projectname,
           role: teamMember.role
         });
-
+const recipientLocale = await getRecipientLocale(teamMember.userId, locale);
 await this.db.query(
-          `INSERT INTO inbox (type, item_id, role, to_user_id, to_email, from_user_id, from_email, masking, message, message_fa)
-           VALUES ('projectAssignment', $1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          `INSERT INTO inbox (type, item_id, role, to_user_id, to_email, from_user_id, from_email, masking, message, message_fa, template_key, template_params, locale)
+           VALUES ('projectAssignment', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
           [
              projectId,
              teamMember.role,
@@ -956,36 +977,30 @@ await this.db.query(
              fromUserName,
              'private',
              message,
-             messageFa
+             messageFa,
+             'notification.user_assigned_project',
+             JSON.stringify({ userName: fromUserName, projectName: project.projectname, role: teamMember.role }),
+             recipientLocale
            ]
          );
 
 const assignedPhone = await this.getUserPhone(teamMember.userId);
-        if (assignedPhone && (assignedPhone.startsWith('+98') || assignedPhone.startsWith('98'))) {
-          const smsConfig = await this.getSmsConfig();
-          if (smsConfig && smsConfig.enabled && smsConfig.api_key) {
-            try {
-              const ippanel = require('ippanel-node-sdk');
-              const client = ippanel.createClient(smsConfig.api_key);
-              const sender = smsConfig.sender_id || smsConfig.from_number || '';
-              const smsText = `شما به پروژه ${project.projectname} در پلتفرم A1 اضافه شدید.`;
-              if (smsConfig.pattern_code) {
-                await client.sendPattern(smsConfig.pattern_code, sender, assignedPhone, { code: smsText });
-              } else {
-                await client.sendWebservice(smsText, sender, [assignedPhone]);
-              }
-              console.log(`[sms/ippanel] Sent to ${assignedPhone}`);
-            } catch (smsError) {
-              console.error('[sms] Failed to send SMS:', smsError);
-            }
+        if (assignedPhone && (assignedPhone.startsWith('+98') || assignedPhone.startsWith('98')) && (await isSmsEnabledForUser(teamMember.userId, 'project'))) {
+          try {
+            const appUrl = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'https://a1platform.com').replace(/\/$/, '');
+            const smsText = `شما به پروژه ${project.projectname} در نقش ${teamMember.role} در پلتفرم ایوان اضافه شدید. لینک پروژه: ${appUrl}/projects/${projectId}`;
+            await sendSms(assignedPhone, smsText, { templateKey: 'project_assignment_sms', locale: recipientLocale });
+            console.log(`[sms/shared] Sent to ${assignedPhone}`);
+          } catch (smsError) {
+            console.error('[sms] Failed to send SMS:', smsError);
           }
         }
         // Send email
         const assignedEmail = await this.getUserEmail(teamMember.userId, locale);
         if (assignedEmail) {
-          const emailSubject = i18nService.t('notification.user_assigned_project', locale === 'fa' ? 'fa' : 'en', { userName: fromUserName, projectName: project.projectname, role: teamMember.role });
+          const emailSubject = i18nService.t('notification.user_assigned_project', recipientLocale, { userName: fromUserName, projectName: project.projectname, role: teamMember.role });
           const emailHtml = `<p>${emailSubject}</p>`;
-          await sendEmail(assignedEmail, emailSubject, emailHtml).catch(console.error);
+          await sendEmail(assignedEmail, emailSubject, emailHtml, recipientLocale).catch(console.error);
         }
       }
 
@@ -1000,7 +1015,7 @@ const assignedPhone = await this.getUserPhone(teamMember.userId);
     if (!userId) return i18nService.t('system', locale);
     try {
       const result = await this.db.query(
-        'SELECT name, username, email, metadata FROM users WHERE id = $1',
+        'SELECT name, display_name, username, email, metadata FROM users WHERE id = $1',
         [userId]
       );
       if (result.rows.length === 0) return i18nService.t('system', locale);
@@ -1016,8 +1031,7 @@ const assignedPhone = await this.getUserPhone(teamMember.userId);
           // ignore metadata parse errors
         }
       }
-      const fullName = [firstName, lastName].filter(Boolean).join(' ');
-      return fullName || user.name || user.username || user.email || i18nService.t('system', locale);
+      return getUserDisplayName({ ...user, firstName, lastName }, i18nService.t('system', locale));
     } catch {
       return i18nService.t('system', locale);
     }
@@ -1033,7 +1047,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     }
   }
 
-  private async getUserEmail(userId: string | undefined | null, locale: Locale = 'en'): Promise<string | null> {
+  private async getUserEmail(userId: string | undefined | null, _locale: Locale = 'en'): Promise<string | null> {
     if (!userId) return null;
     try {
       const result = await this.db.query('SELECT email FROM users WHERE id = $1', [userId]);
@@ -1041,18 +1055,6 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     } catch {
       return null;
     }
-  }
-
-  private async getSmsConfig(): Promise<{ provider?: string; api_key?: string; api_secret?: string; from_number?: string; sender_id?: string; pattern_code?: string; enabled?: boolean } | null> {
-    try {
-      const result = await this.db.query("SELECT value FROM system_settings WHERE key = 'sms_config' LIMIT 1");
-      if (result.rows.length > 0 && result.rows[0].value) {
-        return result.rows[0].value;
-      }
-    } catch {
-      // ignore
-    }
-    return null;
   }
 
   async deleteTeamMember(projectId: string, memberId: string): Promise<Project | null> {
@@ -1063,9 +1065,9 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
 
     const existingTeam = Array.isArray(project.team) ? project.team : [];
     const target = String(memberId || '');
-    let removeIndex = existingTeam.findIndex((m: any) => m?.id && String(m.id) === target);
+    let removeIndex = existingTeam.findIndex((m) => m?.id && String(m.id) === target);
     if (removeIndex === -1 && target && target !== 'undefined') {
-      removeIndex = existingTeam.findIndex((m: any) => m?.userId && String(m.userId) === target);
+      removeIndex = existingTeam.findIndex((m) => m?.userId && String(m.userId) === target);
     }
 
     if (removeIndex === -1) {
@@ -1073,9 +1075,9 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     }
 
     const memberToDelete = existingTeam[removeIndex];
-    const teamWithoutDeleted = existingTeam.filter((_: any, index: number) => index !== removeIndex);
+    const teamWithoutDeleted = existingTeam.filter((_: unknown, index: number) => index !== removeIndex);
     const isOwner = String(memberToDelete.role || '').toLowerCase() === 'project owner';
-    let newOwner: any = null;
+    let newOwner: ProjectTeamMember | null = null;
 
     if (isOwner) {
       if (teamWithoutDeleted.length === 0) {
@@ -1083,7 +1085,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
       }
 
       newOwner = teamWithoutDeleted[0];
-      const updatedTeam = teamWithoutDeleted.map((m: any, index: number) => {
+      const updatedTeam = teamWithoutDeleted.map((m: ProjectTeamMember, index: number) => {
         if (index === 0) {
           return {
             ...m,
@@ -1115,7 +1117,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
           newOwner.userId || newOwner.id,
           'private',
           newOwner.userId || newOwner.id,
-          newOwner.name || 'User'
+          getUserDisplayName(newOwner.user || newOwner, 'User')
         ]
       );
     } else {
@@ -1141,7 +1143,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
   async count(filters: ProjectFilters = {}, viewerId?: string): Promise<number> {
     const { visibility, status, project_domain, creator_id, search } = filters;
     const conditions: string[] = [];
-    const params: any[] = [];
+    const params: unknown[] = [];
     let paramIndex = 1;
 
     if (visibility) {
@@ -1196,7 +1198,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return parseInt(result.rows[0].count, 10);
   }
 
-  async addDocument(projectId: string, document: any): Promise<any> {
+  async addDocument(projectId: string, document: ActivityDocumentData) {
     const docId = document?.id || crypto.randomUUID();
     const fileUrl = document?.file || document?.file_url || document?.url || null;
     const title = document?.title || document?.name || 'Untitled';
@@ -1242,10 +1244,10 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return result.rows[0]?.documents || [];
   }
 
-  async removeDocument(projectId: string, docId: string): Promise<any> {
+  async removeDocument(projectId: string, docId: string) {
     try {
       let fileUrl: string | null = null;
-      let updatedDocuments: any = null;
+      let updatedDocuments = null;
 
       // Look up the document in the documents table. The id column is uuid while
       // file_url/file_name are text, so cast id to text to keep the parameter type
@@ -1273,7 +1275,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
           const docs = projectResult.rows[0]?.documents;
           const docList = Array.isArray(docs) ? docs : docs && typeof docs === 'object' ? [docs] : [];
           const match = docList.find(
-            (d: any) => String(d?.id || '') === String(docId) || String(d?.file || d?.file_url || '') === String(docId)
+            (d) => String(d?.id || '') === String(docId) || String(d?.file || d?.file_url || '') === String(docId)
           );
           if (match?.file || match?.file_url) {
             fileUrl = match.file || match.file_url;
@@ -1349,14 +1351,14 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     }
   }
 
-  async getDocuments(projectId: string): Promise<any[]> {
+  async getDocuments(projectId: string) {
     const tableResult = await this.db.query(
       'SELECT * FROM documents WHERE project_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC',
       [projectId]
     );
 
     if (tableResult.rows.length > 0) {
-      return tableResult.rows.map((row: any) => ({
+      return tableResult.rows.map((row) => ({
         id: row.id,
         title: row.title,
         file: row.file_url,
@@ -1399,7 +1401,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return Array.isArray(documents) ? documents : [];
   }
 
-  async addAlbumImage(projectId: string, filename: string, uploadedBy?: string, fileInfo?: { originalName: string; path: string; mimeType: string; size: number }): Promise<any> {
+  async addAlbumImage(projectId: string, filename: string, uploadedBy?: string, fileInfo?: { originalName: string; path: string; mimeType: string; size: number }) {
     const result = await this.db.query(
       'UPDATE projects SET image_album = COALESCE(image_album, $1::jsonb) || $2::jsonb, updated_at = NOW() WHERE id = $3 AND deleted_at IS NULL RETURNING image_album',
       [[], JSON.stringify([filename]), projectId]
@@ -1440,7 +1442,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return result.rows[0]?.image_album || [];
   }
 
-  async updateSchedule(projectId: string, schedule: any): Promise<any> {
+  async updateSchedule(projectId: string, schedule: ProjectSchedule) {
     console.log('ProjectService.updateSchedule called', { projectId, scheduleKeys: schedule ? Object.keys(schedule) : [], activityMilestoneMap: schedule?.activityMilestoneMap });
     const existingResult = await this.db.query(
       'SELECT schedule FROM projects WHERE id = $1 AND deleted_at IS NULL',
@@ -1463,7 +1465,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return mergedSchedule;
   }
 
-  async addMilestone(projectId: string, milestone: any): Promise<any> {
+  async addMilestone(projectId: string, milestone: Milestone) {
     await this.db.query(
       'UPDATE projects SET metadata = jsonb_set(metadata, $1, (metadata->> $1)::jsonb || $2::jsonb), updated_at = NOW() WHERE id = $3 AND deleted_at IS NULL RETURNING metadata->>$1 as schedule',
       ['{schedule}', JSON.stringify({ ...milestone, id: milestone.id || Date.now().toString() }), projectId]
@@ -1472,7 +1474,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return milestone;
   }
 
-  async updateMilestone(projectId: string, milestoneId: string, data: any): Promise<any> {
+  async updateMilestone(projectId: string, milestoneId: string, data: Partial<Milestone>) {
     await this.db.query(
       'UPDATE projects SET metadata = jsonb_set(metadata, $1, jsonb_set(metadata->> $1, $2, $3::jsonb)), updated_at = NOW() WHERE id = $4 AND deleted_at IS NULL RETURNING metadata->>$1 as schedule',
       ['{schedule}', JSON.stringify(milestoneId), JSON.stringify(data), projectId]
@@ -1481,7 +1483,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return data;
   }
 
-  async deleteMilestone(projectId: string, milestoneId: string): Promise<any> {
+  async deleteMilestone(projectId: string, milestoneId: string) {
     const result = await this.db.query(
       "UPDATE projects SET metadata = jsonb_set(metadata, '{schedule}', (metadata->>'schedule')::jsonb - $2), updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING metadata->>'schedule' as schedule",
       [projectId, milestoneId]
@@ -1490,7 +1492,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return result.rows[0]?.schedule || {};
   }
 
-  async addTask(projectId: string, task: any): Promise<any> {
+  async addTask(projectId: string, task: Task) {
     await this.db.query(
       'UPDATE projects SET metadata = jsonb_set(metadata, $1, (metadata->> $1)::jsonb || $2::jsonb), updated_at = NOW() WHERE id = $3 AND deleted_at IS NULL RETURNING metadata->>$1 as schedule',
       ['{schedule}', JSON.stringify({ ...task, id: task.id || Date.now().toString() }), projectId]
@@ -1499,7 +1501,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return task;
   }
 
-  async updateTask(projectId: string, taskId: string, data: any): Promise<any> {
+  async updateTask(projectId: string, taskId: string, data: Partial<Task>) {
     await this.db.query(
       'UPDATE projects SET metadata = jsonb_set(metadata, $1, jsonb_set(metadata->> $1, $2, $3::jsonb)), updated_at = NOW() WHERE id = $4 AND deleted_at IS NULL RETURNING metadata->>$1 as schedule',
       ['{schedule}', JSON.stringify(taskId), JSON.stringify(data), projectId]
@@ -1508,7 +1510,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return data;
   }
 
-  async deleteTask(projectId: string, taskId: string): Promise<any> {
+  async deleteTask(projectId: string, taskId: string) {
     const result = await this.db.query(
       "UPDATE projects SET metadata = jsonb_set(metadata, '{schedule}', (metadata->>'schedule')::jsonb - $2), updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING metadata->>'schedule' as schedule",
       [projectId, taskId]
@@ -1517,22 +1519,22 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return result.rows[0]?.schedule || {};
   }
 
-  async updateACL(projectId: string, acl: any): Promise<any> {
+  async updateACL(projectId: string, acl: { view?: string[]; edit?: string[]; delete?: string[] }) {
     const result = await this.db.query('UPDATE projects SET acl = $1, updated_at = NOW() WHERE id = $2 AND deleted_at IS NULL RETURNING acl', [acl, projectId]);
     return result.rows[0]?.acl || acl;
   }
 
-  async updateAssignment(projectId: string, assignment: any): Promise<any> {
+  async updateAssignment(projectId: string, assignment: Record<string, unknown>) {
     const result = await this.db.query('UPDATE projects SET assignment = $1, updated_at = NOW() WHERE id = $2 AND deleted_at IS NULL RETURNING assignment', [assignment, projectId]);
     return result.rows[0]?.assignment || assignment;
   }
 
-  async getFeed(filters: ProjectFilters = {}): Promise<any[]> {
+  async getFeed(filters: ProjectFilters = {}) {
     const feedFilters: ProjectFilters = { ...filters, visibility: 'public' };
     return this.getAll(feedFilters);
   }
 
-  async getPopular(limit: number = 20): Promise<any[]> {
+  async getPopular(limit: number = 20) {
     const result = await this.db.query(
       `SELECT p.*, COUNT(l.id) as likes_count FROM projects p
        LEFT JOIN likes l ON l.entity_type = 'project' AND l.entity_id = p.id
@@ -1546,21 +1548,21 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return result.rows.map((row) => this.normalizeProjectRecord({ ...row, likes: parseInt(row.likes_count || '0', 10) }));
   }
 
-  async getByUser(userId: string, filters: ProjectFilters = {}): Promise<any[]> {
+  async getByUser(userId: string, filters: ProjectFilters = {}) {
     const userFilters = { ...filters, creator_id: userId };
     return this.getAll(userFilters);
   }
 
-  async getByDomain(domain: string, filters: ProjectFilters = {}): Promise<any[]> {
+  async getByDomain(domain: string, filters: ProjectFilters = {}) {
     const domainFilters = { ...filters, project_domain: domain };
     return this.getAll(domainFilters);
   }
 
-  async getAccessibleByUser(userId: string, filters: ProjectFilters = {}): Promise<any[]> {
-    const { page, limit, ...restFilters } = filters;
+  async getAccessibleByUser(userId: string, filters: ProjectFilters = {}) {
+    const { page: _page, limit: _limit, ...restFilters } = filters;
     const allProjects = await this.getAll({ ...restFilters, limit: 10000, includeDrafts: true }, userId);
     const viewer = { userId };
-    return allProjects.filter((project: any) => {
+    return allProjects.filter((project) => {
       try {
         return permissionService.canViewProject(viewer, project) || project.creator_id === userId;
       } catch {
@@ -1569,7 +1571,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     });
   }
 
-  async transferProjectOwnership(projectId: string, newOwnerUserId: string, currentOwnerUserId: string, locale: Locale = 'en'): Promise<any> {
+  async transferProjectOwnership(projectId: string, newOwnerUserId: string, currentOwnerUserId: string, locale: Locale = 'en') {
     const project = await this.getById(projectId);
     if (!project) {
       throw new Error('Project not found');
@@ -1577,7 +1579,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
 
     const ownerRole = 'Project Owner';
     const existingTeam = Array.isArray(project.team) ? project.team : [];
-    const currentOwner = existingTeam.find((m: any) => String(m.role || '').toLowerCase() === String(ownerRole).toLowerCase());
+    const currentOwner = existingTeam.find((m) => String(m.role || '').toLowerCase() === String(ownerRole).toLowerCase());
 
     if (!currentOwner) {
       throw new AppError('project_has_no_owner', 400, 'project_has_no_owner');
@@ -1587,15 +1589,15 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
       throw new AppError('only_current_owner_can_transfer', 403, 'only_current_owner_can_transfer');
     }
 
-    const updatedTeam = existingTeam.map((m: any) => {
+    const updatedTeam = existingTeam.map((m) => {
       if (String(m.role || '').toLowerCase() === String(ownerRole).toLowerCase()) {
         return null;
       }
       return m;
-    }).filter(Boolean);
+    }).filter((m): m is ProjectTeamMember => Boolean(m));
 
     const { v4: uuidv4 } = await import('uuid');
-    const newOwnerMember = {
+    const newOwnerMember: ProjectTeamMember = {
       id: uuidv4(),
       userId: newOwnerUserId,
       name: await this.getUserDisplayName(newOwnerUserId, locale),
@@ -1625,21 +1627,22 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
 
     try {
       const newOwnerName = await this.getUserDisplayName(newOwnerUserId, locale);
+      const fromUserName = await this.getUserDisplayName(currentOwnerUserId, locale);
       const message = i18nService.t('notification.user_assigned_project', locale, {
-        userName: await this.getUserDisplayName(currentOwnerUserId, locale),
+        userName: fromUserName,
         projectName: project.projectname,
         role: ownerRole
       });
       const messageFa = i18nService.t('notification.user_assigned_project', 'fa', {
-        userName: await this.getUserDisplayName(currentOwnerUserId, locale),
+        userName: fromUserName,
         projectName: project.projectname,
         role: ownerRole
       });
 
       await this.db.query(
-        `INSERT INTO inbox (type, item_id, role, to_user_id, to_email, from_user_id, from_email, masking, message, message_fa)
-         VALUES ('projectAssignment', $1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [projectId, ownerRole, newOwnerUserId, null, currentOwnerUserId, newOwnerName, 'private', message, messageFa]
+        `INSERT INTO inbox (type, item_id, role, to_user_id, to_email, from_user_id, from_email, masking, message, message_fa, template_key, template_params, locale)
+         VALUES ('projectAssignment', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [projectId, ownerRole, newOwnerUserId, null, currentOwnerUserId, newOwnerName, 'private', message, messageFa, 'notification.user_assigned_project', JSON.stringify({ userName: fromUserName, projectName: project.projectname, role: ownerRole }), await getRecipientLocale(newOwnerUserId, locale)]
       );
     } catch (inboxError) {
       console.error('Failed to create transfer ownership inbox entry:', inboxError);
@@ -1648,14 +1651,14 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return this.getById(projectId);
   }
 
-  async updateTeamMember(projectId: string, memberId: string, data: any): Promise<any> {
+  async updateTeamMember(projectId: string, memberId: string, data: Partial<ProjectTeamMember> & { assignment?: Partial<ProjectTeamMember['assignment']> }) {
     const project = await this.getById(projectId);
     if (!project) {
       throw new Error('Project not found');
     }
 
     const existingTeam = Array.isArray(project.team) ? project.team : [];
-    const memberIndex = existingTeam.findIndex((m: any) => String(m.id) === String(memberId));
+    const memberIndex = existingTeam.findIndex((m) => String(m.id) === String(memberId));
 
     if (memberIndex === -1) {
       return null;
@@ -1695,17 +1698,17 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return updatedMember;
   }
 
-  async updateTeamMemberMasking(projectId: string, memberId: string, masking: MaskingState): Promise<any> {
+  async updateTeamMemberMasking(projectId: string, memberId: string, masking: MaskingState) {
     const project = await this.getById(projectId);
     if (!project) {
       throw new Error('Project not found');
     }
 
     const existingTeam = Array.isArray(project.team) ? project.team : [];
-    const memberIndex = existingTeam.findIndex((m: any) => String(m.id || m.userId || m.user?.id || '') === String(memberId));
+    const memberIndex = existingTeam.findIndex((m) => String(m.id || m.userId || m.user?.id || '') === String(memberId));
 
     if (memberIndex === -1) {
-      console.error('updateTeamMemberMasking: member not found', { projectId, memberId, teamIds: existingTeam.map((m: any) => m.id) });
+      console.error('updateTeamMemberMasking: member not found', { projectId, memberId, teamIds: existingTeam.map((m) => m.id) });
       return null;
     }
 
@@ -1731,7 +1734,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return updatedMember;
   }
 
-  async removeAlbumImage(projectId: string, imageUrl: string): Promise<any[]> {
+  async removeAlbumImage(projectId: string, imageUrl: string) {
     const result = await this.db.query(
       `UPDATE projects SET image_album = (
          SELECT jsonb_agg(d) FROM jsonb_array_elements(COALESCE(image_album, $1::jsonb)) d
@@ -1783,7 +1786,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return result.rows[0]?.image_album || [];
   }
 
-  async promoteToCover(projectId: string, imageUrl: string): Promise<any> {
+  async promoteToCover(projectId: string, imageUrl: string) {
     const project = await this.getById(projectId);
     if (!project) {
       return null;
@@ -1833,7 +1836,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return updatedProject;
   }
 
-  async uploadCover(projectId: string, coverUrl: string, uploadedBy: string, fileInfo?: { originalName: string; path: string; mimeType: string; size: number }): Promise<any> {
+  async uploadCover(projectId: string, coverUrl: string, uploadedBy: string, fileInfo?: { originalName: string; path: string; mimeType: string; size: number }) {
     const project = await this.getById(projectId);
     if (!project) {
       return null;
@@ -1907,7 +1910,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return updatedProject;
   }
 
-  async removeCoverImage(projectId: string): Promise<any> {
+  async removeCoverImage(projectId: string) {
     const project = await this.getById(projectId);
     if (!project) {
       return null;
@@ -1965,7 +1968,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return result.rows[0]?.cover_image_url;
   }
 
-  async getACL(projectId: string): Promise<any> {
+  async getACL(projectId: string) {
     const result = await this.db.query(
       'SELECT acl FROM projects WHERE id = $1 AND deleted_at IS NULL',
       [projectId]
@@ -1978,7 +1981,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return result.rows[0]?.acl || {};
   }
 
-  async getAssignments(projectId: string): Promise<any[]> {
+  async getAssignments(projectId: string) {
     const result = await this.db.query(
       'SELECT assignment FROM projects WHERE id = $1 AND deleted_at IS NULL',
       [projectId]
@@ -2000,7 +2003,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return Array.isArray(assignment) ? assignment : [];
   }
 
-  async addLaborRow(data: any): Promise<any> {
+  async addLaborRow(data: { projectId: string; taskId?: string; date?: string; hours?: number; description?: string; userId?: string; rate?: number; createdBy?: string; [key: string]: unknown }) {
     const { projectId, taskId, date, hours, description, userId, rate, createdBy } = data;
 
     const laborRow = {
@@ -2028,7 +2031,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return laborRow;
   }
 
-  async getLaborRows(filters: any): Promise<any[]> {
+  async getLaborRows(filters: { projectId?: string; taskId?: string; dateFrom?: string; dateTo?: string; userId?: string; page?: number; limit?: number }) {
     const { projectId, taskId, dateFrom, dateTo, userId, page = 1, limit = 50 } = filters;
 
     const result = await this.db.query(
@@ -2041,41 +2044,41 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     }
 
     const metadata = result.rows[0]?.metadata || {};
-    const laborRows = Array.isArray(metadata.laborRows) ? metadata.laborRows : [];
+    const laborRows: { taskId?: string; date: string; userId?: string; id?: string }[] = Array.isArray(metadata.laborRows) ? metadata.laborRows : [];
 
     let filtered = laborRows;
 
     if (taskId) {
-      filtered = filtered.filter((row: any) => row.taskId === taskId);
+      filtered = filtered.filter((row) => row.taskId === taskId);
     }
 
     if (dateFrom) {
-      filtered = filtered.filter((row: any) => row.date >= dateFrom);
+      filtered = filtered.filter((row) => row.date >= dateFrom);
     }
 
     if (dateTo) {
-      filtered = filtered.filter((row: any) => row.date <= dateTo);
+      filtered = filtered.filter((row) => row.date <= dateTo);
     }
 
     if (userId) {
-      filtered = filtered.filter((row: any) => row.userId === userId);
+      filtered = filtered.filter((row) => row.userId === userId);
     }
 
     const offset = (page - 1) * limit;
     return filtered.slice(offset, offset + limit);
   }
 
-  async updateLaborRow(id: string, data: any): Promise<any> {
+  async updateLaborRow(id: string, data: Record<string, unknown>) {
     const projectsResult = await this.db.query(
       `SELECT id, metadata FROM projects WHERE metadata->'laborRows' IS NOT NULL AND deleted_at IS NULL`
     );
 
     for (const row of projectsResult.rows) {
-      const laborRows = row.metadata?.laborRows || [];
-      const existingRow = Array.isArray(laborRows) ? laborRows.find((r: any) => String(r.id) === String(id)) : null;
+      const laborRows: { id?: string }[] = row.metadata?.laborRows || [];
+      const existingRow = Array.isArray(laborRows) ? laborRows.find((r) => String(r.id) === String(id)) : null;
       if (existingRow) {
         const updatedRow = { ...existingRow, ...data, id: existingRow.id, updatedAt: new Date().toISOString() };
-        const updatedRows = laborRows.map((r: any) => String(r.id) === String(id) ? updatedRow : r);
+        const updatedRows = laborRows.map((r) => String(r.id) === String(id) ? updatedRow : r);
 
         const result = await this.db.query(
           `UPDATE projects SET metadata = jsonb_set(metadata, '{laborRows}', $1::jsonb), updated_at = NOW() WHERE id = $2 AND deleted_at IS NULL RETURNING 1`,
@@ -2098,7 +2101,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
 
     for (const row of projectsResult.rows) {
       const laborRows = row.metadata?.laborRows || [];
-      const hasRow = Array.isArray(laborRows) && laborRows.some((r: any) => String(r.id) === String(id));
+      const hasRow = Array.isArray(laborRows) && laborRows.some((r) => String(r.id) === String(id));
       if (hasRow) {
         const result = await this.db.query(
           `UPDATE projects SET metadata = jsonb_set(

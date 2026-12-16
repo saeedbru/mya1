@@ -33,10 +33,10 @@ import {
   Info as InfoIcon,
   AddRounded as AddRoundedIcon,
 } from '@mui/icons-material';
-import { useTheme } from '@mui/material/styles';
 import { useNavigate } from 'react-router-dom';
 import { safeFormatDistanceToNow } from '@/utils/date';
 import inboxService from '../../inbox/services/inbox.service';
+import { formatNumber } from '@/utils/number';
 import { useTranslation } from 'react-i18next';
 import { tokens } from '../../../styles/tokens';
 
@@ -66,7 +66,6 @@ const ROLE_DESCRIPTIONS: Record<string, string> = {
 };
 
 const InboxPage: React.FC = () => {
-  const theme = useTheme();
   const navigate = useNavigate();
   const [messages, setMessages] = useState<InboxMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -94,6 +93,7 @@ const InboxPage: React.FC = () => {
     if (currentUserId) {
       loadMessages();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUserId]);
 
   const loadMessages = async () => {
@@ -231,7 +231,7 @@ const InboxPage: React.FC = () => {
                 <AddRoundedIcon fontSize="small" />
               </IconButton>
             </Box>
-            <Badge badgeContent={unreadCount} color="error">
+            <Badge badgeContent={formatNumber(unreadCount)} color="error">
               <InboxRoundedIcon />
             </Badge>
           </Box>

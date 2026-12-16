@@ -1,6 +1,5 @@
 ﻿import React from 'react';
-import { Box,
-  FormHelperText, Typography, TextField } from '@mui/material';
+import { Box, FormHelperText, TextField } from '@mui/material';
 import DatePicker from 'react-multi-date-picker';
 import DateObject from 'react-date-object';
 import persian from 'react-date-object/calendars/persian';
@@ -8,7 +7,6 @@ import persian_fa from 'react-date-object/locales/persian_fa';
 import gregorian from 'react-date-object/calendars/gregorian';
 import gregorian_en from 'react-date-object/locales/gregorian_en';
 import { getCurrentLanguage } from '../../constants/projectDomainTranslations';
-import { toYmd } from '../../utils/date';
 
 export interface DateInputL10nProps {
   value?: string | null;
@@ -30,8 +28,6 @@ const DateInputL10n: React.FC<DateInputL10nProps> = ({
   onChange,
   label = 'تاریخ',
   _locale,
-  size = 'small',
-  inputProps,
   disabled = false,
   error = false,
   helperText,

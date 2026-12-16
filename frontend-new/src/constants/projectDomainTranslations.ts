@@ -1,3 +1,5 @@
+import i18n from '@/i18n';
+
 export interface DomainTranslations {
   groups: Record<string, string>;
   domains: Record<string, string>;
@@ -169,11 +171,8 @@ export const projectDomainTranslations: Record<string, DomainTranslations> = {
 
 export function getCurrentLanguage(): string {
   try {
-    const l =
-      (typeof localStorage !== 'undefined' &&
-        (localStorage.getItem('locale') || localStorage.getItem('language') || localStorage.getItem('lang'))) ||
-      null;
-    const lc = String(l || 'en').toLowerCase();
+    const lng = i18n.language || 'en';
+    const lc = String(lng).toLowerCase();
     return lc === 'en' ? 'en' : 'fa';
   } catch (_) {
     return 'en';

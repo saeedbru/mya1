@@ -64,6 +64,7 @@ import projectService from '../../projects/services/project.service';
 import activityService from '../../activities/services/activity.service';
 import resourceService from '../../resources/services/resource.service';
 import { useUserStore } from '../store/user.store';
+import { useNetworkStore } from '../../network/store/network.store';
 import { UpdateProfileData } from '../types/user.types';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../../i18n';
@@ -77,12 +78,17 @@ import { DocumentRow } from '../../../components/common/DocumentsTable';
 import documentService from '../../../features/documents/services/document.service';
 import { Document } from '../../../features/documents/types/document.types';
 import { toDisplayDate } from '../../../utils/date';
+import { getUserDisplayName } from '../../../utils/userDisplayName';
 import { getCurrentLanguage } from '../../../constants/projectDomainTranslations';
 import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog';
 import { useAuth } from '../../../features/auth/context/AuthContext';
 import { apiFetch } from '../../../utils/api';
 import type { ResumeData } from '../../../utils/resumePdf';
 import planService from '../services/plan.service';
+import type { UserProfile, Education, Course, Certification } from '../types/user.types';
+import type { Project, ProjectTask } from '../../projects/types/project.types';
+import type { Activity } from '../../activities/types/activity.types';
+import type { Resource } from '../../resources/types/resource.types';
 
 const profileSchema = yup.object().shape({
   firstName: yup.string().optional(),
@@ -149,6 +155,34 @@ const toIsoDate = (displayDate: string) => {
   return undefined;
 };
 
+const SOCIAL_FIELDS = ['website', 'linkedIn', 'twitter', 'instagram', 'facebook', 'youtube', 'github', 'telegram'] as const;
+const SOCIAL_FIELDS_LOWER = new Set(SOCIAL_FIELDS.map(f => f.toLowerCase()));
+
+interface SocialItem {
+  id?: string;
+  key?: string;
+  name?: string;
+  platform?: string;
+  url?: string;
+  value?: string;
+}
+
+const normalizeSocials = (socials: SocialItem[] | Record<string, string> | null | undefined): Array<{ id?: string; platform: string; url: string }> => {
+  if (!socials) return [];
+  if (Array.isArray(socials)) {
+    return socials
+      .map((item: SocialItem, index: number) => ({
+        id: item.id || item.key || String(index),
+        platform: item.platform || item.key || item.name || '',
+        url: item.url || item.value || '',
+      }))
+      .filter(link => link.platform && link.url);
+  }
+  return Object.entries(socials)
+    .map(([platform, url]) => ({ id: platform, platform, url: String(url) }))
+    .filter(link => link.platform && link.url);
+};
+
 const TabPanel = (props: { children?: React.ReactNode; index: number; value: number }) => {
   const { children, value, index } = props;
   return (
@@ -207,13 +241,13 @@ const UserProfilePage: React.FC = () => {
   const [showCvDialog, setShowCvDialog] = useState(false);
   const [cvFormat, setCvFormat] = useState<'pdf' | 'word'>('pdf');
   const [phoneCountryCode, setPhoneCountryCode] = useState('+98');
-  const [userProjects, setUserProjects] = useState<any[]>([]);
-  const [userActivities, setUserActivities] = useState<any[]>([]);
-  const [userResources, setUserResources] = useState<any[]>([]);
-  const [userTasks, setUserTasks] = useState<any[]>([]);
+  const [userProjects, setUserProjects] = useState<Project[]>([]);
+  const [userActivities, setUserActivities] = useState<Activity[]>([]);
+  const [userResources, setUserResources] = useState<Resource[]>([]);
+  const [userTasks, setUserTasks] = useState<ProjectTask[]>([]);
   const [loadingContent, setLoadingContent] = useState(false);
-  const [_following, setFollowing] = useState<any[]>([]);
-  const [_followers, setFollowers] = useState<any[]>([]);
+  const [, setFollowing] = useState<UserProfile[]>([]);
+  const [, setFollowers] = useState<UserProfile[]>([]);
   const [isFollowing, setIsFollowing] = useState(false);
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [documents, setDocuments] = useState<Document[]>([]);
@@ -230,21 +264,21 @@ const UserProfilePage: React.FC = () => {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [documentToDelete, setDocumentToDelete] = useState<DocumentRow | null>(null);
   const [resourceDialogOpen, setResourceDialogOpen] = useState(false);
-  const [editingResource, setEditingResource] = useState<any>(null);
+  const [editingResource, setEditingResource] = useState<Resource | null>(null);
   const [resourceForm, setResourceForm] = useState({ title: '', description: '', type: '', status: '' });
   const [savingResource, setSavingResource] = useState(false);
-  const [resourceToDelete, setResourceToDelete] = useState<any>(null);
+  const [resourceToDelete, setResourceToDelete] = useState<Resource | null>(null);
   const [resourceDeleteConfirmOpen, setResourceDeleteConfirmOpen] = useState(false);
   const [taskDialogOpen, setTaskDialogOpen] = useState(false);
-  const [editingTask, setEditingTask] = useState<any>(null);
+  const [editingTask, setEditingTask] = useState<Project | Activity | null>(null);
   const [taskForm, setTaskForm] = useState({ title: '', status: '', notes: '' });
   const [savingTask, setSavingTask] = useState(false);
-  const [taskToDelete, setTaskToDelete] = useState<any>(null);
+  const [taskToDelete, setTaskToDelete] = useState<Project | Activity | null>(null);
   const [taskDeleteConfirmOpen, setTaskDeleteConfirmOpen] = useState(false);
-  const [allUsers, setAllUsers] = useState<any[]>([]);
+  const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
   const userLookup = useMemo(() => {
-    const map = new Map<string, any>();
-    (allUsers || []).forEach((user: any) => {
+    const map = new Map<string, UserProfile>();
+    (allUsers || []).forEach((user) => {
       const id = user?.id || user?._id;
       if (id) {
         map.set(String(id), user);
@@ -269,7 +303,7 @@ const UserProfilePage: React.FC = () => {
 
   const [educationTabValue, setEducationTabValue] = useState(0);
   const [showEducationDialog, setShowEducationDialog] = useState(false);
-  const [editingEducationItem, setEditingEducationItem] = useState<any>(null);
+  const [editingEducationItem, setEditingEducationItem] = useState<Education | Course | Certification | null>(null);
   const [editingEducationType, setEditingEducationType] = useState<'education' | 'course' | 'certification'>('education');
   const [educationForm, setEducationForm] = useState({
     degree: '',
@@ -289,13 +323,13 @@ const UserProfilePage: React.FC = () => {
     visibility: 'private',
   });
   const [savingEducation, setSavingEducation] = useState(false);
-  const [educationDeleteItem, setEducationDeleteItem] = useState<any>(null);
+  const [educationDeleteItem, setEducationDeleteItem] = useState<Education | Course | Certification | null>(null);
   const [educationDeleteConfirmOpen, setEducationDeleteConfirmOpen] = useState(false);
   const [educationFile, setEducationFile] = useState<File | null>(null);
   const [educationFileName, setEducationFileName] = useState('');
   const [educationFileUrl, setEducationFileUrl] = useState('');
   const [educationVisibilityAnchor, setEducationVisibilityAnchor] = useState<null | HTMLElement>(null);
-  const [educationVisibilityItem, setEducationVisibilityItem] = useState<any>(null);
+  const [educationVisibilityItem, setEducationVisibilityItem] = useState<Education | Course | Certification | null>(null);
 
   const {
     register,
@@ -322,33 +356,7 @@ const UserProfilePage: React.FC = () => {
     name: 'socialLinks',
   });
 
-  const stableT = useCallback((key: string, options?: any) => t(key, options), [t]);
-
-  const SOCIAL_FIELDS = ['website', 'linkedIn', 'twitter', 'instagram', 'facebook', 'youtube', 'github', 'telegram'] as const;
-  const SOCIAL_FIELDS_LOWER = new Set(SOCIAL_FIELDS.map(f => f.toLowerCase()));
-
-  const normalizeSocials = (socials: any): Array<{ id?: string; platform: string; url: string }> => {
-    if (!socials) return [];
-    if (Array.isArray(socials)) {
-      return socials
-        .map((item: any, index: number) => ({
-          id: item.id || item.key || String(index),
-          platform: item.platform || item.key || item.name || '',
-          url: item.url || item.value || '',
-        }))
-        .filter(link => link.platform && link.url);
-    }
-    if (typeof socials === 'object') {
-      return Object.entries(socials)
-        .map(([platform, url], index) => ({
-          id: String(index),
-          platform,
-          url: typeof url === 'string' ? url : '',
-        }))
-        .filter(link => link.platform && link.url);
-    }
-    return [];
-  };
+  const stableT = useCallback((key: string, options?: Record<string, unknown>) => t(key, options), [t]);
 
   const serializeSocials = (links: Array<{ id?: string; platform: string; url: string }> | undefined) => {
     if (!links || !Array.isArray(links)) return undefined;
@@ -361,8 +369,8 @@ const UserProfilePage: React.FC = () => {
   };
 
   const getProfileLinks = () => {
-    const socials = (profile as any)?.socials;
-    const links = (profile as any)?.links;
+    const socials = profile?.socials;
+    const links = profile?.links;
     const source = Array.isArray(socials) ? socials : Array.isArray(links) ? links : [];
     return source.map((item: any, index: number) => ({
       id: item.id || item.key || String(index),
@@ -372,10 +380,10 @@ const UserProfilePage: React.FC = () => {
   };
 
   const getFamousFieldValue = (key: string) => {
-    const directValue = (profile as any)?.[key];
+    const directValue = profile?.[key as keyof UserProfile];
     if (directValue) return directValue;
-    const socialsArray = Array.isArray((profile as any)?.socials) ? (profile as any).socials : [];
-    const socialItem = socialsArray.find((item: any) => {
+    const socialsArray = Array.isArray(profile?.socials) ? profile.socials : [];
+    const socialItem = socialsArray.find((item) => {
       const platform = (item.platform || item.key || item.name || '').toLowerCase();
       return platform === key.toLowerCase();
     });
@@ -432,7 +440,7 @@ const UserProfilePage: React.FC = () => {
     return `${countryCode} ${grouped}`;
   };
 
-  const bilingualSelectFile = useCallback((key: string, fallback?: string) => {
+  const _bilingualSelectFile = useCallback((key: string, fallback?: string) => {
     const activeText = t(key);
     const otherLang = i18n.language?.toLowerCase().startsWith('fa') ? 'en' : 'fa';
     const otherText = i18n.getFixedT(otherLang)(key);
@@ -450,6 +458,7 @@ const UserProfilePage: React.FC = () => {
     } else if (id) {
       loadUserProfile(id);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, isOwnProfile]);
 
   useEffect(() => {
@@ -457,6 +466,7 @@ const UserProfilePage: React.FC = () => {
       loadUserContent();
       loadDocuments();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.id, isOwnProfile]);
 
   useEffect(() => {
@@ -499,8 +509,9 @@ const UserProfilePage: React.FC = () => {
       setProfile(mappedData);
       setPhoneCountryCode(extractCountryCode(mappedData.phone));
       reset({ ...mappedData, gender: mappedData.gender || '', socialLinks: normalizeSocials(mappedData.socials), links: normalizeSocials(mappedData.links).filter((l) => !SOCIAL_FIELDS_LOWER.has(l.platform.toLowerCase())) });
-    } catch (err: any) {
-      setError(err.message || 'Failed to load profile');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      setError(message || 'Failed to load profile');
     } finally {
       setIsLoading(false);
     }
@@ -530,8 +541,9 @@ const UserProfilePage: React.FC = () => {
           setIsFollowing(false);
         }
       }
-    } catch (err: any) {
-      setError(err.message || 'Failed to load user profile');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      setError(message || 'Failed to load user profile');
     } finally {
       setIsLoading(false);
     }
@@ -551,7 +563,7 @@ const UserProfilePage: React.FC = () => {
       });
       setUserProjects(userProjectsFiltered);
       const resourcesData = await resourceService.getResources();
-      const resources = resourcesData?.data || resourcesData || [];
+      const resources = resourcesData || [];
       const userResourcesFiltered = resources.filter((r: any) => {
         if (r.assignments?.some((a: any) => a.targetUserId === userId || a.targetEmail === userEmail)) return true;
         if (r.users?.some((u: any) => u.userId === userId || u.email === userEmail)) return true;
@@ -593,7 +605,7 @@ const UserProfilePage: React.FC = () => {
           setFollowers([]);
         }
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to load user content:', err);
     } finally {
       setLoadingContent(false);
@@ -637,8 +649,9 @@ const UserProfilePage: React.FC = () => {
       setSuccess(true);
       setEditingTab(null);
       setTimeout(() => setSuccess(false), 3000);
-    } catch (err: any) {
-      setError(err.message || 'Failed to update profile');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      setError(message || 'Failed to update profile');
     } finally {
       setIsLoading(false);
     }
@@ -646,43 +659,43 @@ const UserProfilePage: React.FC = () => {
 
   const getPersonalInfoFormValues = useCallback(() => {
     if (!profile) return {};
-    const socials = normalizeSocials((profile as any)?.socials);
-    const links = normalizeSocials((profile as any)?.links);
-    const socialLinks = socials.filter((l: any) => SOCIAL_FIELDS_LOWER.has(l.platform.toLowerCase()));
-    const customLinks = links.filter((l: any) => !SOCIAL_FIELDS_LOWER.has(l.platform.toLowerCase()));
+    const socials = normalizeSocials(profile?.socials);
+    const links = normalizeSocials(profile?.links);
+    const socialLinks = socials.filter((l) => SOCIAL_FIELDS_LOWER.has(l.platform.toLowerCase()));
+    const customLinks = links.filter((l) => !SOCIAL_FIELDS_LOWER.has(l.platform.toLowerCase()));
     return {
       username: profile.username || '',
       type: profile.type || 'individual',
       firstName: profile.firstName || '',
       lastName: profile.lastName || '',
       companyName: profile.companyName || '',
-      legalName: (profile as any)?.legalName || '',
-      registrationNumber: (profile as any)?.registrationNumber || '',
-      taxId: (profile as any)?.taxId || '',
-      nationalId: (profile as any)?.nationalId || '',
-      dateOfBirth: profile.dateOfBirth || '',
-      gender: profile.gender,
-      displayName: (profile as any)?.displayName || '',
+      legalName: profile?.legalName || '',
+      registrationNumber: profile?.registrationNumber || '',
+      taxId: profile?.taxId || '',
+      nationalId: profile?.nationalId || '',
+      dateOfBirth: profile?.dateOfBirth || '',
+      gender: profile?.gender,
+      displayName: profile?.displayName || '',
       email: profile.email || '',
       phone: getNationalPhoneNumber(profile.phone || ''),
       socialLinks,
       links: customLinks,
     };
-  }, [profile]);
+  }, [profile, SOCIAL_FIELDS_LOWER, normalizeSocials]);
 
-  const getLinksFormValues = useCallback(() => {
+  const _getLinksFormValues = useCallback(() => {
     if (!profile) return {};
-    const socials = normalizeSocials((profile as any)?.socials);
-    const links = normalizeSocials((profile as any)?.links);
-    const socialLinks = socials.filter((l: any) => SOCIAL_FIELDS_LOWER.has(l.platform.toLowerCase()));
-    const customLinks = links.filter((l: any) => !SOCIAL_FIELDS_LOWER.has(l.platform.toLowerCase()));
+    const socials = normalizeSocials(profile?.socials);
+    const links = normalizeSocials(profile?.links);
+    const socialLinks = socials.filter((l) => SOCIAL_FIELDS_LOWER.has(l.platform.toLowerCase()));
+    const customLinks = links.filter((l) => !SOCIAL_FIELDS_LOWER.has(l.platform.toLowerCase()));
     return {
       socialLinks,
       links: customLinks,
     };
-  }, [profile]);
+  }, [profile, SOCIAL_FIELDS_LOWER, normalizeSocials]);
 
-  const getLocationFormValues = useCallback(() => {
+  const _getLocationFormValues = useCallback(() => {
     if (!profile) return {};
     return {
       address: profile.address || '',
@@ -706,7 +719,7 @@ const UserProfilePage: React.FC = () => {
     const isValid = await trigger('bio');
     if (!isValid) return;
     const currentBio = getValues('bio');
-    if (currentBio === (profile as any)?.bio) return;
+    if (currentBio === profile?.bio) return;
     await onSubmit({ bio: currentBio } as any, 'experience-about');
   };
 
@@ -787,7 +800,7 @@ const UserProfilePage: React.FC = () => {
     } finally {
       setExperienceSaving(false);
     }
-  }, [experienceEditStartDate, experienceEditEndDate, projectService, activityService]);
+  }, [experienceEditStartDate, experienceEditEndDate]);
 
   const handleFollow = async () => {
     if (!profile?.id) return;
@@ -799,10 +812,14 @@ const UserProfilePage: React.FC = () => {
         await userService.followUser(profile.id);
         setIsFollowing(true);
       }
+      if (currentUser?.id) {
+        await useNetworkStore.getState().fetchNetworkData(currentUser.id);
+      }
       loadUserContent();
-    } catch (err: any) {
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
       console.error('Follow action failed:', err);
-      setError(err?.message || 'Failed to update follow status');
+      setError(message || 'Failed to update follow status');
     }
   };
 
@@ -823,7 +840,7 @@ const UserProfilePage: React.FC = () => {
   const handleCoverDelete = async () => {
     if (!profile?.id) return;
     await userService.deleteCover(profile.id);
-    setProfile({ ...(profile || {}), coverImageUrl: undefined } as any);
+    setProfile({ ...(profile || {}), coverImageUrl: undefined });
   };
 
   const handleEditDocument = (doc: DocumentRow) => {
@@ -865,7 +882,7 @@ const UserProfilePage: React.FC = () => {
           const text = await uploadResp.text().catch(() => '');
           let err: Record<string, unknown> = {};
           try { err = JSON.parse(text); } catch { /* ignore */ }
-          setError((t('saveFailed') || 'Failed to upload file.') + (err.message ? ': ' + (err.message as string) : ''));
+          setError((t('saveFailed') || 'Failed to upload file.') + (typeof err.message === 'string' ? ': ' + err.message : ''));
           return;
         }
         const uploadData = await uploadResp.json().catch(() => ({}));
@@ -900,9 +917,10 @@ const UserProfilePage: React.FC = () => {
       setDocumentDescription('');
       setDocumentFile(null);
       setDocumentFileName('');
-    } catch (err: any) {
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
       console.error('Failed to save document:', err);
-      setError(err?.message || 'Failed to save document');
+      setError(message || 'Failed to save document');
     } finally {
       setSavingDocument(false);
     }
@@ -964,8 +982,9 @@ const UserProfilePage: React.FC = () => {
       setUserResources((prev) => prev.map((r: any) => r.id === editingResource.id ? { ...r, ...updated } : r));
       setResourceDialogOpen(false);
       setEditingResource(null);
-    } catch (err: any) {
-      setError(err.message || 'Failed to update resource');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      setError(message || 'Failed to update resource');
     } finally {
       setSavingResource(false);
     }
@@ -985,8 +1004,9 @@ const UserProfilePage: React.FC = () => {
       setUserResources((prev) => prev.filter((r: any) => r.id !== resourceToDelete.id));
       setResourceDeleteConfirmOpen(false);
       setResourceToDelete(null);
-    } catch (err: any) {
-      setError(err.message || 'Failed to delete resource');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      setError(message || 'Failed to delete resource');
     } finally {
       setSavingResource(false);
     }
@@ -1014,7 +1034,7 @@ const UserProfilePage: React.FC = () => {
           const schedule = { ...(project.schedule || {}) };
           const tasks = Array.isArray(schedule.tasks) ? schedule.tasks.map((t: any) => t.id === editingTask.id ? updatedTask : t) : [updatedTask];
           schedule.tasks = tasks;
-          await projectService.updateProject(editingTask.project_id, { schedule });
+          await projectService.updateProject(String(editingTask.project_id), { schedule });
           setUserProjects((prev) => prev.map((p: any) => p.id === editingTask.project_id ? { ...p, schedule } : p));
         }
       } else {
@@ -1034,8 +1054,9 @@ const UserProfilePage: React.FC = () => {
       setEditingTask(null);
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
-    } catch (err: any) {
-      setError(err.message || 'Failed to update task');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      setError(message || 'Failed to update task');
     } finally {
       setSavingTask(false);
     }
@@ -1057,7 +1078,7 @@ const UserProfilePage: React.FC = () => {
           const schedule = { ...(project.schedule || {}) };
           const tasks = Array.isArray(schedule.tasks) ? schedule.tasks.filter((t: any) => t.id !== taskToDelete.id) : [];
           schedule.tasks = tasks;
-          await projectService.updateProject(taskToDelete.project_id, { schedule });
+          await projectService.updateProject(String(taskToDelete.project_id), { schedule });
           setUserProjects((prev) => prev.map((p: any) => p.id === taskToDelete.project_id ? { ...p, schedule } : p));
         }
       } else {
@@ -1078,8 +1099,9 @@ const UserProfilePage: React.FC = () => {
       setTaskToDelete(null);
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
-    } catch (err: any) {
-      setError(err.message || 'Failed to delete task');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      setError(message || 'Failed to delete task');
     } finally {
       setSavingTask(false);
     }
@@ -1193,7 +1215,7 @@ const UserProfilePage: React.FC = () => {
       return db - da;
     });
     return items;
-  }, [userProjects, userActivities, profile?.id, profile?.email, settings?.dateFormat, isOwnProfile, isAdmin, currentUser?.id, currentUser?.email]);
+  }, [userProjects, userActivities, profile?.id, profile?.email, settings?.dateFormat, isOwnProfile, isAdmin, currentUser?.id, currentUser?.email, canDisplayExperienceRole]);
 
   const groupedExperiences = useMemo(() => {
     const groups: any[] = [];
@@ -1287,7 +1309,7 @@ const UserProfilePage: React.FC = () => {
     });
 
     return groups;
-  }, [userProjects, userActivities, profile?.id, profile?.email, isOwnProfile, isAdmin, currentUser?.id, currentUser?.email]);
+  }, [userProjects, userActivities, profile?.id, profile?.email, isOwnProfile, isAdmin, currentUser?.id, currentUser?.email, canDisplayExperienceRole]);
 
   const handleMakeCv = useCallback(() => {
     if (!profile) return;
@@ -1317,7 +1339,7 @@ const UserProfilePage: React.FC = () => {
     } finally {
       setMakingCv(false);
     }
-  }, [profile, experiences, cvFormat]);
+  }, [profile, experiences, cvFormat, settings]);
 
   const renderPersonalInfoTab = () => {
     const isEditing = isOwnProfile && editingTab === 'personal';
@@ -2025,38 +2047,38 @@ const UserProfilePage: React.FC = () => {
                     </Box>
                   </Grid>
                 )}
-                {(profile as any)?.legal_name && (
+                {(profile?.legal_name || profile?.legalName) && (
                   <Grid item xs={12} sm={6}>
                     <Box>
                       <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
                         {t('profile_legal_name') || 'Legal Name'}
                       </Typography>
                       <Typography variant="body2" sx={{ mt: 0.5 }}>
-                        {(profile as any)?.legal_name}
+                        {(profile?.legal_name || profile?.legalName)}
                       </Typography>
                     </Box>
                   </Grid>
                 )}
-                {(profile as any)?.registration_number && (
+                {(profile?.registration_number || profile?.registrationNumber) && (
                   <Grid item xs={12} sm={6}>
                     <Box>
                       <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
                         {t('profile_registration_number') || 'Registration Number'}
                       </Typography>
                       <Typography variant="body2" sx={{ mt: 0.5 }}>
-                        {(profile as any)?.registration_number}
+                        {(profile?.registration_number || profile?.registrationNumber)}
                       </Typography>
                     </Box>
                   </Grid>
                 )}
-                {(profile as any)?.tax_id && (
+                {(profile?.tax_id || profile?.taxId) && (
                   <Grid item xs={12} sm={6}>
                     <Box>
                       <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
                         {t('profile_tax_id') || 'Tax ID'}
                       </Typography>
                       <Typography variant="body2" sx={{ mt: 0.5 }}>
-                        {(profile as any)?.tax_id}
+                        {(profile?.tax_id || profile?.taxId)}
                       </Typography>
                     </Box>
                   </Grid>
@@ -2088,14 +2110,14 @@ const UserProfilePage: React.FC = () => {
                     </Box>
                   </Grid>
                 )}
-                {(profile as any)?.national_id && (
+                {(profile?.national_id || profile?.nationalId) && (
                   <Grid item xs={12} sm={6}>
                     <Box>
                       <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
                         {t('profile_national_id') || 'National ID'}
                       </Typography>
                       <Typography variant="body2" sx={{ mt: 0.5 }}>
-                        {(profile as any)?.national_id}
+                        {(profile?.national_id || profile?.nationalId)}
                       </Typography>
                     </Box>
                   </Grid>
@@ -2124,14 +2146,14 @@ const UserProfilePage: React.FC = () => {
                 </Typography>
               </Box>
             </Grid>
-            {(profile as any)?.display_name && (
+            {(profile?.display_name || profile?.displayName) && (
               <Grid item xs={12} sm={6}>
                 <Box>
                   <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
                     {t('profile_display_name') || 'Display Name'}
                   </Typography>
                   <Typography variant="body2" sx={{ mt: 0.5 }}>
-                    {(profile as any)?.display_name}
+                    {(profile?.display_name || profile?.displayName)}
                   </Typography>
                 </Box>
               </Grid>
@@ -2285,7 +2307,7 @@ const UserProfilePage: React.FC = () => {
     );
   };
 
-  const renderLinksTab = () => {
+  const _renderLinksTab = () => {
     const isEditing = isOwnProfile && editingTab === 'links';
     const isLoadingThis = isLoading && editingTab === 'links';
 
@@ -2506,7 +2528,7 @@ const UserProfilePage: React.FC = () => {
     );
   };
 
-  const renderLocationTab = () => {
+  const _renderLocationTab = () => {
     const isEditing = isOwnProfile && editingTab === 'location';
     const isLoadingThis = isLoading && editingTab === 'location';
     const privacy = profile?.privacy || {
@@ -2672,7 +2694,7 @@ return (
       );
     }
 
-    if (experiences.length === 0 && !isAboutEditing && !(profile?.bio || (profile as any)?.bio)) {
+    if (experiences.length === 0 && !isAboutEditing && !(profile?.bio || profile?.bio)) {
       return (
         <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
           {t('no_experience') || 'No experience yet'}
@@ -2715,7 +2737,7 @@ return (
             </Paper>
           </Box>
         ) : (
-          (profile?.bio || (profile as any)?.bio) && (
+          (profile?.bio || profile?.bio) && (
             <Paper sx={{ mb: 3, borderTop: 3, borderTopColor: 'warning.main', p: { xs: 2, sm: 3 } }}>
               <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 1 }}>
                 {t('profile_about') || 'About'}
@@ -2746,19 +2768,19 @@ return (
                     />
                  </Box>
               ) : (
-                <Typography
-                  variant="body2"
-                  sx={{ whiteSpace: 'pre-wrap', cursor: 'pointer' }}
-                  onClick={() => setEditingTab('experience-about')}
-                >
-                  {profile?.bio || (profile as any)?.bio}
-                </Typography>
+                  <Typography
+                    variant="body2"
+                    sx={{ whiteSpace: 'pre-wrap', cursor: 'pointer' }}
+                    onClick={() => setEditingTab('experience-about')}
+                  >
+                    {profile?.bio || profile?.bio}
+                  </Typography>
               )}
             </Paper>
           )
         )}
 
-        {(profile as any)?.organizationId || (profile as any)?.legalRepresentativeId || (profile as any)?.isLegalRepresentative ? (
+        {profile?.organizationId || profile?.legalRepresentativeId || profile?.isLegalRepresentative ? (
           <Paper sx={{ mb: 3, borderTop: 3, borderTopColor: 'success.main', p: { xs: 2, sm: 3 } }}>
             <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
               {t('profile_organization') || 'Organization'}
@@ -2770,7 +2792,7 @@ return (
                     {t('profile_organization_id') || 'Organization ID'}
                   </Typography>
                   <Typography variant="body2" sx={{ mt: 0.5 }}>
-                    {(profile as any)?.organizationId || '-'}
+                    {profile?.organizationId || '-'}
                   </Typography>
                 </Box>
               </Grid>
@@ -2779,21 +2801,21 @@ return (
                   <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
                     {t('profile_legal_representative_id') || 'Legal Representative ID'}
                   </Typography>
-                  <Typography variant="body2" sx={{ mt: 0.5 }}>
-                    {(profile as any)?.legalRepresentativeId || '-'}
-                  </Typography>
-                </Box>
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
-                    {t('profile_is_legal_representative') || 'Is Legal Representative'}
-                  </Typography>
-                  <Typography variant="body2" sx={{ mt: 0.5 }}>
-                    {(profile as any)?.isLegalRepresentative ? (t('profile_yes') || 'Yes') : (t('profile_no') || 'No')}
-                  </Typography>
-                </Box>
-              </Grid>
+                    <Typography variant="body2" sx={{ mt: 0.5 }}>
+                      {profile?.legalRepresentativeId || '-'}
+                    </Typography>
+                  </Box>
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                      {t('profile_is_legal_representative') || 'Is Legal Representative'}
+                    </Typography>
+                    <Typography variant="body2" sx={{ mt: 0.5 }}>
+                      {profile?.isLegalRepresentative ? (t('profile_yes') || 'Yes') : (t('profile_no') || 'No')}
+                    </Typography>
+                  </Box>
+                </Grid>
             </Grid>
           </Paper>
         ) : null}
@@ -3047,7 +3069,7 @@ return (
                     </Box>
                   </TableCell>
                   <TableCell>
-                    <Chip label={resource.type || (t('resources_type') || 'Type')} size="small" color="default" />
+                    <Chip label={t(`resource_type_${resource.type}`) || t('resources_type') || 'Type'} size="small" color="default" />
                   </TableCell>
                   <TableCell>
                     <Chip label={getStatusLabel(resource.status)} size="small" color={getStatusColor(resource.status) as any} />
@@ -3055,7 +3077,7 @@ return (
                   <TableCell>
                     {(() => {
                       const projectName = relatedProject ? (relatedProject.projectname || relatedProject.name) : '';
-                      const activityName = relatedActivity ? (relatedActivity.title || relatedActivity.name) : '';
+                      const activityName = relatedActivity ? String(relatedActivity.title || relatedActivity.name || '') : '';
                       if (projectName && activityName) return `${projectName} - ${activityName}`;
                       if (projectName) return projectName;
                       if (activityName) return activityName;
@@ -3063,7 +3085,7 @@ return (
                     })()}
                   </TableCell>
               <TableCell>
-                {userRole || (t('user_details_unknown') || '—')}
+                {userRole ? t(`team_role_${userRole}`) || userRole : (t('user_details_unknown') || '—')}
               </TableCell>
               {isOwnProfile && (
                 <TableCell align="right">
@@ -3206,9 +3228,9 @@ return (
       const str = typeof raw === 'object' ? String((raw as any)?.id || (raw as any)?._id || '') : String(raw);
       if (!str) return '';
       const byId = userLookup.get(str);
-      if (byId) return byId.name || byId.username || byId.email || str;
+      if (byId) return getUserDisplayName(byId, str);
       const match = (allUsers || []).find((u: any) => u.id === str || u._id === str || u.username === str || u.email === str);
-      if (match) return match.name || match.username || match.email || str;
+      if (match) return getUserDisplayName(match, str);
       return str;
     };
     return documents.map((doc) => ({
@@ -3413,7 +3435,7 @@ return (
           const text = await uploadResp.text().catch(() => '');
           let err: Record<string, unknown> = {};
           try { err = JSON.parse(text); } catch { /* ignore */ }
-          setError((t('saveFailed') || 'Failed to upload file.') + (err.message ? ': ' + String(err.message) : ''));
+          setError((t('saveFailed') || 'Failed to upload file.') + (typeof err.message === 'string' ? ': ' + err.message : ''));
           setSavingEducation(false);
           return;
         }
@@ -3486,8 +3508,9 @@ return (
       setEditingEducationItem(null);
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
-    } catch (err: any) {
-      setError(err.message || 'Failed to save');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      setError(message || 'Failed to save');
     } finally {
       setSavingEducation(false);
     }
@@ -3511,8 +3534,9 @@ return (
       setEducationDeleteItem(null);
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
-    } catch (err: any) {
-      setError(err.message || 'Failed to delete');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      setError(message || 'Failed to delete');
     } finally {
       setSavingEducation(false);
     }
@@ -3531,8 +3555,9 @@ return (
       setProfile(updated);
       setEducationVisibilityAnchor(null);
       setEducationVisibilityItem(null);
-    } catch (err: any) {
-      setError(err.message || 'Failed to update visibility');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      setError(message || 'Failed to update visibility');
     } finally {
       setSavingEducation(false);
     }
@@ -3598,7 +3623,7 @@ return (
           </Typography>
         </TableCell>
         <TableCell>
-          <Chip label={item.visibility || 'private'} size="small" color={item.visibility === 'public' ? 'success' : item.visibility === 'hidden' ? 'error' : item.visibility === 'restricted' ? 'warning' : 'default'} />
+          <Chip label={t(`visibility_${item.visibility}`) || t('visibility_private')} size="small" color={item.visibility === 'public' ? 'success' : item.visibility === 'hidden' ? 'error' : item.visibility === 'restricted' ? 'warning' : 'default'} />
         </TableCell>
         <TableCell align="right">
           <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
@@ -4024,23 +4049,17 @@ return (
                     />
                   </Box>
                   <Box sx={{ mb: 2 }}>
-                    <TextField
+                    <DateInputL10n
                       label={t('startDate') || 'Start Date'}
-                      type="date"
-                      fullWidth
-                      InputLabelProps={{ shrink: true }}
                       value={educationForm.startDate}
-                      onChange={(e) => setEducationForm({ ...educationForm, startDate: e.target.value })}
+                      onChange={(val) => setEducationForm({ ...educationForm, startDate: val || '' })}
                     />
                   </Box>
                   <Box sx={{ mb: 2 }}>
-                    <TextField
+                    <DateInputL10n
                       label={t('endDate') || 'End Date'}
-                      type="date"
-                      fullWidth
-                      InputLabelProps={{ shrink: true }}
                       value={educationForm.endDate}
-                      onChange={(e) => setEducationForm({ ...educationForm, endDate: e.target.value })}
+                      onChange={(val) => setEducationForm({ ...educationForm, endDate: val || '' })}
                       disabled={educationForm.current}
                     />
                   </Box>
@@ -4123,13 +4142,10 @@ return (
                     />
                   </Box>
                   <Box sx={{ mb: 2 }}>
-                    <TextField
+                    <DateInputL10n
                       label={t('completionDate') || 'Completion Date'}
-                      type="date"
-                      fullWidth
-                      InputLabelProps={{ shrink: true }}
                       value={educationForm.completionDate}
-                      onChange={(e) => setEducationForm({ ...educationForm, completionDate: e.target.value })}
+                      onChange={(val) => setEducationForm({ ...educationForm, completionDate: val || '' })}
                     />
                   </Box>
                   <Box sx={{ mb: 2 }}>
@@ -4200,24 +4216,18 @@ return (
                     />
                   </Box>
                   <Box sx={{ mb: 2 }}>
-                    <TextField
+                    <DateInputL10n
                       label={t('certificationDate') || 'Issue Date'}
-                      type="date"
-                      fullWidth
-                      InputLabelProps={{ shrink: true }}
                       value={educationForm.issueDate}
-                      onChange={(e) => setEducationForm({ ...educationForm, issueDate: e.target.value })}
+                      onChange={(val) => setEducationForm({ ...educationForm, issueDate: val || '' })}
                     />
                   </Box>
                   <Box sx={{ mb: 2 }}>
-                    <TextField
+                    <DateInputL10n
                       label={t('certificationExpiry') || 'Expiry Date'}
-                      type="date"
-                      fullWidth
-                      InputLabelProps={{ shrink: true }}
                       value={educationForm.expiryDate}
-                      onChange={(e) => setEducationForm({ ...educationForm, expiryDate: e.target.value })}
-                     />
+                      onChange={(val) => setEducationForm({ ...educationForm, expiryDate: val || '' })}
+                    />
                    </Box>
                    <Box sx={{ mb: 2 }}>
                      <TextField
@@ -4296,7 +4306,7 @@ return (
           title={t('confirmDeleteTitle') || 'Confirm DeleteRounded'}
           message={t('confirmDelete') || 'Are you sure you want to delete this entry? This action cannot be undone.'}
           loading={savingEducation}
-          entityName={educationDeleteItem?.name || educationDeleteItem?.degree || '-'}
+          entityName={educationDeleteItem ? ('name' in educationDeleteItem ? educationDeleteItem.name : educationDeleteItem.degree) : '-'}
         />
         <Menu
           anchorEl={educationVisibilityAnchor}
@@ -4410,7 +4420,7 @@ return (
           title={t('confirmDeleteTitle') || 'Confirm DeleteRounded'}
           message={t('confirmDelete') || 'Are you sure you want to delete this task? This action cannot be undone.'}
           loading={savingTask}
-          entityName={taskToDelete?.title || taskToDelete?.name || '-'}
+          entityName={String(taskToDelete?.title || taskToDelete?.name || '-')}
         />
       </Box>
     </Container>

@@ -25,11 +25,17 @@ try {
 }
 
 if (import.meta.env.DEV) {
-  window.addEventListener('vite:preloadError', (event: any) => {
+  window.addEventListener('vite:preloadError', (event: Event) => {
     const lastReload = Number(sessionStorage.getItem('chunk-reload-at') ?? '0')
     if (Date.now() - lastReload < 10000) return
     event.preventDefault()
     sessionStorage.setItem('chunk-reload-at', String(Date.now()))
     window.location.reload()
   })
+}
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  navigator.serviceWorker.register('/sw.js').catch((err) => {
+    console.error('[SW] Registration failed:', err);
+  });
 }

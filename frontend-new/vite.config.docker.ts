@@ -4,7 +4,7 @@ import { visualizer } from 'rollup-plugin-visualizer';
 import path from 'path';
 
 function createBypass() {
-  return (req: any) => {
+  return (req: import('http').IncomingMessage) => {
     if (req.method === 'GET') {
       const url = String(req.url || '');
       const accept = String(req.headers.accept || '');

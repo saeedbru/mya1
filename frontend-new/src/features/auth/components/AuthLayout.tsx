@@ -2,6 +2,7 @@ import React from 'react';
 import { Box, Container, Typography, Link, useTheme } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { formatDisplayYear } from '../../../utils/date';
 
 interface AuthLayoutProps {
   children: React.ReactNode;
@@ -90,7 +91,7 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitle }) =>
         }}
       >
         <Typography variant="body2">
-          {t('auth_layout_copyright', { year: new Date().getFullYear() })}
+          {t('auth_layout_copyright', { year: formatDisplayYear() })}
         </Typography>
       </Box>
     </Box>

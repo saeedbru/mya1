@@ -28,6 +28,7 @@ import { toDisplayDate } from '../../utils/date';
 import { apiFetch } from '../../utils/api';
 import renderContentWithMentions from '../../utils/contentLinks';
 import { useAllUsers } from '../../utils/userLinks';
+import { getUserDisplayName } from '../../utils/userDisplayName';
 
 export interface UnifiedComment {
   id: string;
@@ -77,7 +78,7 @@ const normalizeComment = (raw: any, currentEmail: string): UnifiedComment => {
   return {
     id: String(raw?.id || ''),
     comment: raw?.comment || raw?.content || '',
-    authorName: raw?.authorName || raw?.author_name || raw?.username || raw?.user_email || 'User',
+    authorName: raw?.displayName || raw?.display_name || raw?.authorName || raw?.author_name || raw?.username || raw?.user_email || 'User',
     authorEmail: raw?.authorEmail || raw?.user_email || '',
     authorId: raw?.authorId || raw?.user_id || '',
     authorUsername: raw?.authorUsername || raw?.author_username || raw?.username || '',
@@ -146,7 +147,7 @@ const EntityComments: React.FC<EntityCommentsProps> = ({ entityType, entityId, c
     } finally {
       setLoading(false);
     }
-  }, [base, entityId, currentEmail]);
+  }, [base, entityId, currentEmail, t]);
 
   useEffect(() => {
     loadComments();
@@ -385,7 +386,7 @@ const EntityComments: React.FC<EntityCommentsProps> = ({ entityType, entityId, c
         {!isGuest && (
         <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
           <Avatar sx={{ width: 32, height: 32, fontSize: '14px', bgcolor: 'primary.main' }}>
-            {(resolvedUser?.name || resolvedUser?.email || 'U').charAt(0).toUpperCase()}
+            {(getUserDisplayName(resolvedUser, 'U')).charAt(0).toUpperCase()}
           </Avatar>
           <Box sx={{ display: 'flex', gap: 0.5, flex: 1, alignItems: 'center' }}>
             <TextField

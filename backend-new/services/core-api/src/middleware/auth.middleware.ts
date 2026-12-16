@@ -1,16 +1,13 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 
-declare module 'express' {
-  interface Request {
-    user?: {
-      userId: string;
-      email?: string;
-      username?: string;
-      role: string;
-    };
-    requestId?: string;
-  }
+interface AccessTokenPayload {
+  userId: string;
+  email?: string;
+  username?: string;
+  role: string;
+  type?: string;
+  [key: string]: unknown;
 }
 
 class AuthMiddleware {
@@ -22,12 +19,12 @@ class AuthMiddleware {
     return secret;
   }
 
-  private verifyToken(token: string): any {
+  private verifyToken(token: string): AccessTokenPayload {
     try {
       return jwt.verify(token, this.getSecret(), {
         issuer: 'a1-platform',
         audience: ['a1-api', 'a1-auth']
-      });
+      }) as AccessTokenPayload;
     } catch (error) {
       if (error instanceof jwt.TokenExpiredError) {
         throw new Error('TOKEN_EXPIRED');

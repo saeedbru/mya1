@@ -13,6 +13,7 @@ import {
   ListItemText, CircularProgress,
   Alert,
 } from '@mui/material';
+import { formatNumber } from '@/utils/number';
 import { useUserStore } from '../../features/users/store/user.store';
 import { useAuth } from '../../features/auth/context/AuthContext';
 import { toDisplayDate } from '../../utils/date';
@@ -81,13 +82,13 @@ const LikeComments: React.FC<LikeCommentsProps> = ({
           </Tooltip>
         )}
         <Typography variant="body2" color="text.secondary">
-          {likes} {likes === 1 ? t('like_singular') || 'لایک' : t('like_plural') || 'لایک‌ها'}
+          {formatNumber(likes)} {likes === 1 ? t('like_singular') || 'لایک' : t('like_plural') || 'لایک‌ها'}
         </Typography>
         {showComments && (
           <>
             <ChatBubbleOutline fontSize="small" color="action" sx={{ ml: 1 }} />
             <Typography variant="body2" color="text.secondary">
-              {comments} {comments === 1 ? t('comment_singular') || 'نظر' : t('comment_plural') || 'نظرات'}
+              {formatNumber(comments)} {comments === 1 ? t('comment_singular') || 'نظر' : t('comment_plural') || 'نظرات'}
             </Typography>
           </>
         )}

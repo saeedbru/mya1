@@ -1,3 +1,5 @@
+import type { Milestone, Task } from '../utils/schedule.utils';
+
 export interface Activity {
   id: string;
   title?: string;
@@ -32,13 +34,13 @@ export interface Activity {
   date?: string;
   coordinator?: string;
   coordinator_id?: string;
-  image_album?: any[];
-  documents?: any[];
+  image_album?: (string | { url?: string })[];
+  documents?: Record<string, unknown>[];
   acl?: { view?: string[]; edit?: string[]; delete?: string[] };
   status?: 'draft' | 'active' | 'completed' | 'archived';
   assignments?: ActivityAssignment[];
   schedule?: ActivitySchedule;
-  metadata?: any;
+  metadata?: ActivityMetadata;
   progress?: number;
   likes?: number;
   likedBy?: string[];
@@ -61,6 +63,8 @@ export interface CreateActivityData {
   visibility?: 'public' | 'private' | 'hidden';
   planned_start_date?: string;
   planned_finish_date?: string;
+  actual_start_date?: string;
+  actual_finish_date?: string;
   parent_activity_id?: string;
   location_lat?: number;
   location_lng?: number;
@@ -99,9 +103,9 @@ export interface UpdateActivityData {
   end_date?: string;
   coordinator?: string;
   coordinator_id?: string;
-  image_album?: any[];
-  documents?: any[];
-  acl?: any;
+  image_album?: (string | { url?: string })[];
+  documents?: Record<string, unknown>[];
+  acl?: { view?: string[]; edit?: string[]; delete?: string[] };
   assignments?: ActivityAssignment[];
   schedule?: ActivitySchedule;
 }
@@ -121,14 +125,16 @@ export interface ActivityFilters {
 export interface ActivitySchedule {
   plannedStartDate?: string | null;
   plannedFinishDate?: string | null;
-  milestones?: any[];
-  tasks?: any[];
-  current?: any;
-  baseline?: any;
-  actuals?: any;
+  milestones?: Milestone[];
+  tasks?: Task[];
+  current?: Record<string, unknown>;
+  baseline?: Record<string, unknown>;
+  actuals?: Record<string, unknown>;
+  actualStartDate?: string | null;
+  actualFinishDate?: string | null;
   lastUpdatedAt?: string;
-  activityDateMap?: any;
-  activityMilestoneMap?: any;
+  activityDateMap?: Record<string, unknown>;
+  activityMilestoneMap?: Record<string, unknown>;
   baselineVersion?: number;
   percentComplete?: number;
   spi?: number | null;
@@ -136,6 +142,13 @@ export interface ActivitySchedule {
 }
 
 export interface ActivityAssignment {
+  id?: string;
+  userId?: string;
+  name?: string;
+  user?: { id?: string };
+  masking?: string;
+  status?: string;
+  respondedAt?: string;
   role: 'creator' | 'coordinator' | 'editor' | 'member' | 'viewer' | 'other';
   assignment?: {
     masking: 'public' | 'private' | 'rejected';
@@ -146,4 +159,41 @@ export interface ActivityAssignment {
   targetEmail?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ActivityMetadata {
+  projectID?: string;
+  coordinator?: string;
+  coordinator_id?: string;
+  start_date?: string | null;
+  finish_date?: string | null;
+  end_date?: string | null;
+  assignments?: ActivityAssignment[];
+  documents?: Record<string, unknown>[];
+  image_album?: (string | { url?: string })[];
+  acl?: { view?: string[]; edit?: string[]; delete?: string[] };
+  schedule?: ActivitySchedule;
+  laborRows?: Record<string, unknown>[];
+  [key: string]: unknown;
+}
+
+export interface ActivityDocumentData {
+  id?: string;
+  file?: string;
+  file_url?: string;
+  url?: string;
+  title?: string;
+  name?: string;
+  fileName?: string;
+  file_name?: string;
+  original_name?: string;
+  mimeType?: string;
+  mime_type?: string;
+  fileSize?: number;
+  file_size?: number;
+  description?: string;
+  visibility?: string;
+  uploadedBy?: string;
+  uploadedAt?: string;
+  [key: string]: unknown;
 }

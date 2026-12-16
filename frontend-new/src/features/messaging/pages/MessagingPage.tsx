@@ -42,8 +42,8 @@ const MessagingPage: React.FC = () => {
       setInquiryLoading(true);
       try {
         const resource = await resourceService.getResource(resourceId);
-        const resourceData = resource?.resource || resource || {};
-        const title = resourceData?.title || resourceData?.name || 'this resource';
+        const resourceData = (resource?.resource || resource) as Record<string, unknown> | null;
+        const title = String(resourceData?.title || resourceData?.name || 'this resource');
         const conversation = await messagingService.createProductInquiryConversation(providerId, resourceId, title);
         navigate(`/messages/conversations/${conversation.id}`, { replace: true });
       } catch (err: any) {
@@ -268,7 +268,7 @@ const MessagingPage: React.FC = () => {
                 allUsers={allUsers}
                 allowCreate={true}
                 createEndpoint="/users/create-placeholder"
-                createPayload={{ role: 'user' }}
+                createPayload={{ role: 'user', entityType: t('conversation') }}
               />
             </Box>
           )}

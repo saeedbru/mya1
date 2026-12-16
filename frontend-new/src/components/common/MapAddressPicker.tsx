@@ -9,6 +9,7 @@ import { LocationOn as LocationIcon, ManageSearchRounded as ManageSearchRoundedI
 import { MapContainer,
   TileLayer, Marker, useMap, useMapEvents } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
+import { divIcon } from 'leaflet';
 
 interface MapAddressPickerProps {
   value?: { address?: string; latitude?: number; longitude?: number };
@@ -26,6 +27,13 @@ function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = FETCH
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   return fetch(url, { ...init, signal: controller.signal }).finally(() => clearTimeout(timeoutId));
 }
+
+const pickerMarkerIcon = divIcon({
+  className: 'map-address-picker-marker',
+  html: '<div style="width:18px;height:18px;background:#1976d2;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.4);"></div>',
+  iconSize: [24, 24],
+  iconAnchor: [12, 12],
+});
 
 async function safeJson(res: Response) {
   const contentType = res.headers.get('content-type') || '';
@@ -199,6 +207,7 @@ const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
         cancelled = true;
       };
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onChange is a stable prop callback
   }, [value?.latitude, value?.longitude, value?.address]);
 
   const fetchSuggestions = async (query: string) => {
@@ -382,6 +391,7 @@ const MapAddressPicker: React.FC<MapAddressPickerProps> = ({
           {value?.latitude && value?.longitude && (
             <Marker
               position={[value.latitude, value.longitude]}
+              icon={pickerMarkerIcon}
               draggable
               eventHandlers={{
                 dragend: (e: any) => {

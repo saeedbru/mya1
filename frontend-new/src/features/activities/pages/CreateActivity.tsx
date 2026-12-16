@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getUserDisplayName } from '../../../utils/userDisplayName';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Box,
@@ -66,7 +67,7 @@ function CreateActivity() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectsLoading, setProjectsLoading] = useState(false);
   const [projectSearch, setProjectSearch] = useState('');
-  const [selectedProjectId, setSelectedProjectId] = useState<string | undefined>(currentProjectID);
+  const [, setSelectedProjectId] = useState<string | undefined>(currentProjectID);
 
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [milestonesLoading, setMilestonesLoading] = useState(false);
@@ -140,7 +141,7 @@ function CreateActivity() {
 
   const _handleCoordinatorReady = (user: any) => {
     setCoordinatorSelectedUser(user);
-    setCoordinatorName(user?.username || user?.name || user?.email || '');
+    setCoordinatorName(getUserDisplayName({ ...user, id: undefined }, ''));
   };
 
   const validate = () => {
@@ -162,6 +163,10 @@ function CreateActivity() {
         (u) =>
           (u.username &&
             u.username.toLowerCase() === coordinatorName.toLowerCase()) ||
+          ((u as any).displayName &&
+            String((u as any).displayName).toLowerCase() === coordinatorName.toLowerCase()) ||
+          ((u as any).display_name &&
+            String((u as any).display_name).toLowerCase() === coordinatorName.toLowerCase()) ||
           (u.name && u.name.toLowerCase() === coordinatorName.toLowerCase()) ||
           (u.email && u.email.toLowerCase() === coordinatorName.toLowerCase())
       );
@@ -344,7 +349,7 @@ function CreateActivity() {
                   roleLabel={t('activity_coordinator')}
                   allUsers={allUsers}
                   createEndpoint="/users/create-placeholder"
-                  createPayload={{ role: 'user' }}
+                  createPayload={{ role: 'user', entityType: t('activity'), entityName: title }}
                 />
               </Grid>
 

@@ -52,7 +52,7 @@ class SettingsController {
 
   async getUserSettings(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       if (!userId) {
         res.status(401).json({
           error: 'UNAUTHORIZED',
@@ -79,7 +79,7 @@ class SettingsController {
 
   async updateUserSettings(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       if (!userId) {
         res.status(401).json({
           error: 'UNAUTHORIZED',
@@ -115,7 +115,7 @@ class SettingsController {
 
   async uploadLogo(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const file = (req as any).file;
+      const file = req.file;
       if (!file) {
         res.status(400).json({ error: 'NO_FILE', message: 'Logo file is required' });
         return;
@@ -168,7 +168,7 @@ class SettingsController {
   async getAllSystemSettings(_req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const result = await this.db.query("SELECT * FROM settings");
-      const settings: Record<string, any> = {};
+      const settings: Record<string, unknown> = {};
       for (const row of result.rows) {
         settings[row.key] = row.value;
       }
@@ -211,7 +211,7 @@ class SettingsController {
 
   async getUserSettingByKey(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const key = req.params.key;
       if (!userId) {
         res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });

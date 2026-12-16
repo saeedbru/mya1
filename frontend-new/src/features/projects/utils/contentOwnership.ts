@@ -12,106 +12,124 @@ export const getCurrentUserEmail = (): string => {
   return String(user?.email || '').toLowerCase();
 };
 
-const hasAclAccess = (acl: any, field: 'view' | 'edit' | 'delete'): boolean => {
+const asRecord = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+
+const hasAclAccess = (acl: unknown, field: 'view' | 'edit' | 'delete'): boolean => {
   if (!acl) return false;
-  let parsed = acl;
+  let parsed: unknown = acl;
   if (typeof parsed === 'string') {
     try {
-      parsed = JSON.parse(parsed);
+      parsed = JSON.parse(parsed) as unknown;
     } catch {
       return false;
     }
   }
-  const arr = Array.isArray(parsed?.[field]) ? parsed[field] : [];
+  const record = asRecord(parsed);
+  const arr = Array.isArray(record[field]) ? (record[field] as unknown[]) : [];
   const meEmail = getCurrentUserEmail();
   if (!meEmail) return false;
-  return arr.some((e: string) => String(e).toLowerCase() === meEmail);
+  return arr.some((e: unknown) => String(e).toLowerCase() === meEmail);
 };
 
-export const userHasRoleInProject = (project: any): boolean => {
+export const userHasRoleInProject = (project: unknown): boolean => {
   const meId = getCurrentUserId();
   const meEmail = getCurrentUserEmail();
   if (!meId && !meEmail) return false;
 
-  if (Array.isArray(project?.team)) {
-    const inTeam = project.team.some((m: any) => {
+  const projectRecord = asRecord(project);
+
+  if (Array.isArray(projectRecord.team)) {
+    const inTeam = projectRecord.team.some((m: unknown) => {
+      const member = asRecord(m);
       if (!m || typeof m !== 'object') return false;
-      const memberId = String(m.userId || m.targetUserId || m.assignment?.targetUserId || '');
-      const memberEmail = String(m.email || '').toLowerCase();
+      const assignment = asRecord(member.assignment);
+      const memberId = String(member.userId || member.targetUserId || assignment.targetUserId || '');
+      const memberEmail = String(member.email || '').toLowerCase();
       return (memberId && memberId === meId) || (memberEmail && memberEmail === meEmail);
     });
     if (inTeam) return true;
   }
 
-  const creatorId = String(project?.creator_id || project?.creatorId || project?.creatorId || '');
+  const creatorId = String(projectRecord.creator_id || projectRecord.creatorId || '');
   if (creatorId && creatorId === meId) return true;
 
-  if (hasAclAccess(project?.acl, 'view') || hasAclAccess(project?.acl, 'edit') || hasAclAccess(project?.acl, 'delete')) {
+  if (hasAclAccess(projectRecord.acl, 'view') || hasAclAccess(projectRecord.acl, 'edit') || hasAclAccess(projectRecord.acl, 'delete')) {
     return true;
   }
 
   return false;
 };
 
-export const userHasRoleInActivity = (activity: any): boolean => {
+export const userHasRoleInActivity = (activity: unknown): boolean => {
   const meId = getCurrentUserId();
   const meEmail = getCurrentUserEmail();
   if (!meId && !meEmail) return false;
 
-  const creatorId = String(activity?.creator_id || activity?.creatorId || '');
+  const activityRecord = asRecord(activity);
+
+  const creatorId = String(activityRecord.creator_id || activityRecord.creatorId || '');
   if (creatorId && creatorId === meId) return true;
 
-  const coordinatorId = String(activity?.coordinator_id || '');
+  const coordinatorId = String(activityRecord.coordinator_id || '');
   if (coordinatorId && coordinatorId === meId) return true;
 
-  const coordinatorEmail = String(activity?.coordinator || '').toLowerCase();
+  const coordinatorEmail = String(activityRecord.coordinator || '').toLowerCase();
   if (coordinatorEmail && coordinatorEmail === meEmail) return true;
 
-  if (Array.isArray(activity?.assignments)) {
-    const inAssignments = activity.assignments.some((a: any) => {
+  if (Array.isArray(activityRecord.assignments)) {
+    const inAssignments = activityRecord.assignments.some((a: unknown) => {
+      const assignment = asRecord(a);
       if (!a || typeof a !== 'object') return false;
-      const targetId = String(a.targetUserId || a.assignment?.targetUserId || a.user?.id || '');
-      const targetEmail = String(a.targetEmail || a.user?.email || '').toLowerCase();
+      const nestedAssignment = asRecord(assignment.assignment);
+      const user = asRecord(assignment.user);
+      const targetId = String(assignment.targetUserId || nestedAssignment.targetUserId || user.id || '');
+      const targetEmail = String(assignment.targetEmail || user.email || '').toLowerCase();
       return (targetId && targetId === meId) || (targetEmail && targetEmail === meEmail);
     });
     if (inAssignments) return true;
   }
 
-  if (hasAclAccess(activity?.acl, 'view') || hasAclAccess(activity?.acl, 'edit') || hasAclAccess(activity?.acl, 'delete')) {
+  if (hasAclAccess(activityRecord.acl, 'view') || hasAclAccess(activityRecord.acl, 'edit') || hasAclAccess(activityRecord.acl, 'delete')) {
     return true;
   }
 
   return false;
 };
 
-export const userHasRoleInResource = (resource: any): boolean => {
+export const userHasRoleInResource = (resource: unknown): boolean => {
   const meId = getCurrentUserId();
   const meEmail = getCurrentUserEmail();
   if (!meId && !meEmail) return false;
 
-  const creatorId = String(resource?.creator_id || resource?.creatorId || resource?.created_by || '');
+  const resourceRecord = asRecord(resource);
+
+  const creatorId = String(resourceRecord.creator_id || resourceRecord.creatorId || resourceRecord.created_by || '');
   if (creatorId && creatorId === meId) return true;
 
-  if (Array.isArray(resource?.users)) {
-    const inUsers = resource.users.some((u: any) => {
+  if (Array.isArray(resourceRecord.users)) {
+    const inUsers = resourceRecord.users.some((u: unknown) => {
+      const userRecord = asRecord(u);
       if (!u || typeof u !== 'object') return false;
-      const userId = String(u.userId || u.targetUserId || u.assignment?.targetUserId || '');
-      const userEmail = String(u.email || '').toLowerCase();
+      const assignment = asRecord(userRecord.assignment);
+      const userId = String(userRecord.userId || userRecord.targetUserId || assignment.targetUserId || '');
+      const userEmail = String(userRecord.email || '').toLowerCase();
       return (userId && userId === meId) || (userEmail && userEmail === meEmail);
     });
     if (inUsers) return true;
   }
 
-  if (Array.isArray(resource?.assignments)) {
-    const inAssignments = resource.assignments.some((a: any) => {
+  if (Array.isArray(resourceRecord.assignments)) {
+    const inAssignments = resourceRecord.assignments.some((a: unknown) => {
+      const assignment = asRecord(a);
       if (!a || typeof a !== 'object') return false;
-      const targetId = String(a.targetUserId || '');
+      const targetId = String(assignment.targetUserId || '');
       return targetId && targetId === meId;
     });
     if (inAssignments) return true;
   }
 
-  if (hasAclAccess(resource?.acl, 'view') || hasAclAccess(resource?.acl, 'edit') || hasAclAccess(resource?.acl, 'delete')) {
+  if (hasAclAccess(resourceRecord.acl, 'view') || hasAclAccess(resourceRecord.acl, 'edit') || hasAclAccess(resourceRecord.acl, 'delete')) {
     return true;
   }
 

@@ -92,10 +92,6 @@ const normalizeProject = (project: any) => {
     normalized.comments = normalized.comments_count;
   }
 
-  if (typeof normalized.views === 'number') {
-    normalized.views = normalized.views;
-  }
-
   if (normalized.acl && typeof normalized.acl === 'string') {
     try {
       normalized.acl = JSON.parse(normalized.acl);

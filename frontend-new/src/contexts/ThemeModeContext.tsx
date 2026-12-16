@@ -17,6 +17,7 @@ const ThemeContext = createContext<ThemeContextValue>({
   isDark: false,
 });
 
+// eslint-disable-next-line react-refresh/only-export-components -- context hook consumed app-wide; moving it would require changing many import paths
 export const useThemeMode = (): ThemeContextValue => {
   const context = useContext(ThemeContext);
   if (!context) {

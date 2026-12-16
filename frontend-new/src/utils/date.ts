@@ -3,7 +3,39 @@
  * Based on the old system's date.js
  */
 
+let persianDateFormatter: Intl.DateTimeFormat | null = null;
+
+function getPersianFormatter(): Intl.DateTimeFormat | null {
+  if (persianDateFormatter) return persianDateFormatter;
+  try {
+    const formatter = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', {
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      timeZone: 'UTC',
+    });
+    if (formatter.resolvedOptions().calendar !== 'persian') return null;
+    persianDateFormatter = formatter;
+    return persianDateFormatter;
+  } catch {
+    return null;
+  }
+}
+
 function g2j(gYear: number, gMonth: number, gDay: number): { jy: number; jm: number; jd: number } {
+  const formatter = getPersianFormatter();
+  if (formatter) {
+    try {
+      const parts = formatter.formatToParts(new Date(Date.UTC(gYear, gMonth - 1, gDay)));
+      const jy = Number(parts.find((p) => p.type === 'year')?.value);
+      const jm = Number(parts.find((p) => p.type === 'month')?.value);
+      const jd = Number(parts.find((p) => p.type === 'day')?.value);
+      if (jy && jm && jd) return { jy, jm, jd };
+    } catch {
+      // fall through to arithmetic conversion
+    }
+  }
+
   const g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
   const gy2 = gMonth > 2 ? gYear + 1 : gYear;
   const days =
@@ -44,10 +76,35 @@ export function toYmd(dateString: string | Date): string {
 import { getCurrentLanguage } from '../constants/projectDomainTranslations';
 import i18n from '../i18n';
 
-const MONTH_NAMES_FA = [
+export const MONTH_NAMES_FA = [
   'فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور',
   'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'
 ];
+
+const PERSIAN_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+
+export function toPersianDigits(value: string | number): string {
+  return String(value).replace(/[0-9]/g, (d) => PERSIAN_DIGITS[Number(d)]);
+}
+
+export function getJalaliParts(date: Date): { jy: number; jm: number; jd: number } {
+  return g2j(date.getFullYear(), date.getMonth() + 1, date.getDate());
+}
+
+export function isJalaliLeapYear(jy: number): boolean {
+  const r = ((jy % 33) + 33) % 33;
+  return [1, 5, 9, 13, 17, 22, 26, 30].includes(r);
+}
+
+export function jalaliMonthDays(jy: number, jm: number): number {
+  if (jm <= 6) return 31;
+  if (jm <= 11) return 30;
+  return isJalaliLeapYear(jy) ? 30 : 29;
+}
+
+function isFaLocale(): boolean {
+  return String(getCurrentLanguage() || '').toLowerCase().startsWith('fa');
+}
 
 export function toDisplayDate(dateString: string | Date, dateFormat?: string): string {
   if (!dateString) return '';
@@ -58,16 +115,16 @@ export function toDisplayDate(dateString: string | Date, dateFormat?: string): s
   const locale = getCurrentLanguage();
   const isFa = String(locale || '').toLowerCase().startsWith('fa');
 
-  let y = date.getFullYear();
-  let m = date.getMonth() + 1;
-  let d = date.getDate();
-
   if (isFa) {
-    const jalali = g2j(y, m, d);
-    y = jalali.jy;
-    m = jalali.jm;
-    d = jalali.jd;
+    const jalali = g2j(date.getFullYear(), date.getMonth() + 1, date.getDate());
+    const mStr = String(jalali.jm).padStart(2, '0');
+    const dStr = String(jalali.jd).padStart(2, '0');
+    return toPersianDigits(`${jalali.jy}/${mStr}/${dStr}`);
   }
+
+  const y = date.getFullYear();
+  const m = date.getMonth() + 1;
+  const d = date.getDate();
 
   const yStr = String(y);
   const mStr = String(m).padStart(2, '0');
@@ -80,10 +137,6 @@ export function toDisplayDate(dateString: string | Date, dateFormat?: string): s
       case 'yyyy-MM-dd': return `${yStr}-${mStr}-${dStr}`;
       default: break;
     }
-  }
-
-  if (isFa) {
-    return `${d} ${MONTH_NAMES_FA[m - 1]} ${y}`;
   }
 
   return date.toLocaleDateString('en-US', {
@@ -153,7 +206,7 @@ export function formatDate(dateString: string | Date, format: 'short' | 'long' |
   const dStr = String(d).padStart(2, '0');
 
   if (format === 'short') {
-    return isFa ? `${y}/${mStr}/${dStr}` : date.toLocaleDateString('en-US', {
+    return isFa ? toPersianDigits(`${y}/${mStr}/${dStr}`) : date.toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -161,7 +214,7 @@ export function formatDate(dateString: string | Date, format: 'short' | 'long' |
   }
 
   if (isFa) {
-    return `${d} ${MONTH_NAMES_FA[m - 1]} ${y}`;
+    return toPersianDigits(`${y}/${mStr}/${dStr}`);
   }
 
   return date.toLocaleDateString('en-US', {
@@ -169,6 +222,38 @@ export function formatDate(dateString: string | Date, format: 'short' | 'long' |
     month: 'long',
     day: 'numeric',
   });
+}
+
+export function formatDateTime(dateString: string | Date): string {
+  if (!dateString) return '';
+
+  const date = typeof dateString === 'string' ? new Date(dateString) : dateString;
+  if (isNaN(date.getTime())) return '';
+
+  if (isFaLocale()) {
+    const hh = String(date.getHours()).padStart(2, '0');
+    const mm = String(date.getMinutes()).padStart(2, '0');
+    const ss = String(date.getSeconds()).padStart(2, '0');
+    return toPersianDigits(`${toDisplayDate(date)} ${hh}:${mm}:${ss}`);
+  }
+
+  return date.toLocaleString('en-US');
+}
+
+export function formatTime(dateString: string | Date): string {
+  if (!dateString) return '';
+
+  const date = typeof dateString === 'string' ? new Date(dateString) : dateString;
+  if (isNaN(date.getTime())) return '';
+
+  return date.toLocaleTimeString(isFaLocale() ? 'fa-IR' : 'en-US', { hour: '2-digit', minute: '2-digit' });
+}
+
+export function formatDisplayYear(date: Date = new Date()): string {
+  if (isFaLocale()) {
+    return toPersianDigits(getJalaliParts(date).jy);
+  }
+  return String(date.getFullYear());
 }
 
 export function isToday(dateString: string | Date): boolean {
@@ -249,6 +334,14 @@ export default {
   toDisplayDate,
   timeAgoDisplay,
   formatDate,
+  formatDateTime,
+  formatTime,
+  formatDisplayYear,
+  toPersianDigits,
+  getJalaliParts,
+  jalaliMonthDays,
+  isJalaliLeapYear,
+  MONTH_NAMES_FA,
   isToday,
   isYesterday,
   formatRelativeDate,

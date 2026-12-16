@@ -22,6 +22,23 @@ export interface MaskedUser {
   originalData?: any;
 }
 
+const cleanDisplayValue = (value: unknown): string => String(value ?? '').trim();
+
+export function getUserDisplayName(user: any, fallback = 'Unknown'): string {
+  if (!user) return fallback;
+  const displayName = cleanDisplayValue(user.displayName || user.display_name);
+  if (displayName) return displayName;
+  const name = cleanDisplayValue(user.name);
+  if (name) return name;
+  const fullName = [cleanDisplayValue(user.firstName || user.first_name), cleanDisplayValue(user.lastName || user.last_name)].filter(Boolean).join(' ');
+  if (fullName) return fullName;
+  const username = cleanDisplayValue(user.username);
+  if (username) return username;
+  const email = cleanDisplayValue(user.email);
+  if (email) return email;
+  return user.id ? `User ${String(user.id).slice(0, 8)}` : fallback;
+}
+
 class MaskingService {
   private defaultConfig: MaskingConfig = {
     email: true,
@@ -181,26 +198,7 @@ class MaskingService {
    * Get display name based on role and masking
    */
   getDisplayName(user: any, _role?: string): string {
-    if (!user) return 'Unknown';
-
-    if (user.display_name) {
-      return user.display_name;
-    }
-
-    if (user.name) {
-      return user.name;
-    }
-
-    if (user.username) {
-      return user.username;
-    }
-
-    // Fall back to email
-    if (user.email) {
-      return user.email;
-    }
-
-    return 'Unknown';
+    return getUserDisplayName(user, 'Unknown');
   }
 
   /**
@@ -250,11 +248,10 @@ class MaskingService {
     if (canView) {
       result.maskingState = masking;
       result.masked = false;
-      const displayName = (assignment.targetUser?.name ||
-        assignment.targetUser?.display_name ||
-        assignment.targetUser?.username ||
-        assignment.targetEmail?.split('@')[0] ||
-        'User');
+      const displayName = getUserDisplayName(
+        { ...(assignment.targetUser || {}), email: assignment.targetUser?.email || assignment.targetEmail },
+        ''
+      ) || assignment.targetEmail?.split('@')[0] || 'User';
       result.displayName = displayName;
     } else {
       result.maskingState = masking;

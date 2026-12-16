@@ -15,6 +15,8 @@ import {
 import { UserPresence } from '../types/home.types';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { normalizeAvatarUrl } from '@/utils/api';
+import { getUserDisplayName } from '@/utils/userDisplayName';
+import { formatNumber } from '@/utils/number';
 
 interface TeamOnlineProps {
   users: UserPresence[];
@@ -74,7 +76,7 @@ const TeamOnline: React.FC<TeamOnlineProps> = ({ users, onNavigate }) => {
             {t('home_team_online')}
           </Typography>
           <Chip
-            label={`${onlineUsers.length} ${t('home_online')}`}
+            label={`${formatNumber(onlineUsers.length)} ${t('home_online')}`}
             size="small"
             color="success"
             variant="outlined"
@@ -100,7 +102,7 @@ const TeamOnline: React.FC<TeamOnlineProps> = ({ users, onNavigate }) => {
             >
               <Box sx={{ position: 'relative' }}>
                 <Avatar src={normalizeAvatarUrl(user.avatar, user.id)} sx={{ width: 36, height: 36, bgcolor: 'primary.main' }}>
-                  {!user.avatar && getInitials(user.name || user.username)}
+                  {!user.avatar && getInitials(getUserDisplayName(user, ''))}
                 </Avatar>
                 {(user as any).privacy?.showOnlineStatus !== false && (
                   <Box
@@ -135,7 +137,7 @@ const TeamOnline: React.FC<TeamOnlineProps> = ({ users, onNavigate }) => {
                     !isGuest && onNavigate(`/users/${user.id}`);
                   }}
                 >
-                  {user.name || user.username || t('home_unknown_user')}
+                  {getUserDisplayName(user, t('home_unknown_user'))}
                 </Typography>
                 {(user as any).privacy?.showOnlineStatus !== false && (
                   <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'capitalize' }}>

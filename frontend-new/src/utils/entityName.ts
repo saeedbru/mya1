@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiClient } from '@/utils/api';
+import { getUserDisplayName } from '@/utils/userDisplayName';
 
 const cache = new Map<string, string>();
 
@@ -26,7 +27,7 @@ export async function fetchEntityName(entityType: string, entityId: string): Pro
       name = response.data?.title || response.data?.name || response.data?.servicename || '';
     } else if (entityType === 'user') {
       const response = await apiClient.get(`/api/v1/users/${entityId}`);
-      name = response.data?.name || response.data?.username || '';
+      name = getUserDisplayName(response.data, '');
     }
 
     if (name) {

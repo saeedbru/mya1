@@ -79,5 +79,5 @@ export interface AuthResponse {
 export interface AuthError {
   message: string;
   code?: string;
-  details?: any;
+  details?: unknown;
 }

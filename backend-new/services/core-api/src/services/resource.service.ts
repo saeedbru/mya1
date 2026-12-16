@@ -1,22 +1,32 @@
 import { Pool } from 'pg';
 import path from 'path';
 import fs from 'fs/promises';
-import { Resource, CreateResourceData, UpdateResourceData, ResourceFilters, ResourceTransaction, ResourceTransactionFilters, CreateResourceListingData, UpdateResourceListingData, CreateResourceTransactionData, UpdateResourceTransactionData } from '../types/resource.types';
+import { Resource, CreateResourceData, UpdateResourceData, ResourceFilters, ResourceTransaction, ResourceTransactionFilters, CreateResourceListingData, UpdateResourceListingData, CreateResourceTransactionData, UpdateResourceTransactionData, ResourceUser } from '../types/resource.types';
 import SmartPostService from './smart-post.service';
 import inboxService from '@shared/services/inbox.service';
 import { getDatabase } from '@shared/database/connection';
-import { normalizeMaskingState } from '@shared/services/masking.service';
+import { normalizeMaskingState, getUserDisplayName } from '@shared/services/masking.service';
 import crypto from 'crypto';
 import { i18nService, Locale } from '@shared/i18n/i18n.service';
+import { ActivityDocumentData } from '../types/activity.types';
 
 const UPLOADS_ROOT = path.resolve(process.cwd(), '../../uploads');
+
+type ResourceRecord = Record<string, unknown> & {
+  documents?: unknown;
+  images?: unknown;
+  image_album?: unknown;
+  users?: unknown;
+  assignment?: { masking?: string; [key: string]: unknown } | null;
+  listing_status?: string;
+};
 
 class ResourceService {
   private db: Pool;
   private smartPostService: SmartPostService;
 
-  private normalizeResourceRecord(resource: any): any {
-    if (!resource || typeof resource !== 'object') return resource;
+  private normalizeResourceRecord(resource: ResourceRecord | Resource): Resource {
+    if (!resource || typeof resource !== 'object') return resource as unknown as Resource;
 
     const normalized = { ...resource };
 
@@ -46,12 +56,12 @@ class ResourceService {
 
     if (Array.isArray(normalized.image_album)) {
       normalized.image_album = normalized.image_album
-        .map((item: any) => {
+        .map((item: string | { url?: string; file_url?: string; src?: string }) => {
           if (typeof item === 'string') return item;
           if (item && typeof item === 'object') return item.url || item.file_url || item.src || String(item);
           return item;
         })
-        .filter((item: any) => {
+        .filter((item: string | { url?: string; file_url?: string; src?: string }) => {
           if (typeof item !== 'string') return false;
           const trimmed = item.trim();
           if (!trimmed) return false;
@@ -69,7 +79,7 @@ class ResourceService {
     }
 
     if (Array.isArray(normalized.users)) {
-      normalized.users = normalized.users.map((user: any) => {
+      normalized.users = normalized.users.map((user: ResourceUser) => {
         if (!user || typeof user !== 'object') return user;
         const updated = { ...user };
         if (updated.assignment && typeof updated.assignment === 'object') {
@@ -95,7 +105,7 @@ class ResourceService {
       normalized.listing_status = 'not_for_sale';
     }
 
-    return normalized;
+    return normalized as unknown as Resource;
   }
 
   constructor(db: Pool) {
@@ -104,23 +114,22 @@ class ResourceService {
   }
 
   async getAll(filters: ResourceFilters = {}, viewerId?: string): Promise<Resource[]> {
-    let {
+    const {
       type,
       visibility,
       status,
       project_id,
       activity_id,
       creator_id,
-      search,
-      page = 1,
-      limit = 20
+      search
     } = filters;
+    let { page = 1, limit = 20 } = filters;
 
     page = Math.max(1, parseInt(String(page), 10) || 1);
     limit = Math.max(1, parseInt(String(limit), 10) || 20);
     const offset = (page - 1) * limit;
     const conditions: string[] = [];
-    const params: any[] = [];
+    const params: unknown[] = [];
     let paramIndex = 1;
 
     if (type) {
@@ -244,7 +253,7 @@ class ResourceService {
     let normalizedUsers = Array.isArray(users) ? users : [];
 
     // Auto-add creator as provider if no provider specified
-    const hasProvider = normalizedUsers.some((u: any) => String(u.role || '').toLowerCase() === 'provider');
+    const hasProvider = normalizedUsers.some((u) => String(u.role || '').toLowerCase() === 'provider');
     if (!hasProvider && creatorId) {
       normalizedUsers = [
         ...normalizedUsers,
@@ -264,10 +273,10 @@ class ResourceService {
           }
         }
       ];
-    } else if (provider && !normalizedUsers.some((u: any) => String(u.role || '').toLowerCase() === 'provider')) {
+    } else if (provider && !normalizedUsers.some((u) => String(u.role || '').toLowerCase() === 'provider')) {
       try {
-        const emailResult = await this.db.query('SELECT id, name, username, email FROM users WHERE email = $1 AND deleted_at IS NULL', [provider]);
-        const usernameResult = emailResult.rows.length === 0 ? await this.db.query('SELECT id, name, username, email FROM users WHERE username = $1 AND deleted_at IS NULL', [provider]) : { rows: [] as any[] };
+        const emailResult = await this.db.query('SELECT id, name, display_name, username, email FROM users WHERE email = $1 AND deleted_at IS NULL', [provider]);
+        const usernameResult = emailResult.rows.length === 0 ? await this.db.query('SELECT id, name, display_name, username, email FROM users WHERE username = $1 AND deleted_at IS NULL', [provider]) : { rows: [] as Record<string, unknown>[] };
         const providerUser = emailResult.rows[0] || usernameResult.rows[0];
 
         if (providerUser) {
@@ -277,7 +286,7 @@ class ResourceService {
               id: crypto.randomUUID(),
               userId: providerUser.id,
               role: 'provider',
-              name: providerUser.name || providerUser.username || providerUser.email,
+              name: getUserDisplayName(providerUser, ''),
               username: providerUser.username || providerUser.email,
               email: providerUser.email,
               category: 'team',
@@ -296,7 +305,7 @@ class ResourceService {
     }
 
     // Ensure the creator is always present in the team tab as a supplier/provider
-    if (creatorId && !normalizedUsers.some((u: any) => String(u.userId || u.id || '') === String(creatorId))) {
+    if (creatorId && !normalizedUsers.some((u) => String(u.userId || u.id || '') === String(creatorId))) {
       normalizedUsers = [
         ...normalizedUsers,
         {
@@ -317,7 +326,7 @@ class ResourceService {
       ];
     }
 
-    const metadata: Record<string, any> = isDeliverable ? { isDeliverable: true } : {};
+    const metadata: Record<string, unknown> = isDeliverable ? { isDeliverable: true } : {};
 
     const normalizedProjectId = project_id || null;
     const normalizedActivityId = activity_id || null;
@@ -372,7 +381,7 @@ class ResourceService {
 
   async update(id: string, data: UpdateResourceData): Promise<Resource | null> {
     const updates: string[] = [];
-    const params: any[] = [];
+    const params: unknown[] = [];
     let paramIndex = 1;
 
     const allowedFields = [
@@ -382,7 +391,7 @@ class ResourceService {
 
     for (const field of allowedFields) {
       if (field in data) {
-        const value = (data as any)[field];
+        const value = (data as Record<string, unknown>)[field];
         updates.push(`${field} = $${paramIndex}`);
         params.push(value || null);
         paramIndex++;
@@ -395,7 +404,7 @@ class ResourceService {
         [id]
       );
       const currentMetadata = currentResourceResult.rows[0]?.metadata || {};
-      const mergedMetadata = { ...currentMetadata, ...(data.metadata as any) };
+        const mergedMetadata = { ...currentMetadata, ...data.metadata };
       updates.push(`metadata = $${paramIndex}`);
       params.push(JSON.stringify(mergedMetadata));
       paramIndex++;
@@ -407,16 +416,16 @@ class ResourceService {
 
     if ('servicename' in data) {
       updates.push(`servicename = $${paramIndex}`);
-      params.push((data as any).servicename || null);
+      params.push(data.servicename || null);
       paramIndex++;
     }
     if ('provider' in data) {
       updates.push(`provider = $${paramIndex}`);
-      params.push((data as any).provider || null);
+      params.push(data.provider || null);
       paramIndex++;
     }
     if ('image_album' in data) {
-      const newAlbum = (data as any).image_album || [];
+      const newAlbum = data.image_album || [];
       const currentResourceResult = await this.db.query(
         'SELECT image_album FROM resources WHERE id = $1 AND deleted_at IS NULL',
         [id]
@@ -457,32 +466,32 @@ class ResourceService {
     }
     if ('documents' in data) {
       updates.push(`documents = $${paramIndex}`);
-      params.push(JSON.stringify((data as any).documents || []));
+      params.push(JSON.stringify(data.documents || []));
       paramIndex++;
     }
     if ('images' in data) {
       updates.push(`images = $${paramIndex}`);
-      params.push(JSON.stringify((data as any).images || []));
+      params.push(JSON.stringify(data.images || []));
       paramIndex++;
     }
     if ('users' in data) {
       updates.push(`users = $${paramIndex}`);
-      params.push(JSON.stringify((data as any).users || []));
+      params.push(JSON.stringify(data.users || []));
       paramIndex++;
     }
     if ('acl' in data) {
       updates.push(`acl = $${paramIndex}`);
-      params.push(JSON.stringify((data as any).acl || {}));
+      params.push(JSON.stringify(data.acl || {}));
       paramIndex++;
     }
     if ('assignment' in data) {
       updates.push(`assignment = $${paramIndex}`);
-      params.push(JSON.stringify((data as any).assignment || {}));
+      params.push(JSON.stringify(data.assignment || {}));
       paramIndex++;
     }
 
     if ('cover_image_url' in data) {
-      const newCover = (data as any).cover_image_url || null;
+      const newCover = data.cover_image_url || null;
       const existingCoverResult = await this.db.query(
         'SELECT cover_image_url FROM resources WHERE id = $1 AND deleted_at IS NULL',
         [id]
@@ -573,7 +582,7 @@ class ResourceService {
 
   async getByProjectId(projectId: string, isDeliverable?: boolean): Promise<Resource[]> {
     let query = 'SELECT * FROM resources WHERE project_id = $1 AND deleted_at IS NULL';
-    const params: any[] = [projectId];
+    const params: unknown[] = [projectId];
 
     if (isDeliverable !== undefined) {
       if (isDeliverable) {
@@ -590,7 +599,7 @@ class ResourceService {
 
   async getByActivityId(activityId: string, isDeliverable?: boolean): Promise<Resource[]> {
     let query = 'SELECT * FROM resources WHERE activity_id = $1 AND deleted_at IS NULL';
-    const params: any[] = [activityId];
+    const params: unknown[] = [activityId];
 
     if (isDeliverable !== undefined) {
       if (isDeliverable) {
@@ -630,7 +639,7 @@ class ResourceService {
   async count(filters: ResourceFilters = {}, viewerId?: string): Promise<number> {
     const { type, visibility, status, project_id, activity_id, creator_id, search } = filters;
     const conditions: string[] = [];
-    const params: any[] = [];
+    const params: unknown[] = [];
     let paramIndex = 1;
 
     if (type) {
@@ -697,7 +706,7 @@ class ResourceService {
     return parseInt(result.rows[0].count, 10);
   }
 
-  async addDocument(resourceId: string, document: any): Promise<any> {
+  async addDocument(resourceId: string, document: ActivityDocumentData) {
     const docId = document?.id || crypto.randomUUID();
     const fileUrl = document?.file || document?.file_url || document?.url || null;
     const title = document?.title || document?.name || 'Untitled';
@@ -742,7 +751,7 @@ class ResourceService {
     return result.rows[0]?.documents || [];
   }
 
-  async removeDocument(resourceId: string, docId: string): Promise<any> {
+  async removeDocument(resourceId: string, docId: string) {
     let fileUrl: string | null = null;
 
     try {
@@ -767,7 +776,7 @@ class ResourceService {
         const docs = resourceResult.rows[0]?.documents;
         if (Array.isArray(docs)) {
           const match = docs.find(
-            (d: any) => String(d?.id || d?.file || '') === String(docId) || String(d?.file || '') === String(docId)
+            (d) => String(d?.id || d?.file || '') === String(docId) || String(d?.file || '') === String(docId)
           );
           if (match?.file || match?.file_url) {
             fileUrl = match.file || match.file_url;
@@ -808,7 +817,7 @@ class ResourceService {
   /**
    * Upload documents to a resource
    */
-  async uploadDocuments(resourceId: string, files: Array<{ file: Buffer; originalName: string; mimeType: string; title?: string }>, uploadedBy: string): Promise<any> {
+  async uploadDocuments(resourceId: string, files: Array<{ file: Buffer; originalName: string; mimeType: string; title?: string }>, uploadedBy: string) {
     try {
       const resourceResult = await this.db.query(
         'SELECT * FROM resources WHERE id = $1 AND deleted_at IS NULL',
@@ -859,7 +868,7 @@ class ResourceService {
     }
   }
 
-  async addImage(resourceId: string, filename: string): Promise<any> {
+  async addImage(resourceId: string, filename: string) {
     const result = await this.db.query(
       'UPDATE resources SET images = COALESCE(images, $1::jsonb) || $2::jsonb, updated_at = NOW() WHERE id = $3 AND deleted_at IS NULL RETURNING images',
       [[], JSON.stringify([filename]), resourceId]
@@ -867,7 +876,7 @@ class ResourceService {
     return result.rows[0]?.images || [];
   }
 
-  async removeImage(resourceId: string, filename: string): Promise<any> {
+  async removeImage(resourceId: string, filename: string) {
     const result = await this.db.query(
       `UPDATE resources SET images = (SELECT jsonb_agg(d) FROM jsonb_array_elements(COALESCE(images, $1::jsonb)) d WHERE d #>> '{}' <> $2), updated_at = NOW() WHERE id = $3 AND deleted_at IS NULL RETURNING images`,
       [[], filename, resourceId]
@@ -898,7 +907,7 @@ class ResourceService {
     return result.rows[0]?.images || [];
   }
 
-  async addAlbumImage(resourceId: string, imageUrl: string): Promise<any[]> {
+  async addAlbumImage(resourceId: string, imageUrl: string) {
     const result = await this.db.query(
       'UPDATE resources SET image_album = COALESCE(image_album, $1::jsonb) || $2::jsonb, updated_at = NOW() WHERE id = $3 AND deleted_at IS NULL RETURNING image_album',
       [[], JSON.stringify([imageUrl]), resourceId]
@@ -915,7 +924,7 @@ class ResourceService {
     return result.rows[0]?.image_album || [];
   }
 
-  async removeAlbumImage(resourceId: string, imageUrl: string): Promise<any[]> {
+  async removeAlbumImage(resourceId: string, imageUrl: string) {
     const decodedUrl = decodeURIComponent(imageUrl);
     const result = await this.db.query(
       `UPDATE resources SET image_album = (
@@ -971,7 +980,7 @@ class ResourceService {
   /**
    * Upload images to a resource
    */
-  async uploadImages(resourceId: string, files: Array<{ file: Buffer; originalName: string; mimeType: string }>, uploadedBy: string): Promise<any> {
+  async uploadImages(resourceId: string, files: Array<{ file: Buffer; originalName: string; mimeType: string }>, uploadedBy: string) {
     try {
       const resourceResult = await this.db.query(
         'SELECT * FROM resources WHERE id = $1 AND deleted_at IS NULL',
@@ -1024,7 +1033,7 @@ class ResourceService {
   /**
    * Update cover image for a resource
    */
-  async updateCoverImage(resourceId: string, fileUrl: string, originalName: string, mimeType: string, uploadedBy: string, filePath?: string, fileSize?: number): Promise<any> {
+  async updateCoverImage(resourceId: string, fileUrl: string, originalName: string, mimeType: string, uploadedBy: string, filePath?: string, fileSize?: number) {
     try {
       const resourceResult = await this.db.query(
         'SELECT * FROM resources WHERE id = $1 AND deleted_at IS NULL',
@@ -1114,7 +1123,7 @@ class ResourceService {
   /**
    * Remove cover image from a resource
    */
-  async removeCoverImage(resourceId: string): Promise<any> {
+  async removeCoverImage(resourceId: string) {
     try {
       const resourceResult = await this.db.query(
         'SELECT cover_image_url FROM resources WHERE id = $1 AND deleted_at IS NULL',
@@ -1177,7 +1186,7 @@ class ResourceService {
     }
   }
 
-  async addUser(resourceId: string, userId: string): Promise<any> {
+  async addUser(resourceId: string, userId: string) {
     const result = await this.db.query(
       'UPDATE resources SET users = COALESCE(users, $1::jsonb) || $2::jsonb, updated_at = NOW() WHERE id = $3 AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(users) d WHERE d->>\'userId\' = $4) AND deleted_at IS NULL RETURNING users',
       [[], { userId, role: 'viewer', username: '', email: '', addedAt: new Date().toISOString() }, resourceId, userId]
@@ -1185,7 +1194,7 @@ class ResourceService {
     return result.rows[0]?.users || [];
   }
 
-  async addResourceUser(resourceId: string, userId: string, role: string, userEmail: string, userName: string, fromUserId: string | null = null, defaultMasking: string = 'private', locale: Locale = 'en', category?: string, displayRole?: string): Promise<any> {
+  async addResourceUser(resourceId: string, userId: string, role: string, userEmail: string, userName: string, fromUserId: string | null = null, defaultMasking: string = 'private', locale: Locale = 'en', category?: string, displayRole?: string) {
     try {
       const result = await this.db.query(
         'SELECT * FROM resources WHERE id = $1 AND deleted_at IS NULL',
@@ -1197,9 +1206,9 @@ class ResourceService {
       }
 
       const resource = result.rows[0];
-      const currentUsers = this.normalizeResourceRecord(resource).users || [];
+      const currentUsers: ResourceUser[] = this.normalizeResourceRecord(resource).users || [];
 
-      const existingUser = currentUsers.find((u: any) => u.userId === userId);
+      const existingUser = currentUsers.find((u) => u.userId === userId);
       if (existingUser) {
         throw new Error('User already exists in resource');
       }
@@ -1207,7 +1216,7 @@ class ResourceService {
       const normalizedRole = String(role || '').toLowerCase();
 
       if (normalizedRole === 'provider') {
-        const existingProvider = currentUsers.find((u: any) => String(u.role || '').toLowerCase() === 'provider');
+        const existingProvider = currentUsers.find((u) => String(u.role || '').toLowerCase() === 'provider');
         if (existingProvider && String(existingProvider.userId || '') !== String(userId)) {
           throw new Error('Resource already has a provider. Use transfer to change provider.');
         }
@@ -1231,7 +1240,7 @@ class ResourceService {
 
       let updatedUsers = [...currentUsers];
       if (normalizedRole === 'provider') {
-        updatedUsers = currentUsers.filter((u: any) => String(u.role || '').toLowerCase() !== 'provider');
+        updatedUsers = currentUsers.filter((u) => String(u.role || '').toLowerCase() !== 'provider');
       }
       updatedUsers.push(newUser);
 
@@ -1260,7 +1269,7 @@ class ResourceService {
     }
   }
 
-  async removeResourceUser(resourceId: string, userIdOrAssignmentId: string): Promise<any> {
+  async removeResourceUser(resourceId: string, userIdOrAssignmentId: string) {
     try {
       const result = await this.db.query(
         'SELECT * FROM resources WHERE id = $1 AND deleted_at IS NULL',
@@ -1272,12 +1281,12 @@ class ResourceService {
       }
 
       const resource = result.rows[0];
-      const currentUsers = this.normalizeResourceRecord(resource).users || [];
+      const currentUsers: ResourceUser[] = this.normalizeResourceRecord(resource).users || [];
 
       const target = String(userIdOrAssignmentId || '');
-      let removeIndex = currentUsers.findIndex((u: any) => u?.id && String(u.id) === target);
+      let removeIndex = currentUsers.findIndex((u) => u?.id && String(u.id) === target);
       if (removeIndex === -1) {
-        removeIndex = currentUsers.findIndex((u: any) => u?.userId && String(u.userId) === target);
+        removeIndex = currentUsers.findIndex((u) => u?.userId && String(u.userId) === target);
       }
       if (removeIndex === -1) {
         throw new Error('User not found in resource');
@@ -1285,13 +1294,13 @@ class ResourceService {
       const userToRemove = currentUsers[removeIndex];
 
       if (userToRemove.role === 'provider') {
-        const providerCount = currentUsers.filter((u: any) => u.role === 'provider').length;
+        const providerCount = currentUsers.filter((u) => u.role === 'provider').length;
         if (providerCount <= 1) {
           throw new Error('Cannot remove the only provider. Assign provider role to another user first.');
         }
       }
 
-      const updatedUsers = currentUsers.filter((_: any, index: number) => index !== removeIndex);
+      const updatedUsers = currentUsers.filter((_: unknown, index: number) => index !== removeIndex);
 
       const updateResult = await this.db.query(
         'UPDATE resources SET users = $1, updated_at = NOW() WHERE id = $2 AND deleted_at IS NULL RETURNING users',
@@ -1305,7 +1314,7 @@ class ResourceService {
     }
   }
 
-  async transferResourceProvider(resourceId: string, newProviderId: string, currentProviderId: string): Promise<any> {
+  async transferResourceProvider(resourceId: string, newProviderId: string, currentProviderId: string) {
     const result = await this.db.query(
       'SELECT * FROM resources WHERE id = $1 AND deleted_at IS NULL',
       [resourceId]
@@ -1316,8 +1325,8 @@ class ResourceService {
     }
 
     const resource = result.rows[0];
-    const currentUsers = this.normalizeResourceRecord(resource).users || [];
-    const currentProvider = currentUsers.find((u: any) => String(u.role || '').toLowerCase() === 'provider');
+    const currentUsers: ResourceUser[] = this.normalizeResourceRecord(resource).users || [];
+    const currentProvider = currentUsers.find((u) => String(u.role || '').toLowerCase() === 'provider');
 
     if (!currentProvider) {
       throw new Error('Resource has no provider');
@@ -1327,7 +1336,7 @@ class ResourceService {
       throw new Error('Only the current provider can transfer provider role');
     }
 
-    const updatedUsers = currentUsers.map((u: any) => {
+    const updatedUsers = currentUsers.map((u) => {
       if (String(u.role || '').toLowerCase() === 'provider') {
         return {
           ...u,
@@ -1349,7 +1358,7 @@ class ResourceService {
   /**
    * Update resource assignment masking and sync with inbox
    */
-  async updateResourceAssignmentMasking(resourceId: string, targetUserId: string, newMasking: string, role: string | null = null): Promise<any> {
+  async updateResourceAssignmentMasking(resourceId: string, targetUserId: string, newMasking: string, role: string | null = null) {
     try {
       const normalizedMasking = normalizeMaskingState(newMasking);
       const result = await this.db.query(
@@ -1362,31 +1371,43 @@ class ResourceService {
       }
 
       const resource = result.rows[0];
-      const currentUsers = this.normalizeResourceRecord(resource).users || [];
+      const currentUsers: ResourceUser[] = this.normalizeResourceRecord(resource).users || [];
 
-      const updatedUsers = currentUsers.map((user: any) => {
-        if (user.userId === targetUserId) {
-          const roleMatch = !role || String(user.role || '').toLowerCase() === String(role).toLowerCase();
-          if (roleMatch) {
-            return {
+      const target = String(targetUserId || '');
+      const roleMatches = (user: ResourceUser) =>
+        !role || String(user.role || '').toLowerCase() === String(role).toLowerCase();
+      let matchIndex = currentUsers.findIndex(
+        (user) => user?.id && String(user.id) === target && roleMatches(user)
+      );
+      if (matchIndex === -1) {
+        matchIndex = currentUsers.findIndex(
+          (user) => user?.userId && String(user.userId) === target && roleMatches(user)
+        );
+      }
+      if (matchIndex === -1) {
+        throw new Error('User not found in resource');
+      }
+
+      const updatedUsers = currentUsers.map((user: ResourceUser, index: number) =>
+        index === matchIndex
+          ? {
               ...user,
               assignment: {
                 ...user.assignment,
                 masking: normalizedMasking,
                 updatedAt: new Date().toISOString()
               }
-            };
-          }
-        }
-        return user;
-      });
+            }
+          : user
+      );
 
       await this.db.query(
         'UPDATE resources SET users = $1, updated_at = NOW() WHERE id = $2 AND deleted_at IS NULL',
         [JSON.stringify(updatedUsers), resourceId]
       );
 
-      await inboxService.updateResourceAssignmentMasking(resourceId, targetUserId, newMasking, role);
+      const matchedUser = currentUsers[matchIndex];
+      await inboxService.updateResourceAssignmentMasking(resourceId, matchedUser.userId as string, newMasking, matchedUser.role || role);
 
       return updatedUsers;
     } catch (error) {
@@ -1395,7 +1416,7 @@ class ResourceService {
     }
   }
 
-  async updateResourceTeamMember(resourceId: string, userId: string, data: { role?: string; name?: string; email?: string }): Promise<any> {
+  async updateResourceTeamMember(resourceId: string, userId: string, data: { role?: string; name?: string; email?: string }) {
     try {
       const result = await this.db.query(
         'SELECT * FROM resources WHERE id = $1 AND deleted_at IS NULL',
@@ -1407,16 +1428,16 @@ class ResourceService {
       }
 
       const resource = result.rows[0];
-      const currentUsers = this.normalizeResourceRecord(resource).users || [];
+      const currentUsers: ResourceUser[] = this.normalizeResourceRecord(resource).users || [];
 
-      const memberIndex = currentUsers.findIndex((u: any) => String(u.userId) === String(userId));
+      const memberIndex = currentUsers.findIndex((u) => String(u.userId) === String(userId));
       if (memberIndex < 0) {
         throw new Error('Team member not found');
       }
 
       const normalizedRole = String(data?.role || '').toLowerCase();
       if (normalizedRole === 'provider') {
-        const existingProvider = currentUsers.find((u: any) => String(u.role || '').toLowerCase() === 'provider');
+        const existingProvider = currentUsers.find((u) => String(u.role || '').toLowerCase() === 'provider');
         if (existingProvider && String(existingProvider.userId || '') !== String(userId)) {
           throw new Error('Resource already has a provider. Use transfer to change provider.');
         }
@@ -1445,7 +1466,7 @@ class ResourceService {
   /**
    * Enrich resource with interactions (likes, comments)
    */
-  private async enrichWithInteractions(resource: any): Promise<any> {
+  private async enrichWithInteractions(resource: Resource) {
     if (!resource || !resource.id) return resource;
 
     try {
@@ -1484,20 +1505,19 @@ class ResourceService {
   }
 
   async getFeed(filters: ResourceFilters = {}): Promise<Resource[]> {
-    let {
+    const {
       type,
       visibility = 'public',
       status,
-      search,
-      page = 1,
-      limit = 20
+      search
     } = filters;
+    let { page = 1, limit = 20 } = filters;
 
     page = Math.max(1, parseInt(String(page), 10) || 1);
     limit = Math.max(1, parseInt(String(limit), 10) || 20);
     const offset = (page - 1) * limit;
     const conditions: string[] = [`visibility = $1`, `deleted_at IS NULL`];
-    const params: any[] = [visibility];
+    const params: unknown[] = [visibility];
     let paramIndex = 2;
 
     if (type) {
@@ -1542,7 +1562,7 @@ class ResourceService {
   async getPopular(options: { limit?: number; type?: string } = {}): Promise<Resource[]> {
     const { limit = 20, type } = options;
     const conditions: string[] = [`visibility = 'public'`, `deleted_at IS NULL`];
-    const params: any[] = [];
+    const params: unknown[] = [];
     let paramIndex = 1;
 
     if (type) {
@@ -1580,13 +1600,14 @@ class ResourceService {
   }
 
   async getByUser(userId: string, filters: ResourceFilters = {}): Promise<Resource[]> {
-    let { type, visibility, status, search, page = 1, limit = 20 } = filters;
+    const { type, visibility, status, search } = filters;
+    let { page = 1, limit = 20 } = filters;
 
     page = Math.max(1, parseInt(String(page), 10) || 1);
     limit = Math.max(1, parseInt(String(limit), 10) || 20);
     const offset = (page - 1) * limit;
     const conditions: string[] = [`creator_id = $1`, `deleted_at IS NULL`];
-    const params: any[] = [userId];
+    const params: unknown[] = [userId];
     let paramIndex = 2;
 
     if (type) {
@@ -1635,13 +1656,14 @@ class ResourceService {
   }
 
   async getByDomain(domain: string, filters: ResourceFilters = {}): Promise<Resource[]> {
-    let { type, visibility, status, search, page = 1, limit = 20 } = filters;
+    const { type, visibility, status, search } = filters;
+    let { page = 1, limit = 20 } = filters;
 
     page = Math.max(1, parseInt(String(page), 10) || 1);
     limit = Math.max(1, parseInt(String(limit), 10) || 20);
     const offset = (page - 1) * limit;
     const conditions: string[] = [];
-    const params: any[] = [];
+    const params: unknown[] = [];
     let paramIndex = 1;
 
     conditions.push(`(metadata->>'domain' = $${paramIndex} OR provider = $${paramIndex} OR servicename = $${paramIndex})`);
@@ -1695,14 +1717,14 @@ class ResourceService {
     return enrichedResources;
   }
 
-  async getDocuments(resourceId: string): Promise<any[]> {
+  async getDocuments(resourceId: string) {
     const tableResult = await this.db.query(
       'SELECT * FROM documents WHERE resource_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC',
       [resourceId]
     );
 
     if (tableResult.rows.length > 0) {
-      return tableResult.rows.map((row: any) => ({
+      return tableResult.rows.map((row) => ({
         id: row.id,
         title: row.title,
         file: row.file_url,
@@ -1737,7 +1759,7 @@ class ResourceService {
     return resource.documents || [];
   }
 
-  async getACL(resourceId: string): Promise<any> {
+  async getACL(resourceId: string) {
     const result = await this.db.query(
       'SELECT acl FROM resources WHERE id = $1 AND deleted_at IS NULL',
       [resourceId]
@@ -1750,7 +1772,7 @@ class ResourceService {
     return result.rows[0].acl || {};
   }
 
-  async getAssignments(resourceId: string): Promise<any> {
+  async getAssignments(resourceId: string) {
     const result = await this.db.query(
       'SELECT assignment FROM resources WHERE id = $1 AND deleted_at IS NULL',
       [resourceId]
@@ -1763,17 +1785,17 @@ class ResourceService {
     return result.rows[0].assignment || {};
   }
 
-  async updateACL(resourceId: string, acl: any): Promise<any> {
-    const updated = await this.update(resourceId, { acl } as any);
+  async updateACL(resourceId: string, acl: { view?: string[]; edit?: string[]; delete?: string[] }) {
+    const updated = await this.update(resourceId, { acl });
     return updated?.acl || acl;
   }
 
-  async updateAssignment(resourceId: string, assignment: any): Promise<any> {
-    const updated = await this.update(resourceId, { assignment } as any);
+  async updateAssignment(resourceId: string, assignment: { status?: string; updatedAt?: string }) {
+    const updated = await this.update(resourceId, { assignment });
     return updated?.assignment || assignment;
   }
 
-  async addLaborRow(resourceId: string, row: any): Promise<any> {
+  async addLaborRow(resourceId: string, row: { user_id?: string; user_name?: string; date?: string; hours?: number; description?: string; [key: string]: unknown }) {
     const resourceResult = await this.db.query(
       'SELECT project_id, activity_id, assignment FROM resources WHERE id = $1 AND deleted_at IS NULL',
       [resourceId]
@@ -1802,7 +1824,7 @@ class ResourceService {
     return result.rows[0];
   }
 
-  async getLaborRows(resourceId: string, filters: { page?: number; limit?: number } = {}): Promise<any[]> {
+  async getLaborRows(resourceId: string, filters: { page?: number; limit?: number } = {}) {
     const resourceResult = await this.db.query(
       'SELECT project_id, activity_id, assignment FROM resources WHERE id = $1 AND deleted_at IS NULL',
       [resourceId]
@@ -1822,7 +1844,7 @@ class ResourceService {
     const offset = (page - 1) * limit;
 
     const conditions: string[] = [];
-    const params: any[] = [];
+    const params: unknown[] = [];
     let paramIndex = 1;
 
     if (resource.project_id) {
@@ -1849,7 +1871,7 @@ class ResourceService {
     return result.rows;
   }
 
-  async updateLaborRow(resourceId: string, rowId: string, data: any): Promise<any> {
+  async updateLaborRow(resourceId: string, rowId: string, data: Record<string, unknown>) {
     const resourceResult = await this.db.query(
       'SELECT id FROM resources WHERE id = $1 AND deleted_at IS NULL',
       [resourceId]
@@ -1866,7 +1888,7 @@ class ResourceService {
     }
 
     const updates: string[] = [];
-    const params: any[] = [];
+    const params: unknown[] = [];
     let paramIndex = 1;
 
     if (data.date !== undefined) {
@@ -1961,7 +1983,7 @@ class ResourceService {
     const resource = resourceResult.rows[0];
 
     const updates: string[] = [];
-    const params: any[] = [];
+    const params: unknown[] = [];
     let paramIndex = 1;
 
     if (data.price !== undefined) {
@@ -2168,7 +2190,7 @@ class ResourceService {
       const resourceUsers = typeof resource.users === 'string'
         ? JSON.parse(resource.users || '[]')
         : resource.users || [];
-      const isProvider = Array.isArray(resourceUsers) && resourceUsers.some((member: any) =>
+      const isProvider = Array.isArray(resourceUsers) && resourceUsers.some((member) =>
         String(member?.userId || '') === String(actorId) && String(member?.role || '').toLowerCase() === 'provider'
       );
       const isResourceManager = String(resource.creator_id) === String(actorId) || isAdmin || isProvider;
@@ -2250,7 +2272,8 @@ class ResourceService {
           i18nService.t(`notification.${notificationKey}_message`, 'fa', notificationParams),
           isSelfReservation ? String(resource.creator_id) : actorId,
           resourceId,
-          action === 'sell' ? 'buyer' : 'reserved_buyer'
+          action === 'sell' ? 'buyer' : 'reserved_buyer',
+          { key: `notification.${notificationKey}_message`, params: notificationParams }
         );
       } catch (notificationError) {
         console.error('Failed to create marketplace buyer notification:', notificationError);
@@ -2287,8 +2310,8 @@ class ResourceService {
         ? await client.query('SELECT * FROM resource_transactions WHERE resource_id = $1 AND buyer_id = $2 AND deleted_at IS NULL ORDER BY created_at, id FOR UPDATE', [anchor.resource_id, anchor.buyer_id])
         : await client.query('SELECT * FROM resource_transactions WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [transactionId]);
       const groupTransactions = groupResult.rows as ResourceTransaction[];
-      const soldRows = groupTransactions.filter((tx: any) => ['accepted', 'completed'].includes(tx.status));
-      const reservedRows = groupTransactions.filter((tx: any) => tx.status === 'reserved');
+      const soldRows = groupTransactions.filter((tx) => ['accepted', 'completed'].includes(tx.status));
+      const reservedRows = groupTransactions.filter((tx) => tx.status === 'reserved');
       const distributeGroupTotal = (rows: ResourceTransaction[], total: number) => {
         if (total === 0) {
           if (rows.length) throw new Error('Use transaction deletion to remove the last amount from a group');
@@ -2302,8 +2325,8 @@ class ResourceService {
       };
       const soldUpdates = soldQuantity === undefined ? [] : distributeGroupTotal(soldRows, soldQuantity);
       const reservedUpdates = reservedQuantity === undefined ? [] : distributeGroupTotal(reservedRows, reservedQuantity);
-      const oldSold = soldRows.reduce((sum: number, tx: any) => sum + Math.max(1, Number(tx.quantity ?? 1)), 0);
-      const oldReserved = reservedRows.reduce((sum: number, tx: any) => sum + Math.max(1, Number(tx.quantity ?? 1)), 0);
+      const oldSold = soldRows.reduce((sum: number, tx: { quantity?: number }) => sum + Math.max(1, Number(tx.quantity ?? 1)), 0);
+      const oldReserved = reservedRows.reduce((sum: number, tx: { quantity?: number }) => sum + Math.max(1, Number(tx.quantity ?? 1)), 0);
       const nextSold = Math.max(0, Number(resource.sold_count ?? 0) + (soldQuantity === undefined ? 0 : soldQuantity - oldSold));
       const nextReserved = Math.max(0, Number(resource.reserved_count ?? 0) + (reservedQuantity === undefined ? 0 : reservedQuantity - oldReserved));
       const offered = Math.max(0, Number(resource.offered_count ?? 0));
@@ -2431,7 +2454,7 @@ class ResourceService {
       const resource = resourceResult.rows[0];
       if (!resource) throw new Error('Resource not found');
       const resourceUsers = typeof resource.users === 'string' ? JSON.parse(resource.users || '[]') : resource.users || [];
-      const isProvider = Array.isArray(resourceUsers) && resourceUsers.some((member: any) =>
+      const isProvider = Array.isArray(resourceUsers) && resourceUsers.some((member) =>
         String(member?.userId || '') === String(actorId) && String(member?.role || '').toLowerCase() === 'provider'
       );
       if (String(resource.creator_id) !== String(actorId) && !isAdmin && !isProvider) {
@@ -2473,13 +2496,14 @@ class ResourceService {
   }
 
   async getTransactions(filters: ResourceTransactionFilters = {}): Promise<ResourceTransaction[]> {
-    let { resource_id, seller_id, buyer_id, status, page = 1, limit = 20 } = filters;
+    const { resource_id, seller_id, buyer_id, status } = filters;
+    let { page = 1, limit = 20 } = filters;
 
     page = Math.max(1, parseInt(String(page), 10) || 1);
     limit = Math.max(1, parseInt(String(limit), 10) || 20);
     const offset = (page - 1) * limit;
     const conditions: string[] = [`deleted_at IS NULL`];
-    const params: any[] = [];
+    const params: unknown[] = [];
     let paramIndex = 1;
 
     if (resource_id) {
@@ -2527,14 +2551,15 @@ class ResourceService {
     return result.rows[0];
   }
 
-  async getMarketplaceListings(filters: { type?: string; search?: string; status?: string; page?: number; limit?: number } = {}): Promise<any[]> {
-    let { type, search, status, page = 1, limit = 20 } = filters;
+  async getMarketplaceListings(filters: { type?: string; search?: string; status?: string; page?: number; limit?: number } = {}) {
+    const { type, search, status } = filters;
+    let { page = 1, limit = 20 } = filters;
 
     page = Math.max(1, parseInt(String(page), 10) || 1);
     limit = Math.max(1, parseInt(String(limit), 10) || 20);
     const offset = (page - 1) * limit;
     const conditions: string[] = [`listing_status IN ('for_sale')`, `deleted_at IS NULL`, `visibility = 'public'`];
-    const params: any[] = [];
+    const params: unknown[] = [];
     let paramIndex = 1;
 
     if (type) {
@@ -2564,7 +2589,7 @@ class ResourceService {
     params.push(limit, offset);
 
     const result = await this.db.query(query, params);
-    const resources = result.rows.map((row: any) => this.normalizeResourceRecord(row));
+    const resources = result.rows.map((row) => this.normalizeResourceRecord(row));
 
     return Promise.all(
       resources.map(resource => this.enrichWithInteractions(resource))
@@ -2575,7 +2600,7 @@ class ResourceService {
     if (!userId) return i18nService.t('system', locale);
     try {
       const result = await this.db.query(
-        'SELECT name, username, email, metadata FROM users WHERE id = $1',
+        'SELECT name, display_name, username, email, metadata FROM users WHERE id = $1',
         [userId]
       );
       if (result.rows.length === 0) return i18nService.t('system', locale);
@@ -2591,14 +2616,13 @@ class ResourceService {
           // ignore metadata parse errors
         }
       }
-      const fullName = [firstName, lastName].filter(Boolean).join(' ');
-      return fullName || user.name || user.username || user.email || i18nService.t('system', locale);
+      return getUserDisplayName({ ...user, firstName, lastName }, i18nService.t('system', locale));
     } catch {
       return i18nService.t('system', locale);
     }
   }
 
-  private buildResourceChangeDescription(changedFields: string[], data: any): string {
+  private buildResourceChangeDescription(changedFields: string[], _data: object): string {
     const labels: Record<string, string> = {
       title: 'title',
       description: 'description',

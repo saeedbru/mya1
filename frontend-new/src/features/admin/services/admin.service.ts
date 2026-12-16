@@ -39,6 +39,8 @@ export interface LoginLog {
   email: string;
   username: string;
   name: string;
+  display_name?: string;
+  displayName?: string;
   role: string;
   token_hash: string;
   refresh_token_hash?: string;
@@ -112,38 +114,60 @@ export interface AdminEmailLog {
   created_at: string;
 }
 
+export interface AdminUser {
+  id: string;
+  email?: string;
+  phone?: string;
+  name?: string;
+  username?: string;
+  role?: string;
+  status?: string;
+  [key: string]: unknown;
+}
+
+export interface AdminMutationResult {
+  success?: boolean;
+  message?: string;
+  [key: string]: unknown;
+}
+
+export interface SmsSendResult extends AdminMutationResult {
+  dev?: boolean;
+  queued?: boolean;
+}
+
 class AdminService {
   async getDashboardStats(): Promise<DashboardStats> {
     const response = await apiClient.get('/api/v1/admin/stats');
     return response.data;
   }
 
-  async getUsers(): Promise<any[]> {
+  async getUsers(): Promise<AdminUser[]> {
     const response = await apiClient.get('/api/v1/admin/users');
     return response.data;
   }
 
-  async updateUserRole(userId: string, role: string): Promise<any> {
+  async updateUserRole(userId: string, role: string): Promise<AdminMutationResult> {
     const response = await apiClient.patch(`/api/v1/admin/users/${userId}/role`, { role });
     return response.data;
   }
 
-  async createUser(data: { email: string; password?: string; name?: string; username?: string; role?: string }): Promise<any> {
+  async createUser(data: { email: string; password?: string; name?: string; username?: string; role?: string }): Promise<AdminMutationResult> {
     const response = await apiClient.post('/auth/users', data);
     return response.data;
   }
 
-  async deleteUser(userId: string): Promise<any> {
+  async deleteUser(userId: string): Promise<AdminMutationResult> {
     const response = await apiClient.delete(`/api/v1/admin/users/${userId}`);
     return response.data;
   }
 
-  async resetUserPassword(userId: string, newPassword: string): Promise<any> {
+  async resetUserPassword(userId: string, newPassword: string): Promise<AdminMutationResult> {
     const response = await apiClient.post(`/api/v1/admin/users/${userId}/password`, { newPassword });
     return response.data;
   }
 
-  async updateUser(userId: string, data: { name?: string; email?: string; phone?: string; role?: string; status?: string }): Promise<any> {
+  async updateUser(userId: string, data: { name?: string; email?: string; phone?: string; role?: string; status?: string }): Promise<AdminMutationResult> {
     const response = await apiClient.patch(`/api/v1/admin/users/${userId}`, data);
     return response.data;
   }

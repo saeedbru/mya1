@@ -21,6 +21,7 @@ import { useUserStore } from '../../users/store/user.store';
 import userService from '../../users/services/user.service';
 import UserCard from '../components/UserCard';
 import { useAuth } from '../../../features/auth/context/AuthContext';
+import { formatNumber } from '@/utils/number';
 
 const NetworkPage: React.FC = () => {
   const { t } = useTranslation();
@@ -42,7 +43,7 @@ const NetworkPage: React.FC = () => {
 
   useEffect(() => {
     const loadProfileAndNetwork = async () => {
-      let userId = profile?.id;
+      let userId = user?.id || profile?.id;
       if (!userId) {
         try {
           const data = await userService.getProfile();
@@ -59,7 +60,7 @@ const NetworkPage: React.FC = () => {
       }
     };
     loadProfileAndNetwork();
-  }, [fetchNetworkData, profile?.id, setProfile]);
+  }, [fetchNetworkData, profile?.id, setProfile, user?.id]);
 
   if (isGuest) {
     return (
@@ -155,9 +156,9 @@ const NetworkPage: React.FC = () => {
             allowScrollButtonsMobile
             sx={{ borderBottom: 1, borderColor: 'divider' }}
           >
-            <Tab label={`${t('followers')} (${followers.length})`} />
-            <Tab label={`${t('following')} (${following.length})`} />
-            <Tab label={`${t('suggested_for_you') || 'Suggested'} (${suggestions.length})`} />
+            <Tab label={`${t('followers')} (${formatNumber(followers.length)})`} />
+            <Tab label={`${t('following')} (${formatNumber(following.length)})`} />
+            <Tab label={`${t('suggested_for_you') || 'Suggested'} (${formatNumber(suggestions.length)})`} />
           </Tabs>
 
           <Box sx={{ p: { xs: 2, sm: 3 } }}>

@@ -14,6 +14,8 @@ import {
   followListQuerySchema,
 } from '../validators/notifications.validator';
 import { i18nService } from '@shared/i18n/i18n.service';
+import pushNotificationService from '@shared/services/push.service';
+import { getRecipientLocale } from '@shared/services/inbox.service';
 
 const LOOKS_LIKE_KEY = /^[a-zA-Z0-9_.]+$/;
 
@@ -34,6 +36,36 @@ const maybeTranslate = (value: string | undefined, locale: string, targetLocale?
   return value;
 };
 
+const renderTemplateFields = (item: any, locale: string): any => {
+  if (!item?.template_key) return item;
+  let params: Record<string, any> = {};
+  try {
+    params = typeof item.template_params === 'string'
+      ? JSON.parse(item.template_params || '{}')
+      : (item.template_params || {});
+  } catch {
+    return item;
+  }
+
+  const renderedMessage = i18nService.t(item.template_key, locale as any, params);
+  const renderedFa = i18nService.t(item.template_key, 'fa', params);
+  if (renderedMessage === item.template_key || renderedMessage.includes('{{')) {
+    return item;
+  }
+
+  const titleKey = item.template_key.replace(/_message$/, '_title');
+  const renderedTitle = titleKey !== item.template_key
+    ? i18nService.t(titleKey, locale as any)
+    : null;
+
+  return {
+    ...item,
+    message: renderedMessage,
+    message_fa: renderedFa === item.template_key || renderedFa.includes('{{') ? item.message_fa : renderedFa,
+    ...(renderedTitle && renderedTitle !== titleKey && (item.title || item.content_name) ? { title: renderedTitle } : {}),
+  };
+};
+
 class NotificationsController {
   async getHealth(_req: Request, res: Response): Promise<void> {
     res.json({
@@ -42,6 +74,52 @@ class NotificationsController {
       timestamp: new Date().toISOString(),
       database: 'connected',
     });
+  }
+
+  async getPushPublicKey(_req: Request, res: Response): Promise<void> {
+    res.json({ publicKey: pushNotificationService.getVapidPublicKey() });
+  }
+
+  async subscribePush(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const userId = (req as any).user?.userId;
+      if (!userId) {
+        res.status(401).json({ error: 'UNAUTHORIZED', message: 'User not authenticated' });
+        return;
+      }
+
+      const { endpoint, keys } = req.body || {};
+      if (!endpoint || !keys?.p256dh || !keys?.auth) {
+        res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Push subscription endpoint and keys are required' });
+        return;
+      }
+
+      await pushNotificationService.saveSubscription(userId, { endpoint, keys }, req.headers['user-agent']);
+      res.status(201).json({ subscription: { endpoint } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async unsubscribePush(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const userId = (req as any).user?.userId;
+      if (!userId) {
+        res.status(401).json({ error: 'UNAUTHORIZED', message: 'User not authenticated' });
+        return;
+      }
+
+      const { endpoint } = req.body || {};
+      if (!endpoint) {
+        res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Push subscription endpoint is required' });
+        return;
+      }
+
+      await pushNotificationService.deleteSubscription(userId, endpoint);
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
   }
 
   async getInbox(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -54,14 +132,19 @@ class NotificationsController {
 
       const limit = parseInt(req.query.limit as string) || 50;
       const offset = parseInt(req.query.offset as string) || 0;
+      const statusParam = req.query.status === 'unread' || req.query.status === 'read' ? req.query.status : 'all';
+      const search = typeof req.query.search === 'string' ? req.query.search : undefined;
       const locale = (req as any).locale || 'en';
-      const items = await inboxService.getInbox(userId, limit, offset);
+      const items = await inboxService.getInbox(userId, limit, offset, statusParam, search);
       const translated = Array.isArray(items)
-        ? items.map((item: any) => ({
-            ...item,
-            message: maybeTranslate(item.message, locale, locale),
-            message_fa: maybeTranslate(item.message_fa, locale, 'fa'),
-          }))
+        ? items.map((item: any) => {
+            const templated = renderTemplateFields(item, locale);
+            return {
+              ...templated,
+              message: maybeTranslate(templated.message, locale, locale),
+              message_fa: maybeTranslate(templated.message_fa, locale, 'fa'),
+            };
+          })
         : items;
       res.json(translated);
     } catch (error) {
@@ -84,10 +167,11 @@ class NotificationsController {
         res.status(404).json({ error: 'NOT_FOUND', message: 'Inbox item not found' });
         return;
       }
+      const templated = renderTemplateFields(item, locale);
       const translated = {
-        ...item,
-        message: maybeTranslate(item.message, locale, locale),
-        message_fa: maybeTranslate(item.message_fa, locale, 'fa'),
+        ...templated,
+        message: maybeTranslate(templated.message, locale, locale),
+        message_fa: maybeTranslate(templated.message_fa, locale, 'fa'),
       };
       res.json(translated);
     } catch (error) {
@@ -110,6 +194,7 @@ class NotificationsController {
         ...data,
         message: maybeTranslate(data.message, locale, locale),
         message_fa: maybeTranslate(data.message_fa, locale, 'fa'),
+        locale: data.locale || (await getRecipientLocale(data.to_user_id, locale === 'fa' ? 'fa' : 'en')),
       };
 
       const item = await inboxService.createInboxItem(translated, data.to_user_id);
@@ -117,12 +202,26 @@ class NotificationsController {
       if (data.to_email && item) {
         const settings = await inboxService.getUserNotificationSettings(data.to_user_id);
         if (inboxService.isEmailNotificationEnabled(settings, data.type)) {
-          emailService.sendInboxNotification(data.to_email, item).catch((emailErr) => {
+          emailService.sendInboxNotification(data.to_email, item, locale === 'fa' ? 'fa' : 'en').catch((emailErr) => {
             console.error('[NotificationsController] Failed to send email notification:', emailErr);
           });
         } else {
           console.log(`[NotificationsController] Email notification skipped for user ${data.to_user_id}, type: ${data.type}`);
         }
+      }
+
+      if (item) {
+        void pushNotificationService
+          .notifyInboxItem({
+            toUserId: data.to_user_id,
+            type: data.type,
+            title: (item as any).content_name || undefined,
+            message: translated.message || '',
+            messageFa: translated.message_fa,
+          })
+          .catch((pushErr) => {
+            console.error('[NotificationsController] Failed to send push notification:', pushErr);
+          });
       }
 
       res.status(201).json(item);

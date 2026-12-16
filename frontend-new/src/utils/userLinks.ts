@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import userService from '@/features/users/services/user.service';
+import { getUserDisplayName } from '@/utils/userDisplayName';
 
 export interface UserLink {
   name: string;
@@ -14,7 +15,7 @@ export async function fetchAllUsers(): Promise<UserLink[]> {
     const list = Array.isArray(users) ? users : [];
     const links: UserLink[] = list
       .map((u: any) => ({
-        name: (u.name || u.firstName || u.lastName || u.username || '').trim(),
+        name: getUserDisplayName({ ...u, id: undefined }, '').trim(),
         id: String(u.id || ''),
       }))
       .filter((u: UserLink) => Boolean(u.name) && Boolean(u.id));

@@ -84,7 +84,7 @@ export const useMessagingStore = create<MessagingState>()(
               ? { ...c, unread_count: 0 }
               : c
           ),
-          unreadCount: state.unreadCount - (state.conversations.find((c) => c.id === conversationId)?.unread_count || 0),
+          unreadCount: Math.max(0, state.unreadCount - (Number(state.conversations.find((c) => c.id === conversationId)?.unread_count) || 0)),
         })),
 
       setLoading: (isLoading) =>
@@ -99,7 +99,7 @@ export const useMessagingStore = create<MessagingState>()(
 
       setUnreadCount: (unreadCount) =>
         set({
-          unreadCount,
+          unreadCount: Math.max(0, Number(unreadCount) || 0),
         }),
 
       clearMessages: () =>

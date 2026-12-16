@@ -2,12 +2,12 @@ import { Request, Response, NextFunction } from 'express';
 import ProjectService from '../services/project.service';
 import SmartPostService from '../services/smart-post.service';
 import { getDatabase } from '@shared/database/connection';
-import { CreateProjectData, ProjectFilters } from '../types/project.types';
+import { CreateProjectData, UpdateProjectData, ProjectFilters } from '../types/project.types';
+import { ActivityAssignment } from '../types/activity.types';
 import assignmentService from '@shared/services/assignment.service';
 import permissionService from '@shared/services/permission.service';
 import { getRequestLocale } from '@shared/middleware/locale.middleware';
 import { i18nService } from '@shared/i18n/i18n.service';
-import { sendEmail } from '../services/email.service';
 
 class ProjectController {
   private projectService: ProjectService;
@@ -23,8 +23,8 @@ class ProjectController {
   async getAll(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const filters: ProjectFilters = {
-        visibility: req.query.visibility as any,
-        status: req.query.status as any,
+        visibility: req.query.visibility as 'public' | 'private' | 'hidden',
+        status: req.query.status as 'draft' | 'active' | 'completed' | 'archived',
         project_domain: req.query.project_domain as string,
         search: req.query.search as string,
         creator_id: req.query.creator_id as string,
@@ -32,7 +32,7 @@ class ProjectController {
         limit: req.query.limit ? Math.max(1, parseInt(req.query.limit as string) || 20) : 20
       };
 
-      const user = (req as any).user;
+      const user = req.user;
       const projects = await this.projectService.getAll(filters, user?.userId);
       const count = await this.projectService.count(filters, user?.userId);
       const limit = filters.limit || 20;
@@ -72,11 +72,11 @@ class ProjectController {
         return;
       }
 
-      const viewer = (req as any).user;
+      const viewer = req.user;
 
       if (project.team && Array.isArray(project.team)) {
         const maskedTeam = project.team
-          .filter((member: any) => {
+          .filter((member) => {
             if (!member || typeof member !== 'object') return true;
             const canView = permissionService.canViewRole({
               ...(member.assignment || {}),
@@ -85,7 +85,7 @@ class ProjectController {
             }, viewer, project);
             return canView;
           })
-          .map((member: any) => {
+          .map((member) => {
             if (!member || typeof member !== 'object') return member;
             return { ...member, masked: false };
           });
@@ -105,7 +105,7 @@ class ProjectController {
 
   async create(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         const locale = getRequestLocale(req);
@@ -177,7 +177,7 @@ class ProjectController {
       const legacyTitle = String(body.projectname || '').trim();
       const normalizedTitle = legacyTitle;
 
-      const normalized: Record<string, any> = {};
+      const normalized: Record<string, unknown> = {};
 
       if (normalizedTitle) normalized.projectname = normalizedTitle;
       if (body.description !== undefined && body.description !== null) normalized.description = typeof body.description === 'object' ? body.description : { Objectives: String(body.description) };
@@ -211,7 +211,7 @@ class ProjectController {
 
       console.log('ProjectController.update normalized', { hasDocuments: 'documents' in normalized, documentsCount: Array.isArray(normalized.documents) ? normalized.documents.length : 'n/a' });
 
-      const project = await this.projectService.update(id, normalized);
+      const project = await this.projectService.update(id, normalized as unknown as UpdateProjectData);
 
       if (!project) {
         const locale = getRequestLocale(req);
@@ -222,7 +222,7 @@ class ProjectController {
         return;
       }
 
-      console.log('ProjectController.update response documents', Array.isArray((project as any)?.documents) ? (project as any).documents.map((d: any) => d.title).join(', ') : 'n/a');
+      console.log('ProjectController.update response documents', Array.isArray(project?.documents) ? project.documents.map((d) => d.title).join(', ') : 'n/a');
       res.json(project);
     } catch (error) {
       next(error);
@@ -232,7 +232,7 @@ class ProjectController {
   async delete(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const user = (req as any).user;
+      const user = req.user;
       const project = await this.projectService.getById(id);
 
       if (!project) {
@@ -336,8 +336,8 @@ class ProjectController {
   async addTeamMember(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const userId = (req as any).user?.userId;
-      const userEmail = (req as any).user?.email;
+      const userId = req.user?.userId;
+      const userEmail = req.user?.email;
       const locale = getRequestLocale(req);
       const body = req.body || {};
 
@@ -354,9 +354,9 @@ class ProjectController {
       const ownerRole = String('Project Owner').toLowerCase();
 
       if (normalizedRole === ownerRole) {
-        const isAdmin = String((req as any).user?.role || '').toLowerCase() === 'admin';
+        const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
         const isCurrentOwner = Array.isArray(project.team)
-          ? project.team.some((m: any) => String(m.role || '').toLowerCase() === ownerRole && String(m.userId || '') === String(userId || ''))
+          ? project.team.some((m) => String(m.role || '').toLowerCase() === ownerRole && String(m.userId || '') === String(userId || ''))
           : false;
 
         if (!isAdmin && !isCurrentOwner) {
@@ -411,8 +411,8 @@ class ProjectController {
   async addDocument(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const file = (req as any).file as Express.Multer.File | undefined;
-      const userId = (req as any).user?.userId;
+      const file = req.file as Express.Multer.File | undefined;
+      const userId = req.user?.userId;
       if (file) {
         const fileUrl = `/uploads/projects/${id}/documents/${file.filename}`;
         const body = req.body || {};
@@ -430,7 +430,7 @@ class ProjectController {
       }
       const body = {
         ...req.body,
-        uploadedBy: (req as any).user?.userId || 'User',
+        uploadedBy: req.user?.userId || 'User',
       };
       const docs = await this.projectService.addDocument(id, body);
       res.status(201).json({ data: docs });
@@ -506,55 +506,6 @@ class ProjectController {
       const { id, tid } = req.params;
       const data = await this.projectService.updateTask(id, tid, req.body);
 
-      // Send SMS if assignees changed
-      if (req.body.assignees && Array.isArray(req.body.assignees) && req.body.assignees.length > 0) {
-        try {
-          const project = await this.projectService.getById(id);
-          const smsConfigResult = await this.db.query("SELECT value FROM system_settings WHERE key = 'sms_config' LIMIT 1");
-          const smsConfig = smsConfigResult.rows.length > 0 ? smsConfigResult.rows[0].value : null;
-          if (smsConfig && smsConfig.enabled && smsConfig.api_key) {
-            for (const assigneeId of req.body.assignees) {
-              const userResult = await this.db.query('SELECT phone FROM users WHERE id = $1', [assigneeId]);
-              const phone = userResult.rows[0]?.phone;
-              if (phone) {
-                const ippanel = require('ippanel-node-sdk');
-                const client = ippanel.createClient(smsConfig.api_key);
-                const sender = smsConfig.sender_id || smsConfig.from_number || '';
-                const taskName = req.body.title || req.body.name || 'یک تسک';
-                const smsText = `تسک "${taskName}" در پروژه ${project?.projectname || 'بدون عنوان'} در پلتفرم A1 به شما اساین شد.`;
-                if (smsConfig.pattern_code) {
-                  await client.sendPattern(smsConfig.pattern_code, sender, phone, { code: smsText });
-                } else {
-                  await client.sendWebservice(smsText, sender, [phone]);
-                }
-                console.log(`[sms/ippanel] Sent to ${phone}`);
-              }
-            }
-          }
-        } catch (smsError) {
-          console.error('[sms] Failed to send SMS:', smsError);
-        }
-      }
-
-      // Send email if assignees changed
-      if (req.body.assignees && Array.isArray(req.body.assignees) && req.body.assignees.length > 0) {
-        try {
-          const project = await this.projectService.getById(id);
-          for (const assigneeId of req.body.assignees) {
-            const userResult = await this.db.query('SELECT email FROM users WHERE id = $1', [assigneeId]);
-            const email = userResult.rows[0]?.email;
-            if (email) {
-              const taskName = req.body.title || req.body.name || 'یک تسک';
-              const emailSubject = `New task assigned / تسک جدید اساین شد`;
-              const emailHtml = `<p>Task "<b>${taskName}</b>" assigned in project <b>${project?.projectname || 'untitled'}</b> / تسک "<b>${taskName}</b>" در پروژه <b>${project?.projectname || 'بدون عنوان'}</b> اساین شد.</p>`;
-              await sendEmail(email, emailSubject, emailHtml).catch(console.error);
-            }
-          }
-        } catch (emailError) {
-          console.error('[email] Failed to send email:', emailError);
-        }
-      }
-
       res.json(data);
     } catch (error) {
       next(error);
@@ -574,7 +525,7 @@ class ProjectController {
   async updateACL(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const user = (req as any).user;
+      const user = req.user;
 
       const project = await this.projectService.getById(id);
       if (!project) {
@@ -588,7 +539,7 @@ class ProjectController {
       const isAdmin = String(user?.role || '').toLowerCase() === 'admin';
       const isOwner = Array.isArray(project.team)
         ? project.team.some(
-            (m: any) =>
+            (m) =>
               String(m.role || '').toLowerCase() === 'project owner' &&
               String(m.userId || '') === String(user?.userId || '')
           )
@@ -623,7 +574,7 @@ class ProjectController {
     try {
       const { id } = req.params;
       const { assignmentId, status } = req.body;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -647,8 +598,8 @@ class ProjectController {
         return;
       }
 
-      const assignments = project.rows[0].assignments || [];
-      const assignment = assignments.find((a: any) => a.id === assignmentId);
+      const assignments: ActivityAssignment[] = project.rows[0].assignments || [];
+      const assignment = assignments.find((a) => a.id === assignmentId);
 
       if (!assignment) {
         res.status(404).json({
@@ -659,7 +610,7 @@ class ProjectController {
       }
 
       // Check if user can update this assignment
-      if (assignment.userId !== userId && (req as any).user?.role !== 'admin') {
+      if (assignment.userId !== userId && req.user?.role !== 'admin') {
         res.status(403).json({
           error: 'FORBIDDEN',
           message: 'You can only update your own assignments'
@@ -668,7 +619,7 @@ class ProjectController {
       }
 
       // Validate status transition
-      if (!assignmentService.canTransitionStatus(assignment.status, status)) {
+      if (!assignmentService.canTransitionStatus(assignment.status as string, status)) {
         res.status(400).json({
           error: 'INVALID_STATUS_TRANSITION',
           message: `Cannot transition from ${assignment.status} to ${status}`
@@ -677,7 +628,7 @@ class ProjectController {
       }
 
       // Update assignment status
-      const updatedAssignments = assignments.map((a: any) => 
+      const updatedAssignments = assignments.map((a) => 
         a.id === assignmentId 
           ? { ...a, status, respondedAt: new Date().toISOString() }
           : a
@@ -720,7 +671,7 @@ class ProjectController {
     try {
       const filters: ProjectFilters = {
         visibility: 'public',
-        status: req.query.status as any,
+        status: req.query.status as 'draft' | 'active' | 'completed' | 'archived',
         project_domain: req.query.project_domain as string,
         search: req.query.search as string,
         page: req.query.page ? Math.max(1, parseInt(req.query.page as string) || 1) : 1,
@@ -760,8 +711,8 @@ class ProjectController {
     try {
       const { userId } = req.params;
       const filters: ProjectFilters = {
-        visibility: req.query.visibility as any,
-        status: req.query.status as any,
+        visibility: req.query.visibility as 'public' | 'private' | 'hidden',
+        status: req.query.status as 'draft' | 'active' | 'completed' | 'archived',
         project_domain: req.query.project_domain as string,
         search: req.query.search as string,
         page: req.query.page ? Math.max(1, parseInt(req.query.page as string) || 1) : 1,
@@ -790,8 +741,8 @@ class ProjectController {
     try {
       const { domain } = req.params;
       const filters: ProjectFilters = {
-        visibility: req.query.visibility as any,
-        status: req.query.status as any,
+        visibility: req.query.visibility as 'public' | 'private' | 'hidden',
+        status: req.query.status as 'draft' | 'active' | 'completed' | 'archived',
         search: req.query.search as string,
         page: req.query.page ? Math.max(1, parseInt(req.query.page as string) || 1) : 1,
         limit: req.query.limit ? Math.max(1, parseInt(req.query.limit as string) || 20) : 20
@@ -817,7 +768,7 @@ class ProjectController {
 
   async getAccessible(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       if (!userId) {
         res.status(401).json({
           error: 'UNAUTHORIZED',
@@ -827,8 +778,8 @@ class ProjectController {
       }
 
       const filters: ProjectFilters = {
-        visibility: req.query.visibility as any,
-        status: req.query.status as any,
+        visibility: req.query.visibility as 'public' | 'private' | 'hidden',
+        status: req.query.status as 'draft' | 'active' | 'completed' | 'archived',
         project_domain: req.query.project_domain as string,
         search: req.query.search as string,
         page: req.query.page ? Math.max(1, parseInt(req.query.page as string) || 1) : 1,
@@ -863,7 +814,7 @@ class ProjectController {
     try {
       const { id } = req.params;
       const { newOwnerUserId } = req.body;
-      const currentUserId = (req as any).user?.userId;
+      const currentUserId = req.user?.userId;
       const locale = getRequestLocale(req);
 
       if (!newOwnerUserId) {
@@ -883,10 +834,10 @@ class ProjectController {
         return;
       }
 
-      const user = (req as any).user;
+      const user = req.user;
       const isAdmin = String(user?.role || '').toLowerCase() === 'admin';
       const team = Array.isArray(project.team) ? project.team : [];
-      const currentOwner = team.find((m: any) => String(m.role || '').toLowerCase() === 'project owner');
+      const currentOwner = team.find((m) => String(m.role || '').toLowerCase() === 'project owner');
 
       if (!currentOwner || !currentOwner.userId) {
         res.status(400).json({
@@ -927,7 +878,7 @@ class ProjectController {
       }
 
       const team = Array.isArray(project.team) ? project.team : [];
-      const member = team.find((m: any) => String(m.id) === String(memberId));
+      const member = team.find((m) => String(m.id) === String(memberId));
       if (!member) {
         res.status(404).json({
           error: 'MEMBER_NOT_FOUND',
@@ -976,7 +927,7 @@ class ProjectController {
     try {
       const { id, memberId } = req.params;
       const { masking } = req.body || {};
-      const user = (req as any).user;
+      const user = req.user;
 
       if (!user?.userId) {
         res.status(401).json({
@@ -995,7 +946,7 @@ class ProjectController {
         return;
       }
 
-      const member = (project.team || []).find((m: any) => String(m.id || m.userId || m.user?.id || '') === String(memberId));
+      const member = (project.team || []).find((m) => String(m.id || m.userId || m.user?.id || '') === String(memberId));
       if (!member) {
         res.status(404).json({
           error: 'MEMBER_NOT_FOUND',
@@ -1007,7 +958,7 @@ class ProjectController {
       const isAdmin = String(user?.role || '').toLowerCase() === 'admin';
       const isOwner = Array.isArray(project.team)
         ? project.team.some(
-            (m: any) =>
+            (m) =>
               String(m.role || '').toLowerCase() === 'project owner' &&
               String(m.userId || '') === String(user?.userId || '')
           )
@@ -1019,7 +970,6 @@ class ProjectController {
       const canEdit = editArr.some((e: string) => String(e).toLowerCase() === userEmail);
 
       const isSelf = String(member.userId || '') === String(user?.userId || '');
-      const isTargetOwner = String(member.role || '').toLowerCase() === 'project owner';
       const canChangeMasking = isAdmin || isOwner || canEdit || isSelf;
 
       if (!canChangeMasking) {
@@ -1108,7 +1058,7 @@ class ProjectController {
   async uploadCover(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -1118,7 +1068,7 @@ class ProjectController {
         return;
       }
 
-      const file = (req as any).file as Express.Multer.File | undefined;
+      const file = req.file as Express.Multer.File | undefined;
 
       if (!file) {
         res.status(400).json({
@@ -1153,7 +1103,7 @@ class ProjectController {
   async uploadMedia(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -1163,7 +1113,7 @@ class ProjectController {
         return;
       }
 
-      const file = (req as any).file as Express.Multer.File | undefined;
+      const file = req.file as Express.Multer.File | undefined;
 
       if (!file) {
         res.status(400).json({
@@ -1194,7 +1144,7 @@ class ProjectController {
   async removeCoverImage(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -1243,7 +1193,7 @@ class ProjectController {
 
   async addLaborRow(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -1269,7 +1219,7 @@ class ProjectController {
   async getLaborRows(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const filters: any = {
+      const filters = {
         projectId: id,
         taskId: req.query.taskId as string,
         dateFrom: req.query.dateFrom as string,
@@ -1328,8 +1278,8 @@ class ProjectController {
     try {
       const { id } = req.params;
       const { email, role } = req.body;
-      const userId = (req as any).user?.userId;
-      const userEmail = (req as any).user?.email;
+      const userId = req.user?.userId;
+      const userEmail = req.user?.email;
       const locale = getRequestLocale(req);
 
       if (!email || !role) {
@@ -1355,7 +1305,7 @@ class ProjectController {
   async acceptInvite(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { inviteToken: _inviteToken } = req.params;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       if (!userId) {
         res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
         return;
@@ -1374,7 +1324,7 @@ class ProjectController {
         res.status(404).json({ error: 'PROJECT_NOT_FOUND', message: 'Project not found' });
         return;
       }
-      res.json({ data: (project as any).settings || {} });
+      res.json({ data: project.settings || {} });
     } catch (error) {
       next(error);
     }
@@ -1389,8 +1339,8 @@ class ProjectController {
         res.status(404).json({ error: 'PROJECT_NOT_FOUND', message: 'Project not found' });
         return;
       }
-      const updated = await this.projectService.update(id, { settings } as any);
-      res.json({ data: (updated as any)?.settings || settings });
+      const updated = await this.projectService.update(id, { settings });
+      res.json({ data: updated?.settings || settings });
     } catch (error) {
       next(error);
     }
@@ -1398,7 +1348,7 @@ class ProjectController {
 
   async getStats(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const filters: any = req.query;
+      const filters = req.query as unknown as ProjectFilters;
       const projects = await this.projectService.getAll(filters);
       const count = await this.projectService.count(filters);
       res.json({
@@ -1413,7 +1363,7 @@ class ProjectController {
   async searchProjects(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const query = req.query.q as string || '';
-      const filters: any = req.query;
+      const filters = req.query as unknown as ProjectFilters;
       const projects = await this.projectService.getAll({ ...filters, search: query });
       res.json({ data: projects });
     } catch (error) {
@@ -1432,7 +1382,7 @@ class ProjectController {
       const { projectname, ...rest } = project;
       const newProject = await this.projectService.create(
         { ...rest, projectname: `${projectname} (Copy)` },
-        (req as any).user?.userId || '',
+        req.user?.userId || '',
         getRequestLocale(req)
       );
       res.status(201).json(newProject);
@@ -1474,7 +1424,7 @@ class ProjectController {
   async leaveProject(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const project = await this.projectService.getById(id);
       if (!project) {
         res.status(404).json({ error: 'PROJECT_NOT_FOUND', message: 'Project not found' });
@@ -1484,7 +1434,7 @@ class ProjectController {
         res.json({ success: true, message: 'Left project successfully' });
         return;
       }
-      const updatedTeam = project.team.filter((m: any) => String(m.userId) !== String(userId));
+      const updatedTeam = project.team.filter((m) => String(m.userId) !== String(userId));
       await this.projectService.update(id, { team: updatedTeam });
       res.json({ success: true, message: 'Left project successfully' });
     } catch (error) {
@@ -1495,7 +1445,7 @@ class ProjectController {
   async incrementViews(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const user = (req as any).user;
+      const user = req.user;
       const userId = user?.userId;
       const userEmail = user?.email || null;
 

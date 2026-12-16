@@ -154,7 +154,7 @@ const AssignTaskDialog: React.FC<AssignTaskDialogProps> = ({
             roleLabel={t('assignTask.assignTo', 'Assignee')}
             allUsers={allUsers}
             createEndpoint="/users/create-placeholder"
-            createPayload={{ role: 'user' }}
+            createPayload={{ role: 'user', entityType: t('task'), entityName: taskData.title }}
           />
         </Box>
 

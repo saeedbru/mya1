@@ -44,6 +44,7 @@ import adminService, {  } from '../../admin/services/admin.service';
 import AdsManager from '../../admin/components/AdsManager';
 import SlideshowManager from '../../admin/components/SlideshowManager';
 import { API_BASE_URL } from '@/utils/api';
+import { isPushSupported, subscribeToPushNotifications, unsubscribeFromPushNotifications, getCurrentPushSubscription } from '@/utils/push';
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -81,6 +82,7 @@ const Settings: React.FC = () => {
   const [error, setError] = useState<string>('');
   const [success, setSuccess] = useState(false);
   const { t, i18n } = useTranslation();
+  const isFa = String(i18n.language || '').toLowerCase().startsWith('fa');
 
   const [localSettings, setLocalSettings] = useState(settings ?? undefined);
   const [savedSettings, setSavedSettings] = useState(settings ?? undefined);
@@ -103,17 +105,30 @@ const Settings: React.FC = () => {
   const [disableConfirmOpen, setDisableConfirmOpen] = useState(false);
   const [disableLoading, setDisableLoading] = useState(false);
 
+  const [pushSupported, setPushSupported] = useState(false);
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushLoading, setPushLoading] = useState(false);
+  const [pushError, setPushError] = useState<string | null>(null);
+
   useEffect(() => {
     loadSettings();
     if (isAdmin) {
       loadAdminCounts();
     }
-  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin]);
 
   useEffect(() => {
-    if (settings?.theme) {
-    }
-  }, [settings?.theme, setMode]);
+    const checkPushStatus = async () => {
+      const supported = isPushSupported();
+      setPushSupported(supported);
+      if (supported) {
+        const subscription = await getCurrentPushSubscription();
+        setPushSubscribed(!!subscription);
+      }
+    };
+    checkPushStatus();
+  }, []);
 
   useEffect(() => {
     sessionStorage.setItem('settings-active-tab', String(tabValue));
@@ -246,6 +261,32 @@ const Settings: React.FC = () => {
       }
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handlePushSubscribe = async () => {
+    setPushLoading(true);
+    setPushError(null);
+    try {
+      await subscribeToPushNotifications();
+      setPushSubscribed(true);
+    } catch (err: any) {
+      setPushError(err.message || 'push_subscribe_failed');
+    } finally {
+      setPushLoading(false);
+    }
+  };
+
+  const handlePushUnsubscribe = async () => {
+    setPushLoading(true);
+    setPushError(null);
+    try {
+      await unsubscribeFromPushNotifications();
+      setPushSubscribed(false);
+    } catch (err: any) {
+      setPushError(err.message || 'push_unsubscribe_failed');
+    } finally {
+      setPushLoading(false);
     }
   };
 
@@ -509,6 +550,31 @@ const Settings: React.FC = () => {
                   {t('settings_push_notifications')}
                 </Typography>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, pb: 1 }}>
+                    <Button
+                      variant={pushSubscribed ? 'outlined' : 'contained'}
+                      color={pushSubscribed ? 'inherit' : 'primary'}
+                      onClick={pushSubscribed ? handlePushUnsubscribe : handlePushSubscribe}
+                      disabled={pushLoading || !pushSupported}
+                      startIcon={pushLoading ? <CircularProgress size={20} /> : undefined}
+                    >
+                      {pushSubscribed ? t('push_disable_button') : t('push_enable_button')}
+                    </Button>
+                    <Typography variant="body2" color={pushSubscribed ? 'success.main' : 'text.secondary'}>
+                      {pushSubscribed ? t('push_enabled_status') : t('push_disabled_status')}
+                    </Typography>
+                    {!pushSupported && (
+                      <Typography variant="body2" color="error" sx={{ ml: 1 }}>
+                        {t('push_not_supported')}
+                      </Typography>
+                    )}
+                  </Box>
+                  {pushError && (
+                    <Alert severity="error" sx={{ mb: 1 }}>
+                      {t(pushError)}
+                    </Alert>
+                  )}
+                  <Divider />
                   <FormControlLabel
                     control={
                       <Switch
@@ -726,6 +792,7 @@ const Settings: React.FC = () => {
                   <MenuItem value="Asia/Tehran">{t('timezone_tehran')}</MenuItem>
                 </TextField>
               </Grid>
+              {!isFa && (
               <Grid item xs={12} sm={6}>
                 <TextField
                   fullWidth
@@ -739,6 +806,7 @@ const Settings: React.FC = () => {
                   <MenuItem value="yyyy-MM-dd">{t('date_format_yyyy_mm_dd')}</MenuItem>
                 </TextField>
               </Grid>
+              )}
               <Grid item xs={12} sm={6}>
                 <TextField
                   fullWidth

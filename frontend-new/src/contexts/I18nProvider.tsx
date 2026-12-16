@@ -1,13 +1,13 @@
-﻿import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 const I18nContext = createContext<{
   locale: string;
-  t: (key?: string) => any;
+  t: (key?: string) => string;
   setLocale: (locale: string) => void;
 }>({
   locale: 'fa',
-  t: (key?: string) => key,
+  t: (key?: string) => key || '',
   setLocale: () => {},
 });
 
@@ -47,9 +47,9 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     };
   }, [i18n, locale]);
 
-  const setLocale = (loc: string) => {
+  const setLocale = useCallback((loc: string) => {
     i18n.changeLanguage(loc);
-  };
+  }, [i18n]);
 
   const value = useMemo(
     () => ({
@@ -57,12 +57,13 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
       t: (key?: string) => key ? i18n.t(key) : '',
       setLocale,
     }),
-    [locale, i18n]
+    [locale, i18n, setLocale]
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- context hook consumed app-wide; moving it would require changing many import paths
 export function useI18n() {
   return useContext(I18nContext);
 }

@@ -12,6 +12,7 @@ import Divider from '@mui/material/Divider';
 import Link from '@mui/material/Link';
 import Badge from '@mui/material/Badge';
 import Chip from '@mui/material/Chip';
+import Fab from '@mui/material/Fab';
 import StarRoundedIcon from '@mui/icons-material/StarRounded';
 import { useTranslation } from 'react-i18next';
 import { NavLink, useNavigate } from 'react-router-dom';
@@ -23,6 +24,7 @@ import StorefrontRoundedIcon from '@mui/icons-material/StorefrontRounded';
 import DynamicFeedRoundedIcon from '@mui/icons-material/DynamicFeedRounded';
 import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
+import CameraAltRoundedIcon from '@mui/icons-material/CameraAltRounded';
 import { tokens } from '../../styles/tokens';
 import { useRTL } from '../../contexts/RTLContext';
 import { useIsMobile } from '../../hooks/useIsMobile';
@@ -31,7 +33,11 @@ import { useNetworkStore } from '../../features/network/store/network.store';
 import { useUserStore } from '../../features/users/store/user.store';
 import { useAuth } from '../../features/auth/context/AuthContext';
 import { useInboxStore } from '../../features/inbox/store/inbox.store';
-import planService from '../../features/users/services/plan.service';
+import { useMessagingStore } from '../../features/messaging/store/messaging.store';
+import planService, { UserPlan } from '../../features/users/services/plan.service';
+import websocketService from '../../features/messaging/services/websocket.service';
+import { getUserDisplayName } from '../../utils/userDisplayName';
+import { formatNumber } from '@/utils/number';
 
 import Tooltip from '@mui/material/Tooltip';
 
@@ -39,9 +45,10 @@ export interface SidebarProps {
   open?: boolean;
   onClose?: () => void;
   collapsed?: boolean;
+  onUploadMedia?: () => void;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) => {
+const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false, onUploadMedia }) => {
   const { isRTL } = useRTL();
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -50,7 +57,9 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
   const { profile, plan } = useUserStore();
   const { followers, following, fetchNetworkData } = useNetworkStore();
   const { unreadCount } = useInboxStore();
-  const [sidebarPlan, setSidebarPlan] = useState<any>(null);
+  const messagesUnreadCount = useMessagingStore((state) => state.unreadCount);
+  const totalUnreadCount = unreadCount + messagesUnreadCount;
+  const [sidebarPlan, setSidebarPlan] = useState<UserPlan | null>(null);
 
   const sidebarAvatarUser = profile?.id && user?.id && String(profile.id) === String(user.id)
     ? profile
@@ -58,9 +67,7 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
 
   const displayName = isGuest
     ? t('guest') || 'مهمان'
-    : user?.type === 'legal'
-    ? (user?.companyName || user?.name || user?.username || user?.email)
-    : `${user?.firstName || ''} ${user?.lastName || ''}`.trim() || user?.name || user?.username || user?.email;
+    : getUserDisplayName(sidebarAvatarUser, '');
 
   const activePlan = plan || sidebarPlan;
 
@@ -78,11 +85,32 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
     }
   }, [user]);
 
+  const currentUserId = user?.id || profile?.id;
+
   useEffect(() => {
-    if (profile?.id) {
-      fetchNetworkData(profile.id);
-    }
-  }, [fetchNetworkData, profile?.id]);
+    if (!currentUserId || isGuest) return;
+    fetchNetworkData(currentUserId);
+
+    const handleInboxNotification = (data: { type?: string }) => {
+      if (data?.type === 'follow') {
+        fetchNetworkData(currentUserId);
+      }
+    };
+    const handleFocus = () => {
+      fetchNetworkData(currentUserId);
+    };
+    const handleFollowChanged = () => {
+      fetchNetworkData(currentUserId);
+    };
+    websocketService.on('inbox-notification', handleInboxNotification);
+    websocketService.on('network-follow-changed', handleFollowChanged);
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      websocketService.off('inbox-notification', handleInboxNotification);
+      websocketService.off('network-follow-changed', handleFollowChanged);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [fetchNetworkData, currentUserId, isGuest]);
 
   const isCollapsed = collapsed && !isMobile;
 
@@ -117,7 +145,7 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
       <ListItemButton component={NavLink} to={item.to} sx={navItemSx} onClick={isMobile ? onClose : undefined}>
         <ListItemIcon sx={{ minWidth: 0, mr: isCollapsed || isRTL ? 0 : 1.5, ml: !isCollapsed && isRTL ? 2 : 0, justifyContent: 'center', color: 'inherit' }}>
           {badge !== undefined ? (
-            <Badge color="error" badgeContent={badge} max={99} invisible={badge <= 0}>{item.icon}</Badge>
+            <Badge color="error" badgeContent={formatNumber(badge)} max={99} invisible={badge <= 0}>{item.icon}</Badge>
           ) : item.icon}
         </ListItemIcon>
         {!isCollapsed && <ListItemText sx={{ flex: '0 1 auto', textAlign: isRTL ? 'right' : 'left' }} primary={item.label} primaryTypographyProps={{ fontSize: '0.9rem', noWrap: true, textAlign: isRTL ? 'right' : 'left' }} />}
@@ -131,7 +159,7 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
   };
 
   const drawerContent = (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', position: 'relative' }}>
       {isMobile && onClose ? (
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', px: 1, py: 0.5 }}>
           <IconButton onClick={onClose} size="small"><ChevronLeftRoundedIcon /></IconButton>
@@ -158,7 +186,7 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
         ) : (
           <>
             <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.75, width: '100%' }}>
-              <UserAvatar user={sidebarAvatarUser} size={112} sx={{ fontSize: '2.5rem', flexShrink: 0 }} isGuest={isGuest} />
+              <UserAvatar user={sidebarAvatarUser} size={56} sx={{ fontSize: '1.25rem', flexShrink: 0 }} isGuest={isGuest} />
               <Box sx={{ minWidth: 0, width: '100%', textAlign: 'center' }}>
                 <Typography variant="subtitle2" sx={{ fontWeight: 600, lineHeight: 1.2, fontSize: '0.85rem' }} noWrap>{displayName}</Typography>
                 {!isGuest && activePlan?.planType ? (
@@ -183,13 +211,13 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
                   <Typography variant="caption" color="text.secondary">
                     {!isRTL ? (
                       <>
-                        <Box component="span" className="count" sx={{ fontWeight: 700, color: 'text.primary', mr: 0.5 }}>{followers.length}</Box>
+                        <Box component="span" className="count" sx={{ fontWeight: 700, color: 'text.primary', mr: 0.5 }}>{formatNumber(followers.length)}</Box>
                         {t('followers')}
                       </>
                     ) : (
                       <>
                         {t('followers')}
-                        <Box component="span" className="count" sx={{ fontWeight: 700, color: 'text.primary', mr: 0.5 }}>{followers.length}</Box>
+                        <Box component="span" className="count" sx={{ fontWeight: 700, color: 'text.primary', mr: 0.5 }}>{formatNumber(followers.length)}</Box>
                       </>
                     )}
                   </Typography>
@@ -203,13 +231,13 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
                   <Typography variant="caption" color="text.secondary">
                     {!isRTL ? (
                       <>
-                        <Box component="span" className="count" sx={{ fontWeight: 700, color: 'text.primary', mr: 0.5 }}>{following.length}</Box>
+                        <Box component="span" className="count" sx={{ fontWeight: 700, color: 'text.primary', mr: 0.5 }}>{formatNumber(following.length)}</Box>
                         {t('following')}
                       </>
                     ) : (
                       <>
                         {t('following')}
-                        <Box component="span" className="count" sx={{ fontWeight: 700, color: 'text.primary', mr: 0.5 }}>{following.length}</Box>
+                        <Box component="span" className="count" sx={{ fontWeight: 700, color: 'text.primary', mr: 0.5 }}>{formatNumber(following.length)}</Box>
                       </>
                     )}
                   </Typography>
@@ -232,11 +260,26 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) =
               <>
                 {isCollapsed && <Divider sx={{ my: 0.5, mx: 1 }} />}
                 <List disablePadding sx={{ px: 0.5, pb: 1 }}>
-              {renderNav({ to: '/inbox', label: t('inbox_title'), icon: <InboxRoundedIcon fontSize="small" /> }, unreadCount)}
+              {renderNav({ to: '/inbox', label: t('inbox_title'), icon: <InboxRoundedIcon fontSize="small" /> }, totalUnreadCount)}
             </List>
           </>
         )}
       </Box>
+
+      {!isGuest && onUploadMedia && (
+        <Box sx={{ position: 'absolute', bottom: 1, left: '50%', transform: 'translateX(-50%)', zIndex: (theme) => theme.zIndex.tooltip + 1 }}>
+          <Tooltip title={t('upload_media') || 'آپلود رسانه'} placement={isRTL ? 'left' : 'right'} arrow>
+            <Fab
+              size="large"
+              color="primary"
+              onClick={(e) => { e.stopPropagation(); onUploadMedia(); if (isMobile) onClose?.(); }}
+              sx={{ width: 64, height: 64, boxShadow: 3 }}
+            >
+              <CameraAltRoundedIcon fontSize="large" />
+            </Fab>
+          </Tooltip>
+        </Box>
+      )}
     </Box>
   );
 

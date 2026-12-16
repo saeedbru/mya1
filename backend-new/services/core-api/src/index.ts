@@ -1,4 +1,4 @@
-import express from 'express';
+import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -15,6 +15,10 @@ import securityHeadersMiddleware from '@shared/middleware/security-headers.middl
 import httpsEnforcementMiddleware from '@shared/middleware/https-enforcement.middleware';
 import xssSanitizationMiddleware from '@shared/middleware/xss-sanitization.middleware';
 import { localeMiddleware } from '@shared/middleware/locale.middleware';
+import { startSmsRetryWorker, closeNotificationQueues } from '@shared/services/notification-queue.service';
+import { startScheduledJobs, stopScheduledJobs } from './services/scheduler.service';
+import { recordSmsLog } from './services/sms-log.service';
+import { sendSms } from '@shared/services/sms.service';
 
 const __dirname = path.dirname(__filename);
 
@@ -37,13 +41,13 @@ app.use(xssSanitizationMiddleware);
 const apiLimiterMax = parseInt(process.env.CORE_API_RATE_LIMIT_MAX || '1000', 10);
 const apiLimiterWindow = parseInt(process.env.CORE_API_RATE_LIMIT_WINDOW_MS || '900000', 10);
 const apiLimiter = process.env.NODE_ENV === 'development'
-  ? (_req: any, _res: any, next: any) => next()
+  ? (_req: Request, _res: Response, next: NextFunction) => next()
   : rateLimit({
     windowMs: apiLimiterWindow,
     max: apiLimiterMax,
     trustProxy: 1,
     message: { error: 'TOO_MANY_REQUESTS', message: 'Too many requests' }
-  } as any);
+  } as unknown as Parameters<typeof rateLimit>[0]);
 
 app.use('/api/v1', apiLimiter);
 
@@ -83,9 +87,9 @@ app.use((req, res, next) => {
 });
 
 // Request ID middleware
-app.use((req, res, next) => {
-  (req as any).requestId = crypto.randomBytes(16).toString('hex');
-  res.setHeader('X-Request-ID', (req as any).requestId ?? '');
+app.use((req: Request, res, next) => {
+  req.requestId = crypto.randomBytes(16).toString('hex');
+  res.setHeader('X-Request-ID', req.requestId ?? '');
   next();
 });
 
@@ -135,7 +139,7 @@ const startServer = async () => {
     const migrationsPath = path.join(__dirname, '../../../shared/database/migrations');
     
     const appliedResult = await db.query('SELECT filename FROM schema_migrations ORDER BY id');
-    const appliedFiles = new Set(appliedResult.rows.map((r: any) => r.filename));
+    const appliedFiles = new Set(appliedResult.rows.map((r) => r.filename));
     
     const migrationFiles = fs.readdirSync(migrationsPath)
       .filter((file: string) => file.endsWith('.sql'))
@@ -155,6 +159,19 @@ const startServer = async () => {
     process.exit(1);
   }
 
+  startSmsRetryWorker(async (data) => {
+    if (data.source === 'auth') return;
+    try {
+      await sendSms(data.to, data.text, { templateKey: data.templateKey, locale: data.locale, fromQueue: true });
+    } catch (error) {
+      await recordSmsLog(data.to, data.text, 'failed', error, data.templateKey, data.locale);
+      throw error;
+    }
+  });
+
+  // Start scheduled jobs (deadline reminders, weekly reports, overdue notifications)
+  startScheduledJobs();
+
   const server = app.listen(PORT, () => {
     console.log(`Core API server running on port ${PORT}`);
     console.log(`API documentation: http://localhost:${PORT}/api/v1`);
@@ -163,7 +180,9 @@ const startServer = async () => {
   // Graceful shutdown
   process.on('SIGTERM', () => {
     console.log('SIGTERM signal received: closing HTTP server');
-    server.close(() => {
+    server.close(async () => {
+      stopScheduledJobs();
+      await closeNotificationQueues().catch(() => undefined);
       closeDatabase();
       closeRedis();
       process.exit(0);
@@ -172,7 +191,9 @@ const startServer = async () => {
 
   process.on('SIGINT', () => {
     console.log('SIGINT signal received: closing HTTP server');
-    server.close(() => {
+    server.close(async () => {
+      stopScheduledJobs();
+      await closeNotificationQueues().catch(() => undefined);
       closeDatabase();
       closeRedis();
       process.exit(0);

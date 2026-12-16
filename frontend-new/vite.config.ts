@@ -4,7 +4,7 @@ import { visualizer } from 'rollup-plugin-visualizer';
 import path from 'path';
 
 function createBypass() {
-  return (req: any) => {
+  return (req: import('http').IncomingMessage) => {
     if (req.method === 'GET') {
       const url = String(req.url || '');
       const accept = String(req.headers.accept || '');
@@ -134,6 +134,11 @@ export default defineConfig({
         bypass: createBypass(),
       },
       '/inbox': {
+        target: 'http://localhost:3000',
+        changeOrigin: true,
+        bypass: createBypass(),
+      },
+      '/push': {
         target: 'http://localhost:3000',
         changeOrigin: true,
         bypass: createBypass(),

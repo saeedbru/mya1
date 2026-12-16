@@ -1,5 +1,5 @@
 import { apiClient } from '@/utils/api';
-import { getPostCoverImage, isVideoUrl } from '../../posts/utils/postMedia';
+import { getPostCoverImage } from '../../posts/utils/postMedia';
 
 export interface Conversation {
   id: string;
@@ -29,10 +29,49 @@ export interface Message {
   read_by?: string[];
 }
 
+export interface ConversationUnreadSource {
+  id: string;
+  type: string;
+  participants?: string[] | null;
+  unread_count?: number;
+  last_message_at?: string;
+  updated_at?: string;
+}
+
+export function dedupeDirectConversations<T extends ConversationUnreadSource>(items: T[]): T[] {
+  const newestFirst = [...items].sort((a, b) => {
+    const aTime = new Date(a.last_message_at || a.updated_at || '').getTime() || 0;
+    const bTime = new Date(b.last_message_at || b.updated_at || '').getTime() || 0;
+    return bTime - aTime;
+  });
+  const seenPairs = new Set<string>();
+
+  return newestFirst.filter((conversation) => {
+    if (conversation.type !== 'direct' || !conversation.participants?.length) return true;
+    const pairKey = [...conversation.participants].sort().join(':');
+    if (seenPairs.has(pairKey)) return false;
+    seenPairs.add(pairKey);
+    return true;
+  });
+}
+
+export function getTotalUnreadCount<T extends ConversationUnreadSource>(conversations: T[]): number {
+  return dedupeDirectConversations(conversations).reduce((sum, c) => sum + (Number(c.unread_count) || 0), 0);
+}
+
+export interface ConversationsPage {
+  conversations: Conversation[];
+  totalUnreadCount: number;
+  hasMore: boolean;
+}
+
 export const messagingService = {
   // Conversations
-  async getConversations(): Promise<Conversation[]> {
-    const response = await apiClient.get('/messaging/conversations');
+  async getConversations(options: { limit?: number; offset?: number } = {}): Promise<ConversationsPage> {
+    const params = new URLSearchParams();
+    if (options.limit) params.set('limit', String(options.limit));
+    if (options.offset) params.set('offset', String(options.offset));
+    const response = await apiClient.get(`/messaging/conversations?${params.toString()}`);
     return response.data;
   },
 

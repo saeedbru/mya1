@@ -1,65 +1,10 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link, useSearchParams, useLocation } from 'react-router-dom';
-import {
-  Box,
-  Container,
-  Typography,
-  Card,
-  CardContent,
-  CardActions,
-  Avatar,
-  Chip,
-  IconButton,
-  CircularProgress,
-  Alert,
-  Button,
-  Divider,
-  Tabs,
-  Tab,
-  TextField,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  MenuItem,
-  FormControl,
-  InputLabel,
-  Select,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Collapse,
-  Stack,
-   useMediaQuery,
-   alpha,
-  Grid,
-} from '@mui/material';
-import {
-  AddRounded as AddRoundedIcon,
-  DeleteRounded as DeleteRoundedIcon,
-  Favorite as LikeIcon,
-  FavoriteBorder as LikeBorderIcon,
-  Comment as CommentIcon,
-  Link as LinkIcon,
-  Public as PublicIcon,
-  Lock as LockIcon,
-  Block as RejectedIcon,
-   Check as CheckIcon,
-   CloseRounded as CloseRoundedIcon,
-   Cancel as CancelIcon,
-    DynamicFeedRounded as PostIcon,
-    Schedule as PendingIcon,
-   WorkspacesRounded as WorkspacesRoundedIcon,
-   Storefront as StorefrontIcon,
-   EditRounded as EditRoundedIcon,
-   ExpandMore as ExpandMoreIcon,
-   ExpandLess as ExpandLessIcon,
- } from '@mui/icons-material';
+import { Box, Container, Typography, Card, CardContent, Chip, IconButton, CircularProgress, Alert, Button, Tabs, Tab, TextField, Dialog, DialogTitle, DialogContent, DialogActions, MenuItem, FormControl, InputLabel, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Stack, useMediaQuery, Grid, Accordion, AccordionSummary, AccordionDetails } from '@mui/material';
+import { AddRounded as AddRoundedIcon, DeleteRounded as DeleteRoundedIcon, Favorite as LikeIcon, FavoriteBorder as LikeBorderIcon, Comment as CommentIcon, Public as PublicIcon, Lock as LockIcon, Block as RejectedIcon, Check as CheckIcon, CloseRounded as CloseRoundedIcon, Cancel as CancelIcon, DynamicFeedRounded as PostIcon, WorkspacesRounded as WorkspacesRoundedIcon, Storefront as StorefrontIcon, EditRounded as EditRoundedIcon, ExpandMore as ExpandMoreIcon } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../../i18n';
+import { formatNumber } from '@/utils/number';
 import resourceService from '../services/resource.service';
 import documentService from '../../../features/documents/services/document.service';
 import { messagingService } from '@/features/messaging/services/messaging.service';
@@ -77,8 +22,11 @@ import projectService from '../../../features/projects/services/project.service'
 import { getProjectDisplayName } from '../../../features/projects/utils/projectName';
 import ResponsiveCoverImage from '../../../components/common/ResponsiveCoverImage';
 import { useRTL } from '../../../contexts/RTLContext';
+import { getUserDisplayName } from '../../../utils/userDisplayName';
 import { DetailEditActions } from '../../../components/common/detailEditForm';
 import { detailEditCoverBoxSx, detailEditFieldSx, detailEditHeadingSx, detailEditSectionSx, detailEditTextareaSx, detailEditTriggerButtonSx } from '../../../components/common/detailEditStyles';
+import { toDisplayDate } from '@/utils/date';
+import CreatePost from '../../../features/posts/components/CreatePost';
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -119,20 +67,21 @@ const ResourceDetails: React.FC = () => {
     if (tab === 'media') return 1;
     return 0;
   });
-  const [marketplaceTabOpened, setMarketplaceTabOpened] = useState(false);
-    const [contactingProvider, setContactingProvider] = useState(false);
+  const [marketplaceTabOpened] = useState(false);
+    const [, setContactingProvider] = useState(false);
     const [pendingOpenAddMember, setPendingOpenAddMember] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [projectDisplayName, setProjectDisplayName] = useState<string>('');
-  const [projectLoading, setProjectLoading] = useState(false);
+  const [, setProjectLoading] = useState(false);
   const [activityDisplayName, setActivityDisplayName] = useState<string>('');
-  const [activityLoading, setActivityLoading] = useState(false);
+  const [, setActivityLoading] = useState(false);
 
   const currentUserId = (() => {
     try {
       const u = user || getStoredUser();
-      return String(u?.id || u?.userId || u?.user_id || u?.uuid || u?.sub || '');
+      const rec = u as unknown as Record<string, unknown> | undefined;
+      return String(rec?.id || rec?.userId || rec?.user_id || rec?.uuid || rec?.sub || '');
     } catch {
       return '';
     }
@@ -146,7 +95,7 @@ const ResourceDetails: React.FC = () => {
       if (role === 'admin' || role === 'superadmin') return true;
       const creatorEmail = String(resource?.creator_email || resource?.creatorEmail || '').trim().toLowerCase();
       const creatorId = String(resource?.creator_id || resource?.created_by || resource?.creatorId || resource?.createdBy || '');
-      const userId = String(currentUser?.id || currentUser?.userId || currentUser?.user_id || currentUser?.uuid || currentUser?.sub || '');
+      const userId = String((currentUser as unknown as Record<string, unknown> | undefined)?.id || (currentUser as unknown as Record<string, unknown> | undefined)?.userId || (currentUser as unknown as Record<string, unknown> | undefined)?.user_id || (currentUser as unknown as Record<string, unknown> | undefined)?.uuid || (currentUser as unknown as Record<string, unknown> | undefined)?.sub || '');
       const userEmail = String(currentUser?.email || '').trim().toLowerCase();
       if (creatorEmail && userEmail && creatorEmail === userEmail) return true;
       if (creatorId && userId && creatorId.toLowerCase() === userId.toLowerCase()) return true;
@@ -180,7 +129,7 @@ const ResourceDetails: React.FC = () => {
     delete: Array.isArray(acl?.delete) ? acl.delete : [],
   });
 
-  const handleContactProvider = async (listing: Resource) => {
+  const _handleContactProvider = async (listing: Resource) => {
     const providerId = getProviderId(listing);
     if (!providerId) {
       alert('No provider found for this listing.');
@@ -262,7 +211,6 @@ const ResourceDetails: React.FC = () => {
     const hasProject = !!(resource.project_id && projectDisplayName);
     const hasActivity = !!(resource.activity_id && activityDisplayName);
 
-    const linkSx = { textDecoration: 'underline', cursor: 'pointer', color: 'inherit' };
 
     const parts: React.ReactNode[] = [];
     const push = (node: React.ReactNode) => parts.push(node);
@@ -307,7 +255,7 @@ const ResourceDetails: React.FC = () => {
   // Team member editing states
   const [editingRoleMemberId, setEditingRoleMemberId] = useState<string | null>(null);
   const [editingRoleValue, setEditingRoleValue] = useState('');
-  const [editingOtherRoleDraft, setEditingOtherRoleDraft] = useState('');
+  const [, setEditingOtherRoleDraft] = useState('');
   const [editingRoleInput, setEditingRoleInput] = useState('');
   const editingOtherRef = useRef(false);
   const trackedResourceIdRef = useRef<string | null>(null);
@@ -327,11 +275,11 @@ const ResourceDetails: React.FC = () => {
     if (!member) return t('no_role');
     const uid = String(member.userId || '');
     const user = userLookup.get(uid);
-    if (user) return user.name || user.username || user.email || uid;
+    if (user) return getUserDisplayName(user, uid);
     const byUsername = (allUsers || []).find((u) => u.username && u.username.toLowerCase() === String(member.username || '').toLowerCase());
-    if (byUsername) return byUsername.name || byUsername.username || byUsername.email || uid;
+    if (byUsername) return getUserDisplayName(byUsername, uid);
     const byEmail = (allUsers || []).find((u) => u.email && u.email.toLowerCase() === String(member.email || '').toLowerCase());
-    if (byEmail) return byEmail.name || byEmail.username || byEmail.email || uid;
+    if (byEmail) return getUserDisplayName(byEmail, uid);
     return member.username || member.email || uid || t('no_role');
   };
 
@@ -422,9 +370,9 @@ const ResourceDetails: React.FC = () => {
   const [availableActionQuantity, setAvailableActionQuantity] = useState<string>('1');
   const [availableActionAmount, setAvailableActionAmount] = useState<string>('');
   const [isEditing, setIsEditing] = useState(false);
-  const [showDescription, setShowDescription] = useState(false);
   const [editTitle, setEditTitle] = useState('');
   const [editDescription, setEditDescription] = useState('');
+  const [, setShowDescription] = useState(false);
   const [editType, setEditType] = useState<string>('');
   const showCustomType = !['material', 'equipment', 'service'].includes(editType);
   const [coverFile, setCoverFile] = useState<File | null>(null);
@@ -439,16 +387,21 @@ const ResourceDetails: React.FC = () => {
   // Marketplace edit state
   const [editingSoldItem, setEditingSoldItem] = useState<string | null>(null);
   const [editingSoldCell, setEditingSoldCell] = useState<'sold' | 'reserved' | 'notes' | null>(null);
-  const [editingAvailableItem, setEditingAvailableItem] = useState<number | null>(null);
+  const [, setEditingAvailableItem] = useState<number | null>(null);
   const [soldItemEdits, setSoldItemEdits] = useState<Record<string, { price?: number | null; quantity?: number; soldQuantity?: number; reservedQuantity?: number; currency?: string; notes?: string; status?: 'completed' | 'reserved' }>>({});
   const [availableItemEdits, setAvailableItemEdits] = useState<Record<number, { notes?: string }>>({});
   const [savingSoldItem, setSavingSoldItem] = useState<string | null>(null);
   const [savingAvailableItem, setSavingAvailableItem] = useState<number | null>(null);
 
-   // Album state
+    // Album state
   const [albumFiles, setAlbumFiles] = useState<File[]>([]);
   const [albumPreviews, setAlbumPreviews] = useState<string[]>([]);
   const [savingAlbum, setSavingAlbum] = useState(false);
+
+  // CreatePost states
+  const [createPostOpen, setCreatePostOpen] = useState(false);
+  const [checkingPosts, setCheckingPosts] = useState(false);
+
   const isVideoSrc = (src: string) => {
     const ext = src.split('.').pop()?.toLowerCase().split('?')[0];
     return ['mp4', 'webm', 'ogg', 'mov', 'avi', 'mkv', 'm4v'].includes(ext || '');
@@ -495,7 +448,7 @@ const ResourceDetails: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [t]);
 
    useEffect(() => {
      if (id) {
@@ -616,7 +569,7 @@ useEffect(() => {
       if (currentLoadIdRef.current !== loadId) return;
       console.error('Failed to load transactions:', err);
     }
-  }, []);
+  }, [id]);
 
   useEffect(() => {
     setTransactions([]);
@@ -628,7 +581,7 @@ useEffect(() => {
     }
   }, [tabValue, loadTransactions, id]);
 
-  const handleAlbumFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const _handleAlbumFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
     if (!files || files.length === 0) return;
     const fileArray = Array.from(files);
@@ -861,9 +814,9 @@ useEffect(() => {
       if (!raw) return '';
       const str = String(raw);
       const byId = userLookup.get(str);
-      if (byId) return byId.name || byId.username || byId.email || str;
+      if (byId) return getUserDisplayName(byId, str);
       const match = (allUsers || []).find((u) => u.username === str || u.email === str);
-      if (match) return match.name || match.username || match.email || str;
+      if (match) return getUserDisplayName(match, str);
       return str;
     };
     const mapped: DocumentRow[] = list.map((d: ResourceDocument) => ({
@@ -983,6 +936,30 @@ useEffect(() => {
     }
   };
 
+  const handlePostIconClick = async () => {
+    if (!id || !canEditResource) {
+      navigate(`/feed?entityType=resource&entityId=${id}`);
+      return;
+    }
+
+    setCheckingPosts(true);
+    try {
+      const response = await apiFetch(`/api/v1/posts?entityType=resource&entityId=${id}&limit=1`);
+      const data = await response.json();
+      const posts = Array.isArray(data?.data) ? data.data : Array.isArray(data?.posts) ? data.posts : Array.isArray(data) ? data : [];
+      
+      if (posts.length === 0) {
+        setCreatePostOpen(true);
+      } else {
+        navigate(`/feed?entityType=resource&entityId=${id}`);
+      }
+    } catch {
+      navigate(`/feed?entityType=resource&entityId=${id}`);
+    } finally {
+      setCheckingPosts(false);
+    }
+  };
+
   // Marketplace listing toggle handler
   const handleMarketplaceToggle = async () => {
     if (!id || !resource || savingListing) return;
@@ -1059,8 +1036,8 @@ useEffect(() => {
     setSavingListing(true);
     try {
       const updated = await resourceService.updateListing(id, {
-        listing_status: editListingStatus,
-        price: editListingPrice,
+        listing_status: editListingStatus as 'not_for_sale' | 'for_sale',
+        price: editListingPrice ?? undefined,
         currency: editListingCurrency || 'USD',
         notes: editListingNotes || '',
         offered_count: editOfferedCount,
@@ -1183,17 +1160,13 @@ useEffect(() => {
         : editingSoldCell === 'reserved'
           ? { reservedQuantity: Math.max(0, Number(edits.reservedQuantity ?? 0)) }
           : { notes: String(edits.notes ?? '') };
-      const oldTx = transactions.find((tx) => tx.id === transactionId);
-      const group = oldTx?.buyer_id ? transactions.filter((tx) => tx.buyer_id === oldTx.buyer_id) : oldTx ? [oldTx] : [];
       const updated = await resourceService.updateTransactionGroupAmounts(transactionId, fieldUpdate);
       if (id !== currentId) return;
-      const groupIds = new Set(group.map((tx) => tx.id));
       const updatedById = new Map<string, ResourceTransaction>();
       (updated?.transactions || []).forEach((tx: ResourceTransaction) => updatedById.set(tx.id, tx));
-      const updatedIds = new Set(updatedById.keys());
       setTransactions((prev) => prev.map((tx) => (updatedById.has(tx.id) ? updatedById.get(tx.id)! : tx)));
       if (updated?.resource) {
-        setResource((prev) => prev ? { ...prev, ...updated.resource } : updated.resource);
+        setResource((prev) => prev ? { ...prev, ...updated.resource } : (updated.resource as Resource | null));
       }
       handleCancelEditSoldItem(transactionId);
     } catch (err: any) {
@@ -1231,7 +1204,7 @@ useEffect(() => {
       const result = await resourceService.deleteTransaction(transactionId);
       if (id !== currentId) return;
       setTransactions((prev) => prev.filter((tx) => tx.id !== transactionId));
-      if (result?.resource) setResource((prev) => prev ? { ...prev, ...result.resource } : result.resource);
+      if ((result as unknown as { resource?: Resource })?.resource) setResource((prev) => prev ? { ...prev, ...(result as unknown as { resource?: Resource }).resource } : ((result as unknown as { resource?: Resource }).resource ?? null));
     } catch (err: any) {
       if (id !== currentId) return;
       console.error('Failed to delete transaction history:', err);
@@ -1244,7 +1217,7 @@ useEffect(() => {
     }
   };
 
-  const handleDeleteTransactionGroup = async (buyerTransactions: ResourceTransaction[]) => {
+  const _handleDeleteTransactionGroup = async (buyerTransactions: ResourceTransaction[]) => {
     if (!id || buyerTransactions.length === 0) return;
     const currentId = id;
     if (!window.confirm(t('marketplace_delete_buyer_transactions_confirm', { count: buyerTransactions.length }))) return;
@@ -1253,7 +1226,7 @@ useEffect(() => {
       let updatedResource: any = null;
       for (const transaction of buyerTransactions) {
         const result = await resourceService.deleteTransaction(transaction.id);
-        updatedResource = result?.resource || updatedResource;
+        updatedResource = (result as unknown as { resource?: Resource })?.resource || updatedResource;
       }
       if (id !== currentId) return;
       const deletedIds = new Set(buyerTransactions.map((transaction) => transaction.id));
@@ -1277,7 +1250,7 @@ useEffect(() => {
     return generatedItemLabel ? generatedItemLabel[1] || '' : notes;
   };
 
-  const handleEditAvailableItem = (index: number) => {
+  const _handleEditAvailableItem = (index: number) => {
     setEditingAvailableItem(index);
     setAvailableItemEdits((prev) => ({
       ...prev,
@@ -1296,7 +1269,7 @@ useEffect(() => {
     });
   };
 
-  const handleUpdateAvailableItem = async (index: number) => {
+  const _handleUpdateAvailableItem = async (index: number) => {
     if (!id) return;
     const edits = availableItemEdits[index];
     if (!edits) return;
@@ -1342,7 +1315,7 @@ useEffect(() => {
       );
       setResource((prev) => prev ? { ...prev, ...result.resource } : result.resource);
       if (result.transaction) {
-        setTransactions((prev) => [result.transaction, ...prev.filter((tx) => tx.id !== result.transaction.id)]);
+        setTransactions((prev) => [result.transaction!, ...prev.filter((tx) => tx.id !== result.transaction!.id)]);
       }
       setAvailableActionTarget(null);
       setAvailableActionBuyerId('');
@@ -1355,7 +1328,7 @@ useEffect(() => {
     }
   };
 
-  const handleOffer = async () => {
+  const _handleOffer = async () => {
     if (!id || !resource) return;
 
     setSavingListing(true);
@@ -1437,7 +1410,6 @@ useEffect(() => {
           /* ignore non-JSON error body */
         }
         const code = typeof err.error === 'string' ? err.error : undefined;
-        const backendMessage = typeof err.message === 'string' ? err.message : text;
         if (code === 'NAME_AND_ROLE_REQUIRED')
           setError(t('enterNameAndRole'));
         else if (code === 'RESOURCE_NOT_FOUND')
@@ -1555,7 +1527,7 @@ useEffect(() => {
     editingOtherRef.current = false;
   };
 
-  const handleRoleChange = (member: ResourceUser, newRole: string) => {
+  const _handleRoleChange = (member: ResourceUser, newRole: string) => {
     setEditingRoleValue(newRole);
     if (newRole === 'other') {
       setEditingRoleInput(member.role || '');
@@ -1718,7 +1690,7 @@ useEffect(() => {
         {/* Resource Name Section */}
         <Box sx={{ position: 'fixed', top: { xs: 56, sm: 64 }, left: isRTL ? { xs: 0, sm: 0 } : { xs: 0, sm: 240 }, right: isRTL ? { xs: 0, sm: 240 } : { xs: 0, sm: 0 }, zIndex: 1200, backgroundColor: 'background.paper', py: 2.5, borderBottom: '1px solid', borderColor: 'divider', boxShadow: 0, maxWidth: { xs: '100%', sm: 1200 }, marginLeft: isRTL ? 'auto' : { sm: 'auto' }, marginRight: isRTL ? { sm: 'auto' } : 'auto' }}>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', px: { xs: 1.5, sm: 2, md: 3 } }}>
-            <IconButton size="small" aria-label={t('posts')} onClick={() => navigate(`/feed?entityType=resource&entityId=${id}`)} sx={{ mr: 1 }}>
+            <IconButton size="small" aria-label={t('posts')} onClick={handlePostIconClick} sx={{ mr: 1 }} disabled={checkingPosts}>
               <PostIcon fontSize="small" />
             </IconButton>
             <Typography variant="h3" sx={{ fontWeight: 800, fontSize: { xs: '2rem', sm: '2.75rem' }, mb: 0, textAlign: 'center', color: 'text.primary' }}>
@@ -1886,9 +1858,10 @@ useEffect(() => {
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'nowrap', mt: { xs: 1, sm: 1.5 }, width: '100%' }}>
                       <IconButton
                         size="small"
-                        onClick={() => navigate(`/feed?entityType=resource&entityId=${id}`)}
+                        onClick={handlePostIconClick}
                         aria-label={t('posts')}
                         title={t('posts')}
+                        disabled={checkingPosts}
                       >
                         <PostIcon fontSize="small" />
                       </IconButton>
@@ -1898,69 +1871,55 @@ useEffect(() => {
                     </Box>
                      )}
 
-                   {/* Collapsible DescriptionRounded */}
-                  <Box sx={{ mt: { xs: 1.5, sm: 2 }, width: '100%' }}>
-                    <Box
-                    sx={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      cursor: 'pointer',
-                      gap: 1,
-                    }}
-                    onClick={() => setShowDescription((v) => !v)}
-                  >
-                    <Typography variant="h6" sx={[detailEditHeadingSx, { mb: 0 }]}>
-                       {t('resources_description')}
-                    </Typography>
-                      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexShrink: 0 }}>
-                        <IconButton size="small" title={showDescription ? t('resources_collapse_description') : t('resources_expand_description')} aria-label={showDescription ? t('resources_collapse_description') : t('resources_expand_description')} aria-expanded={showDescription} sx={{ minWidth: 40, minHeight: 40 }}>
-                          {showDescription ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-                        </IconButton>
-                      </Box>
-                  </Box>
-                      <Collapse in={showDescription}>
-                        <Box
-                          sx={{
-                            mt: { xs: 1, sm: 1.5 },
-                            ...(isEditing
-                              ? { ...detailEditSectionSx }
-                              : {
-                                  border: 1,
-                                  borderColor: 'divider',
-                                  borderRadius: 1,
-                                  p: { xs: 1.5, sm: 2 },
-                                }),
-                          }}
-                        >
-                          {isEditing ? (
-                            <TextField
-                              value={editDescription}
-                              onChange={(e) => setEditDescription(e.target.value)}
-                              label={t('resources_description')}
-                              multiline
-                              rows={4}
-                              fullWidth
-                              variant="outlined"
-                              size="small"
-                              disabled={savingResource}
-                              InputLabelProps={{ shrink: true }}
-                              sx={detailEditTextareaSx}
-                            />
-                           ) : (
-                             getLocalizedDescription(resource) ? (
-                               <Typography
-                                 variant="body2"
-                                 color="text.secondary"
-                                 sx={{ whiteSpace: 'pre-wrap', fontSize: { xs: '0.8125rem', sm: '0.875rem' } }}
-                               >
-                                 {getLocalizedDescription(resource)}
-                               </Typography>
-                             ) : null
-                           )}
-                        </Box>
-                      </Collapse>
-                </Box>
+                    {/* Description accordion */}
+                    <Accordion
+                      disableGutters
+                      elevation={0}
+                      sx={{
+                        mt: { xs: 1.5, sm: 2 },
+                        width: '100%',
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        borderRadius: 1,
+                        minWidth: 0,
+                        '&:before': { display: 'none' },
+                      }}
+                    >
+                      <AccordionSummary
+                        expandIcon={<ExpandMoreIcon />}
+                        aria-controls="resource-description-content"
+                        id="resource-description-header"
+                      >
+                        <Typography variant="h6" sx={[detailEditHeadingSx, { mb: 0 }]}>
+                          {t('resources_description')}
+                        </Typography>
+                      </AccordionSummary>
+                      <AccordionDetails id="resource-description-content">
+                        {isEditing ? (
+                          <TextField
+                            value={editDescription}
+                            onChange={(e) => setEditDescription(e.target.value)}
+                            multiline
+                            rows={4}
+                            fullWidth
+                            variant="outlined"
+                            size="small"
+                            disabled={savingResource}
+                            InputLabelProps={{ shrink: true }}
+                            aria-label={t('resources_description')}
+                            sx={detailEditTextareaSx}
+                          />
+                        ) : getLocalizedDescription(resource) ? (
+                          <Typography
+                            variant="body2"
+                            color="text.secondary"
+                            sx={{ whiteSpace: 'pre-wrap', fontSize: { xs: '0.8125rem', sm: '0.875rem' } }}
+                          >
+                            {getLocalizedDescription(resource)}
+                          </Typography>
+                        ) : null}
+                      </AccordionDetails>
+                    </Accordion>
                 {isEditing && (
                   <DetailEditActions
                     saving={savingResource}
@@ -2309,9 +2268,6 @@ useEffect(() => {
                       isMobile ? (
                         <Stack spacing={1.5}>
                            {team.filter((member: ResourceUser) => String(member.role || '').toLowerCase() !== 'creator').map((member: ResourceUser, idx: number) => {
-                             const masking = String(member.assignment?.masking || 'private').toLowerCase() as 'public' | 'private' | 'rejected';
-                            const MaskingIcon = maskingIconMap[masking] || LockIcon;
-                            const maskingColor = maskingColorMap[masking] || 'default';
                             const canChangeMasking =
                               String(member.role || '').toLowerCase() === 'provider'
                                 ? ((getStoredUser()?.role || '').toString().trim().toLowerCase() === 'admin' ||
@@ -2336,7 +2292,6 @@ useEffect(() => {
                                             username: member.username,
                                             email: member.email,
                                             name: getMemberDisplayName(member),
-                                            avatarUrl: (userLookup.get(String(member.userId)) as any)?.avatarUrl || (userLookup.get(String(member.userId)) as any)?.avatar || (userLookup.get(String(member.userId)) as any)?.avatarThumb,
                                           }}
                                           size={36}
                                         />
@@ -2490,7 +2445,6 @@ useEffect(() => {
                                {team.filter((member: ResourceUser) => String(member.role || '').toLowerCase() !== 'creator').map((member: ResourceUser, idx: number) => {
                                  const masking = String(member.assignment?.masking || 'private').toLowerCase() as 'public' | 'private' | 'rejected';
                                 const MaskingIcon = maskingIconMap[masking] || LockIcon;
-                                const maskingColor = maskingColorMap[masking] || 'default';
                                 const canChangeMasking =
                                   String(member.role || '').toLowerCase() === 'provider'
                                     ? ((getStoredUser()?.role || '').toString().trim().toLowerCase() === 'admin' ||
@@ -2512,12 +2466,11 @@ useEffect(() => {
                                           >
                                             <UserAvatar
                                               user={{
-                                                id: member.userId,
-                                                ...(userLookup.get(String(member.userId)) || {}),
-                                                username: member.username,
-                                                email: member.email,
-                                                name: getMemberDisplayName(member),
-                                                avatarUrl: (userLookup.get(String(member.userId)) as any)?.avatarUrl || (userLookup.get(String(member.userId)) as any)?.avatar || (userLookup.get(String(member.userId)) as any)?.avatarThumb,
+                                              id: member.userId,
+                                              ...(userLookup.get(String(member.userId)) || {}),
+                                              username: member.username,
+                                              email: member.email,
+                                              name: getMemberDisplayName(member),
                                               }}
                                               size={32}
                                             />
@@ -2798,7 +2751,7 @@ useEffect(() => {
                                 />
                                 {resource.listing_price != null && Number(resource.listing_price) > 0 && (
                                   <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                                    {Number(resource.listing_price).toLocaleString()} {resource.listing_currency || 'USD'}
+                                    {formatNumber(Number(resource.listing_price))} {resource.listing_currency || 'USD'}
                                   </Typography>
                                 )}
                               </Box>
@@ -2834,7 +2787,7 @@ useEffect(() => {
                                 <CardContent>
                                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
 <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-                                        {t('marketplace_transaction_history')} ({transactions.length})
+                                        {t('marketplace_transaction_history')} ({formatNumber(transactions.length)})
                                       </Typography>
 </Box>
 {transactions.length > 0 ? (
@@ -2873,12 +2826,11 @@ useEffect(() => {
                                                  : t('marketplace_buyer');
                                              const buyerName = tx.buyer_id
                                                ? canViewBuyerName
-                                                 ? buyerUser?.name || buyerUser?.username || buyerUser?.email || tx.buyer_id
+                                                  ? getUserDisplayName(buyerUser, tx.buyer_id)
                                                  : buyerMaskPlaceholder
                                                : tx.status === 'reserved'
                                                  ? t('marketplace_reserved_item')
                                                  : t('marketplace_direct_sale');
-                                             const isSold = ['accepted', 'completed'].includes(tx.status);
                                              const isEditing = editingSoldItem === tx.id;
                                              const edits = soldItemEdits[tx.id] || {};
                                              return (
@@ -2924,13 +2876,13 @@ useEffect(() => {
                                                           </IconButton>
                                                           <IconButton size="small" aria-label={t('cancel')} onClick={() => handleCancelEditSoldItem(tx.id)} disabled={savingSoldItem === tx.id}><CloseRoundedIcon fontSize="small" /></IconButton>
                                                         </Box>
-                                                      ) : Number(tx.quantity ?? 1).toLocaleString() }
+                                                      ) : formatNumber(Number(tx.quantity ?? 1)) }
                                                     </TableCell>
                                                   ) : (
-                                                    <TableCell>{Number(tx.quantity ?? 1).toLocaleString()}</TableCell>
+                                                    <TableCell>{formatNumber(Number(tx.quantity ?? 1))}</TableCell>
                                                   )}
 <TableCell>
-                                                    {tx.price != null ? `${Number(tx.price).toLocaleString()} ${tx.currency || 'USD'}` : '-'}
+                                                    {tx.price != null ? `${formatNumber(Number(tx.price))} ${tx.currency || 'USD'}` : '-'}
                                                   </TableCell>
                                                   <TableCell onDoubleClick={() => canManageResourceUsers && handleEditSoldCell(tx.id, 'notes', getTransactionNote(tx.notes))} sx={{ cursor: canManageResourceUsers ? 'pointer' : undefined }}>
                                                    {isEditing && editingSoldCell === 'notes' ? (
@@ -2945,7 +2897,7 @@ useEffect(() => {
                                                    ) : getTransactionNote(tx.notes) || '-' }
                                                  </TableCell>
 <TableCell>
-                                                    {tx.created_at ? new Date(tx.created_at).toLocaleDateString() : '-'}
+                                                    {tx.created_at ? toDisplayDate(tx.created_at) : '-'}
                                                   </TableCell>
                                                   {canManageResourceUsers ? (
                                     <TableCell align={isRTL ? 'right' : 'left'}>
@@ -3086,13 +3038,13 @@ useEffect(() => {
                     status={resource.status}
                     onStatusChanged={handleStatusChange}
                     assignments={team.map((u) => ({
-                      id: `${resource.id}-${u.userId}`,
+                      id: u.id || u.userId,
                       userId: u.userId,
                       targetUserId: u.userId,
                       targetEmail: u.email || '',
                       role: u.role,
                       masking: (u.assignment?.masking || 'private') as ContentAssignment['masking'],
-                      displayName: u.username || u.email || 'Unknown',
+                      displayName: getUserDisplayName(u, 'Unknown'),
                       isCreator: String(u.role || '').toLowerCase() === 'provider',
                       status: u.assignment?.status || 'pending',
                     }))}
@@ -3146,7 +3098,7 @@ useEffect(() => {
                        roleLabel={t('role')}
                       allUsers={allUsers}
                       createEndpoint="/users/create-placeholder"
-                      createPayload={{ role: 'user' }}
+                      createPayload={{ role: 'user', entityType: t('resource'), entityName: resource.title || resource.resourcename || '', roleLabel: newUserRole === 'other' ? newUserCustomRole : getResourceRoleLabel(newUserRole, resource?.type || 'material') }}
                        label={t('name')}
                       variant="outlined"
                     />
@@ -3276,7 +3228,7 @@ useEffect(() => {
                         fullWidth
                         startIcon={<AddRoundedIcon />}
                       >
-                        {selectedFiles.length > 0 ? `${selectedFiles.length} file(s) selected` : t('select_file')}
+                        {selectedFiles.length > 0 ? `${formatNumber(selectedFiles.length)} file(s) selected` : t('select_file')}
                       </Button>
                     </label>
                   </Box>
@@ -3315,7 +3267,7 @@ useEffect(() => {
                     accept="image/*"
                   />
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                    {selectedFiles.length} file(s) selected
+                    {formatNumber(selectedFiles.length)} file(s) selected
                   </Typography>
                 </Box>
               </DialogContent>
@@ -3354,7 +3306,7 @@ useEffect(() => {
                 allUsers={allUsers}
                 fetchEndpoint="/users/public"
                 createEndpoint="/users/create-placeholder"
-                createPayload={{ role: 'user' }}
+                createPayload={{ role: 'user', entityType: t('resource'), entityName: resource.title || resource.resourcename || '', roleLabel: t('owner') }}
               />
             </Box>
           </DialogContent>
@@ -3413,7 +3365,7 @@ useEffect(() => {
                   >
                     {availableActionTarget.action === 'reserve' && !canManageResourceUsers ? (
                       <MenuItem value={currentUserId}>
-                        {userLookup.get(currentUserId)?.name || userLookup.get(currentUserId)?.username || userLookup.get(currentUserId)?.email || user?.name || user?.username || user?.email || currentUserId}
+                        {getUserDisplayName(userLookup.get(currentUserId) || user, currentUserId)}
                       </MenuItem>
                     ) : allUsers
                         .filter((candidate) =>
@@ -3422,7 +3374,7 @@ useEffect(() => {
                         )
                         .map((candidate) => (
                           <MenuItem key={candidate.id} value={candidate.id}>
-                            {candidate.name || candidate.username || candidate.email || candidate.id}
+                            {getUserDisplayName(candidate, candidate.id)}
                           </MenuItem>
                         ))}
                   </Select>
@@ -3510,6 +3462,15 @@ useEffect(() => {
             </DialogActions>
           </Dialog>
 
+          <CreatePost
+            open={createPostOpen}
+            onClose={() => setCreatePostOpen(false)}
+            entityId={id}
+            entityType="resource"
+            entityCoverImage={resource?.cover_image_url || coverPreview}
+            entityMediaUrls={resource?.image_album || []}
+            defaultContent={resource?.resourcename || resource?.name || resource?.title}
+          />
         </Box>
       </Container>
     );

@@ -12,6 +12,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { HomeStats } from '../types/home.types';
 import { useAuth } from '@/features/auth/context/AuthContext';
+import { formatNumber } from '@/utils/number';
 
 interface StatsCardsProps {
   stats: HomeStats | null;
@@ -44,7 +45,7 @@ const StatsCards: React.FC<StatsCardsProps> = ({ stats }) => {
       title: t('home_stats_projects'),
       value: projects.total ?? 0,
       icon: <ProjectIcon />,
-      color: 'success',
+      color: 'primary',
       change: projects.newThisWeek ?? 0,
       changeLabel: t('home_stats_new_this_week'),
       route: '/projects',
@@ -53,7 +54,7 @@ const StatsCards: React.FC<StatsCardsProps> = ({ stats }) => {
       title: t('home_stats_activities'),
       value: activities.total ?? 0,
       icon: <ActivityIcon />,
-      color: 'warning',
+      color: 'primary',
       change: activities.overdue ?? 0,
       changeLabel: t('home_overdue') || 'Overdue',
       route: '/activities',
@@ -62,7 +63,7 @@ const StatsCards: React.FC<StatsCardsProps> = ({ stats }) => {
       title: t('home_stats_resources'),
       value: resources.total ?? 0,
       icon: <ResourceIcon />,
-      color: 'info',
+      color: 'primary',
       change: resources.uploads ?? 0,
       changeLabel: t('home_stats_uploads'),
       route: '/resources',
@@ -112,8 +113,8 @@ const StatsCards: React.FC<StatsCardsProps> = ({ stats }) => {
           }}
           onClick={card.route ? () => navigate(card.route!) : undefined}
         >
-          <CardContent sx={{ p: { xs: 2, sm: 2.5, md: 3 } }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
+          <CardContent sx={{ p: { xs: 2, sm: 2.5, md: 3 }, textAlign: 'center' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, mb: 2 }}>
               <Avatar
                 sx={{
                   width: { xs: 40, sm: 44, md: 48 },
@@ -133,13 +134,13 @@ const StatsCards: React.FC<StatsCardsProps> = ({ stats }) => {
                     px: { xs: 0.5, sm: 1 },
                     py: 0.5,
                     borderRadius: 2,
-                    bgcolor: 'success.light',
-                    color: 'success.dark',
+                    bgcolor: card.title === t('home_stats_activities') ? 'error.light' : 'success.light',
+                    color: card.title === t('home_stats_activities') ? 'error.dark' : 'success.dark',
                   }}
                 >
                   <TrendingIcon sx={{ fontSize: 16 }} />
-                  <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                    +{card.change}
+                  <Typography variant="caption" sx={{ fontWeight: 600, direction: 'ltr' }}>
+                    {formatNumber(card.change, { showSign: true })}
                   </Typography>
                 </Box>
               ) : null}
@@ -148,13 +149,8 @@ const StatsCards: React.FC<StatsCardsProps> = ({ stats }) => {
               {card.title}
             </Typography>
             <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5, lineHeight: 1.2 }}>
-              {card.value}
+              {formatNumber(card.value)}
             </Typography>
-            {card.subtitle && (
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                {card.subtitle}
-              </Typography>
-            )}
             {card.change > 0 ? (
               <Typography variant="caption" color="text.secondary">
                 {card.changeLabel}

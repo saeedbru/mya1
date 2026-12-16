@@ -16,13 +16,14 @@ import {
   TaskAltRounded as TaskIcon,
   CloudUploadRounded as CloudIcon,
   InsightsRounded as AnalyticsIcon,
-  CheckCircleRounded as CheckIcon,
   KeyboardArrowUpRounded as ArrowUpIcon,
   HandshakeRounded as HandshakeIcon,
   SchoolRounded as SchoolIcon,
   WorkRounded as WorkIcon,
   StarRounded as StarRoundedIcon,
   VisibilityRounded as VisibilityRoundedIcon,
+  TimelineRounded as TimelineIcon,
+  ForumRounded as ForumIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/context/AuthContext';
@@ -30,6 +31,7 @@ import PublicAppBar from './layout/PublicAppBar';
 import Reveal from './common/Reveal';
 import LandingDashboardPreview from './LandingDashboardPreview';
 import { tokens } from '../styles/tokens';
+import { formatDisplayYear } from '../utils/date';
 
 const DARK_GRADIENT = `linear-gradient(135deg, ${tokens.colors.primary[800]} 0%, ${tokens.colors.primary[900]} 100%)`;
 
@@ -64,8 +66,8 @@ const LandingPage: React.FC = () => {
       description: t('landing_feature_project_management_desc'),
     },
     {
-      icon: <TaskIcon />,
-      title: t('landing_feature_activity_tracking'),
+  icon: <TimelineIcon />,
+  title: t('landing_feature_activity_tracking'),
       description: t('landing_feature_activity_tracking_desc'),
     },
     {
@@ -74,8 +76,8 @@ const LandingPage: React.FC = () => {
       description: t('landing_feature_resource_sharing_desc'),
     },
     {
-      icon: <CloudIcon />,
-      title: t('landing_feature_social_features'),
+  icon: <ForumIcon />,
+  title: t('landing_feature_social_features'),
       description: t('landing_feature_social_features_desc'),
     },
     {
@@ -101,13 +103,6 @@ const LandingPage: React.FC = () => {
       title: t('landing_opportunity_learning_development') || 'آموزش و توسعه',
       description: t('landing_opportunity_learning_development_desc') || 'دسترسی به منابع و مربی برای بهبود مداوم مهارت‌ها.',
     },
-  ];
-
-  const stats = [
-    { value: '6+', label: t('landing_stats_features') || 'ویژگی‌ها' },
-    { value: '20+', label: t('landing_stats_api_endpoints') || 'نقطه پایگاه API' },
-    { value: '100%', label: t('landing_stats_typescript') || 'تایپ اسکریپت' },
-    { value: 'Modern', label: t('landing_stats_stack') || 'مدرن' },
   ];
 
   const steps = [
@@ -250,38 +245,6 @@ const LandingPage: React.FC = () => {
           </Reveal>
         </Container>
       </Box>
-
-      {/* Stats Section */}
-      <Container maxWidth="lg" sx={{ py: { xs: 6, md: 8 } }}>
-        <Grid container spacing={4} justifyContent="center">
-          {stats.map((stat, index) => (
-            <Grid item xs={6} md={3} key={index}>
-              <Reveal delay={index * 100}>
-                <Box sx={{ textAlign: 'center' }}>
-                  <Paper
-                    elevation={3}
-                    sx={{
-                      p: 3,
-                      borderRadius: 2,
-                      background: DARK_GRADIENT,
-                      color: 'white',
-                      transition: 'transform 0.3s ease',
-                      '&:hover': { transform: 'scale(1.05)' },
-                    }}
-                  >
-                    <Typography variant="h3" gutterBottom sx={{ fontWeight: 'bold' }}>
-                      {stat.value}
-                    </Typography>
-                    <Typography variant="body1" sx={{ opacity: 0.9 }}>
-                      {stat.label}
-                    </Typography>
-                  </Paper>
-                </Box>
-              </Reveal>
-            </Grid>
-          ))}
-        </Grid>
-      </Container>
 
       {/* Features Section */}
       <Box sx={{ py: { xs: 6, md: 8 }, bgcolor: 'background.default' }}>
@@ -479,96 +442,6 @@ const LandingPage: React.FC = () => {
         </Container>
       </Box>
 
-      {/* CTA Section */}
-      <Box
-        sx={{
-          py: { xs: 6, md: 8 },
-          textAlign: 'center',
-          background: DARK_GRADIENT,
-          color: 'white',
-          position: 'relative',
-          overflow: 'hidden',
-        }}
-      >
-        <Box
-          sx={{
-            position: 'absolute',
-            width: '200px',
-            height: '200px',
-            borderRadius: '50%',
-            background: 'rgba(255,255,255,0.1)',
-            top: -50,
-            right: -50,
-          }}
-        />
-        <Container maxWidth="md" sx={{ position: 'relative', zIndex: 1 }}>
-          <Typography
-            variant="h3"
-            gutterBottom
-          >
-            {t('landing_ready_title')}
-          </Typography>
-          <Typography
-            variant="body1"
-            sx={{
-              opacity: 0.9,
-              mb: 4,
-              fontSize: { xs: '1rem', md: '1.1rem' },
-            }}
-          >
-            {t('landing_ready_description')}
-          </Typography>
-          <Box sx={{ display: 'flex', gap: 2, justifyContent: 'center', flexWrap: 'wrap' }}>
-            <Button
-              variant="contained"
-              size="large"
-              startIcon={<CheckIcon />}
-              onClick={() => navigate('/register')}
-              sx={{
-                bgcolor: 'white',
-                color: 'primary.dark',
-                '&:hover': { bgcolor: 'grey.100' },
-                px: 4,
-                py: 1.5,
-                fontSize: '1.1rem',
-              }}
-            >
-              {t('landing_create_account')}
-            </Button>
-            <Button
-              variant="outlined"
-              size="large"
-              onClick={() => navigate('/login')}
-              sx={{
-                color: 'white',
-                borderColor: 'white',
-                '&:hover': { borderColor: 'white', bgcolor: 'rgba(255,255,255,0.1)' },
-                px: 4,
-                py: 1.5,
-                fontSize: '1.1rem',
-              }}
-            >
-              {t('login')}
-            </Button>
-            <Button
-              variant="text"
-              size="large"
-              startIcon={<VisibilityRoundedIcon />}
-              onClick={() => loginAsGuest()}
-              sx={{
-                color: 'white',
-                '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' },
-                px: 4,
-                py: 1.5,
-                fontSize: '1.1rem',
-              }}
-            >
-              {t('auth_continue_as_guest')}
-            </Button>
-          </Box>
-        </Container>
-      </Box>
-
       {/* Join Community Section */}
       <Box sx={{ py: { xs: 6, md: 8 }, bgcolor: 'background.default' }}>
         <Container maxWidth="md" sx={{ textAlign: 'center' }}>
@@ -589,23 +462,6 @@ const LandingPage: React.FC = () => {
               sx={{ px: 4, py: 1.5, fontSize: '1.1rem' }}
             >
               {t('landing_get_started')}
-            </Button>
-            <Button
-              variant="outlined"
-              size="large"
-              onClick={() => navigate('/login')}
-              sx={{ px: 4, py: 1.5, fontSize: '1.1rem' }}
-            >
-              {t('login')}
-            </Button>
-            <Button
-              variant="text"
-              size="large"
-              startIcon={<VisibilityRoundedIcon />}
-              onClick={() => loginAsGuest()}
-              sx={{ px: 4, py: 1.5, fontSize: '1.1rem' }}
-            >
-              {t('auth_continue_as_guest')}
             </Button>
           </Box>
         </Container>
@@ -647,7 +503,7 @@ const LandingPage: React.FC = () => {
           </Grid>
           <Box sx={{ mt: 4, pt: 2, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
             <Typography variant="body2" align="center" sx={{ opacity: 0.7 }}>
-              {t('landing_copyright', { year: new Date().getFullYear() })}
+              {t('landing_copyright', { year: formatDisplayYear() })}
             </Typography>
           </Box>
         </Container>

@@ -43,7 +43,7 @@ function getResourceLabel(locale, isDeliverable, title) {
 function buildChangeDescription(changeDetails, author, locale) {
   if (!changeDetails) return '';
   
-  const actor = author?.name || author?.username || author?.email || changeDetails.userName || changeDetails.userEmail || (locale === 'fa' ? 'یک کاربر' : 'A user');
+  const actor = author?.displayName || author?.display_name || author?.name || author?.username || author?.email || changeDetails.userName || changeDetails.userEmail || (locale === 'fa' ? 'یک کاربر' : 'A user');
   const role = changeDetails.role || (locale === 'fa' ? 'عضو تیم' : 'team member');
   const mediaUrl = changeDetails.mediaUrl;
   const documentTitle = changeDetails.documentTitle;

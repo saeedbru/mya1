@@ -1,25 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import StandardDialog from './StandardDialog';
-import {
-  Button,
-  Select,
-  MenuItem,
-  FormControl,
-  InputLabel,
-  Box,
-  Typography,
-  IconButton,
-  CircularProgress,
-  Alert,
-} from '@mui/material';
-import {
-  CloseRounded as CloseRoundedIcon,
-  CloudUploadRounded as CloudUploadRoundedIcon,
-  Upload as UploadIcon,
-  FolderRounded as FolderRoundedIcon,
-  CameraAlt as CameraIcon,
-  Videocam as VideoIcon,
-} from '@mui/icons-material';
+import { Button, Select, MenuItem, FormControl, InputLabel, Box, Typography, CircularProgress, Alert } from '@mui/material';
+import { CloudUploadRounded as CloudUploadRoundedIcon, Upload as UploadIcon, FolderRounded as FolderRoundedIcon, CameraAlt as CameraIcon, Videocam as VideoIcon } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import projectService from '../../features/projects/services/project.service';
@@ -68,6 +50,7 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
       loadEntities();
       resetForm();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadEntities changes every render
   }, [open]);
 
   useEffect(() => {
@@ -83,7 +66,7 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
         return [...prev, ...newProjects];
       });
     }
-  }, [storeProjects, entities.length]);
+  }, [storeProjects, entities.length, t]);
 
   const loadEntities = async () => {
     setIsLoadingEntities(true);
@@ -128,9 +111,7 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
       }
 
       if (resourcesResult.status === 'fulfilled') {
-        const resourcesList = Array.isArray(resourcesResult.value?.data)
-          ? resourcesResult.value.data
-          : Array.isArray(resourcesResult.value)
+        const resourcesList = Array.isArray(resourcesResult.value)
             ? resourcesResult.value
             : [];
         resourcesList.forEach((r: any) => {

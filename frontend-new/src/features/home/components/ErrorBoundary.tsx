@@ -37,4 +37,5 @@ class ErrorBoundary extends React.Component<Props & { t: (key: string) => string
   }
 }
 
-export default withTranslation()(ErrorBoundary);
+const TranslatedErrorBoundary = withTranslation()(ErrorBoundary);
+export default TranslatedErrorBoundary;

@@ -2,11 +2,18 @@ import { Request, Response, NextFunction } from 'express';
 import ResourceService from '../services/resource.service';
 import SmartPostService from '../services/smart-post.service';
 import { getDatabase } from '@shared/database/connection';
-import { CreateResourceData, UpdateResourceData, ResourceFilters } from '../types/resource.types';
+import { CreateResourceData, UpdateResourceData, ResourceFilters, ResourceUser, ResourceTransactionFilters } from '../types/resource.types';
+import { ActivityAssignment } from '../types/activity.types';
 import permissionService from '@shared/services/permission.service';
 import assignmentService from '@shared/services/assignment.service';
 import { getRequestLocale } from '@shared/middleware/locale.middleware';
 import { sendEmail } from '../services/email.service';
+import { isSmsEnabledForUser, getRecipientLocale } from '@shared/services/inbox.service';
+import { recordSmsLog } from '../services/sms-log.service';
+import { enqueueSmsRetry } from '@shared/services/notification-queue.service';
+import { sendSms } from '@shared/services/sms.service';
+import { getUserDisplayName } from '@shared/services/masking.service';
+import { i18nService } from '@shared/i18n/i18n.service';
 
 class ResourceController {
   private resourceService: ResourceService;
@@ -22,9 +29,9 @@ class ResourceController {
   async getAll(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const filters: ResourceFilters = {
-        type: req.query.type as any,
-        visibility: req.query.visibility as any,
-        status: req.query.status as any,
+        type: req.query.type as string,
+        visibility: req.query.visibility as 'public' | 'private' | 'hidden',
+        status: req.query.status as 'draft' | 'active' | 'completed' | 'archived',
         project_id: req.query.project_id as string,
         activity_id: req.query.activity_id as string,
         creator_id: req.query.creator_id as string,
@@ -33,7 +40,7 @@ class ResourceController {
         limit: req.query.limit ? Math.max(1, parseInt(req.query.limit as string) || 20) : 20
       };
 
-      const user = (req as any).user;
+      const user = req.user;
       const resources = await this.resourceService.getAll(filters, user?.userId);
       const count = await this.resourceService.count(filters, user?.userId);
       const limit = filters.limit || 20;
@@ -85,7 +92,7 @@ class ResourceController {
       }
 
       if (Array.isArray(maskedResource.users)) {
-        maskedResource.users = maskedResource.users.filter((member: any) => permissionService.canViewRole({
+        maskedResource.users = maskedResource.users.filter((member: ResourceUser) => permissionService.canViewRole({
           ...member,
           targetUserId: member.targetUserId || member.userId || member.assignment?.targetUserId,
           masking: member.assignment?.masking || member.masking,
@@ -100,8 +107,8 @@ class ResourceController {
 
   async create(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId || 'default-user';
-      const userEmail = (req as any).user?.email || 'default@example.com';
+      const userId = req.user?.userId || 'default-user';
+      const userEmail = req.user?.email || 'default@example.com';
       const locale = getRequestLocale(req);
 
       const data: CreateResourceData = req.body;
@@ -315,7 +322,7 @@ class ResourceController {
   async addDocument(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const file = (req as any).file as Express.Multer.File | undefined;
+      const file = req.file as Express.Multer.File | undefined;
 
       // Check if user has permission to edit
       const existingResource = await this.resourceService.getById(id);
@@ -338,9 +345,9 @@ class ResourceController {
 
       if (file) {
         const fileUrl = `/uploads/resources/${id}/documents/${file.filename}`;
-        const title = (req as any).body?.title || file.originalname || 'Untitled';
-        const description = (req as any).body?.description || null;
-        const visibility = (req as any).body?.visibility || 'public';
+        const title = req.body?.title || file.originalname || 'Untitled';
+        const description = req.body?.description || null;
+        const visibility = req.body?.visibility || 'public';
         const docs = await this.resourceService.addDocument(id, {
           file: fileUrl,
           title,
@@ -349,7 +356,7 @@ class ResourceController {
           mime_type: file.mimetype,
           file_size: file.size,
           file_name: file.originalname,
-          uploadedBy: (req as any).user?.userId || 'User'
+          uploadedBy: req.user?.userId || 'User'
         });
         res.json({ data: docs });
         return;
@@ -357,7 +364,7 @@ class ResourceController {
 
       const body = {
         ...req.body,
-        uploadedBy: (req as any).user?.userId || 'User',
+        uploadedBy: req.user?.userId || 'User',
       };
 
       const docs = await this.resourceService.addDocument(id, body);
@@ -401,7 +408,7 @@ class ResourceController {
     try {
       const { id } = req.params;
       const { files } = req.body;
-      const uploadedBy = (req as any).user?.username || 'User';
+      const uploadedBy = req.user?.username || 'User';
 
       if (!files || !Array.isArray(files) || files.length === 0) {
         res.status(400).json({
@@ -504,7 +511,7 @@ class ResourceController {
     try {
       const { id } = req.params;
       const { files } = req.body;
-      const uploadedBy = (req as any).user?.username || 'User';
+      const uploadedBy = req.user?.username || 'User';
 
       if (!files || !Array.isArray(files) || files.length === 0) {
         res.status(400).json({
@@ -543,9 +550,9 @@ class ResourceController {
   async updateCoverImage(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const multerFile = (req as any).file as Express.Multer.File | undefined;
-      const bodyFile = (req as any).body?.file;
-      const uploadedBy = (req as any).user?.username || 'User';
+      const multerFile = req.file as Express.Multer.File | undefined;
+      const bodyFile = req.body?.file;
+      const uploadedBy = req.user?.username || 'User';
 
       let file: string | undefined;
       let originalName: string | undefined;
@@ -585,7 +592,15 @@ class ResourceController {
         return;
       }
 
-      const coverUrl = await this.resourceService.updateCoverImage(id, file!, originalName!, mimeType!, uploadedBy, multerFile?.path, multerFile?.size);
+      if (!file || !originalName || !mimeType) {
+        res.status(400).json({
+          error: 'MISSING_REQUIRED_FIELDS',
+          message: 'file, originalName, and mimeType are required'
+        });
+        return;
+      }
+
+      const coverUrl = await this.resourceService.updateCoverImage(id, file, originalName, mimeType, uploadedBy, multerFile?.path, multerFile?.size);
       res.json({ file_url: coverUrl });
     } catch (error) {
       next(error);
@@ -596,7 +611,7 @@ class ResourceController {
     try {
       const { id } = req.params;
 
-      const file = (req as any).file as Express.Multer.File | undefined;
+      const file = req.file as Express.Multer.File | undefined;
 
       if (!file) {
         res.status(400).json({
@@ -686,8 +701,8 @@ class ResourceController {
   async addUser(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const userId = (req as any).user?.userId;
-      const userEmail = (req as any).user?.email;
+      const userId = req.user?.userId;
+      const userEmail = req.user?.email;
       const locale = getRequestLocale(req);
       const body = req.body || {};
 
@@ -727,7 +742,7 @@ class ResourceController {
       const normalizedRole = String(role || '').toLowerCase();
       if (normalizedRole === 'provider') {
         const currentUsers = existingResource.users || [];
-        const existingProvider = currentUsers.find((u: any) => String(u.role || '').toLowerCase() === 'provider');
+        const existingProvider = currentUsers.find((u) => String(u.role || '').toLowerCase() === 'provider');
         if (existingProvider && String(existingProvider.userId || '') !== String(targetUserId || '')) {
           res.status(403).json({
             error: 'FORBIDDEN',
@@ -740,26 +755,22 @@ class ResourceController {
       const currentUserId = userId || '';
       const defaultMasking = String(targetUserId || '') === String(currentUserId) ? 'private' : 'private';
       const users = await this.resourceService.addResourceUser(id, targetUserId, role, userEmailBody, name, userId, defaultMasking, locale, category, displayRole);
-      const addedUser = Array.isArray(users) ? users.find((u: any) => String(u.userId || '') === String(targetUserId || '')) : null;
+      const addedUser = Array.isArray(users) ? users.find((u) => String(u.userId || '') === String(targetUserId || '')) : null;
 
       // Send SMS to assigned user
       try {
-        const smsConfigResult = await this.db.query("SELECT value FROM system_settings WHERE key = 'sms_config' LIMIT 1");
-        const smsConfig = smsConfigResult.rows.length > 0 ? smsConfigResult.rows[0].value : null;
-        if (smsConfig && smsConfig.enabled && smsConfig.api_key && targetUserId) {
+        if (targetUserId) {
           const userResult = await this.db.query('SELECT phone FROM users WHERE id = $1', [targetUserId]);
           const phone = userResult.rows[0]?.phone;
-          if (phone) {
-            const ippanel = require('ippanel-node-sdk');
-            const client = ippanel.createClient(smsConfig.api_key);
-            const sender = smsConfig.sender_id || smsConfig.from_number || '';
-            const smsText = `شما به منبع ${existingResource.title || 'بدون عنوان'} در پلتفرم A1 اضافه شدید.`;
-            if (smsConfig.pattern_code) {
-              await client.sendPattern(smsConfig.pattern_code, sender, phone, { code: smsText });
-            } else {
-              await client.sendWebservice(smsText, sender, [phone]);
+          if (phone && (await isSmsEnabledForUser(targetUserId, 'resource'))) {
+            const appUrl = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'https://a1platform.com').replace(/\/$/, '');
+            const smsText = `شما به منبع ${existingResource.title || 'بدون عنوان'} در نقش ${displayRole} در پلتفرم ایوان اضافه شدید. لینک منبع: ${appUrl}/resources/${id}`;
+            try {
+              await sendSms(phone, smsText, { templateKey: 'resource_assignment_sms', locale });
+              console.log(`[sms/shared] Sent to ${phone}`);
+            } catch (sendError) {
+              console.error('[sms] Failed to send SMS:', sendError);
             }
-            console.log(`[sms/ippanel] Sent to ${phone}`);
           }
         }
       } catch (smsError) {
@@ -771,9 +782,10 @@ class ResourceController {
         const emailResult = await this.db.query('SELECT email FROM users WHERE id = $1', [targetUserId]);
         const email = emailResult.rows[0]?.email;
         if (email) {
-          const emailSubject = `You were added to resource / شما به منبع اضافه شدید`;
-          const emailHtml = `<p>You were added to resource <b>${existingResource.title || 'untitled'}</b> / شما به منبع <b>${existingResource.title || 'بدون عنوان'}</b> اضافه شدید.</p>`;
-          await sendEmail(email, emailSubject, emailHtml).catch(console.error);
+          const recipientLocale = await getRecipientLocale(targetUserId, locale);
+          const emailSubject = recipientLocale === 'fa' ? 'شما به منبع اضافه شدید' : 'You were added to resource';
+          const emailHtml = recipientLocale === 'fa' ? `<p>شما به منبع <b>${existingResource.title || 'بدون عنوان'}</b> اضافه شدید.</p>` : `<p>You were added to resource <b>${existingResource.title || 'untitled'}</b>.</p>`;
+          await sendEmail(email, emailSubject, emailHtml, recipientLocale).catch(console.error);
         }
       } catch (emailError) {
         console.error('[email] Failed to send email:', emailError);
@@ -903,7 +915,7 @@ class ResourceController {
     try {
       const { id } = req.params;
       const { assignmentId, status } = req.body;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -927,8 +939,8 @@ class ResourceController {
         return;
       }
 
-      const assignments = resource.rows[0].assignments || [];
-      const assignment = assignments.find((a: any) => a.id === assignmentId);
+      const assignments: ActivityAssignment[] = resource.rows[0].assignments || [];
+      const assignment = assignments.find((a) => a.id === assignmentId);
 
       if (!assignment) {
         res.status(404).json({
@@ -939,7 +951,7 @@ class ResourceController {
       }
 
       // Check if user can update this assignment
-      if (assignment.userId !== userId && (req as any).user?.role !== 'admin') {
+      if (assignment.userId !== userId && req.user?.role !== 'admin') {
         res.status(403).json({
           error: 'FORBIDDEN',
           message: 'You can only update your own assignments'
@@ -948,7 +960,7 @@ class ResourceController {
       }
 
       // Validate status transition
-      if (!assignmentService.canTransitionStatus(assignment.status, status)) {
+      if (!assignmentService.canTransitionStatus(assignment.status as string, status)) {
         res.status(400).json({
           error: 'INVALID_STATUS_TRANSITION',
           message: `Cannot transition from ${assignment.status} to ${status}`
@@ -957,7 +969,7 @@ class ResourceController {
       }
 
       // Update assignment status
-      const updatedAssignments = assignments.map((a: any) => 
+      const updatedAssignments = assignments.map((a) => 
         a.id === assignmentId 
           ? { ...a, status, respondedAt: new Date().toISOString() }
           : a
@@ -977,9 +989,9 @@ class ResourceController {
   async getFeed(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const filters: ResourceFilters = {
-        type: req.query.type as any,
+        type: req.query.type as string,
         visibility: 'public',
-        status: req.query.status as any,
+        status: req.query.status as 'draft' | 'active' | 'completed' | 'archived',
         search: req.query.search as string,
         page: req.query.page ? Math.max(1, parseInt(req.query.page as string) || 1) : 1,
         limit: req.query.limit ? Math.max(1, parseInt(req.query.limit as string) || 20) : 20
@@ -1034,9 +1046,9 @@ class ResourceController {
     try {
       const { userId } = req.params;
       const filters: ResourceFilters = {
-        type: req.query.type as any,
-        visibility: req.query.visibility as any,
-        status: req.query.status as any,
+        type: req.query.type as string,
+        visibility: req.query.visibility as 'public' | 'private' | 'hidden',
+        status: req.query.status as 'draft' | 'active' | 'completed' | 'archived',
         search: req.query.search as string,
         page: req.query.page ? Math.max(1, parseInt(req.query.page as string) || 1) : 1,
         limit: req.query.limit ? Math.max(1, parseInt(req.query.limit as string) || 20) : 20
@@ -1062,9 +1074,9 @@ class ResourceController {
     try {
       const { domain } = req.params;
       const filters: ResourceFilters = {
-        type: req.query.type as any,
-        visibility: req.query.visibility as any,
-        status: req.query.status as any,
+        type: req.query.type as string,
+        visibility: req.query.visibility as 'public' | 'private' | 'hidden',
+        status: req.query.status as 'draft' | 'active' | 'completed' | 'archived',
         search: req.query.search as string,
         page: req.query.page ? Math.max(1, parseInt(req.query.page as string) || 1) : 1,
         limit: req.query.limit ? Math.max(1, parseInt(req.query.limit as string) || 20) : 20
@@ -1137,8 +1149,8 @@ class ResourceController {
   async addLaborRow(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const userId = (req as any).user?.userId;
-      const userName = (req as any).user?.username || (req as any).user?.name || 'User';
+      const userId = req.user?.userId;
+      const userName = getUserDisplayName(req.user, 'User');
 
       const body = {
         ...req.body,
@@ -1148,8 +1160,8 @@ class ResourceController {
 
       const row = await this.resourceService.addLaborRow(id, body);
       res.status(201).json({ data: row });
-    } catch (error: any) {
-      if (error.message === 'Resource not found') {
+    } catch (error) {
+      if ((error as Error).message === 'Resource not found') {
         res.status(404).json({
           error: 'RESOURCE_NOT_FOUND',
           message: 'Resource not found'
@@ -1179,15 +1191,15 @@ class ResourceController {
 
       const row = await this.resourceService.updateLaborRow(id, rowId, req.body);
       res.json({ data: row });
-    } catch (error: any) {
-      if (error.message === 'Resource not found') {
+    } catch (error) {
+      if ((error as Error).message === 'Resource not found') {
         res.status(404).json({
           error: 'RESOURCE_NOT_FOUND',
           message: 'Resource not found'
         });
         return;
       }
-      if (error.message === 'Labor row not found') {
+      if ((error as Error).message === 'Labor row not found') {
         res.status(404).json({
           error: 'LABOR_ROW_NOT_FOUND',
           message: 'Labor row not found'
@@ -1204,15 +1216,15 @@ class ResourceController {
 
       await this.resourceService.deleteLaborRow(id, rowId);
       res.json({ message: 'Labor row deleted successfully' });
-    } catch (error: any) {
-      if (error.message === 'Resource not found') {
+    } catch (error) {
+      if ((error as Error).message === 'Resource not found') {
         res.status(404).json({
           error: 'RESOURCE_NOT_FOUND',
           message: 'Resource not found'
         });
         return;
       }
-      if (error.message === 'Labor row not found') {
+      if ((error as Error).message === 'Labor row not found') {
         res.status(404).json({
           error: 'LABOR_ROW_NOT_FOUND',
           message: 'Labor row not found'
@@ -1240,7 +1252,7 @@ class ResourceController {
   async trackView(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const user = (req as any).user;
+      const user = req.user;
       const userId = user?.userId;
       const userEmail = user?.email || null;
 
@@ -1304,7 +1316,7 @@ class ResourceController {
 
   async getSharedResources(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const resources = await this.resourceService.getByUser(userId || '');
       res.json({ data: resources });
     } catch (error) {
@@ -1314,7 +1326,7 @@ class ResourceController {
 
   async getStats(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const filters: any = req.query;
+      const filters = req.query as unknown as ResourceFilters;
       const resources = await this.resourceService.getAll(filters);
       const count = await this.resourceService.count(filters);
       res.json({
@@ -1329,7 +1341,7 @@ class ResourceController {
   async searchResources(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const query = req.query.q as string || '';
-      const filters: any = req.query;
+      const filters = req.query as unknown as ResourceFilters;
       const resources = await this.resourceService.getAll({ ...filters, search: query });
       res.json({ data: resources });
     } catch (error) {
@@ -1348,8 +1360,8 @@ class ResourceController {
       const { title, ...rest } = resource;
       const newResource = await this.resourceService.create(
         { ...rest, title: `${title} (Copy)` },
-        (req as any).user?.userId || 'default-user',
-        (req as any).user?.email || 'default@example.com',
+        req.user?.userId || 'default-user',
+        req.user?.email || 'default@example.com',
         getRequestLocale(req)
       );
       res.status(201).json(newResource);
@@ -1422,7 +1434,7 @@ class ResourceController {
       }
 
       const currentUsers = existingResource.users || [];
-      const memberIndex = currentUsers.findIndex((u: any) => String(u.userId) === String(memberId));
+      const memberIndex = currentUsers.findIndex((u) => String(u.userId) === String(memberId));
       if (memberIndex < 0) {
         res.status(404).json({
           error: 'MEMBER_NOT_FOUND',
@@ -1471,7 +1483,9 @@ class ResourceController {
       const user = permissionService.getUserFromRequest(req);
       const currentUserId = user?.userId || '';
       const currentUsers = existingResource.users || [];
-      const member = currentUsers.find((u: any) => String(u.userId) === String(memberId));
+      const member =
+        currentUsers.find((u) => u?.id && String(u.id) === String(memberId)) ||
+        currentUsers.find((u) => String(u.userId) === String(memberId));
 
       if (!member) {
         res.status(404).json({
@@ -1560,7 +1574,7 @@ class ResourceController {
       }
 
       const currentUsers = existingResource.users || [];
-      const currentProvider = currentUsers.find((u: any) => String(u.role || '').toLowerCase() === 'provider');
+      const currentProvider = currentUsers.find((u) => String(u.role || '').toLowerCase() === 'provider');
 
       if (!currentProvider) {
         res.status(400).json({
@@ -1570,7 +1584,7 @@ class ResourceController {
         return;
       }
 
-      const updatedResource = await this.resourceService.transferResourceProvider(id, newProviderId, currentProvider.userId);
+      const updatedResource = await this.resourceService.transferResourceProvider(id, newProviderId, currentProvider.userId as string);
       res.json(updatedResource);
     } catch (error) {
       console.error('transferProvider error:', error);
@@ -1581,18 +1595,18 @@ class ResourceController {
   async listResource(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const data = req.body;
 
-      const resource = await this.resourceService.listResource(id, data, userId);
+      const resource = await this.resourceService.listResource(id, data, userId as string);
       res.json(resource);
-    } catch (error: any) {
-      if (error.message === 'Resource not found') {
+    } catch (error) {
+      if ((error as Error).message === 'Resource not found') {
         res.status(404).json({ error: 'RESOURCE_NOT_FOUND', message: 'Resource not found' });
         return;
       }
-      if (error.message === 'Only the creator can list this resource for sale') {
-        res.status(403).json({ error: 'FORBIDDEN', message: error.message });
+      if ((error as Error).message === 'Only the creator can list this resource for sale') {
+        res.status(403).json({ error: 'FORBIDDEN', message: (error as Error).message });
         return;
       }
       next(error);
@@ -1611,13 +1625,13 @@ class ResourceController {
           return;
         }
         const action = data.reserve_available_item_index !== undefined ? 'reserve' : 'sell';
-        const actor = (req as any).user;
+        const actor = req.user;
         const result = await this.resourceService.actOnAvailableItem(
           id,
           availableItemIndex,
           action,
           data.buyer_id,
-          actor?.userId,
+          actor?.userId as string,
           String(actor?.role || '').toLowerCase() === 'admin',
           data.quantity,
           data.sale_amount
@@ -1628,25 +1642,25 @@ class ResourceController {
 
       const resource = await this.resourceService.updateListing(id, data);
       res.json(resource);
-    } catch (error: any) {
-      if (error.message === 'Resource not found') {
+    } catch (error) {
+      if ((error as Error).message === 'Resource not found') {
         res.status(404).json({ error: 'RESOURCE_NOT_FOUND', message: 'Resource not found' });
         return;
       }
-      if (error.message === 'Available item not found') {
-        res.status(404).json({ error: 'AVAILABLE_ITEM_NOT_FOUND', message: error.message });
+      if ((error as Error).message === 'Available item not found') {
+        res.status(404).json({ error: 'AVAILABLE_ITEM_NOT_FOUND', message: (error as Error).message });
         return;
       }
-      if (error.message === 'Resource is not available for purchase') {
-        res.status(400).json({ error: 'UNAVAILABLE', message: error.message });
+      if ((error as Error).message === 'Resource is not available for purchase') {
+        res.status(400).json({ error: 'UNAVAILABLE', message: (error as Error).message });
         return;
       }
-      if (error.message === 'Only resource managers can sell or reserve for another buyer') {
-        res.status(403).json({ error: 'FORBIDDEN', message: error.message });
+      if ((error as Error).message === 'Only resource managers can sell or reserve for another buyer') {
+        res.status(403).json({ error: 'FORBIDDEN', message: (error as Error).message });
         return;
       }
-      if (error.message === 'The resource owner cannot be selected as the buyer') {
-        res.status(400).json({ error: 'INVALID_BUYER', message: error.message });
+      if ((error as Error).message === 'The resource owner cannot be selected as the buyer') {
+        res.status(400).json({ error: 'INVALID_BUYER', message: (error as Error).message });
         return;
       }
       next(error);
@@ -1656,17 +1670,17 @@ class ResourceController {
   async unlistResource(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       const resource = await this.resourceService.unlistResource(id, userId);
       res.json(resource);
-    } catch (error: any) {
-      if (error.message === 'Resource not found') {
+    } catch (error) {
+      if ((error as Error).message === 'Resource not found') {
         res.status(404).json({ error: 'RESOURCE_NOT_FOUND', message: 'Resource not found' });
         return;
       }
-      if (error.message === 'Only the creator can unlist this resource') {
-        res.status(403).json({ error: 'FORBIDDEN', message: error.message });
+      if ((error as Error).message === 'Only the creator can unlist this resource') {
+        res.status(403).json({ error: 'FORBIDDEN', message: (error as Error).message });
         return;
       }
       next(error);
@@ -1675,22 +1689,22 @@ class ResourceController {
 
   async createTransaction(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const data = req.body;
 
-      const transaction = await this.resourceService.createTransaction(data, userId);
+      const transaction = await this.resourceService.createTransaction(data, userId as string);
       res.status(201).json(transaction);
-    } catch (error: any) {
-      if (error.message === 'Resource not found') {
+    } catch (error) {
+      if ((error as Error).message === 'Resource not found') {
         res.status(404).json({ error: 'RESOURCE_NOT_FOUND', message: 'Resource not found' });
         return;
       }
-      if (error.message === 'You cannot buy your own resource') {
-        res.status(403).json({ error: 'FORBIDDEN', message: error.message });
+      if ((error as Error).message === 'You cannot buy your own resource') {
+        res.status(403).json({ error: 'FORBIDDEN', message: (error as Error).message });
         return;
       }
-      if (error.message === 'Resource is not available for purchase') {
-        res.status(400).json({ error: 'UNAVAILABLE', message: error.message });
+      if ((error as Error).message === 'Resource is not available for purchase') {
+        res.status(400).json({ error: 'UNAVAILABLE', message: (error as Error).message });
         return;
       }
       next(error);
@@ -1729,10 +1743,10 @@ class ResourceController {
         return;
       }
       if (req.body?.action === 'delete') {
-        const actor = (req as any).user;
+        const actor = req.user;
         const deleted = await this.resourceService.deleteTransaction(
           id,
-          actor?.userId || actor?.id,
+          (actor?.userId || actor?.id) as string,
           permissionService.isAdmin(actor)
         );
         if (!deleted) {
@@ -1753,7 +1767,7 @@ class ResourceController {
       const resourceUsers = typeof resource?.users === 'string'
         ? JSON.parse(resource.users || '[]')
         : resource?.users || [];
-      const isProvider = Array.isArray(resourceUsers) && resourceUsers.some((member: any) =>
+      const isProvider = Array.isArray(resourceUsers) && resourceUsers.some((member) =>
         String(member?.userId || member?.user_id || '') === String(actorId) && String(member?.role || '').toLowerCase() === 'provider'
       );
       if (!resource || (!permissionService.canManageResourceUsers(actor, resource) && !isProvider)) {
@@ -1784,25 +1798,25 @@ class ResourceController {
         return;
       }
       res.json(result);
-    } catch (error: any) {
-      if (error.message === 'Only resource managers can delete transaction history') {
-        res.status(403).json({ error: 'FORBIDDEN', message: error.message });
+    } catch (error) {
+      if ((error as Error).message === 'Only resource managers can delete transaction history') {
+        res.status(403).json({ error: 'FORBIDDEN', message: (error as Error).message });
         return;
       }
-      if (error.message === 'The listing does not have enough available items for this sale') {
-        res.status(400).json({ error: 'UNAVAILABLE', message: error.message });
+      if ((error as Error).message === 'The listing does not have enough available items for this sale') {
+        res.status(400).json({ error: 'UNAVAILABLE', message: (error as Error).message });
         return;
       }
-      if (error.message === 'Cannot add an amount to a group with no transactions of that status') {
-        res.status(400).json({ error: 'INVALID_GROUP_TOTAL', message: error.message });
+      if ((error as Error).message === 'Cannot add an amount to a group with no transactions of that status') {
+        res.status(400).json({ error: 'INVALID_GROUP_TOTAL', message: (error as Error).message });
         return;
       }
-      if (error.message === 'The total must be at least the number of transactions in this group') {
-        res.status(400).json({ error: 'INVALID_GROUP_TOTAL', message: error.message });
+      if ((error as Error).message === 'The total must be at least the number of transactions in this group') {
+        res.status(400).json({ error: 'INVALID_GROUP_TOTAL', message: (error as Error).message });
         return;
       }
-      if (error.message === 'Use transaction deletion to remove the last amount from a group') {
-        res.status(400).json({ error: 'INVALID_GROUP_TOTAL', message: error.message });
+      if ((error as Error).message === 'Use transaction deletion to remove the last amount from a group') {
+        res.status(400).json({ error: 'INVALID_GROUP_TOTAL', message: (error as Error).message });
         return;
       }
       next(error);
@@ -1812,7 +1826,7 @@ class ResourceController {
   async getTransactions(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id: resourceId } = req.params;
-      const filters: any = req.query;
+      const filters = req.query as unknown as ResourceTransactionFilters;
 
       const transactions = await this.resourceService.getTransactions({
         ...filters,
@@ -1827,10 +1841,10 @@ class ResourceController {
 
   async deleteTransaction(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const actor = (req as any).user;
+      const actor = req.user;
       const result = await this.resourceService.deleteTransaction(
         req.params.id,
-        actor?.userId,
+        actor?.userId as string,
         String(actor?.role || '').toLowerCase() === 'admin'
       );
       if (!result) {
@@ -1838,9 +1852,9 @@ class ResourceController {
         return;
       }
       res.json(result);
-    } catch (error: any) {
-      if (error.message === 'Only resource managers can delete transaction history') {
-        res.status(403).json({ error: 'FORBIDDEN', message: error.message });
+    } catch (error) {
+      if ((error as Error).message === 'Only resource managers can delete transaction history') {
+        res.status(403).json({ error: 'FORBIDDEN', message: (error as Error).message });
         return;
       }
       next(error);
@@ -1849,7 +1863,7 @@ class ResourceController {
 
   async getMarketplaceListings(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const filters: any = req.query;
+      const filters = req.query as unknown as { type?: string; search?: string; status?: string; page?: number; limit?: number };
       const listings = await this.resourceService.getMarketplaceListings(filters);
       res.json({ data: listings });
     } catch (error) {
@@ -1859,8 +1873,8 @@ class ResourceController {
 
   async getMyTransactions(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
-      const filters: any = req.query;
+      const userId = req.user?.userId;
+      const filters = req.query as unknown as ResourceTransactionFilters;
 
       const asSeller = await this.resourceService.getTransactions({ ...filters, seller_id: userId });
       const asBuyer = await this.resourceService.getTransactions({ ...filters, buyer_id: userId });

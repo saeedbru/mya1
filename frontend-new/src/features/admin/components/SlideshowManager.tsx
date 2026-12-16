@@ -27,6 +27,7 @@ import {
 } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/utils/api';
+import { formatNumber } from '@/utils/number';
 import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog';
 
 interface Slide {
@@ -87,6 +88,7 @@ const SlideshowManager: React.FC<SlideshowManagerProps> = ({ open, onClose, onUp
       setDirtySlides({});
       fetchSlides();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchSlides defined below, mount-only effect
   }, [open]);
 
   useEffect(() => {
@@ -326,7 +328,7 @@ const SlideshowManager: React.FC<SlideshowManagerProps> = ({ open, onClose, onUp
                 disabled={uploading}
                 startIcon={uploading ? <CircularProgress size={20} /> : <Inventory2Rounded />}
               >
-                {t('slideshow_upload', 'Upload')} {selectedFiles.length} {t('slideshow_image', 'CloudUploadRounded')}
+                {t('slideshow_upload', 'Upload')} {formatNumber(selectedFiles.length)} {t('slideshow_image', 'CloudUploadRounded')}
               </Button>
             )}
           </Box>
@@ -352,7 +354,7 @@ const SlideshowManager: React.FC<SlideshowManagerProps> = ({ open, onClose, onUp
 
         {/* Existing Slides */}
         <Typography variant="subtitle1" gutterBottom fontWeight="bold">
-          {t('slideshow_existing', 'Existing Slides')} ({slides.length})
+          {t('slideshow_existing', 'Existing Slides')} ({formatNumber(slides.length)})
         </Typography>
 
         {loading ? (

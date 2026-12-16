@@ -1,18 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 
-declare module 'express' {
-  interface Request {
-    user?: {
-      userId: string;
-      email?: string;
-      username?: string;
-      role: string;
-    };
-    requestId?: string;
-  }
-}
-
 class AuthMiddleware {
   private getSecret(): string {
     const secret = process.env.JWT_SECRET;

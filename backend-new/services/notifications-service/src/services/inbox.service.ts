@@ -32,10 +32,41 @@ class InboxService {
     this.db = getDatabase();
   }
 
-  async getInbox(userId: string, limit: number = 50, offset: number = 0): Promise<InboxItem[]> {
+  async getInbox(
+    userId: string,
+    limit: number = 50,
+    offset: number = 0,
+    status: 'all' | 'unread' | 'read' = 'all',
+    search?: string
+  ): Promise<InboxItem[]> {
+    const values: Array<string | number> = [userId];
+    const conditions = ['to_user_id = $1'];
+
+    if (status === 'unread' || status === 'read') {
+      values.push(userId);
+      const userParam = values.length;
+      conditions.push(
+        status === 'unread'
+          ? `NOT (COALESCE(read_by, '{}'::uuid[]) @> ARRAY[$${userParam}::uuid])`
+          : `COALESCE(read_by, '{}'::uuid[]) @> ARRAY[$${userParam}::uuid]`
+      );
+    }
+
+    if (search?.trim()) {
+      values.push(`%${search.trim()}%`);
+      const searchParam = values.length;
+      conditions.push(
+        `(message ILIKE $${searchParam} OR message_fa ILIKE $${searchParam} OR type ILIKE $${searchParam})`
+      );
+    }
+
+    values.push(Math.min(limit, 100), offset);
+    const limitParam = values.length - 1;
+    const offsetParam = values.length;
+
     const result = await this.db.query(
-      `SELECT * FROM inbox WHERE to_user_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
-      [userId, Math.min(limit, 100), offset]
+      `SELECT * FROM inbox WHERE ${conditions.join(' AND ')} ORDER BY created_at DESC LIMIT $${limitParam} OFFSET $${offsetParam}`,
+      values
     );
     return result.rows;
   }
@@ -108,13 +139,17 @@ isEmailNotificationEnabled(settings: { email: Record<string, boolean> } | null, 
       project_id,
       activity_id,
       resource_id,
+      title,
+      template_key,
+      template_params,
+      locale,
     } = data;
 
     const result = await this.db.query(
-      `INSERT INTO inbox (id, type, role, item_id, to_email, to_user_id, from_email, from_user_id, message, message_fa, masking, meta, content_name, legal_user_name, roles, project_id, activity_id, resource_id, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, NOW(), NOW())
+      `INSERT INTO inbox (id, type, role, item_id, to_email, to_user_id, from_email, from_user_id, message, message_fa, masking, meta, content_name, legal_user_name, roles, project_id, activity_id, resource_id, title, template_key, template_params, locale, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, NOW(), NOW())
        RETURNING *`,
-      [id, type, role || null, item_id || null, to_email || null, to_user_id, from_email || null, from_user_id || null, message || null, message_fa || null, masking, JSON.stringify(meta), content_name || null, legal_user_name || null, roles || null, project_id || null, activity_id || null, resource_id || null]
+      [id, type, role || null, item_id || null, to_email || null, to_user_id, from_email || null, from_user_id || null, message || null, message_fa || null, masking, JSON.stringify(meta), content_name || null, legal_user_name || null, roles || null, project_id || null, activity_id || null, resource_id || null, title || null, template_key || null, template_params ? JSON.stringify(template_params) : null, locale || null]
     );
     return result.rows[0];
   }

@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { normalizeAvatarUrl } from '@/utils/api';
+import { getUserDisplayName } from '@/utils/userDisplayName';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/context/AuthContext';
 import authService from '../../auth/services/auth.service';
 import adminService from '../services/admin.service';
@@ -60,6 +61,7 @@ interface User {
   avatar_url?: string;
   avatar?: string;
   created_at?: string;
+  force_password_reset?: boolean;
 }
 
 const AdminUsers: React.FC = () => {
@@ -135,20 +137,20 @@ const AdminUsers: React.FC = () => {
       });
       setSuccess(t('admin_users_user_created') || 'کاربر با موفقیت ایجاد شد');
       setAddUserOpen(false);
-      loadUsers();
+      loadUsers(searchQuery);
       setTimeout(() => setSuccess(''), 3000);
-    } catch (err: any) {
-      setError(err.message || t('admin_users_failed_to_create_user') || 'ایجاد کاربر ناموفق بود');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : '') || t('admin_users_failed_to_create_user') || 'ایجاد کاربر ناموفق بود');
     } finally {
       setCreating(false);
     }
   };
 
-  const loadUsers = async () => {
+  const loadUsers = useCallback(async (query: string) => {
     setLoading(true);
     setError('');
     try {
-      const data = await authService.getUsers({ search: searchQuery || undefined, page: 1, size: 20 });
+      const data = await authService.getUsers({ search: query || undefined, page: 1, size: 20 });
       const list = Array.isArray(data?.data)
         ? data.data
         : Array.isArray(data?.items)
@@ -158,7 +160,7 @@ const AdminUsers: React.FC = () => {
         : [];
 
       const CHUNK = 5;
-      const chunks: any[][] = [];
+      const chunks: User[][] = [];
       for (let i = 0; i < list.length; i += CHUNK) {
         chunks.push(list.slice(i, i + CHUNK));
       }
@@ -166,9 +168,9 @@ const AdminUsers: React.FC = () => {
       const fullUsers = await Promise.all(
         chunks.map(async (chunk) => {
           const results = await Promise.allSettled(
-            chunk.map(async (u: any) => {
+            chunk.map(async (u: User) => {
               try {
-                const detail = await authService.getUserById(u.id);
+                const detail = (await authService.getUserById(u.id)) as User | undefined;
                 return detail || u;
               } catch {
                 return u;
@@ -176,29 +178,29 @@ const AdminUsers: React.FC = () => {
             })
           );
           return results
-            .filter((r): r is PromiseFulfilledResult<any> => r.status === 'fulfilled')
+            .filter((r): r is PromiseFulfilledResult<User> => r.status === 'fulfilled')
             .map((r) => r.value);
         })
       );
 
       setUsers(fullUsers.flat());
-    } catch (err: any) {
-      setError(err.message || t('admin_users_failed_to_load_users') || 'بارگذاری کاربران ناموفق بود');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : '') || t('admin_users_failed_to_load_users') || 'بارگذاری کاربران ناموفق بود');
     } finally {
       setLoading(false);
     }
-  };
+  }, [t]);
 
   useEffect(() => {
-    loadUsers();
-  }, []);
+    loadUsers('');
+  }, [loadUsers]);
 
   useEffect(() => {
     const timeout = setTimeout(() => {
-      loadUsers();
+      loadUsers(searchQuery);
     }, 300);
     return () => clearTimeout(timeout);
-  }, [searchQuery]);
+  }, [searchQuery, loadUsers]);
 
   const handleEditClick = (user: User) => {
     setEditUser(user);
@@ -212,7 +214,7 @@ const AdminUsers: React.FC = () => {
     let phoneNumber = rawPhone;
     
     // Try to match country code at the start
-    const match = rawPhone.match(/^(\+\d{1,4})[\s\-]*(.*)$/);
+    const match = rawPhone.match(/^(\+\d{1,4})[\s-]*(.*)$/);
     if (match) {
       countryCode = match[1];
       phoneNumber = match[2].replace(/[\s\-()]/g, '');
@@ -231,7 +233,7 @@ const AdminUsers: React.FC = () => {
     setSaving(true);
     setError('');
     try {
-      const updateData: any = {
+      const updateData: { name: string; role: string; email?: string; phone?: string } = {
         name: editName,
         role: editRole,
       };
@@ -245,10 +247,10 @@ const AdminUsers: React.FC = () => {
       await adminService.updateUser(editUser.id, updateData);
       setSuccess(t('admin_users_user_updated') || 'کاربر با موفقیت به‌روزرسانی شد');
       setEditUser(null);
-      loadUsers();
+      loadUsers(searchQuery);
       setTimeout(() => setSuccess(''), 3000);
-    } catch (err: any) {
-      setError(err.message || t('admin_users_failed_to_update_user') || 'به‌روزرسانی کاربر ناموفق بود');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : '') || t('admin_users_failed_to_update_user') || 'به‌روزرسانی کاربر ناموفق بود');
     } finally {
       setSaving(false);
     }
@@ -272,10 +274,10 @@ const AdminUsers: React.FC = () => {
       setSuccess(t('admin_users_user_deleted') || 'کاربر با موفقیت حذف شد');
       setDeleteConfirm(false);
       setUserToDelete(null);
-      loadUsers();
+      loadUsers(searchQuery);
       setTimeout(() => setSuccess(''), 3000);
-    } catch (err: any) {
-      setError(err.message || t('admin_users_failed_to_delete_user') || 'حذف کاربر ناموفق بود');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : '') || t('admin_users_failed_to_delete_user') || 'حذف کاربر ناموفق بود');
     } finally {
       setDeletingId(null);
     }
@@ -296,10 +298,10 @@ const AdminUsers: React.FC = () => {
       setSuccess(newStatus === 'active' ? (t('admin_users_user_enabled') || 'کاربر فعال شد') : (t('admin_users_user_disabled') || 'کاربر غیرفعال شد'));
       setStatusConfirm(false);
       setStatusUser(null);
-      loadUsers();
+      loadUsers(searchQuery);
       setTimeout(() => setSuccess(''), 3000);
-    } catch (err: any) {
-      setError(err.message || t('admin_users_failed_to_update_user_status') || 'به‌روزرسانی وضعیت کاربر ناموفق بود');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : '') || t('admin_users_failed_to_update_user_status') || 'به‌روزرسانی وضعیت کاربر ناموفق بود');
     } finally {
       setStatusSaving(false);
     }
@@ -327,8 +329,8 @@ const AdminUsers: React.FC = () => {
       setPasswordUser(null);
       setNewPassword('');
       setTimeout(() => setSuccess(''), 3000);
-    } catch (err: any) {
-      setError(err.message || t('admin_users_failed_to_reset_password') || 'بازنشانی رمز عبور ناموفق بود');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : '') || t('admin_users_failed_to_reset_password') || 'بازنشانی رمز عبور ناموفق بود');
     } finally {
       setPasswordSaving(false);
     }
@@ -415,7 +417,7 @@ const AdminUsers: React.FC = () => {
                   <TableCell>{t('admin_users_email') || 'ایمیل'}</TableCell>
                   <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{t('admin_users_phone') || 'شماره موبایل'}</TableCell>
                   <TableCell>{t('admin_users_role') || 'نقش'}</TableCell>
-                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{t('forcePasswordReset') || 'F-Pass'}</TableCell>
+                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{t('admin_users_force_password_reset')}</TableCell>
                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{t('admin_users_status') || 'وضعیت'}</TableCell>
                   <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{t('admin_users_created_at') || 'تاریخ ایجاد'}</TableCell>
                   <TableCell align="right">{t('admin_users_actions') || 'اقدامات'}</TableCell>
@@ -449,15 +451,11 @@ const AdminUsers: React.FC = () => {
                       <TableCell>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, cursor: 'pointer' }} onClick={() => navigate(`/users/${user.id}`)}>
                           <Avatar src={normalizeAvatarUrl(user.avatar_url || user.avatar, user.id)} sx={{ width: { xs: 32, sm: 36 }, height: { xs: 32, sm: 36 } }}>
-                            {user.type === 'legal'
-                              ? (user.companyName || user.name || user.email)[0]
-                              : (user.firstName?.[0] || user.name?.[0] || user.email[0])}
+                            {(getUserDisplayName(user, '—'))[0]}
                           </Avatar>
                           <Box sx={{ minWidth: 0 }}>
                             <Typography variant="body2" fontWeight={500} sx={{ textDecoration: 'underline', color: 'primary.main' }}>
-                              {user.type === 'legal'
-                                ? (user.companyName || user.name || user.username || '—')
-                                : (user.name || `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.username || '—')}
+                              {getUserDisplayName(user, '—')}
                             </Typography>
                             {user.username && (
                               <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
@@ -478,14 +476,14 @@ const AdminUsers: React.FC = () => {
                         </Typography>
                       </TableCell>
 <TableCell>
-                         <Chip label={user.role} color={getRoleColor(user.role)} size="small" />
+                         <Chip label={t(`role_${user.role}`) || user.role} color={getRoleColor(user.role)} size="small" />
                        </TableCell>
                        <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
-                         {user.force_password_reset ? 'Yes' : 'No'}
+                         {user.force_password_reset ? t('yes') : t('no')}
                        </TableCell>
                       <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
                         {user.status ? (
-                          <Chip label={user.status} color={getStatusColor(user.status)} size="small" />
+                           <Chip label={t(`status_${user.status}`) || user.status} color={getStatusColor(user.status)} size="small" />
                         ) : (
                           '—'
                         )}
@@ -730,7 +728,7 @@ const AdminUsers: React.FC = () => {
             </Typography>
             {passwordUser && (
               <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                {passwordUser.name || `${passwordUser.firstName || ''} ${passwordUser.lastName || ''}`.trim() || passwordUser.username || passwordUser.email}
+                {getUserDisplayName(passwordUser, '')}
               </Typography>
             )}
             {passwordUser?.email && (

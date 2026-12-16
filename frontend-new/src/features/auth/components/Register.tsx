@@ -29,6 +29,7 @@ import { useRTL } from '@/contexts/RTLContext';
 import Captcha from './Captcha';
 import SampleTextField from '@/components/common/SampleTextField';
 import i18n from '@/i18n';
+import { detectBrowserLocale, hasExplicitLocale } from '@/utils/locale';
 import LanguageSwitcher from '@/components/common/LanguageSwitcher';
 
 const COMMON_COUNTRIES = [
@@ -47,7 +48,6 @@ const COMMON_COUNTRIES = [
   { code: '+962', label: '+962 (Jordan)' },
   { code: '+961', label: '+961 (Lebanon)' },
   { code: '+972', label: '+972 (Israel)' },
-  { code: '+90', label: '+90 (Turkey)' },
 ];
 
 const OTHER_COUNTRIES = [
@@ -167,7 +167,6 @@ const OTHER_COUNTRIES = [
   { code: '+596', label: '+596 (Martinique)' },
   { code: '+222', label: '+222 (Mauritania)' },
   { code: '+230', label: '+230 (Mauritius)' },
-  { code: '+262', label: '+262 (Mayotte)' },
   { code: '+52', label: '+52 (Mexico)' },
   { code: '+377', label: '+377 (Monaco)' },
   { code: '+976', label: '+976 (Mongolia)' },
@@ -202,12 +201,10 @@ const OTHER_COUNTRIES = [
   { code: '+351', label: '+351 (Portugal)' },
   { code: '+1787', label: '+1787 (Puerto Rico)' },
   { code: '+40', label: '+40 (Romania)' },
-  { code: '+7', label: '+7 (Russia)' },
   { code: '+250', label: '+250 (Rwanda)' },
   { code: '+290', label: '+290 (Saint Helena)' },
   { code: '+1869', label: '+1869 (Saint Kitts and Nevis)' },
   { code: '+1758', label: '+1758 (Saint Lucia)' },
-  { code: '+590', label: '+590 (Saint Martin)' },
   { code: '+508', label: '+508 (Saint Pierre and Miquelon)' },
   { code: '+1784', label: '+1784 (Saint Vincent and the Grenadines)' },
   { code: '+685', label: '+685 (Samoa)' },
@@ -356,12 +353,13 @@ const [countryCode, setCountryCode] = useState('+98');
 
     try {
       const fullPhone = normalizeEnteredPhone(data.phone);
-      await registerUser({
+      const result = await registerUser({
         email: data.email,
         phone: fullPhone,
         password: data.password,
         type: data.type,
-        locale: String(i18n.language || 'fa').toLowerCase().startsWith('fa') ? 'fa' : 'en',
+        locale: hasExplicitLocale() ? (String(i18n.language || 'fa').toLowerCase().startsWith('fa') ? 'fa' : 'en') : undefined,
+        detectedLocale: detectBrowserLocale(),
         firstName: data.firstName,
         lastName: data.lastName,
         companyName: data.companyName,
@@ -370,7 +368,13 @@ const [countryCode, setCountryCode] = useState('+98');
         captchaId: data.captchaId,
         captchaCode: data.captchaCode,
       });
-      navigate(`/verify-otp?email=${encodeURIComponent(data.email || '')}&phone=${encodeURIComponent(fullPhone || '')}`);
+      navigate(`/verify-otp?email=${encodeURIComponent(data.email || '')}&phone=${encodeURIComponent(fullPhone || '')}`, {
+        state: {
+          delivery: result?.delivery,
+          smsDeliveryFailed: result?.smsDeliveryFailed,
+          emailDeliveryFailed: result?.emailDeliveryFailed,
+        },
+      });
     } catch (err: any) {
       const message = err.message || t('auth_registration_failed');
       setError(message);
@@ -582,6 +586,11 @@ const [countryCode, setCountryCode] = useState('+98');
             </Grid>
             <input type="hidden" {...register('captchaId')} />
             <input type="hidden" {...register('captchaCode')} />
+            {errors.captchaId && !captchaError && (
+              <Typography variant="caption" color="error" sx={{ display: 'block', textAlign: 'center' }}>
+                {errors.captchaId.message}
+              </Typography>
+            )}
             {errors.captchaCode && !captchaError && (
               <Typography variant="caption" color="error" sx={{ display: 'block', textAlign: 'center' }}>
                 {errors.captchaCode.message}

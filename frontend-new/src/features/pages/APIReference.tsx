@@ -126,7 +126,7 @@ const APIReference: React.FC = () => {
     },
   ];
 
-  const getMethodColor = (method: string) => {
+  const getMethodColor = (method: string): 'success' | 'primary' | 'warning' | 'error' | 'default' => {
     switch (method) {
       case 'GET':
         return 'success';
@@ -194,7 +194,7 @@ const APIReference: React.FC = () => {
                   <Chip
                     label={ep.method}
                     size="small"
-                    color={getMethodColor(ep.method) as any}
+                    color={getMethodColor(ep.method)}
                     sx={{ fontWeight: 600, minWidth: 70 }}
                   />
                   <Typography variant="body2" sx={{ fontFamily: 'monospace', fontWeight: 600, wordBreak: 'break-all' }}>

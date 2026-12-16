@@ -3,11 +3,16 @@ import { persist } from 'zustand/middleware';
 import inboxService from '../services/inbox.service';
 import { InboxItem, InboxStats } from '../types/inbox.types';
 
+const INBOX_PAGE_SIZE = 20;
+
 interface InboxState {
   items: InboxItem[];
   stats: InboxStats | null;
   unreadCount: number;
   isLoading: boolean;
+  isLoadingMore: boolean;
+  hasMore: boolean;
+  fetchedCount: number;
   error: string | null;
   filter: 'all' | 'unread' | 'read';
   searchQuery: string;
@@ -26,6 +31,7 @@ interface InboxState {
   markAsRead: (id: string) => Promise<void>;
   markAllAsRead: () => Promise<void>;
   refresh: () => Promise<void>;
+  loadMore: () => Promise<void>;
   clearInbox: () => void;
 }
 
@@ -36,12 +42,15 @@ export const useInboxStore = create<InboxState>()(
       stats: null,
       unreadCount: 0,
       isLoading: false,
+      isLoadingMore: false,
+      hasMore: false,
+      fetchedCount: 0,
       error: null,
       filter: 'unread',
       searchQuery: '',
       inboxTab: 'notifications',
 
-      setItems: (items) => set({ items, error: null }),
+      setItems: (items) => set({ items, fetchedCount: items.length, hasMore: false, error: null }),
       setStats: (stats) => set({ stats }),
       setUnreadCount: (unreadCount) => set({ unreadCount }),
       setLoading: (isLoading) => set({ isLoading }),
@@ -51,9 +60,14 @@ export const useInboxStore = create<InboxState>()(
       setInboxTab: (inboxTab) => set({ inboxTab }),
 
       addItem: (item) =>
-        set((state) => ({
-          items: [item, ...state.items],
-        })),
+        set((state) => {
+          const userId = getCurrentUserId();
+          const isRead = Boolean(userId && (item.read_by || []).includes(userId));
+          return {
+            items: [item, ...state.items],
+            unreadCount: isRead ? state.unreadCount : state.unreadCount + 1,
+          };
+        }),
 
       updateItem: (id, updates) =>
         set((state) => {
@@ -73,9 +87,15 @@ export const useInboxStore = create<InboxState>()(
         }),
 
       removeItem: (id) =>
-        set((state) => ({
-          items: state.items.filter((item) => item.id !== id),
-        })),
+        set((state) => {
+          const userId = getCurrentUserId();
+          const removed = state.items.find((item) => item.id === id);
+          const wasRead = Boolean(userId && removed && (removed.read_by || []).includes(userId));
+          return {
+            items: state.items.filter((item) => item.id !== id),
+            unreadCount: removed && !wasRead ? Math.max(0, state.unreadCount - 1) : state.unreadCount,
+          };
+        }),
 
       markAsRead: async (id) => {
         const userId = getCurrentUserId();
@@ -99,14 +119,8 @@ export const useInboxStore = create<InboxState>()(
         set({ isLoading: true, error: null });
         try {
           const _result = await inboxService.markAllAsRead(userId);
-          set((state) => ({
-            items: state.items.map((item) => ({
-              ...item,
-              unread: false,
-              read_by: [...(item.read_by || []), userId],
-            })),
-            unreadCount: 0,
-          }));
+          set({ unreadCount: 0 });
+          await get().refresh();
         } catch (err: any) {
           set({ error: err.message || 'Failed to mark all as read' });
         } finally {
@@ -120,27 +134,26 @@ export const useInboxStore = create<InboxState>()(
 
         set({ isLoading: true, error: null });
         try {
-          const [items, unreadCountData] = await Promise.all([
-            inboxService.getInbox(userId),
+          const { filter, searchQuery } = get();
+          const [itemsData, unreadCountData] = await Promise.all([
+            inboxService.getInbox(userId, { limit: INBOX_PAGE_SIZE, offset: 0, status: filter, search: searchQuery }),
             inboxService.getUnreadCount(userId),
           ]);
 
-          const data = items as any;
-          const inboxItems = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
-          const normalized = inboxItems.map((item: any) => ({
-            ...item,
-            itemId: item.item_id,
-            toUserId: item.to_user_id,
-            toEmail: item.to_email,
-            fromUserId: item.from_user_id,
-            fromEmail: item.from_email,
-            createdAt: item.created_at,
-            updatedAt: item.updated_at,
-          }));
+          const normalized = normalizeInboxItems(itemsData);
+
+          const inboxCountData = unreadCountData as { count?: number; data?: { count?: number } };
+          const rawCount = inboxCountData?.count ?? inboxCountData?.data?.count;
+          const currentUserId = getCurrentUserId();
+          const unreadFromItems = normalized.filter(
+            (item: (typeof normalized)[number]) => !(item.read_by || []).includes(currentUserId)
+          ).length;
 
           set({
             items: normalized,
-            unreadCount: unreadCountData?.count || 0,
+            fetchedCount: normalized.length,
+            hasMore: normalized.length === INBOX_PAGE_SIZE,
+            unreadCount: typeof rawCount === 'number' ? rawCount : unreadFromItems,
           });
         } catch (err: any) {
           set({ error: err.message || 'Failed to load inbox' });
@@ -149,11 +162,47 @@ export const useInboxStore = create<InboxState>()(
         }
       },
 
+      loadMore: async () => {
+        const state = get();
+        if (state.isLoadingMore || !state.hasMore) return;
+        const userId = getCurrentUserId();
+        if (!userId) return;
+
+        set({ isLoadingMore: true, error: null });
+        try {
+          const data = await inboxService.getInbox(userId, {
+            limit: INBOX_PAGE_SIZE,
+            offset: state.fetchedCount,
+            status: state.filter,
+            search: state.searchQuery,
+          });
+          const normalized = normalizeInboxItems(data);
+          set((current) => {
+            const existingIds = new Set(current.items.map((item) => item.id));
+            const freshItems = normalized.filter(
+              (item: (typeof normalized)[number]) => !existingIds.has(item.id)
+            );
+            return {
+              items: [...current.items, ...freshItems],
+              fetchedCount: current.fetchedCount + normalized.length,
+              hasMore: normalized.length === INBOX_PAGE_SIZE,
+            };
+          });
+        } catch (err: any) {
+          set({ error: err.message || 'Failed to load more inbox items' });
+        } finally {
+          set({ isLoadingMore: false });
+        }
+      },
+
       clearInbox: () =>
         set({
           items: [],
           stats: null,
           unreadCount: 0,
+          isLoadingMore: false,
+          hasMore: false,
+          fetchedCount: 0,
           error: null,
         }),
     }),
@@ -167,6 +216,20 @@ export const useInboxStore = create<InboxState>()(
     }
   )
 );
+
+function normalizeInboxItems(data: any) {
+  const inboxItems = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+  return inboxItems.map((item: any) => ({
+    ...item,
+    itemId: item.item_id,
+    toUserId: item.to_user_id,
+    toEmail: item.to_email,
+    fromUserId: item.from_user_id,
+    fromEmail: item.from_email,
+    createdAt: item.created_at,
+    updatedAt: item.updated_at,
+  }));
+}
 
 function getCurrentUserId(): string | null {
   try {

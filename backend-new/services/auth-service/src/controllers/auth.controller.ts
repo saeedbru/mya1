@@ -9,11 +9,13 @@ import { sendEmail } from '../services/email.service';
 import { sendSms, getSmsConfig, reloadSmsConfig } from '../services/sms.service';
 import { generateNumericCode, hashCode, ttlFromNow, isExpired } from '../services/otp.service';
 import { getDatabase } from '@shared/database/connection';
-import inboxService from '@shared/services/inbox.service';
-import { User, LoginCredentials } from '../types/auth.types';
+import inboxService, { isSmsEnabledForUser } from '@shared/services/inbox.service';
+import { getRedis } from '@shared/database/redis.connection';
+import { LoginCredentials } from '../types/auth.types';
 import { i18nService } from '@shared/i18n/i18n.service';
 import { getRequestLocale } from '@shared/middleware/locale.middleware';
 import { normalizePhone, isPhoneLike } from '../utils/phone.utils';
+import { getUserDisplayName } from '@shared/services/masking.service';
 
 const LOOKS_LIKE_KEY = /^[a-zA-Z0-9_.]+$/;
 
@@ -23,6 +25,19 @@ const maybeTranslate = (value: string | undefined, locale: string, targetLocale?
     return i18nService.t(value, (targetLocale || locale) as any);
   }
   return value;
+};
+
+const resolveNewUserLocale = (
+  explicit: string | undefined,
+  phone: string | null | undefined,
+  email: string | null | undefined,
+  browserDetected?: string | null
+): 'fa' | 'en' => {
+  if (explicit === 'fa' || explicit === 'en') return explicit;
+  const hasIranianPhone = Boolean(phone && (phone.startsWith('+98') || phone.startsWith('98')));
+  const hasIranianEmail = Boolean(email && email.split('@')[1]?.toLowerCase().endsWith('.ir'));
+  if (hasIranianPhone || hasIranianEmail || browserDetected === 'fa') return 'fa';
+  return 'en';
 };
 
 class AuthController {
@@ -108,7 +123,8 @@ class AuthController {
     try {
       const body = req.body || {};
       const email = body.email ? String(body.email).trim().toLowerCase() : null;
-      const phone = normalizePhone(body.phone);
+      const usernameIsPhone = !body.phone && body.username && isPhoneLike(String(body.username));
+      const phone = normalizePhone(body.phone) || (usernameIsPhone ? normalizePhone(String(body.username)) : null);
       const password = body.password;
       const type = body.type || 'individual';
       const generatedName = `user${Date.now().toString().slice(-6)}`;
@@ -118,14 +134,14 @@ class AuthController {
         [body.firstName, body.lastName].filter(Boolean).join(' ').trim() ||
         phone || (email ? email.split('@')[0] : generatedName);
       const username =
-        body.username ||
+        (usernameIsPhone ? phone : body.username) ||
         phone ||
         (email ? String(email.split('@')[0]).replace(/[^a-zA-Z0-9]/g, '').slice(0, 30) : generatedName) ||
         generatedName;
       const db = getDatabase();
 
       if (!email && !phone?.startsWith('+98')) {
-        res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Email or Iranian phone is required' });
+        res.status(400).json({ error: 'VALIDATION_ERROR', message: i18nService.t('auth.email_or_iran_phone_required', getRequestLocale(req)) });
         return;
       }
 
@@ -139,18 +155,16 @@ class AuthController {
       if (existingUser.rows.length > 0) {
         res.status(409).json({
           error: 'USER_EXISTS',
-          message: 'User with this email, phone or username already exists'
+          message: i18nService.t('auth.user_exists', getRequestLocale(req))
         });
         return;
       }
 
       const { hash, salt } = passwordService.hashPassword(password || Math.random().toString(36).slice(-10));
-      const emailCode = email ? generateNumericCode(6) : null;
-      const smsCode = phone?.startsWith('+98') ? generateNumericCode(6) : null;
-      const code = emailCode || smsCode || generateNumericCode(6);
-      const codeHash = hashCode(emailCode || code, email || phone || '');
-      const smsCodeHash = smsCode && phone ? hashCode(smsCode, phone) : null;
-      const locale = body.locale === 'en' ? 'en' : body.locale === 'fa' ? 'fa' : phone ? (phone.startsWith('+98') ? 'fa' : 'en') : 'fa';
+      const code = generateNumericCode(6);
+      const emailCode = email ? code : null;
+      const smsCode = phone?.startsWith('+98') ? code : null;
+      const locale = resolveNewUserLocale(body.locale, phone, email, body.detectedLocale);
       const pending = await db.query(
         'SELECT id, otp_last_sent_at FROM pending_registrations WHERE ($1::text IS NOT NULL AND LOWER(email) = LOWER($1)) OR ($2::text IS NOT NULL AND phone = $2) LIMIT 1',
         [email, phone]
@@ -158,18 +172,18 @@ class AuthController {
       if (pending.rows.length) {
         const lastSentAt = pending.rows[0].otp_last_sent_at ? new Date(pending.rows[0].otp_last_sent_at).getTime() : 0;
         const resendWaitMs = 60_000 - (Date.now() - lastSentAt);
-        if (resendWaitMs > 0) {
-          res.status(429).json({ error: 'OTP_RESEND_TOO_SOON', message: 'Please wait before requesting another code', retryAfterSeconds: Math.ceil(resendWaitMs / 1000) });
-          return;
-        }
+      if (resendWaitMs > 0) {
+        res.status(429).json({ error: 'OTP_RESEND_TOO_SOON', message: i18nService.t('auth.otp_resend_too_soon', getRequestLocale(req)), retryAfterSeconds: Math.ceil(resendWaitMs / 1000) });
+        return;
+      }
         await db.query(
-          'UPDATE pending_registrations SET email = $1, phone = $2, username = $3, password_hash = $4, password_salt = $5, name = $6, type = $7, locale = $8, otp_code_hash = $9, sms_otp_code_hash = $10, otp_expires_at = $11, otp_attempts = 0, otp_last_sent_at = NULL, sms_resend_count = 0, updated_at = NOW() WHERE id = $12',
-          [email, phone, username, hash, salt, name, type, locale, codeHash, smsCodeHash, ttlFromNow(10), pending.rows[0].id]
+          'UPDATE pending_registrations SET email = $1, phone = $2, username = $3, password_hash = $4, password_salt = $5, name = $6, type = $7, locale = $8, otp_expires_at = $9, otp_attempts = 0, otp_last_sent_at = NULL, sms_resend_count = 0, updated_at = NOW() WHERE id = $10',
+          [email, phone, username, hash, salt, name, type, locale, ttlFromNow(10), pending.rows[0].id]
         );
       } else {
         await db.query(
-          'INSERT INTO pending_registrations (email, phone, username, password_hash, password_salt, name, type, locale, otp_code_hash, sms_otp_code_hash, otp_expires_at, otp_last_sent_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULL)',
-          [email, phone, username, hash, salt, name, type, locale, codeHash, smsCodeHash, ttlFromNow(10)]
+          'INSERT INTO pending_registrations (email, phone, username, password_hash, password_salt, name, type, locale, otp_expires_at, otp_last_sent_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULL)',
+          [email, phone, username, hash, salt, name, type, locale, ttlFromNow(10)]
         );
       }
 
@@ -177,7 +191,6 @@ class AuthController {
       const hasEmail = Boolean(email);
       const hasIranPhone = Boolean(phone?.startsWith('+98'));
       const isNonIranianPhone = Boolean(phone && !phone.startsWith('+98'));
-      const sendBoth = Boolean(hasEmail && hasIranPhone);
 
       let sendPhone: boolean;
       let sendEmailCode: boolean;
@@ -189,11 +202,11 @@ class AuthController {
         sendEmailCode = hasEmail || !hasIranPhone;
       }
       if (sendPhone && !phone?.startsWith('+98')) {
-        res.status(400).json({ error: 'SMS_NOT_AVAILABLE', message: 'SMS verification is only available for Iranian numbers' });
+        res.status(400).json({ error: 'SMS_NOT_AVAILABLE', message: i18nService.t('auth.sms_not_available', locale) });
         return;
       }
       if (sendEmailCode && !email) {
-        res.status(400).json({ error: 'EMAIL_NOT_AVAILABLE', message: 'No email address is available for verification' });
+        res.status(400).json({ error: 'EMAIL_NOT_AVAILABLE', message: i18nService.t('auth.email_not_available', locale) });
         return;
       }
       const finalEmailCode = sendEmailCode ? emailCode : null;
@@ -214,23 +227,24 @@ class AuthController {
       let emailDeliveryFailed = false;
       if (sendEmailCode && finalEmailCode) {
         try {
-          await sendEmail(email!, reqLocale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', reqLocale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان: <b>' + finalEmailCode + '</b></p>' : '<p>Your Eyvan registration verification code: <b>' + finalEmailCode + '</b></p>');
+          await sendEmail(email!, reqLocale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', reqLocale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان: <b>' + finalEmailCode + '</b></p>' : '<p>Your A1 registration verification code: <b>' + finalEmailCode + '</b></p>', reqLocale);
         } catch (error) {
           emailDeliveryFailed = true;
           console.error('[register] Verification email delivery failed:', error);
         }
       }
       if (sendPhone && finalSmsCode) {
-        const smsText = reqLocale === 'fa' ? `کد تأیید ثبت‌نام شما در ایوان: ${finalSmsCode}` : `Your Eyvan registration verification code: ${finalSmsCode}`;
+        const loginUrl = `${process.env.FRONTEND_URL || ''}/login`;
+        const smsText = `کد تأیید ثبت‌نام شما در ایوان: ${finalSmsCode}\nلینک ورود: ${loginUrl}`;
         try {
-          await sendSms(phone!, smsText, { appendWebsiteUrl: false });
+          await sendSms(phone!, smsText, { appendWebsiteUrl: false, templateKey: 'auth_otp_sms', locale: 'fa' });
         } catch (error) {
           smsDeliveryFailed = true;
           console.error('[register] SMS delivery failed:', error);
         }
       }
 
-      res.json({ ok: true, username, delivery: { email: sendEmailCode && !emailDeliveryFailed, phone: sendPhone && !smsDeliveryFailed } });
+      res.json({ ok: true, username, delivery: { email: sendEmailCode && !emailDeliveryFailed, phone: sendPhone && !smsDeliveryFailed }, smsDeliveryFailed, emailDeliveryFailed });
     } catch (error) {
       next(error);
     }
@@ -277,7 +291,7 @@ class AuthController {
         );
       }
       const locale = requestedLocale === 'en' ? 'en' : 'fa';
-      void sendEmail(normalizedEmail, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان: <b>' + code + '</b></p>' : '<p>Your Eyvan registration verification code: <b>' + code + '</b></p>')
+      void sendEmail(normalizedEmail, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان: <b>' + code + '</b></p>' : '<p>Your A1 registration verification code: <b>' + code + '</b></p>', locale)
         .catch((error) => console.error('[register] Updated email verification failed:', error));
       res.json({ ok: true });
     } catch (error) {
@@ -311,7 +325,7 @@ class AuthController {
       );
       const locale = requestedLocale === 'en' ? 'en' : 'fa';
       try {
-        await sendEmail(email, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان است. لطفاً همان کد پیامکی دریافتی را وارد کنید.</p>' : '<p>Your Eyvan registration verification code. Please enter the same SMS code you received.</p>');
+        await sendEmail(email, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان است. لطفاً همان کد پیامکی دریافتی را وارد کنید.</p>' : '<p>Your A1 registration verification code. Please enter the same SMS code you received.</p>', locale);
       } catch (error) {
         console.error('[requestPendingEmail] Email delivery failed:', error);
       }
@@ -486,7 +500,7 @@ class AuthController {
       const lastSentAt = userRecord.otp_last_sent_at ? new Date(userRecord.otp_last_sent_at).getTime() : 0;
       const resendWaitMs = lastSentAt ? 60_000 - (Date.now() - lastSentAt) : 0;
       if (resendWaitMs > 0) {
-        res.status(429).json({ error: 'OTP_RESEND_TOO_SOON', message: 'Please wait before requesting another code', retryAfterSeconds: Math.ceil(resendWaitMs / 1000) });
+        res.status(429).json({ error: 'OTP_RESEND_TOO_SOON', message: i18nService.t('auth.otp_resend_too_soon', getRequestLocale(req)), retryAfterSeconds: Math.ceil(resendWaitMs / 1000) });
         return;
       }
       const hasEmail = Boolean(userRecord.email);
@@ -504,8 +518,8 @@ class AuthController {
         sendPhone = isPhoneChannel || sendBoth;
         sendEmailCode = !isPhoneChannel || sendBoth;
       } else {
-        // Resend: when both email and phone exist, send email only
-        sendPhone = isPhoneChannel && !sendBoth;
+        // Resend: when both email and phone exist, send to both channels
+        sendPhone = isPhoneChannel || sendBoth;
         sendEmailCode = !isPhoneChannel || sendBoth;
       }
       if (sendPhone && !userRecord.phone?.startsWith('+98')) {
@@ -516,9 +530,10 @@ class AuthController {
         res.status(400).json({ error: 'EMAIL_NOT_AVAILABLE', message: 'No email address is available for verification' });
         return;
       }
-      const emailCode = sendEmailCode ? generateNumericCode(6) : null;
-      const smsCode = sendPhone ? generateNumericCode(6) : null;
-      const primaryCode = emailCode || smsCode || generateNumericCode(6);
+      const code = generateNumericCode(6);
+      const emailCode = sendEmailCode ? code : null;
+      const smsCode = sendPhone ? code : null;
+      const primaryCode = code;
       const primarySalt = emailCode ? userRecord.email : userRecord.phone || userRecord.email || userRecord.id;
       const codeHash = hashCode(primaryCode, primarySalt);
       const smsCodeHash = smsCode && userRecord.phone ? hashCode(smsCode, userRecord.phone) : null;
@@ -539,16 +554,17 @@ class AuthController {
       let emailDeliveryFailed = false;
       if (sendEmailCode && emailCode) {
         try {
-          await sendEmail(userRecord.email, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان: <b>' + emailCode + '</b></p>' : '<p>Your Eyvan registration verification code: <b>' + emailCode + '</b></p>');
+          await sendEmail(userRecord.email, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان: <b>' + emailCode + '</b></p>' : '<p>Your A1 registration verification code: <b>' + emailCode + '</b></p>', locale);
         } catch (error) {
           emailDeliveryFailed = true;
           console.error('[otp] Verification email delivery failed:', error);
         }
       }
       if (sendPhone && smsCode) {
-        const smsText = locale === 'fa' ? `کد تأیید ثبت‌نام شما در ایوان: ${smsCode}` : `Your Eyvan registration verification code: ${smsCode}`;
+        const loginUrl = `${process.env.FRONTEND_URL || ''}/login`;
+        const smsText = `کد تأیید ثبت‌نام شما در ایوان: ${smsCode}\nلینک ورود: ${loginUrl}`;
         try {
-          await sendSms(userRecord.phone, smsText, { appendWebsiteUrl: false });
+          await sendSms(userRecord.phone, smsText, { appendWebsiteUrl: false, templateKey: 'auth_otp_sms', locale: 'fa' });
         } catch (error) {
           smsDeliveryFailed = true;
           console.error('[otp] SMS resend failed:', error);
@@ -602,23 +618,13 @@ class AuthController {
       const smsCodeHash = userRecord.sms_otp_code_hash;
       const emailSalt = userRecord.email || userRecord.phone || userRecord.id;
       const phoneSalt = userRecord.phone;
+      const isPhoneChannel = Boolean(userRecord.phone && normalizedIdentifier === userRecord.phone);
+      const enteredCode = String(code || '');
+      const emailMatch = Boolean(emailCodeHash && emailCodeHash === hashCode(enteredCode, emailSalt));
+      const smsMatch = Boolean(smsCodeHash && phoneSalt && smsCodeHash === hashCode(enteredCode, phoneSalt));
 
-      let match = false;
-      let verifiedViaPhone = false;
-
-      // Try email code first
-      if (emailCodeHash && emailCodeHash === hashCode(String(code || ''), emailSalt)) {
-        match = true;
-        verifiedViaPhone = false;
-      }
-
-      // Try SMS code regardless of identifier (allows SMS code to be used via email)
-      if (!match && smsCodeHash && phoneSalt) {
-        if (smsCodeHash === hashCode(String(code || ''), phoneSalt)) {
-          match = true;
-          verifiedViaPhone = true;
-        }
-      }
+      const match = emailMatch || smsMatch;
+      const verifiedViaPhone = emailMatch && smsMatch ? isPhoneChannel : smsMatch;
       const newAttempts = (userRecord.otp_attempts || 0) + 1;
       if (!match) {
         await db.query(
@@ -636,10 +642,10 @@ class AuthController {
         try {
           await client.query('BEGIN');
           const created = await client.query(
-            `INSERT INTO users (email, username, password_hash, password_salt, name, type, role, status, phone, email_verified, phone_verified)
-             VALUES ($1, $2, $3, $4, $5, $6, 'user', 'active', $7, $8, $9)
-             RETURNING id, email, username, name, role, type, phone`,
-            [userRecord.email, userRecord.username, userRecord.password_hash, userRecord.password_salt, userRecord.name, userRecord.type, userRecord.phone, !verifiedViaPhone, verifiedViaPhone]
+            `INSERT INTO users (email, username, password_hash, password_salt, name, type, role, status, phone, email_verified, phone_verified, locale)
+             VALUES ($1, $2, $3, $4, $5, $6, 'user', 'active', $7, $8, $9, $10)
+             RETURNING id, email, username, name, role, type, phone, locale`,
+            [userRecord.email, userRecord.username, userRecord.password_hash, userRecord.password_salt, userRecord.name, userRecord.type, userRecord.phone, !verifiedViaPhone, verifiedViaPhone, resolveNewUserLocale(userRecord.locale, userRecord.phone, userRecord.email)]
           );
           verifiedUser = created.rows[0];
           if (userRecord.type === 'legal') {
@@ -719,12 +725,13 @@ class AuthController {
       });
       if (verifiedUser.email) {
         const welcomeText = i18nService.t('welcome_email_account_created', locale as any, { email: verifiedUser.email, username: verifiedUser.username });
-        void sendEmail(verifiedUser.email, locale === 'fa' ? 'به ایوان خوش آمدید' : 'Welcome to Eyvan', '<p>' + welcomeText.replace(/\n/g, '<br>') + '</p>')
+        void sendEmail(verifiedUser.email, locale === 'fa' ? 'به ایوان خوش آمدید' : 'Welcome to A1', '<p>' + welcomeText.replace(/\n/g, '<br>') + '</p>', locale)
           .catch((error) => console.error('[otp] Welcome email failed:', error));
       }
-      if (verifiedUser.phone) {
-        const welcomeText = i18nService.t('welcome_sms_account_created', locale as any, { phone: verifiedUser.phone, username: verifiedUser.username });
-        void sendSms(verifiedUser.phone, welcomeText)
+      if (verifiedUser.phone && (await isSmsEnabledForUser(verifiedUser.id, 'system'))) {
+        const welcomeText = i18nService.t('welcome_sms_account_created', 'fa', { phone: verifiedUser.phone, username: verifiedUser.username });
+        const loginUrl = `${process.env.FRONTEND_URL || ''}/login`;
+        void sendSms(verifiedUser.phone, `${welcomeText}\nلینک ورود: ${loginUrl}`, { templateKey: 'welcome_sms_account_created', locale: 'fa' })
           .catch((error) => console.error('[otp] Welcome SMS failed:', error));
       }
     } catch (error) {
@@ -998,7 +1005,8 @@ class AuthController {
 
   async forgotPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { email, phone }: { email?: string; phone?: string } = req.body || {};
+      const { email, phone, locale: requestedLocale }: { email?: string; phone?: string; locale?: string } = req.body || {};
+      const resetLocale = requestedLocale === 'en' ? 'en' : 'fa';
       const normalizedEmail = String(email || '').trim().toLowerCase();
       const normalizedPhone = normalizePhone(phone);
 
@@ -1027,21 +1035,22 @@ class AuthController {
         const user = result.rows[0];
         if (user.email) {
           try {
-            await sendEmail(user.email, 'Your password reset code / کد بازنشانی رمز', `<p>Your password reset code: <b>${otp}</b> (valid 15 mins) / کد بازنشانی رمز: <b>${otp}</b> (۱۵ دقیقه اعتبار)</p>`);
+            await sendEmail(user.email, resetLocale === 'fa' ? 'کد بازیابی رمز عبور' : 'Your password reset code', resetLocale === 'fa' ? `<p>کد بازیابی رمز عبور شما: <b>${otp}</b> (۱۵ دقیقه اعتبار)</p>` : `<p>Your password reset code: <b>${otp}</b> (valid 15 mins)</p>`, resetLocale);
           } catch (error) {
             console.error('[forgotPassword] Reset email delivery failed:', error);
           }
         }
-        if (user.phone) {
+        if (user.phone && (await isSmsEnabledForUser(user.id, 'system'))) {
           try {
-            await sendSms(user.phone, `کد بازیابی رمز عبور: ${otp} (معتبر ۱۵ دقیقه)`);
+            const resetUrl = `${process.env.FRONTEND_URL || ''}/reset-password`;
+            await sendSms(user.phone, `کد بازیابی رمز عبور: ${otp} (معتبر ۱۵ دقیقه)\nلینک بازیابی: ${resetUrl}`, { templateKey: 'password_reset_sms', locale: 'fa' });
           } catch (error) {
             console.error('[forgotPassword] Reset SMS delivery failed:', error);
           }
         }
       }
 
-      res.json({ message: 'If an account exists, a reset OTP has been sent', debug_otp: otp });
+      res.json({ message: 'If an account exists, a reset OTP has been sent' });
     } catch (error) {
       next(error);
     }
@@ -1274,7 +1283,7 @@ class AuthController {
       if (type) { conditions.push(`type = $${idx}`); params.push(type); idx++; }
       if (role) { conditions.push(`role = $${idx}`); params.push(role); idx++; }
       if (search) {
-        conditions.push(`(LOWER(email) LIKE LOWER($${idx}) OR LOWER(username) LIKE LOWER($${idx}) OR LOWER(name) LIKE LOWER($${idx}))`);
+        conditions.push(`(LOWER(email) LIKE LOWER($${idx}) OR LOWER(username) LIKE LOWER($${idx}) OR LOWER(name) LIKE LOWER($${idx}) OR LOWER(display_name) LIKE LOWER($${idx}))`);
         params.push(`%${search}%`);
         idx++;
       }
@@ -1284,7 +1293,7 @@ class AuthController {
       const total = parseInt(countResult.rows[0].count, 10);
       const offset = (page - 1) * size;
       const result = await db.query(
-        `SELECT u.id, u.email, u.phone, u.username, u.name, u.role, u.type, u.status, u.avatar_url, u.bio, u.created_at, u.updated_at, u.force_password_reset,
+        `SELECT u.id, u.email, u.phone, u.username, u.name, u.display_name, u.role, u.type, u.status, u.avatar_url, u.bio, u.created_at, u.updated_at, u.force_password_reset,
                 us.value as user_settings, ps.value as privacy_settings
          FROM users u
          LEFT JOIN settings us ON us.scope = 'user' AND us.user_id = u.id AND us.key = 'user_settings'
@@ -1315,7 +1324,7 @@ class AuthController {
       const isGuest = !(req as any).user?.userId;
       const visibilityCondition = isGuest ? "AND profile_visibility = 'public'" : "";
       const result = await db.query(
-        `SELECT u.id, u.email, u.username, u.name, u.role, u.type, u.avatar_url, u.bio, u.created_at,
+        `SELECT u.id, u.email, u.username, u.name, u.display_name, u.role, u.type, u.avatar_url, u.bio, u.created_at,
                 us.value as user_settings, ps.value as privacy_settings
          FROM users u
          LEFT JOIN settings us ON us.scope = 'user' AND us.user_id = u.id AND us.key = 'user_settings'
@@ -1347,13 +1356,13 @@ class AuthController {
       const isGuest = !(req as any).user?.userId;
       const visibilityCondition = isGuest ? "AND profile_visibility = 'public'" : "";
       const result = await db.query(
-        `SELECT u.id, u.email, u.username, u.name, u.role, u.type, u.avatar_url, u.bio, u.created_at,
+        `SELECT u.id, u.email, u.username, u.name, u.display_name, u.role, u.type, u.avatar_url, u.bio, u.created_at,
                 us.value as user_settings, ps.value as privacy_settings
          FROM users u
          LEFT JOIN settings us ON us.scope = 'user' AND us.user_id = u.id AND us.key = 'user_settings'
          LEFT JOIN settings ps ON ps.scope = 'user' AND ps.user_id = u.id AND ps.key = 'privacy_settings'
          WHERE u.status = 'active' AND u.deleted_at IS NULL ${visibilityCondition}
-           AND (LOWER(u.email) LIKE LOWER($1) OR LOWER(u.username) LIKE LOWER($1) OR LOWER(u.name) LIKE LOWER($1))
+           AND (LOWER(u.email) LIKE LOWER($1) OR LOWER(u.username) LIKE LOWER($1) OR LOWER(u.name) LIKE LOWER($1) OR LOWER(u.display_name) LIKE LOWER($1))
          LIMIT 50`,
         [`%${q}%`]
       );
@@ -1419,7 +1428,7 @@ class AuthController {
         }
         const sanitized = linkedUsers.map((u: any) => ({
           id: String(u.id || u.userId || ''),
-          name: String(u.name || u.username || ''),
+           name: String(getUserDisplayName(u, '')),
           email: String(u.email || ''),
           role: String(u.role || ''),
           status: String(u.status || 'pending'),
@@ -1457,7 +1466,7 @@ class AuthController {
 
   async createPlaceholderUser(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { username, email, phone }: { username?: string; email?: string; phone?: string } = req.body || {};
+      const { username, email, phone, roleLabel, entityType, entityName }: { username?: string; email?: string; phone?: string; roleLabel?: string; entityType?: string; entityName?: string } = req.body || {};
       
       if (!username && !email && !phone) {
         res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Username, email or phone is required' });
@@ -1466,9 +1475,10 @@ class AuthController {
 
       const db = getDatabase();
       const normalizedEmail = email ? String(email).trim().toLowerCase() : null;
-      const normalizedPhone = normalizePhone(phone);
-      const baseUsername = username ? String(username).trim().toLowerCase() : (email ? String(email).trim().toLowerCase().split('@')[0] : (normalizedPhone ? `user${normalizedPhone.replace(/[^\d]/g, '').slice(-6)}` : `user${Date.now().toString().slice(-6)}`));
-      const normalizedUsername = username ? String(username).trim().toLowerCase() : null;
+      const usernameIsPhone = !phone && username && isPhoneLike(String(username));
+      const normalizedPhone = normalizePhone(phone) || (usernameIsPhone ? normalizePhone(String(username)) : null);
+      const baseUsername = username && !usernameIsPhone ? String(username).trim().toLowerCase() : (email ? String(email).trim().toLowerCase().split('@')[0] : (normalizedPhone || `user${Date.now().toString().slice(-6)}`));
+      const normalizedUsername = username && !usernameIsPhone ? String(username).trim().toLowerCase() : null;
 
       // Check if user already exists
       const existingUser = await db.query(
@@ -1493,21 +1503,22 @@ class AuthController {
       const oneTimePassword = Math.random().toString(36).slice(-8);
        const { hash, salt } = passwordService.hashPassword(oneTimePassword);
       const result = await db.query(
-`INSERT INTO users (email, username, password_hash, password_salt, name, type, role, status, phone, email_verified, force_password_reset)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-          RETURNING id, email, username, name, role, type, status, created_at, updated_at`,
+`INSERT INTO users (email, username, password_hash, password_salt, name, type, role, status, phone, email_verified, force_password_reset, locale)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+          RETURNING id, email, username, name, role, type, status, created_at, updated_at, locale`,
         [
           normalizedEmail,
           normalizedUsername || baseUsername,
           hash,
           salt,
-          username || email?.split('@')[0] || normalizedPhone || 'Placeholder User',
+          usernameIsPhone ? normalizedPhone : (username || email?.split('@')[0] || normalizedPhone || 'Placeholder User'),
           'individual',
           'user',
           'active',
 normalizedPhone,
            false,
-           true
+           true,
+           resolveNewUserLocale(undefined, normalizedPhone, normalizedEmail)
          ]
       );
 
@@ -1516,20 +1527,26 @@ const user = result.rows[0];
        const locale = (normalizedPhone && (normalizedPhone.startsWith('+98') || normalizedPhone.startsWith('98'))) ? 'fa' : (getRequestLocale ? getRequestLocale(req) : 'fa');
        const isFa = locale === 'fa';
        const loginUrl = `${process.env.FRONTEND_URL || ''}/login`;
-       if (normalizedPhone && (normalizedPhone.startsWith('+98') || normalizedPhone.startsWith('98'))) {
-         const actorName = actor?.name || actor?.username || (isFa ? 'ادمین' : 'Admin');
-         const smsText = isFa
-           ? `شما توسط ${actorName} به این نقش در این انتیتی اختصاص داده شدید. نام کاربری: ${normalizedUsername || baseUsername} | رمز یک‌بارمصرف: ${oneTimePassword} (در اولین ورود باید تغییر دهید). لینک ورود: ${loginUrl}`
-           : `You have been assigned to this role in this entity by ${actorName}. Username: ${normalizedUsername || baseUsername} | One-time password: ${oneTimePassword} (must change on first login). Login: ${loginUrl}`;
-         void sendSms(normalizedPhone, smsText).catch(console.error);
-       }
+       const cleanLabel = (v: unknown) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, 80) : '');
+       const escLabel = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+       const roleLabelText = cleanLabel(roleLabel);
+       const entityLabelText = [cleanLabel(entityType), cleanLabel(entityName)].filter(Boolean).join(' ');
+       const roleFa = roleLabelText || 'نقش';
+       const roleEn = roleLabelText || 'role';
+       const entityFa = entityLabelText || 'انتیتی';
+       const entityEn = entityLabelText || 'entity';
+         if (normalizedPhone && (normalizedPhone.startsWith('+98') || normalizedPhone.startsWith('98'))) {
+           const actorName = getUserDisplayName(actor, 'ادمین');
+           const smsText = `شما توسط ${actorName} به این ${roleFa} در این ${entityFa} اختصاص داده شدید. نام کاربری: ${normalizedUsername || baseUsername} | رمز یک‌بارمصرف: ${oneTimePassword} (در اولین ورود باید تغییر دهید). لینک ورود: ${loginUrl}`;
+           void sendSms(normalizedPhone, smsText, { templateKey: 'admin_placeholder_assignment_sms', locale: 'fa' }).catch(console.error);
+         }
        if (normalizedEmail) {
-         const actorName = actor?.name || actor?.username || (isFa ? 'ادمین' : 'Admin');
+          const actorName = getUserDisplayName(actor, isFa ? 'ادمین' : 'Admin');
          const subject = isFa ? 'اختصاص نقش در انتیتی' : 'Role assignment in entity';
-         const html = isFa
-           ? `<p>شما توسط <b>${actorName}</b> به این نقش در این انتیتی اختصاص داده شدید.</p><p>نام کاربری: <b>${normalizedUsername || baseUsername}</b><br/>رمز یک‌بارمصرف: <b>${oneTimePassword}</b> (در اولین ورود باید تغییر دهید)</p><p><a href="${loginUrl}">لینک ورود</a></p>`
-           : `<p>You have been assigned to this role in this entity by <b>${actorName}</b>.</p><p>Username: <b>${normalizedUsername || baseUsername}</b><br/>One-time password: <b>${oneTimePassword}</b> (must change on first login)</p><p><a href="${loginUrl}">Login link</a></p>`;
-         void sendEmail(normalizedEmail, subject, html).catch(console.error);
+          const html = isFa
+            ? `<p>شما توسط <b>${escLabel(actorName)}</b> به این ${escLabel(roleFa)} در این ${escLabel(entityFa)} اختصاص داده شدید. نام کاربری: <b>${normalizedUsername || baseUsername}</b> | رمز یک‌بارمصرف: <b>${oneTimePassword}</b> (در اولین ورود باید تغییر دهید). لینک ورود: <a href="${loginUrl}">${loginUrl}</a></p>`
+            : `<p>You have been assigned to this ${escLabel(roleEn)} in this ${escLabel(entityEn)} by <b>${escLabel(actorName)}</b>. Username: <b>${normalizedUsername || baseUsername}</b> | One-time password: <b>${oneTimePassword}</b> (must change on first login). Login: <a href="${loginUrl}">${loginUrl}</a></p>`;
+           void sendEmail(normalizedEmail, subject, html, isFa ? 'fa' : 'en').catch(console.error);
        }
        res.json({ user: { ...user, privacy: { ...AuthController.DEFAULT_PRIVACY } } });
     } catch (error) {
@@ -1653,7 +1670,7 @@ const user = result.rows[0];
       const { email, password, name, username, role, phone } = req.body || {};
       const normalizedEmail = email ? String(email).trim().toLowerCase() : null;
       const normalizedPhone = normalizePhone(phone);
-      const normalizedUsername = username ? String(username).trim().toLowerCase() : (normalizedEmail ? normalizedEmail.split('@')[0] : `user${Date.now().toString().slice(-6)}`);
+      const normalizedUsername = username ? String(username).trim().toLowerCase() : (normalizedEmail ? normalizedEmail.split('@')[0] : (normalizedPhone || `user${Date.now().toString().slice(-6)}`));
       const fullName = String(name || '').trim() || normalizedEmail?.split('@')[0] || normalizedPhone || `User ${Date.now().toString().slice(-6)}`;
       const normalizedRole = ['user', 'admin'].includes(String(role || '')) ? role : 'user';
 
@@ -1681,25 +1698,26 @@ const user = result.rows[0];
       const { hash, salt } = passwordService.hashPassword(password || Math.random().toString(36).slice(-10));
 
       const result = await db.query(
-        `INSERT INTO users (email, phone, username, password_hash, password_salt, name, type, role, status, email_verified)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         RETURNING id, email, phone, username, name, role, type, status, created_at, updated_at`,
-        [normalizedEmail || null, normalizedPhone || null, normalizedUsername, hash, salt, fullName, 'individual', normalizedRole, 'active', true]
+        `INSERT INTO users (email, phone, username, password_hash, password_salt, name, type, role, status, email_verified, locale)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         RETURNING id, email, phone, username, name, role, type, status, created_at, updated_at, locale`,
+        [normalizedEmail || null, normalizedPhone || null, normalizedUsername, hash, salt, fullName, 'individual', normalizedRole, 'active', true, resolveNewUserLocale(undefined, normalizedPhone, normalizedEmail)]
       );
 
       const newUser = result.rows[0];
       const actor = (req as any).user;
 
       if (normalizedPhone && (normalizedPhone.startsWith('+98') || normalizedPhone.startsWith('98'))) {
-        const actorName = actor?.name || actor?.username || 'ادمین';
-        const smsText = `شما توسط ${actorName} به پلتفرم A1 اضافه شدید.`;
-        await sendSms(normalizedPhone, smsText).catch(console.error);
+        const actorName = getUserDisplayName(actor, 'ادمین');
+         const loginUrl = `${process.env.FRONTEND_URL || ''}/login`;
+         const smsText = `شما توسط ${actorName} به پلتفرم ایوان اضافه شده‌اید.\nلینک ورود: ${loginUrl}`;
+         await sendSms(normalizedPhone, smsText, { templateKey: 'admin_create_user_sms', locale: 'fa' }).catch(console.error);
       }
 
       if (normalizedEmail) {
-        const actorName = actor?.name || actor?.username || 'ادمین';
-        const html = `<p>شما توسط <b>${actorName}</b> به پلتفرم <b>A1</b> اضافه شدید.</p>`;
-        await sendEmail(normalizedEmail, 'به پلتفرم A1 اضافه شدید', html).catch(console.error);
+        const actorName = getUserDisplayName(actor, 'ادمین');
+         const html = `<p>شما توسط <b>${actorName}</b> به پلتفرم <b>ایوان</b> اضافه شدید.</p>`;
+         await sendEmail(normalizedEmail, 'به پلتفرم ایوان اضافه شدید', html, 'fa').catch(console.error);
       }
 
       res.status(201).json(newUser);
@@ -1721,8 +1739,26 @@ const user = result.rows[0];
         return;
       }
       const db = getDatabase();
-      await db.query("UPDATE users SET following = array_append(COALESCE(following, '{}'::uuid[]), $1) WHERE id = $2 AND NOT $1 = ANY(COALESCE(following, '{}'::uuid[]))", [id, userId]);
+      const followResult = await db.query("UPDATE users SET following = array_append(COALESCE(following, '{}'::uuid[]), $1) WHERE id = $2 AND NOT $1 = ANY(COALESCE(following, '{}'::uuid[]))", [id, userId]);
       await db.query("UPDATE users SET followers = array_append(COALESCE(followers, '{}'::uuid[]), $1) WHERE id = $2 AND NOT $1 = ANY(COALESCE(followers, '{}'::uuid[]))", [userId, id]);
+      if ((followResult.rowCount ?? 0) > 0) {
+        try {
+          const currentUserResult = await db.query(
+            'SELECT username, name, display_name, email FROM users WHERE id = $1',
+            [userId]
+          );
+          const currentUser = currentUserResult.rows[0];
+          await inboxService.createFollowNotification(
+            id,
+            userId,
+            currentUser?.email || '',
+            getUserDisplayName(currentUser, ''),
+            getRequestLocale(req)
+          );
+        } catch (inboxError) {
+          console.error('Failed to send follow inbox notification:', inboxError);
+        }
+      }
       res.json({ message: 'Followed successfully' });
     } catch (error) {
       next(error);
@@ -1738,8 +1774,18 @@ const user = result.rows[0];
         return;
       }
       const db = getDatabase();
-      await db.query("UPDATE users SET following = array_remove(COALESCE(following, '{}'::uuid[]), $1) WHERE id = $2", [id, userId]);
+      const unfollowResult = await db.query("UPDATE users SET following = array_remove(COALESCE(following, '{}'::uuid[]), $1) WHERE id = $2 AND $1 = ANY(COALESCE(following, '{}'::uuid[]))", [id, userId]);
       await db.query("UPDATE users SET followers = array_remove(COALESCE(followers, '{}'::uuid[]), $1) WHERE id = $2", [userId, id]);
+      if ((unfollowResult.rowCount ?? 0) > 0) {
+        try {
+          await getRedis().publish(
+            'network:follow-changed',
+            JSON.stringify({ action: 'unfollow', followerId: userId, followingId: id })
+          );
+        } catch (publishError) {
+          console.error('Failed to publish follow change event:', publishError);
+        }
+      }
       res.json({ message: 'Unfollowed successfully' });
     } catch (error) {
       next(error);
@@ -2372,8 +2418,7 @@ const user = result.rows[0];
         res.status(400).json({ error: 'BAD_REQUEST', message: 'to and text are required' });
         return;
       }
-      // A test send should use exactly the text entered in the admin form.
-      const result = await sendSms(to, text, { appendWebsiteUrl: false });
+      const result = await sendSms(to, text, { templateKey: 'admin_manual_sms', locale: 'fa' });
       res.json({ success: true, ...result });
     } catch (error) {
       if (error instanceof Error && error.message.includes('API Error:')) {

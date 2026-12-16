@@ -34,14 +34,21 @@ import {
 import userService from '../services/user.service';
 import networkService from '../../network/services/network.service';
 import { useUserStore } from '../store/user.store';
+import { useNetworkStore } from '../../network/store/network.store';
 import { useTranslation } from 'react-i18next';
 import { normalizeAvatarUrl } from '@/utils/api';
+import { getUserDisplayName } from '@/utils/userDisplayName';
+import { formatNumber } from '@/utils/number';
 
 interface Connection {
   id: string;
   email: string;
   username?: string;
   name?: string;
+  displayName?: string;
+  display_name?: string;
+  firstName?: string;
+  lastName?: string;
   role: string;
   type?: string;
   avatar_url?: string;
@@ -79,6 +86,7 @@ const NetworkPage: React.FC = () => {
 
   useEffect(() => {
     loadNetworkData();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile]);
 
   const loadNetworkData = async () => {
@@ -114,6 +122,8 @@ const NetworkPage: React.FC = () => {
       setAllUsers(users);
       setFollowing(followingList);
       setFollowers(followersList);
+      useNetworkStore.getState().setFollowing(followingList);
+      useNetworkStore.getState().setFollowers(followersList);
 
       const followingIds = new Set(followingList.map((u: Connection) => u.id));
       const suggested = users
@@ -143,6 +153,7 @@ const NetworkPage: React.FC = () => {
     try {
       await networkService.followUser(userId);
       await loadNetworkData();
+      await useNetworkStore.getState().fetchNetworkData(profile?.id);
     } catch (err: any) {
       const backendMessage = err?.response?.data?.message || err?.response?.data?.error;
       const message = backendMessage || err.message || 'Follow failed';
@@ -155,6 +166,7 @@ const NetworkPage: React.FC = () => {
     try {
       await networkService.unfollowUser(userId);
       await loadNetworkData();
+      await useNetworkStore.getState().fetchNetworkData(profile?.id);
     } catch (err: any) {
       const backendMessage = err?.response?.data?.message || err?.response?.data?.error;
       const message = backendMessage || err.message || 'Unfollow failed';
@@ -189,12 +201,12 @@ const NetworkPage: React.FC = () => {
     return following.some((u) => u.id === userId);
   };
 
-  const getUserDisplayName = (user: Connection) => {
-    return user.name || user.username || user.email;
+  const getUserDisplayNameLocal = (user: Connection) => {
+    return getUserDisplayName(user, '');
   };
 
   const _getUserInitial = (user: Connection) => {
-    const name = getUserDisplayName(user);
+    const name = getUserDisplayNameLocal(user);
     return name.charAt(0).toUpperCase();
   };
 
@@ -308,7 +320,7 @@ const NetworkPage: React.FC = () => {
                 </Avatar>
                 <Box>
                   <Typography variant="h5" sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' }, fontWeight: 700 }}>
-                    {allUsers.length}
+                    {formatNumber(allUsers.length)}
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
                     {t('network_total_users')}
@@ -327,7 +339,7 @@ const NetworkPage: React.FC = () => {
                 </Avatar>
                 <Box>
                   <Typography variant="h5" sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' }, fontWeight: 700 }}>
-                    {following.length}
+{formatNumber(following.length)}
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
                     {t('network_following')}
@@ -346,7 +358,7 @@ const NetworkPage: React.FC = () => {
                 </Avatar>
                 <Box>
                   <Typography variant="h5" sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' }, fontWeight: 700 }}>
-                    {followers.length}
+{formatNumber(followers.length)}
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
                     {t('network_followers')}
@@ -365,7 +377,7 @@ const NetworkPage: React.FC = () => {
                 </Avatar>
                 <Box>
                   <Typography variant="h5" sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' }, fontWeight: 700 }}>
-                    {suggestedUsers.length}
+{formatNumber(suggestedUsers.length)}
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
                     {t('network_suggested')}
@@ -405,10 +417,10 @@ const NetworkPage: React.FC = () => {
           allowScrollButtonsMobile
           sx={{ borderBottom: 1, borderColor: 'divider' }}
         >
-          <Tab label={`${t('network_suggested')} (${suggestedUsers.length})`} />
-          <Tab label={`${t('network_following')} (${following.length})`} />
-          <Tab label={`${t('network_followers')} (${followers.length})`} />
-          {searchQuery && <Tab label={`${t('search_results')} (${searchResults.length})`} />}
+          <Tab label={`${t('network_suggested')} (${formatNumber(suggestedUsers.length)})`} />
+          <Tab label={`${t('network_following')} (${formatNumber(following.length)})`} />
+          <Tab label={`${t('network_followers')} (${formatNumber(followers.length)})`} />
+          {searchQuery && <Tab label={`${t('search_results')} (${formatNumber(searchResults.length)})`} />}
         </Tabs>
         <Divider />
 

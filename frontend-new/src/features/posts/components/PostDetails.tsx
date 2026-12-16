@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { formatNumber } from '@/utils/number';
 import {
   Box,
   Container,
@@ -57,6 +58,7 @@ import { useAllUsers } from '../../../utils/userLinks';
 import { useEntityName } from '../../../utils/entityName';
 import ResponsiveCoverImage from '../../../components/common/ResponsiveCoverImage';
 import { getPostMedia, getPostCoverImage, isVideoUrl } from '../utils/postMedia';
+import { getUserDisplayName } from '../../../utils/userDisplayName';
 
 const PostDetails: React.FC = () => {
   const theme = useTheme();
@@ -85,7 +87,7 @@ const PostDetails: React.FC = () => {
   const [historyLimit, setHistoryLimit] = useState(5);
   const [canEdit, setCanEdit] = useState(false);
   const [canDelete, setCanDelete] = useState(false);
-  const [canViewHistory, setCanViewHistory] = useState(false);
+  const [, setCanViewHistory] = useState(false);
   const [selectedMediaUrl, setSelectedMediaUrl] = useState<string>('');
 
   const computedCanViewHistory = post
@@ -118,6 +120,7 @@ const PostDetails: React.FC = () => {
     if (id) {
       loadPost(id);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadPost defined below
   }, [id]);
 
   const loadPost = async (postId: string, retries = 2) => {
@@ -289,7 +292,7 @@ const PostDetails: React.FC = () => {
       console.error('Share with user failed:', err);
       setPost({ ...post, shares: previousShares });
       setSharesCount(previousShares);
-      const name = selectedUser.name || selectedUser.username || userEmail;
+      const name = getUserDisplayName(selectedUser, '') || userEmail;
       if (err?.response?.status === 409 || String(err?.message || '').includes('duplicate')) {
         setShareUserError(t('post_already_shared_with', { name }));
       } else {
@@ -417,7 +420,7 @@ const PostDetails: React.FC = () => {
                 {t('post_details_prev') || 'Previous'}
               </Button>
               <Typography variant="caption" color="text.secondary">
-                {currentIndex >= 0 ? `${currentIndex + 1} / ${postsList.length}` : ''}
+                {currentIndex >= 0 ? `${formatNumber(currentIndex + 1)} / ${formatNumber(postsList.length)}` : ''}
               </Typography>
               <Button
                 endIcon={<NextIcon />}
@@ -768,7 +771,7 @@ const PostDetails: React.FC = () => {
                     <Chip
                       key={idx}
                       size="small"
-                      label={u.name || u.username || u.target_user_email || 'Unknown'}
+                      label={getUserDisplayName({ ...u, id: undefined }, '') || u.target_user_email || 'Unknown'}
                     />
                   ))}
                 </Box>
@@ -793,7 +796,7 @@ const PostDetails: React.FC = () => {
                allowCreate={true}
                allUsers={shareUserOptions}
                createEndpoint="/users/create-placeholder"
-               createPayload={{ role: 'user' }}
+               createPayload={{ role: 'user', entityType: t('post'), roleLabel: t('viewer') }}
              />
           </DialogContent>
           <DialogActions>

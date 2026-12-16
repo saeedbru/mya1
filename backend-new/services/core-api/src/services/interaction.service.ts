@@ -19,7 +19,7 @@ class InteractionService {
   }
 
   // Likes
-  async likeEntity(entityType: string, entityId: string, userId: string, userEmail: string): Promise<any> {
+  async likeEntity(entityType: string, entityId: string, userId: string, userEmail: string) {
     const result = await this.db.query(
       `INSERT INTO likes (entity_type, entity_id, user_id, user_email)
        VALUES ($1, $2, $3, $4)
@@ -43,12 +43,12 @@ class InteractionService {
       `SELECT user_email FROM likes WHERE entity_type = $1 AND entity_id = $2`,
       [entityType, entityId]
     );
-    const likedBy = likedByResult.rows.map((r: any) => r.user_email).filter(Boolean);
+    const likedBy = likedByResult.rows.map((r) => r.user_email).filter(Boolean);
 
     return { likes: likesCount, likedBy, liked };
   }
 
-  async unlikeEntity(entityType: string, entityId: string, userId: string): Promise<any> {
+  async unlikeEntity(entityType: string, entityId: string, userId: string) {
     await this.db.query(
       `DELETE FROM likes WHERE entity_type = $1 AND entity_id = $2 AND user_id = $3`,
       [entityType, entityId, userId]
@@ -64,7 +64,7 @@ class InteractionService {
       `SELECT user_email FROM likes WHERE entity_type = $1 AND entity_id = $2`,
       [entityType, entityId]
     );
-    const likedBy = likedByResult.rows.map((r: any) => r.user_email).filter(Boolean);
+    const likedBy = likedByResult.rows.map((r) => r.user_email).filter(Boolean);
 
     return { likes: likesCount, likedBy, liked: false };
   }
@@ -77,7 +77,7 @@ class InteractionService {
     return parseInt(result.rows[0]?.count || '0', 10);
   }
 
-  async getUserLikes(userId: string, entityType?: string): Promise<any[]> {
+  async getUserLikes(userId: string, entityType?: string) {
     if (entityType) {
       const result = await this.db.query(
         `SELECT * FROM likes WHERE user_id = $1 AND entity_type = $2 ORDER BY created_at DESC`,
@@ -108,7 +108,7 @@ class InteractionService {
     userEmail: string,
     text: string,
     parentId?: string
-  ): Promise<any> {
+  ) {
     const result = await this.db.query(
       `INSERT INTO comments (entity_type, entity_id, user_id, user_email, content, parent_id, post_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
@@ -125,7 +125,7 @@ class InteractionService {
     return result.rows[0];
   }
 
-  async getComments(entityType: string, entityId: string): Promise<any[]> {
+  async getComments(entityType: string, entityId: string) {
     const result = await this.db.query(
       `SELECT c.*, u.name as author_name, u.username as author_username, u.email as author_email, u.avatar_url as author_avatar, u.avatar_url as author_avatar_thumb, u.role as author_role FROM comments c
        LEFT JOIN users u ON c.user_id = u.id
@@ -135,7 +135,7 @@ class InteractionService {
     );
 
     const commentMap = new Map();
-    const roots: any[] = [];
+    const roots: Array<Record<string, unknown>> = [];
     const allCommentIds: string[] = [];
 
     for (const row of result.rows) {
@@ -164,10 +164,12 @@ class InteractionService {
       const likesMap = new Map<string, string[]>();
       for (const row of likesResult.rows) {
         const cid = row.entity_id as string;
-        if (!likesMap.has(cid)) {
-          likesMap.set(cid, []);
+        let emails = likesMap.get(cid);
+        if (!emails) {
+          emails = [];
+          likesMap.set(cid, emails);
         }
-        likesMap.get(cid)!.push(row.user_email as string);
+        emails.push(row.user_email as string);
       }
       for (const [cid, emails] of likesMap) {
         if (commentMap.has(cid)) {
@@ -200,16 +202,18 @@ class InteractionService {
     const likesMap = new Map<string, string[]>();
     for (const row of likesResult.rows) {
       const cid = row.entity_id as string;
-      if (!likesMap.has(cid)) {
-        likesMap.set(cid, []);
+      let emails = likesMap.get(cid);
+      if (!emails) {
+        emails = [];
+        likesMap.set(cid, emails);
       }
-      likesMap.get(cid)!.push(row.user_email as string);
+      emails.push(row.user_email as string);
     }
 
     return likesMap;
   }
 
-  async updateComment(id: string, userId: string, text: string): Promise<any> {
+  async updateComment(id: string, userId: string, text: string) {
     const result = await this.db.query(
       `UPDATE comments SET content = $1, updated_at = NOW()
        WHERE id = $2 AND user_id = $3 AND deleted_at IS NULL RETURNING *`,
@@ -241,7 +245,7 @@ class InteractionService {
     return result.rows.length > 0;
   }
 
-  async likeComment(commentId: string, userId: string, userEmail: string): Promise<any> {
+  async likeComment(commentId: string, userId: string, userEmail: string) {
     const result = await this.db.query(
       `INSERT INTO likes (entity_type, entity_id, user_id, user_email)
        VALUES ($1, $2, $3, $4)
@@ -268,12 +272,12 @@ class InteractionService {
       `SELECT user_email FROM likes WHERE entity_type = 'comment' AND entity_id = $1`,
       [commentId]
     );
-    const likedBy = likedByResult.rows.map((r: any) => r.user_email).filter(Boolean);
+    const likedBy = likedByResult.rows.map((r) => r.user_email).filter(Boolean);
 
     return { likes: likesCount, likedBy, liked };
   }
 
-  async unlikeComment(commentId: string, userId: string): Promise<any> {
+  async unlikeComment(commentId: string, userId: string) {
     await this.db.query(
       `DELETE FROM likes WHERE entity_type = $1 AND entity_id = $2 AND user_id = $3`,
       ['comment', commentId, userId]
@@ -294,13 +298,13 @@ class InteractionService {
       `SELECT user_email FROM likes WHERE entity_type = 'comment' AND entity_id = $1`,
       [commentId]
     );
-    const likedBy = likedByResult.rows.map((r: any) => r.user_email).filter(Boolean);
+    const likedBy = likedByResult.rows.map((r) => r.user_email).filter(Boolean);
 
     return { likes: likesCount, likedBy, liked: false };
   }
 
   // Shares
-  async shareEntity(entityType: string, entityId: string, userId: string, targetEmails?: string[]): Promise<any> {
+  async shareEntity(entityType: string, entityId: string, userId: string, targetEmails?: string[]) {
     const targetEmail = targetEmails?.[0] || null;
     const result = await this.db.query(
       `INSERT INTO shares (entity_type, entity_id, user_id, target_user_email)
@@ -326,7 +330,7 @@ class InteractionService {
     return parseInt(result.rows[0]?.count || '0', 10);
   }
 
-  async getUserShares(userId: string): Promise<any[]> {
+  async getUserShares(userId: string) {
     const result = await this.db.query(
       `SELECT * FROM shares WHERE user_id = $1 ORDER BY created_at DESC`,
       [userId]
@@ -334,7 +338,7 @@ class InteractionService {
     return result.rows;
   }
 
-  async getEntityShareRecipients(entityType: string, entityId: string): Promise<any[]> {
+  async getEntityShareRecipients(entityType: string, entityId: string) {
     const result = await this.db.query(
       `SELECT s.target_user_email, s.created_at, u.id as user_id, u.name, u.username
        FROM shares s
@@ -347,7 +351,7 @@ class InteractionService {
   }
 
   // Bookmarks
-  async bookmarkEntity(entityType: string, entityId: string, userId: string, userEmail: string): Promise<any> {
+  async bookmarkEntity(entityType: string, entityId: string, userId: string, userEmail: string) {
     const result = await this.db.query(
       `INSERT INTO bookmarks (entity_type, entity_id, user_id, user_email)
        VALUES ($1, $2, $3, $4)
@@ -367,7 +371,7 @@ class InteractionService {
     return { bookmarked, message: bookmarked ? 'Bookmarked' : 'Already bookmarked' };
   }
 
-  async unbookmarkEntity(entityType: string, entityId: string, userId: string): Promise<any> {
+  async unbookmarkEntity(entityType: string, entityId: string, userId: string) {
     await this.db.query(
       `DELETE FROM bookmarks WHERE entity_type = $1 AND entity_id = $2 AND user_id = $3`,
       [entityType, entityId, userId]
@@ -383,7 +387,7 @@ class InteractionService {
     return { bookmarked: false, message: 'Bookmark removed' };
   }
 
-  async getBookmarks(userId: string): Promise<any[]> {
+  async getBookmarks(userId: string) {
     const result = await this.db.query(
       `SELECT * FROM bookmarks WHERE user_id = $1 ORDER BY created_at DESC`,
       [userId]
@@ -399,9 +403,9 @@ class InteractionService {
     return result.rows.length > 0;
   }
 
-  async enrichEntityWithInteractions(entity: any, userId?: string): Promise<any> {
-    const entityType = entity.entity_type || entity.type;
-    const entityId = entity.id || entity.entity_id;
+  async enrichEntityWithInteractions(entity: Record<string, unknown>, userId?: string) {
+    const entityType = String(entity.entity_type || entity.type || '');
+    const entityId = String(entity.id || entity.entity_id || '');
 
     if (!entityType || !entityId) {
       return entity;
@@ -418,7 +422,16 @@ class InteractionService {
 
     const commentsCount = parseInt(commentsCountResult.rows[0]?.count || '0', 10);
 
-    const enriched = {
+    const enriched: Record<string, unknown> & {
+      entity_type: string;
+      likes: number;
+      likesCount: number;
+      commentsCount: number;
+      shares: number;
+      sharesCount: number;
+      liked?: boolean;
+      bookmarked?: boolean;
+    } = {
       ...entity,
       entity_type: entityType,
       likes: likesCount,
@@ -437,23 +450,23 @@ class InteractionService {
   }
 
   // Aliases for backward compatibility
-  async like(entityType: string, entityId: string, userId: string, userEmail: string): Promise<any> {
+  async like(entityType: string, entityId: string, userId: string, userEmail: string) {
     return this.likeEntity(entityType, entityId, userId, userEmail);
   }
 
-  async unlike(entityType: string, entityId: string, userId: string): Promise<any> {
+  async unlike(entityType: string, entityId: string, userId: string) {
     return this.unlikeEntity(entityType, entityId, userId);
   }
 
-  async share(entityType: string, entityId: string, userId: string, targetEmails?: string[]): Promise<any> {
+  async share(entityType: string, entityId: string, userId: string, targetEmails?: string[]) {
     return this.shareEntity(entityType, entityId, userId, targetEmails);
   }
 
-  async bookmark(entityType: string, entityId: string, userId: string, userEmail: string): Promise<any> {
+  async bookmark(entityType: string, entityId: string, userId: string, userEmail: string) {
     return this.bookmarkEntity(entityType, entityId, userId, userEmail);
   }
 
-  async unbookmark(entityType: string, entityId: string, userId: string): Promise<any> {
+  async unbookmark(entityType: string, entityId: string, userId: string) {
     return this.unbookmarkEntity(entityType, entityId, userId);
   }
 }

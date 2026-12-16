@@ -14,6 +14,8 @@ import { localeMiddleware } from '@shared/middleware/locale.middleware';
 import { errorHandler, notFoundHandler } from '@shared/middleware/error.middleware';
 import { getDatabase, closeDatabase } from '@shared/database/connection';
 import { testRedisConnection, closeRedis } from '@shared/database/redis.connection';
+import { pushNotificationService } from '@shared/services/push.service';
+import { startPushRetryWorker, closeNotificationQueues } from '@shared/services/notification-queue.service';
 
 export { emailService };
 
@@ -39,9 +41,8 @@ app.use(xssSanitizationMiddleware);
 // Rate limiting
 const notificationsLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
-  trustProxy: 1,
-  message: { error: 'TOO_MANY_REQUESTS', message: 'Too many notifications requests' }
+      max: 100,
+      message: { error: 'TOO_MANY_REQUESTS', message: 'Too many notifications requests' }
 });
 
 app.use('/notifications', notificationsLimiter);
@@ -100,6 +101,12 @@ const server = createServer(app);
 
 async function startServer() {
   try {
+    startPushRetryWorker(async (data) => {
+      const result = await pushNotificationService.sendPushToUser(data.userId, data.payload, { fromQueue: true });
+      if (result.failed > 0) {
+        throw new Error(`Push retry delivery failed for user ${data.userId} (${result.failed} failed)`);
+      }
+    });
     server.listen(PORT, () => {
       console.log(`Notifications Service running on port ${PORT}`);
       console.log(`API: http://localhost:${PORT}/health`);
@@ -112,7 +119,8 @@ async function startServer() {
   // Graceful shutdown
   process.on('SIGTERM', () => {
     console.log('SIGTERM signal received: closing HTTP server');
-    server.close(() => {
+    server.close(async () => {
+      await closeNotificationQueues().catch(() => undefined);
       closeDatabase();
       closeRedis();
       process.exit(0);
@@ -121,7 +129,8 @@ async function startServer() {
 
   process.on('SIGINT', () => {
     console.log('SIGINT signal received: closing HTTP server');
-    server.close(() => {
+    server.close(async () => {
+      await closeNotificationQueues().catch(() => undefined);
       closeDatabase();
       closeRedis();
       process.exit(0);

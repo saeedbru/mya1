@@ -1,6 +1,7 @@
 import projectService from '../../projects/services/project.service';
 import activityService from '../../activities/services/activity.service';
 import resourceService from '../../resources/services/resource.service';
+import { getUserDisplayName } from '../../../utils/userDisplayName';
 
 export interface ContentAssignment {
   id: string;
@@ -50,7 +51,7 @@ class SharedAssignmentService {
         targetEmail: member.user?.email || member.email || '',
         role: member.displayRole || member.role,
         masking: toContentMasking(member.assignment?.masking),
-        displayName: member.name || member.user?.name || member.user?.email || 'Unknown',
+        displayName: getUserDisplayName(member.user, '') || getUserDisplayName(member, '') || 'Unknown',
         isCreator: String(member.role || '').toLowerCase() === 'project owner',
         status: member.assignment?.status || 'pending',
       }));
@@ -65,7 +66,7 @@ class SharedAssignmentService {
         targetEmail: a.targetEmail || '',
         role: a.role,
         masking: toContentMasking(a.assignment?.masking),
-        displayName: a.name || a.targetUserId || a.targetEmail || 'Unknown',
+        displayName: getUserDisplayName(a, '') || a.targetUserId || a.targetEmail || 'Unknown',
         isCreator: String(a.role || '').toLowerCase() === 'coordinator',
         status: a.status || 'pending',
       }));
@@ -80,7 +81,7 @@ class SharedAssignmentService {
         targetEmail: u.email || '',
         role: u.role,
         masking: toContentMasking(u.assignment?.masking),
-        displayName: u.name || u.username || u.email || 'Unknown',
+        displayName: getUserDisplayName(u, 'Unknown'),
         isCreator: String(u.role || '').toLowerCase() === 'provider',
         status: u.assignment?.status || 'pending',
       }));
@@ -99,7 +100,8 @@ class SharedAssignmentService {
     }
     if (type === 'resource') {
       const resource = await resourceService.getResource(id);
-      return resource?.acl || { view: [], edit: [], delete: [] };
+      const acl = resource?.resource?.acl || resource?.acl;
+      return { view: acl?.view || [], edit: acl?.edit || [], delete: acl?.delete || [] };
     }
     return { view: [], edit: [], delete: [] };
   }

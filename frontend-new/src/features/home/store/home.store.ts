@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { useInboxStore } from '../../inbox/store/inbox.store';
 import {
   HomeStats,
   UpcomingDeadline,
@@ -35,7 +36,7 @@ interface HomeState {
 
 export const useHomeStore = create<HomeState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       stats: null,
       upcomingDeadlines: [],
       notifications: [],
@@ -98,12 +99,18 @@ export const useHomeStore = create<HomeState>()(
           error,
         }),
 
-      markNotificationAsRead: (notificationId) =>
+      markNotificationAsRead: (notificationId) => {
+        const target = get().notifications.find((n) => n.id === notificationId);
         set((state) => ({
           notifications: state.notifications.map((n) =>
             n.id === notificationId ? { ...n, isRead: true } : n
           ),
-        })),
+        }));
+        if (target && !target.isRead) {
+          const inboxState = useInboxStore.getState();
+          inboxState.setUnreadCount(Math.max(0, inboxState.unreadCount - 1));
+        }
+      },
 
   clearHome: () =>
         set({

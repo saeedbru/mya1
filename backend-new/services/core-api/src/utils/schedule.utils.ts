@@ -29,12 +29,12 @@ export interface Schedule {
   plannedFinishDate?: string | null;
   milestones?: Milestone[];
   tasks?: Task[];
-  current?: any;
-  baseline?: any;
-  actuals?: any;
+  current?: Record<string, unknown>;
+  baseline?: Record<string, unknown>;
+  actuals?: Record<string, unknown>;
   lastUpdatedAt?: string;
-  activityDateMap?: any;
-  activityMilestoneMap?: any;
+  activityDateMap?: Record<string, unknown>;
+  activityMilestoneMap?: Record<string, unknown>;
   baselineVersion?: number;
   percentComplete?: number;
   spi?: number | null;
@@ -46,7 +46,7 @@ export interface Schedule {
 export interface Activity {
   id: string;
   projectID?: string;
-  description?: any;
+  description?: Record<string, unknown> | string;
   visibility?: 'public' | 'private' | 'hidden';
   status?: string;
   planned_start_date?: string;
@@ -67,10 +67,10 @@ export interface Activity {
   date?: string;
   coordinator?: string;
   coordinator_id?: string;
-  image_album?: any[];
-  documents?: any[];
+  image_album?: (string | { url?: string })[];
+  documents?: Record<string, unknown>[];
   acl?: { view?: string[]; edit?: string[]; delete?: string[] };
-  assignments?: any[];
+  assignments?: unknown[];
   schedule?: Schedule;
 }
 
@@ -93,7 +93,7 @@ function defaultSchedule(): Schedule {
   };
 }
 
-export function ensureSchedule(entity: Activity | Project | any): Activity | Project | any {
+export function ensureSchedule<T extends { schedule?: Schedule }>(entity: T): T {
   if (!entity) return entity;
   const incoming =
     entity.schedule && typeof entity.schedule === 'object'
@@ -101,7 +101,7 @@ export function ensureSchedule(entity: Activity | Project | any): Activity | Pro
       : {};
   const schedule: Schedule = { ...defaultSchedule(), ...incoming };
 
-  const normTask = (it: any): Task | null => {
+  const normTask = (it: Partial<Task & Milestone>): Task | null => {
     if (!it || typeof it !== 'object') return null;
     return {
       id: it.id || uuidv4(),
@@ -114,13 +114,13 @@ export function ensureSchedule(entity: Activity | Project | any): Activity | Pro
       notes: it.notes || '',
       assignees: Array.isArray(it.assignees)
         ? it.assignees
-            .filter((a: any) => typeof a === 'string' && a.trim())
+            .filter((a: unknown) => typeof a === 'string' && a.trim())
             .map((a: string) => a.trim())
         : [],
     };
   };
 
-  const normMilestone = (it: any): Milestone | null => {
+  const normMilestone = (it: Partial<Task & Milestone>): Milestone | null => {
     if (!it || typeof it !== 'object') return null;
     return {
       id: it.id || uuidv4(),
@@ -133,7 +133,7 @@ export function ensureSchedule(entity: Activity | Project | any): Activity | Pro
       notes: it.notes || '',
       assignees: Array.isArray(it.assignees)
         ? it.assignees
-            .filter((a: any) => typeof a === 'string' && a.trim())
+            .filter((a: unknown) => typeof a === 'string' && a.trim())
             .map((a: string) => a.trim())
         : [],
     };
@@ -219,7 +219,7 @@ export function adjustProjectPlannedFinishToLatestActivity(
         a.finish_date ||
         a.end_date ||
         (a.schedule &&
-          ((a.schedule.actuals && (a.schedule.actuals as any).finishDate) || a.schedule.plannedFinishDate))
+          ((a.schedule.actuals && (a.schedule.actuals.finishDate as string)) || a.schedule.plannedFinishDate))
     )
     .filter(Boolean)
     .map((d) => new Date(d as string).getTime())
@@ -321,7 +321,7 @@ export function recomputeMilestoneDatesForProject(
       a.finish_date ||
       a.end_date ||
       (a.schedule &&
-        ((a.schedule.actuals && (a.schedule.actuals as any).finishDate) || a.schedule.plannedFinishDate)) ||
+        ((a.schedule.actuals && (a.schedule.actuals.finishDate as string)) || a.schedule.plannedFinishDate)) ||
       null;
     if (!finishCandidate) continue;
     const ts = new Date(finishCandidate).getTime();

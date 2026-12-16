@@ -2,6 +2,7 @@ import { Pool } from 'pg';
 import { SearchResult, SearchQuery, SearchResponse, SearchSuggestion, SearchFilters, SearchContentType, SearchTypeFilter } from '../types/search.types';
 import searchCacheService from '../cache/search.cache';
 import { normalizeText, escapeLike, sqlNormalizeExpr, isUuid } from '../utils/normalize';
+import { getUserDisplayName } from '@shared/services/masking.service';
 
 let pool: Pool | null = null;
 
@@ -297,6 +298,7 @@ class SearchService {
     const qParam = builder.add(normalizedQuery);
     const likeParam = builder.add(`%${escapeLike(normalizedQuery)}%`);
     const nameNorm = sqlNormalizeExpr('name');
+    const displayNameNorm = sqlNormalizeExpr('display_name');
     const usernameNorm = sqlNormalizeExpr('username');
     const bioNorm = sqlNormalizeExpr('bio');
 
@@ -320,6 +322,7 @@ class SearchService {
       : '';
     conditions.push(`(
       ${nameNorm} ILIKE ${likeParam}
+      OR ${displayNameNorm} ILIKE ${likeParam}
       OR ${usernameNorm} ILIKE ${likeParam}
       OR ${bioNorm} ILIKE ${likeParam}
       OR search_vector @@ websearch_to_tsquery('simple', ${qParam})
@@ -330,6 +333,7 @@ class SearchService {
 
     const rank = `(
       (CASE WHEN ${nameNorm} ILIKE ${likeParam} THEN 0.6 ELSE 0 END)
+      + (CASE WHEN ${displayNameNorm} ILIKE ${likeParam} THEN 0.5 ELSE 0 END)
       + (CASE WHEN ${usernameNorm} ILIKE ${likeParam} THEN 0.4 ELSE 0 END)
       + (CASE WHEN ${bioNorm} ILIKE ${likeParam} THEN 0.1 ELSE 0 END)
       + ts_rank(search_vector, websearch_to_tsquery('simple', ${qParam})) * 0.5
@@ -338,7 +342,7 @@ class SearchService {
     return this.runTypeQuery(
       db,
       'users',
-      `id, name, username, email, bio, profile_visibility, created_at`,
+      `id, name, display_name, username, email, bio, profile_visibility, created_at`,
       conditions,
       builder,
       rank,
@@ -348,7 +352,7 @@ class SearchService {
         return {
           type: 'user' as const,
           id: row.id,
-          title: row.name || row.username,
+          title: getUserDisplayName({ ...row, id: undefined }, ''),
           description: isSelf ? row.email : (row.bio ? String(row.bio).slice(0, 300) : undefined),
           metadata: { username: row.username },
           relevance_score: Number(row.rank) || 0.1,

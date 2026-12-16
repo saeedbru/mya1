@@ -113,7 +113,11 @@ class ConversationService {
     return result.rows[0] || null;
   }
 
-  async getConversationsByUserId(userId: string): Promise<ConversationWithUnread[]> {
+  async getConversationsByUserId(
+    userId: string,
+    limit: number = 50,
+    offset: number = 0
+  ): Promise<{ conversations: ConversationWithUnread[]; totalUnreadCount: number; totalCount: number }> {
     const result = await this.db.query(
       `SELECT c.*, 
               (SELECT COUNT(*) FROM messages m 
@@ -121,12 +125,36 @@ class ConversationService {
                AND m.sender_id != $1
                AND m.deleted_at IS NULL
                AND NOT ($1::TEXT = ANY(COALESCE(m.read_by, '{}')))) as unread_count
-       FROM conversations c
-       WHERE $1::TEXT = ANY(c.participants) AND c.deleted_at IS NULL
-       ORDER BY c.last_message_at DESC NULLS LAST`,
+        FROM conversations c
+        WHERE $1::TEXT = ANY(c.participants) AND c.deleted_at IS NULL
+        ORDER BY c.last_message_at DESC NULLS LAST`,
       [userId]
     );
-    return result.rows;
+
+    // Dedupe direct conversations per participant pair (newest first)
+    const newestFirst = [...result.rows].sort((a, b) => {
+      const aTime = new Date(a.last_message_at || a.updated_at || '').getTime() || 0;
+      const bTime = new Date(b.last_message_at || b.updated_at || '').getTime() || 0;
+      return bTime - aTime;
+    });
+    const seenPairs = new Set<string>();
+    const deduped = newestFirst.filter((c) => {
+      if (c.type !== 'direct' || !c.participants?.length) return true;
+      const pairKey = [...c.participants].sort().join(':');
+      if (seenPairs.has(pairKey)) return false;
+      seenPairs.add(pairKey);
+      return true;
+    });
+
+    const totalUnreadCount = deduped.reduce((sum, c) => sum + (Number(c.unread_count) || 0), 0);
+    const pageSize = Math.min(limit, 100);
+    const page = deduped.slice(offset, offset + pageSize);
+
+    return {
+      conversations: page,
+      totalUnreadCount,
+      totalCount: deduped.length,
+    };
   }
 
   async getDirectConversation(userIds: string[]): Promise<Conversation | null> {
@@ -364,7 +392,22 @@ class ConversationService {
     return result.rows;
   }
 
-  async searchConversations(userId: string, query: string, limit: number = 20): Promise<Conversation[]> {
+  async searchConversations(
+    userId: string,
+    query: string,
+    limit: number = 20,
+    offset: number = 0
+  ): Promise<{ conversations: Conversation[]; totalCount: number; hasMore: boolean }> {
+    const countResult = await this.db.query(
+      `SELECT COUNT(*) as count FROM conversations c
+       WHERE $1 = ANY(c.participants)
+         AND c.deleted_at IS NULL
+         AND (c.name ILIKE $2 OR c.id = $3)`,
+      [userId, `%${query}%`, query]
+    );
+    const totalCount = parseInt(countResult.rows[0].count, 10);
+
+    const pageSize = Math.min(limit, 100);
     const result = await this.db.query(
       `SELECT c.*
        FROM conversations c
@@ -372,10 +415,15 @@ class ConversationService {
          AND c.deleted_at IS NULL
          AND (c.name ILIKE $2 OR c.id = $3)
        ORDER BY c.last_message_at DESC NULLS LAST
-       LIMIT $4`,
-      [userId, `%${query}%`, query, Math.min(limit, 100)]
+       LIMIT $4 OFFSET $5`,
+      [userId, `%${query}%`, query, pageSize, offset]
     );
-    return result.rows;
+
+    return {
+      conversations: result.rows,
+      totalCount,
+      hasMore: offset + result.rows.length < totalCount,
+    };
   }
 
   async isParticipant(conversationId: string, userId: string): Promise<boolean> {

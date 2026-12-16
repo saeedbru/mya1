@@ -2,9 +2,9 @@ import { Pool } from 'pg';
 import fs from 'fs/promises';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
-import { Activity, CreateActivityData, UpdateActivityData, ActivityFilters } from '../types/activity.types';
+import { Activity, CreateActivityData, UpdateActivityData, ActivityFilters, ActivityAssignment, ActivityMetadata, ActivityDocumentData, ActivitySchedule } from '../types/activity.types';
 import SmartPostService from './smart-post.service';
-import { normalizeMaskingState } from '@shared/services/masking.service';
+import { normalizeMaskingState, getUserDisplayName } from '@shared/services/masking.service';
 import { InteractionService } from './interaction.service';
 import { AppError } from '@shared/middleware/error.middleware';
 import {
@@ -14,6 +14,7 @@ import {
   adjustProjectPlannedStartToEarliestActivity,
   recomputeMilestoneDatesForProject
 } from '../utils/schedule.utils';
+import type { Milestone, Task } from '../utils/schedule.utils';
 
 const UPLOADS_ROOT = path.resolve(process.cwd(), '../../uploads');
 
@@ -28,33 +29,35 @@ class ActivityService {
     this.interactionService = interactionService || new InteractionService(db);
   }
 
-  private async enrichAssignmentsWithUsers(assignments: any[]): Promise<any[]> {
+  private async enrichAssignmentsWithUsers(assignments: ActivityAssignment[]) {
     if (!Array.isArray(assignments) || assignments.length === 0) return assignments;
     const userIds = assignments
-      .filter((a: any) => a && typeof a === 'object' && a.targetUserId)
-      .map((a: any) => String(a.targetUserId));
+      .filter((a) => a && typeof a === 'object' && a.targetUserId)
+      .map((a) => String(a.targetUserId));
     if (userIds.length === 0) return assignments;
     const uniqueUserIds = [...new Set(userIds)];
     let usersResult;
     try {
       usersResult = await this.db.query(
-        'SELECT id, name, username, email FROM users WHERE id = ANY($1::uuid[])',
+        'SELECT id, name, display_name, username, email FROM users WHERE id = ANY($1::uuid[])',
         [uniqueUserIds]
       );
     } catch {
       usersResult = { rows: [] };
     }
-    const usersMap = new Map(usersResult.rows.map((u: any) => [String(u.id), u]));
-    return assignments.map((assignment: any) => {
+    const usersMap = new Map(usersResult.rows.map((u) => [String(u.id), u]));
+    return assignments.map((assignment) => {
       if (!assignment || typeof assignment !== 'object' || !assignment.targetUserId) return assignment;
       const user = usersMap.get(String(assignment.targetUserId));
       if (!user) return assignment;
       return {
         ...assignment,
-        name: user.name || user.username || user.email || assignment.name,
+        name: getUserDisplayName(user, '') || assignment.name,
         user: {
           id: user.id,
           name: user.name,
+          display_name: user.display_name,
+          displayName: user.display_name,
           username: user.username,
           email: user.email,
         },
@@ -62,7 +65,7 @@ class ActivityService {
     });
   }
 
-  private calculateProgress(row: any): number {
+  private calculateProgress(row: { actual_finish_date?: string | null; created_at?: string | null; planned_finish_date?: string | null }): number {
     if (row.actual_finish_date) {
       return 100;
     }
@@ -87,22 +90,21 @@ class ActivityService {
   }
 
   async getAll(filters: ActivityFilters = {}, viewerId?: string): Promise<Activity[]> {
-    let {
+    const {
       projectID,
       visibility,
       search,
       creator_id,
       parent_activity_id,
-      page = 1,
-      limit = 20,
       participated_user_id
     } = filters;
+    let { page = 1, limit = 20 } = filters;
 
     page = Math.max(1, parseInt(String(page), 10) || 1);
     limit = Math.max(1, parseInt(String(limit), 10) || 20);
     const offset = (page - 1) * limit;
     const conditions: string[] = [];
-    const params: any[] = [];
+    const params: unknown[] = [];
     let paramIndex = 1;
 
     if (projectID) {
@@ -168,9 +170,9 @@ class ActivityService {
 
     const result = await this.db.query(query, params);
     const activities = await Promise.all(
-      result.rows.map(async (row: any) => {
+      result.rows.map(async (row) => {
         if (row.metadata) {
-          let metadata: any = {};
+          let metadata: ActivityMetadata = {};
           try {
             metadata = typeof row.metadata === 'string' ? JSON.parse(row.metadata) : row.metadata;
           } catch {
@@ -183,7 +185,7 @@ class ActivityService {
           row.coordinator = metadata.coordinator || null;
           row.coordinator_id = metadata.coordinator_id || null;
       row.assignments = await this.enrichAssignmentsWithUsers(
-        (metadata.assignments || []).map((a: any) => {
+        (metadata.assignments || []).map((a: ActivityAssignment) => {
           const masking = normalizeMaskingState(a.masking || a.assignment?.masking);
           return {
             ...a,
@@ -221,7 +223,7 @@ class ActivityService {
 
     const activity = result.rows[0] || null;
     if (activity && activity.metadata) {
-      let metadata: any = {};
+      let metadata: ActivityMetadata = {};
       try {
         metadata = typeof activity.metadata === 'string' ? JSON.parse(activity.metadata) : activity.metadata;
       } catch {
@@ -234,7 +236,7 @@ class ActivityService {
       activity.coordinator = metadata.coordinator || null;
       activity.coordinator_id = metadata.coordinator_id || null;
       activity.assignments = await this.enrichAssignmentsWithUsers(
-        (metadata.assignments || []).map((a: any) => {
+        (metadata.assignments || []).map((a: ActivityAssignment) => {
           const masking = normalizeMaskingState(a.masking || a.assignment?.masking);
           return {
             ...a,
@@ -290,18 +292,18 @@ class ActivityService {
               const idx = Number(mappedStr);
               milestoneId = projectMilestones[idx] ? String(projectMilestones[idx].id) : null;
             } else {
-              const mObj = projectMilestones.find((m: any) => String(m.id) === mappedStr);
+              const mObj = projectMilestones.find((m: { id?: string | number }) => String(m.id) === mappedStr);
               milestoneId = mObj ? String(mObj.id) : null;
             }
           }
 
           if (milestoneId && projectMilestones.length > 0) {
-            const milestone = projectMilestones.find((m: any) => String(m.id) === String(milestoneId));
+            const milestone = projectMilestones.find((m: { id?: string | number }) => String(m.id) === String(milestoneId));
             if (milestone) {
               const currentMilestones = Array.isArray(activity.schedule.milestones) ? activity.schedule.milestones : [];
               activity.schedule.milestones = [
                 { ...milestone, current: true },
-                ...currentMilestones.filter((m: any) => String(m.id) !== String(milestone.id))
+                ...currentMilestones.filter((m: { id?: string | number }) => String(m.id) !== String(milestone.id))
               ];
             }
           }
@@ -312,7 +314,7 @@ class ActivityService {
     return await this.enrichWithInteractions(activity);
   }
 
-  private async enrichWithInteractions(activity: any): Promise<any> {
+  private async enrichWithInteractions(activity: Activity) {
     if (!activity || !activity.id) return activity;
 
     try {
@@ -369,7 +371,7 @@ class ActivityService {
 
     const normalizedDescription = description && typeof description === 'object' ? description : (description ? { Objectives: String(description) } : {});
     
-    const initialAssignments: any[] = Array.isArray(assignments) ? [...assignments] : [];
+    const initialAssignments: ActivityAssignment[] = Array.isArray(assignments) ? [...assignments] : [];
     
     // Auto-add creator as coordinator if no coordinator specified
     const hasCoordinator = initialAssignments.some((a) => String(a.role || '').toLowerCase() === 'coordinator');
@@ -402,7 +404,7 @@ class ActivityService {
     }
 
     // Create activity object with schedule
-    const newActivity: any = {
+    const newActivity = {
       id: uuidv4(),
       title: title || 'Untitled Activity',
       projectID,
@@ -427,7 +429,7 @@ class ActivityService {
     // Ensure schedule is properly initialized
     ensureSchedule(newActivity);
 
-    const extraMetadata: any = {
+    const extraMetadata = {
       projectID: projectID,
       start_date: newActivity.start_date,
       finish_date: newActivity.finish_date,
@@ -471,7 +473,7 @@ class ActivityService {
 
   async update(id: string, data: UpdateActivityData): Promise<Activity | null> {
     const updates: string[] = [];
-    const params: any[] = [];
+    const params: unknown[] = [];
     let paramIndex = 1;
 
     const existingResult = await this.db.query(
@@ -492,21 +494,21 @@ class ActivityService {
       if (field in data) {
         updates.push(`${field} = $${paramIndex}`);
         if (field === 'description') {
-          const desc = (data as any).description;
+          const desc = data.description;
           params.push(typeof desc === 'object' ? JSON.stringify(desc) : desc);
         } else {
-          params.push((data as any)[field]);
+          params.push((data as Record<string, unknown>)[field]);
         }
         paramIndex++;
       }
     }
 
     const metadataFields: string[] = [];
-    const metadataValues: any = {};
+    const metadataValues: Record<string, unknown> = {};
     const metadataKeys = ['projectID', 'start_date', 'finish_date', 'end_date', 'coordinator', 'coordinator_id', 'image_album', 'documents', 'acl', 'assignments', 'schedule'];
 
     if ('image_album' in data) {
-      const newAlbum = (data as any).image_album || [];
+      const newAlbum = data.image_album || [];
       const existingResult = await this.db.query(
         "SELECT metadata->'image_album' as image_album FROM activities WHERE id = $1 AND deleted_at IS NULL",
         [id]
@@ -515,9 +517,9 @@ class ActivityService {
         ? existingResult.rows[0].image_album
         : [];
 
-      const removedUrls = currentAlbum.filter((item: any) => {
+      const removedUrls = currentAlbum.filter((item: string | { url?: string }) => {
         const itemUrl = typeof item === 'string' ? item : item?.url;
-        return !newAlbum.some((newItem: any) => {
+        return !newAlbum.some((newItem) => {
           const newUrl = typeof newItem === 'string' ? newItem : newItem?.url;
           return newUrl === itemUrl;
         });
@@ -553,7 +555,7 @@ class ActivityService {
     for (const key of metadataKeys) {
       if (key in data) {
         metadataFields.push(key);
-        metadataValues[key] = (data as any)[key];
+        metadataValues[key] = (data as Record<string, unknown>)[key];
       }
     }
 
@@ -564,7 +566,7 @@ class ActivityService {
     }
 
     if ('cover_image_url' in data) {
-      const newCover = (data as any).cover_image_url || '';
+      const newCover = data.cover_image_url || '';
       const existingCoverResult = await this.db.query(
         'SELECT cover_image_url FROM activities WHERE id = $1 AND deleted_at IS NULL',
         [id]
@@ -632,7 +634,7 @@ class ActivityService {
     if (updatedActivity && 'schedule' in data) {
       const activityObj = { ...updatedActivity };
       if (activityObj.metadata) {
-        let metadata: any = {};
+        let metadata: ActivityMetadata = {};
         try {
           metadata = typeof activityObj.metadata === 'string' ? JSON.parse(activityObj.metadata) : activityObj.metadata;
         } catch {
@@ -659,9 +661,6 @@ class ActivityService {
       );
     }
 
-    const changedFields = allowedFields.filter((field) => field in data);
-    const changedMetadata = metadataKeys.filter((key) => key in data);
-    const allChangedFields = [...changedFields, ...changedMetadata];
     // Per new SmartPost requirements, general activity updates don't create posts
     // Only entity_created, cover_changed, and media_changed create posts
     
@@ -686,9 +685,9 @@ class ActivityService {
     );
 
     return await Promise.all(
-      result.rows.map(async (row: any) => {
+      result.rows.map(async (row) => {
         if (row.metadata) {
-          let metadata: any = {};
+          let metadata: ActivityMetadata = {};
           try {
             metadata = typeof row.metadata === 'string' ? JSON.parse(row.metadata) : row.metadata;
           } catch {
@@ -754,18 +753,18 @@ class ActivityService {
                 const idx = Number(mappedStr);
                 milestoneId = projectMilestones[idx] ? String(projectMilestones[idx].id) : null;
               } else {
-                const mObj = projectMilestones.find((m: any) => String(m.id) === mappedStr);
+                const mObj = projectMilestones.find((m: { id?: string | number }) => String(m.id) === mappedStr);
                 milestoneId = mObj ? String(mObj.id) : null;
               }
             }
 
             if (milestoneId && projectMilestones.length > 0) {
-              const milestone = projectMilestones.find((m: any) => String(m.id) === String(milestoneId));
+              const milestone = projectMilestones.find((m: { id?: string | number }) => String(m.id) === String(milestoneId));
               if (milestone) {
                 const currentMilestones = Array.isArray(row.schedule.milestones) ? row.schedule.milestones : [];
                 row.schedule.milestones = [
                   { ...milestone, current: true },
-                  ...currentMilestones.filter((m: any) => String(m.id) !== String(milestone.id))
+                  ...currentMilestones.filter((m: { id?: string | number }) => String(m.id) !== String(milestone.id))
                 ];
               }
             }
@@ -776,7 +775,7 @@ class ActivityService {
               const currentMilestones = Array.isArray(row.schedule.milestones) ? row.schedule.milestones : [];
               row.schedule.milestones = [
                 { ...firstLocal, current: true },
-                ...currentMilestones.filter((m: any) => String(m.id) !== String(firstLocal.id))
+                ...currentMilestones.filter((m: { id?: string | number }) => String(m.id) !== String(firstLocal.id))
               ];
             }
           }
@@ -803,9 +802,9 @@ class ActivityService {
       [limit]
     );
 
-    return result.rows.map((row: any) => {
+    return result.rows.map((row) => {
       if (row.metadata) {
-        let metadata: any = {};
+        let metadata: ActivityMetadata = {};
         try {
           metadata = typeof row.metadata === 'string' ? JSON.parse(row.metadata) : row.metadata;
         } catch {
@@ -845,13 +844,13 @@ class ActivityService {
       [domain]
     );
 
-    const projectIds = projectResult.rows.map((row: any) => row.id);
+    const projectIds = projectResult.rows.map((row) => row.id);
     if (projectIds.length === 0) {
       return [];
     }
 
     const conditions: string[] = [];
-    const params: any[] = [];
+    const params: unknown[] = [];
     let paramIndex = 1;
 
     conditions.push(`project_id = ANY($${paramIndex})`);
@@ -889,9 +888,9 @@ class ActivityService {
 
     const result = await this.db.query(query, params);
 
-    return result.rows.map((row: any) => {
+    return result.rows.map((row) => {
       if (row.metadata) {
-        let metadata: any = {};
+        let metadata: ActivityMetadata = {};
         try {
           metadata = typeof row.metadata === 'string' ? JSON.parse(row.metadata) : row.metadata;
         } catch {
@@ -919,14 +918,14 @@ class ActivityService {
     });
   }
 
-  async getDocuments(activityId: string): Promise<any[]> {
+  async getDocuments(activityId: string) {
     const tableResult = await this.db.query(
       'SELECT * FROM documents WHERE activity_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC',
       [activityId]
     );
 
     if (tableResult.rows.length > 0) {
-      return tableResult.rows.map((row: any) => ({
+      return tableResult.rows.map((row) => ({
         id: row.id,
         title: row.title,
         file: row.file_url,
@@ -955,7 +954,7 @@ class ActivityService {
     return Array.isArray(activity.metadata?.documents) ? activity.metadata.documents : [];
   }
 
-  async addAlbumImage(activityId: string, filename: string): Promise<any[]> {
+  async addAlbumImage(activityId: string, filename: string) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
@@ -980,14 +979,14 @@ class ActivityService {
     return updatedAlbum;
   }
 
-  async removeAlbumImage(activityId: string, imageUrl: string): Promise<any[]> {
+  async removeAlbumImage(activityId: string, imageUrl: string) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
     }
 
     const currentAlbum = Array.isArray(activity.image_album) ? activity.image_album : [];
-    const updatedAlbum = currentAlbum.filter((item: any) => {
+    const updatedAlbum = currentAlbum.filter((item) => {
       const itemUrl = typeof item === 'string' ? item : item?.url;
       return itemUrl !== imageUrl;
     });
@@ -1137,7 +1136,7 @@ class ActivityService {
     return activity;
   }
 
-  async removeCoverImage(activityId: string): Promise<any> {
+  async removeCoverImage(activityId: string) {
     const activity = await this.getById(activityId);
     if (!activity) {
       return null;
@@ -1228,7 +1227,7 @@ class ActivityService {
     }
   }
 
-  async getACL(activityId: string): Promise<any> {
+  async getACL(activityId: string) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
@@ -1236,7 +1235,7 @@ class ActivityService {
     return activity.acl || {};
   }
 
-  async getAssignments(activityId: string): Promise<any[]> {
+  async getAssignments(activityId: string) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
@@ -1244,14 +1243,14 @@ class ActivityService {
     return Array.isArray(activity.assignments) ? activity.assignments : [];
   }
 
-  async getComments(activityId: string): Promise<any[]> {
+  async getComments(activityId: string) {
     if (!activityId) {
       throw new Error('Activity not found');
     }
     return await this.interactionService.getComments('activity', activityId);
   }
 
-  async addLaborRow(activityId: string, data: any): Promise<any> {
+  async addLaborRow(activityId: string, data: { project_id?: string; assignment_id?: string; user_id?: string; user_name?: string; date?: string; hours?: number; description?: string; [key: string]: unknown }) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
@@ -1271,7 +1270,7 @@ class ActivityService {
       updated_at: new Date().toISOString()
     };
 
-    const existingLaborRows: any[] = Array.isArray(activity.metadata?.laborRows) ? activity.metadata.laborRows : [];
+    const existingLaborRows: Record<string, unknown>[] = Array.isArray(activity.metadata?.laborRows) ? activity.metadata.laborRows : [];
     const updatedLaborRows = [...existingLaborRows, laborRow];
 
     await this.db.query(
@@ -1282,7 +1281,7 @@ class ActivityService {
     return laborRow;
   }
 
-  async getLaborRows(activityId: string): Promise<any[]> {
+  async getLaborRows(activityId: string) {
     const result = await this.db.query(
       'SELECT * FROM labor_rows WHERE activity_id = $1 AND deleted_at IS NULL ORDER BY date DESC, created_at DESC',
       [activityId]
@@ -1290,7 +1289,7 @@ class ActivityService {
     return result.rows;
   }
 
-  async updateLaborRow(id: string, data: any): Promise<any> {
+  async updateLaborRow(id: string, data: Record<string, unknown>) {
     const existing = await this.db.query('SELECT * FROM labor_rows WHERE id = $1', [id]);
 
     if (!existing.rows[0]) {
@@ -1298,7 +1297,7 @@ class ActivityService {
     }
 
     const updates: string[] = [];
-    const params: any[] = [];
+    const params: unknown[] = [];
     let paramIndex = 1;
 
     if (data.date !== undefined) {
@@ -1364,7 +1363,7 @@ class ActivityService {
   async count(filters: ActivityFilters = {}, viewerId?: string): Promise<number> {
     const { projectID, project_id, visibility, creator_id, parent_activity_id, search, participated_user_id } = filters;
     const conditions: string[] = [];
-    const params: any[] = [];
+    const params: unknown[] = [];
     let paramIndex = 1;
 
     const projectFilter = projectID || project_id;
@@ -1426,7 +1425,7 @@ class ActivityService {
     return parseInt(result.rows[0].count, 10);
   }
 
-  async addDocument(activityId: string, document: any): Promise<any> {
+  async addDocument(activityId: string, document: ActivityDocumentData) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
@@ -1485,7 +1484,7 @@ class ActivityService {
     return result.rows[0]?.documents || updatedDocs;
   }
 
-  async removeDocument(activityId: string, docId: string): Promise<any> {
+  async removeDocument(activityId: string, docId: string) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
@@ -1510,10 +1509,10 @@ class ActivityService {
       try {
         const currentDocs = Array.isArray(activity.metadata?.documents) ? activity.metadata.documents : [];
         const match = currentDocs.find(
-          (d: any) => String(d?.id || d?.file || '') === String(docId) || String(d?.file || '') === String(docId)
+          (d: { id?: string; file?: string; file_url?: string }) => String(d?.id || d?.file || '') === String(docId) || String(d?.file || '') === String(docId)
         );
         if (match?.file || match?.file_url) {
-          fileUrl = match.file || match.file_url;
+          fileUrl = (match.file || match.file_url) as string;
         }
       } catch (err) {
         console.error('Failed to look up document file URL from activity metadata:', err);
@@ -1541,7 +1540,7 @@ class ActivityService {
     }
 
     const currentDocs = Array.isArray(activity.metadata?.documents) ? activity.metadata.documents : [];
-    const updatedDocs = currentDocs.filter((d: any) => String(d.id || d.file || d) !== String(docId));
+    const updatedDocs = currentDocs.filter((d: { id?: string; file?: string }) => String(d.id || d.file || d) !== String(docId));
 
     const result = await this.db.query(
       'UPDATE activities SET metadata = jsonb_set(COALESCE(metadata, \'{}\'::jsonb), $1, $2::jsonb), updated_at = NOW() WHERE id = $3 AND deleted_at IS NULL RETURNING metadata->$1 as documents',
@@ -1556,7 +1555,7 @@ class ActivityService {
     return result.rows[0]?.documents || updatedDocs;
   }
 
-  async updateSchedule(activityId: string, schedule: any): Promise<any> {
+  async updateSchedule(activityId: string, schedule: ActivitySchedule) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
@@ -1588,7 +1587,7 @@ class ActivityService {
     return activityObj.schedule;
   }
 
-  async addMilestone(activityId: string, milestone: any): Promise<any> {
+  async addMilestone(activityId: string, milestone: Milestone) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
@@ -1625,14 +1624,14 @@ class ActivityService {
     return newMilestone;
   }
 
-  async updateMilestone(activityId: string, milestoneId: string, data: any): Promise<any> {
+  async updateMilestone(activityId: string, milestoneId: string, data: Partial<Milestone>) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
     }
 
     const currentSchedule = activity.schedule || { milestones: [], tasks: [] };
-    const updatedMilestones = (currentSchedule.milestones || []).map((m: any) =>
+    const updatedMilestones = (currentSchedule.milestones || []).map((m) =>
       String(m.id) === String(milestoneId) ? { ...m, ...data } : m
     );
 
@@ -1654,7 +1653,7 @@ class ActivityService {
     return data;
   }
 
-  async deleteMilestone(activityId: string, milestoneId: string): Promise<any> {
+  async deleteMilestone(activityId: string, milestoneId: string) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
@@ -1662,7 +1661,7 @@ class ActivityService {
 
     const currentSchedule = activity.schedule || { milestones: [], tasks: [] };
     const updatedMilestones = (currentSchedule.milestones || []).filter(
-      (m: any) => String(m.id) !== String(milestoneId)
+      (m) => String(m.id) !== String(milestoneId)
     );
 
     const updatedSchedule = {
@@ -1683,7 +1682,7 @@ class ActivityService {
     return activityObj.schedule;
   }
 
-  async addTask(activityId: string, task: any): Promise<any> {
+  async addTask(activityId: string, task: Task) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
@@ -1732,14 +1731,14 @@ class ActivityService {
     return newTask;
   }
 
-  async updateTask(activityId: string, taskId: string, data: any): Promise<any> {
+  async updateTask(activityId: string, taskId: string, data: Partial<Task>) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
     }
 
     const currentSchedule = activity.schedule || { milestones: [], tasks: [] };
-    const updatedTasks = (currentSchedule.tasks || []).map((t: any) =>
+    const updatedTasks = (currentSchedule.tasks || []).map((t) =>
       String(t.id) === String(taskId) ? { ...t, ...data } : t
     );
 
@@ -1773,7 +1772,7 @@ class ActivityService {
     return data;
   }
 
-  async deleteTask(activityId: string, taskId: string): Promise<any> {
+  async deleteTask(activityId: string, taskId: string) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
@@ -1781,7 +1780,7 @@ class ActivityService {
 
     const currentSchedule = activity.schedule || { milestones: [], tasks: [] };
     const updatedTasks = (currentSchedule.tasks || []).filter(
-      (t: any) => String(t.id) !== String(taskId)
+      (t) => String(t.id) !== String(taskId)
     );
 
     const updatedSchedule = {
@@ -1814,7 +1813,7 @@ class ActivityService {
     return activityObj.schedule;
   }
 
-  async updateACL(activityId: string, acl: any): Promise<any> {
+  async updateACL(activityId: string, acl: { view?: string[]; edit?: string[]; delete?: string[] }) {
     const result = await this.db.query(
       'UPDATE activities SET acl = $1, updated_at = NOW() WHERE id = $2 AND deleted_at IS NULL RETURNING acl',
       [acl, activityId]
@@ -1822,14 +1821,14 @@ class ActivityService {
     return result.rows[0]?.acl || acl;
   }
 
-  async updateAssignment(activityId: string, assignment: any): Promise<any> {
+  async updateAssignment(activityId: string, assignment: ActivityAssignment) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
     }
 
     const currentAssignments = Array.isArray(activity.assignments) ? activity.assignments : [];
-    const updatedAssignments = currentAssignments.map((a: any) =>
+    const updatedAssignments = currentAssignments.map((a) =>
       String(a.targetUserId) === String(assignment.targetUserId) ? { ...a, ...assignment } : a
     );
 
@@ -1853,7 +1852,7 @@ class ActivityService {
     name?: string;
     category?: string;
     displayRole?: string;
-  }): Promise<any> {
+  }) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
@@ -1863,7 +1862,7 @@ class ActivityService {
     const normalizedRole = String(assignmentData.role || '').toLowerCase();
 
     if (normalizedRole === 'coordinator') {
-      const existingCoordinator = currentAssignments.find((a: any) => String(a.role || '').toLowerCase() === 'coordinator');
+      const existingCoordinator = currentAssignments.find((a) => String(a.role || '').toLowerCase() === 'coordinator');
       const newUserId = assignmentData.targetUserId;
       if (existingCoordinator && String(existingCoordinator.targetUserId || '') !== String(newUserId || '')) {
         throw new Error('Activity already has a coordinator. Use transfer to change coordinator.');
@@ -1889,7 +1888,7 @@ class ActivityService {
 
     let updatedAssignments = [...currentAssignments];
     if (normalizedRole === 'coordinator') {
-      updatedAssignments = currentAssignments.filter((a: any) => String(a.role || '').toLowerCase() !== 'coordinator');
+      updatedAssignments = currentAssignments.filter((a) => String(a.role || '').toLowerCase() !== 'coordinator');
     }
     updatedAssignments.push(newAssignment);
 
@@ -1907,14 +1906,14 @@ class ActivityService {
     };
   }
 
-  async transferActivityCoordinator(activityId: string, newCoordinatorId: string, currentCoordinatorId: string): Promise<any> {
+  async transferActivityCoordinator(activityId: string, newCoordinatorId: string, currentCoordinatorId: string) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
     }
 
     const currentAssignments = Array.isArray(activity.assignments) ? activity.assignments : [];
-    const currentCoordinator = currentAssignments.find((a: any) => String(a.role || '').toLowerCase() === 'coordinator');
+    const currentCoordinator = currentAssignments.find((a) => String(a.role || '').toLowerCase() === 'coordinator');
 
     if (!currentCoordinator) {
       throw new Error('Activity has no coordinator');
@@ -1924,7 +1923,7 @@ class ActivityService {
       throw new Error('Only the current coordinator can transfer coordinator role');
     }
 
-    const updatedAssignments = currentAssignments.map((a: any) => {
+    const updatedAssignments = currentAssignments.map((a) => {
       if (String(a.role || '').toLowerCase() === 'coordinator') {
         return {
           ...a,
@@ -1943,7 +1942,7 @@ class ActivityService {
     return this.getById(activityId);
   }
 
-  async updateAssignmentMasking(activityId: string, assignmentId: string, masking: string, userId?: string): Promise<any> {
+  async updateAssignmentMasking(activityId: string, assignmentId: string, masking: string, userId?: string) {
     const normalizedMasking = normalizeMaskingState(masking);
     const activity = await this.getById(activityId);
     if (!activity) {
@@ -1951,7 +1950,7 @@ class ActivityService {
     }
 
     const currentAssignments = Array.isArray(activity.assignments) ? activity.assignments : [];
-    const updatedAssignments = currentAssignments.map((assignment: any) => {
+    const updatedAssignments = currentAssignments.map((assignment) => {
       if (String(assignment.targetUserId) === String(userId) || String(assignment.id) === String(assignmentId)) {
         return {
           ...assignment,
@@ -1972,7 +1971,7 @@ class ActivityService {
       ['{assignments}', JSON.stringify(updatedAssignments), activityId]
     );
 
-    return updatedAssignments.map((a: any) => ({
+    return updatedAssignments.map((a) => ({
       ...a,
       assignment: {
         ...a.assignment,
@@ -1981,7 +1980,7 @@ class ActivityService {
     }));
   }
 
-  async removeAssignment(activityId: string, assigneeId: string): Promise<any> {
+  async removeAssignment(activityId: string, assigneeId: string) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
@@ -1990,19 +1989,19 @@ class ActivityService {
     const currentAssignments = Array.isArray(activity.assignments) ? activity.assignments : [];
     const target = String(assigneeId || '');
     let removeIndex = currentAssignments.findIndex(
-      (assignment: any) => assignment?.id && String(assignment.id) === target
+      (assignment) => assignment?.id && String(assignment.id) === target
     );
     if (removeIndex === -1) {
-      removeIndex = currentAssignments.findIndex((assignment: any) =>
+      removeIndex = currentAssignments.findIndex((assignment) =>
         [assignment?.targetUserId, assignment?.assignment?.targetUserId, assignment?.userId, assignment?.user?.id].some(
-          (id: any) => id && String(id) === target
+          (id) => id && String(id) === target
         )
       );
     }
     const updatedAssignments =
       removeIndex === -1
         ? currentAssignments
-        : currentAssignments.filter((_: any, index: number) => index !== removeIndex);
+        : currentAssignments.filter((_: unknown, index: number) => index !== removeIndex);
 
     await this.db.query(
       'UPDATE activities SET metadata = jsonb_set(COALESCE(metadata, \'{}\'::jsonb), $1, $2::jsonb), updated_at = NOW() WHERE id = $3',
@@ -2012,7 +2011,7 @@ class ActivityService {
     return updatedAssignments;
   }
 
-  private async validateActivityDatesAgainstProject(projectId: string | null | undefined, data: any): Promise<void> {
+  private async validateActivityDatesAgainstProject(projectId: string | null | undefined, data: CreateActivityData | UpdateActivityData): Promise<void> {
     if (!projectId) return;
 
     const projectResult = await this.db.query(
@@ -2033,19 +2032,19 @@ class ActivityService {
 
     if (projectStartCandidates.length === 0 || projectEndCandidates.length === 0) return;
 
-    const projectStart = new Date(Math.min(...projectStartCandidates.map((d: any) => new Date(d).getTime()).filter((t: any) => !isNaN(t))));
-    const projectEnd = new Date(Math.max(...projectEndCandidates.map((d: any) => new Date(d).getTime()).filter((t: any) => !isNaN(t))));
+    const projectStart = new Date(Math.min(...projectStartCandidates.map((d) => new Date(d).getTime()).filter((t) => !isNaN(t))));
+    const projectEnd = new Date(Math.max(...projectEndCandidates.map((d) => new Date(d).getTime()).filter((t) => !isNaN(t))));
 
     if (isNaN(projectStart.getTime()) || isNaN(projectEnd.getTime())) return;
 
-    const toDate = (d: any): Date | null => {
+    const toDate = (d: string | Date | null | undefined): Date | null => {
       if (!d) return null;
       if (d instanceof Date) return d;
       const parsed = new Date(d);
       return isNaN(parsed.getTime()) ? null : parsed;
     };
 
-    const datesToCheck: any[] = [
+    const datesToCheck: (string | Date | null | undefined)[] = [
       data.planned_start_date,
       data.planned_finish_date,
       data.start_date,
@@ -2083,9 +2082,9 @@ class ActivityService {
       [projectId]
     );
 
-    const allActivities = activitiesResult.rows.map((row: any) => {
+    const allActivities = activitiesResult.rows.map((row) => {
       if (row.metadata) {
-        let metadata: any = {};
+        let metadata: ActivityMetadata = {};
         try {
           metadata = typeof row.metadata === 'string' ? JSON.parse(row.metadata) : row.metadata;
         } catch {
@@ -2127,7 +2126,7 @@ class ActivityService {
     }
   }
 
-  private buildActivityChangeDescription(changedFields: string[], data: any): string {
+  private buildActivityChangeDescription(changedFields: string[], _data: Record<string, unknown>): string {
     const labels: Record<string, string> = {
       title: 'title',
       description: 'description',

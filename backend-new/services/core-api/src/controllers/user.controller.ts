@@ -1,7 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import { getDatabase } from '@shared/database/connection';
+import { getRedis } from '@shared/database/redis.connection';
 import inboxService from '@shared/services/inbox.service';
-import maskingService from '@shared/services/masking.service';
+import maskingService, { getUserDisplayName } from '@shared/services/masking.service';
 import networkService from '../services/network.service';
 import { i18nService } from '@shared/i18n/i18n.service';
 import { getRequestLocale } from '@shared/middleware/locale.middleware';
@@ -12,11 +13,11 @@ import fsPromises from 'fs/promises';
 class UserController {
   private db = getDatabase();
   private maskingService = maskingService;
-  private networkService: any = networkService;
+  private networkService: typeof networkService = networkService;
 
   async followUser(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const targetUserId = req.params.id;
 
       if (!userId) {
@@ -54,17 +55,21 @@ class UserController {
       try {
         const locale = getRequestLocale(req);
         const currentUserResult = await this.db.query(
-          'SELECT username, name, email FROM users WHERE id = $1',
+          'SELECT username, name, display_name, email FROM users WHERE id = $1',
           [userId]
         );
         const currentUser = currentUserResult.rows[0];
-        const displayName = currentUser?.username || currentUser?.name || currentUser?.email || userId;
+        const displayName = getUserDisplayName(currentUser, userId);
         await inboxService.sendInboxNotification(
           targetUserId,
           'follow',
           i18nService.t('notification.follow_notification', locale, { userName: displayName }),
           i18nService.t('notification.follow_notification', locale, { userName: displayName }),
-          userId
+          i18nService.t('notification.follow_notification', 'fa', { userName: displayName }),
+          userId,
+          undefined,
+          undefined,
+          { key: 'notification.follow_notification', params: { userName: displayName } }
         );
       } catch (inboxError) {
         console.error('Failed to send inbox notification:', inboxError);
@@ -78,7 +83,7 @@ class UserController {
 
   async unfollowUser(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const targetUserId = req.params.id;
 
       if (!userId) {
@@ -89,7 +94,18 @@ class UserController {
         return;
       }
 
-      await this.networkService.unfollowUser(userId, targetUserId);
+      const didUnfollow = await this.networkService.unfollowUser(userId, targetUserId);
+
+      if (didUnfollow) {
+        try {
+          await getRedis().publish(
+            'network:follow-changed',
+            JSON.stringify({ action: 'unfollow', followerId: userId, followingId: targetUserId })
+          );
+        } catch (publishError) {
+          console.error('Failed to publish follow change event:', publishError);
+        }
+      }
 
       res.json({ success: true, message: 'Unfollowed successfully' });
     } catch (error) {
@@ -119,7 +135,7 @@ class UserController {
 
   async isFollowing(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const targetUserId = req.params.id;
 
       if (!userId) {
@@ -137,8 +153,8 @@ class UserController {
   async getMaskedUserData(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const userId = req.params.id;
-      const viewerId = (req as any).user?.userId;
-      const viewerRole = (req as any).user?.role;
+      const viewerId = req.user?.userId;
+      const viewerRole = req.user?.role;
 
       const userResult = await this.db.query(
         'SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL',
@@ -172,7 +188,7 @@ class UserController {
 
   async toggleMasking(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const targetUserId = req.params.id;
 
       if (!userId) {
@@ -200,7 +216,7 @@ class UserController {
       const user = userResult.rows[0];
 
       // Only allow user to mask themselves or admin to mask anyone
-      const isAdmin = (req as any).user?.role === 'admin';
+      const isAdmin = req.user?.role === 'admin';
       if (userId !== targetUserId && !isAdmin) {
         res.status(403).json({
           error: 'FORBIDDEN',
@@ -224,7 +240,7 @@ class UserController {
 
   async updateDisplayName(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const targetUserId = req.params.id;
       const { displayName } = req.body;
 
@@ -237,7 +253,7 @@ class UserController {
       }
 
       // Check if user has permission
-      const isAdmin = (req as any).user?.role === 'admin';
+      const isAdmin = req.user?.role === 'admin';
       if (userId !== targetUserId && !isAdmin) {
         res.status(403).json({
           error: 'FORBIDDEN',
@@ -246,7 +262,7 @@ class UserController {
         return;
       }
 
-      const updateFields: any = {};
+      const updateFields: { display_name?: string } = {};
       if (displayName !== undefined) updateFields.display_name = displayName;
 
       if (Object.keys(updateFields).length === 0) {
@@ -258,7 +274,7 @@ class UserController {
       }
 
       const updates: string[] = [];
-      const params: any[] = [];
+      const params: unknown[] = [];
       let paramIndex = 1;
 
       if (displayName !== undefined) {
@@ -283,9 +299,8 @@ class UserController {
 
   async updateUser(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const targetUserId = req.params.id;
-      const { name, email, phone, role, status, username, type } = req.body;
 
       if (!userId) {
         res.status(401).json({
@@ -296,7 +311,7 @@ class UserController {
       }
 
       // Check if user has permission - only admin can update other users
-      const isAdmin = (req as any).user?.role === 'admin';
+      const isAdmin = req.user?.role === 'admin';
       if (userId !== targetUserId && !isAdmin) {
         res.status(403).json({
           error: 'FORBIDDEN',
@@ -328,7 +343,7 @@ class UserController {
       // Build update query dynamically
       const allowedFields = ['name', 'email', 'phone', 'username', 'role', 'status', 'type'];
       const updates: string[] = [];
-      const params: any[] = [];
+      const params: unknown[] = [];
       let paramIndex = 1;
 
       for (const field of allowedFields) {
@@ -364,7 +379,7 @@ class UserController {
 
   async uploadAvatar(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       let targetUserId = req.params.id;
 
       if (!userId) {
@@ -379,7 +394,7 @@ class UserController {
         targetUserId = userId;
       }
 
-      const isAdmin = (req as any).user?.role === 'admin';
+      const isAdmin = req.user?.role === 'admin';
       if (userId !== targetUserId && !isAdmin) {
         res.status(403).json({
           error: 'FORBIDDEN',
@@ -452,7 +467,7 @@ class UserController {
 
   async deleteAvatar(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       let targetUserId = req.params.id;
 
       if (!userId) {
@@ -467,7 +482,7 @@ class UserController {
         targetUserId = userId;
       }
 
-      const isAdmin = (req as any).user?.role === 'admin';
+      const isAdmin = req.user?.role === 'admin';
       if (userId !== targetUserId && !isAdmin) {
         res.status(403).json({
           error: 'FORBIDDEN',
@@ -596,7 +611,7 @@ class UserController {
 
   async uploadCover(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       let targetUserId = req.params.id;
 
       if (!userId) {
@@ -611,7 +626,7 @@ class UserController {
         targetUserId = userId;
       }
 
-      const isAdmin = (req as any).user?.role === 'admin';
+      const isAdmin = req.user?.role === 'admin';
       if (userId !== targetUserId && !isAdmin) {
         res.status(403).json({
           error: 'FORBIDDEN',
@@ -680,7 +695,7 @@ class UserController {
 
   async deleteCover(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       let targetUserId = req.params.id;
 
       if (!userId) {
@@ -695,7 +710,7 @@ class UserController {
         targetUserId = userId;
       }
 
-      const isAdmin = (req as any).user?.role === 'admin';
+      const isAdmin = req.user?.role === 'admin';
       if (userId !== targetUserId && !isAdmin) {
         res.status(403).json({
           error: 'FORBIDDEN',
@@ -812,7 +827,7 @@ class UserController {
          LIMIT 50`,
         []
       );
-      const users = result.rows.map((row: any) => {
+      const users = result.rows.map((row) => {
         let privacy = {
           profileVisibility: 'public',
           showEmail: true,
@@ -875,7 +890,7 @@ class UserController {
 
   async getNetworkSuggestions(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       if (!userId) {
         res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
         return;
@@ -890,7 +905,7 @@ class UserController {
 
   async getMyAssignments(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
 
       if (!userId) {
         res.status(401).json({
@@ -916,7 +931,7 @@ class UserController {
 
   async updateMyAssignmentMasking(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const assignmentId = req.params.id;
       const { masking } = req.body;
 
@@ -993,7 +1008,7 @@ class UserController {
 
       const teamResult = await this.db.query(
         `SELECT lu.id, lu.user_id, lu.organization_id, lu.role, lu.is_primary, lu.created_at, lu.updated_at,
-                u.name, u.username, u.email, u.avatar_url, u.status
+                u.name, u.display_name, u.username, u.email, u.avatar_url, u.status
          FROM legal_users lu
          LEFT JOIN users u ON u.id = lu.user_id
          WHERE lu.organization_id = $1 AND u.deleted_at IS NULL
@@ -1001,13 +1016,13 @@ class UserController {
         [legalEntity.organization_id]
       );
 
-      const team = teamResult.rows.map((row: any) => ({
+      const team = teamResult.rows.map((row) => ({
         id: row.id,
         userId: row.user_id,
         organizationId: row.organization_id,
         role: row.role,
         isPrimary: row.is_primary,
-        name: row.name || row.username || row.email || 'Unknown',
+        name: getUserDisplayName({ ...row, id: row.user_id }, 'Unknown'),
         username: row.username,
         email: row.email,
         avatarUrl: row.avatar_url,
@@ -1025,8 +1040,8 @@ class UserController {
   async addLegalEntityTeamMember(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const currentUserId = (req as any).user?.userId;
-      const isAdmin = String((req as any).user?.role || '').toLowerCase() === 'admin';
+      const currentUserId = req.user?.userId;
+      const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
       const { userId: targetUserId, role, name, email } = req.body;
 
       if (!currentUserId) {
@@ -1085,12 +1100,12 @@ class UserController {
 
       if (!resolvedUserId && email) {
         const existingUser = await this.db.query(
-          'SELECT id, name, username FROM users WHERE email = $1 AND deleted_at IS NULL',
+          'SELECT id, name, display_name, username FROM users WHERE email = $1 AND deleted_at IS NULL',
           [email]
         );
         if (existingUser.rows.length > 0) {
           resolvedUserId = existingUser.rows[0].id;
-          resolvedName = resolvedName || existingUser.rows[0].name || existingUser.rows[0].username;
+          resolvedName = resolvedName || getUserDisplayName(existingUser.rows[0], '');
         } else {
           res.status(404).json({ error: 'USER_NOT_FOUND', message: 'User with this email not found' });
           return;
@@ -1122,7 +1137,7 @@ class UserController {
 
       const member = memberResult.rows[0];
       const userInfo = await this.db.query(
-        'SELECT name, username, email, avatar_url, status FROM users WHERE id = $1',
+        'SELECT name, display_name, username, email, avatar_url, status FROM users WHERE id = $1',
         [resolvedUserId]
       );
 
@@ -1134,7 +1149,7 @@ class UserController {
         organizationId: member.organization_id,
         role: member.role,
         isPrimary: member.is_primary,
-        name: resolvedName || userRow.name || userRow.username || userRow.email || 'Unknown',
+        name: resolvedName || getUserDisplayName(userRow, 'Unknown'),
         username: userRow.username,
         email: userRow.email,
         avatarUrl: userRow.avatar_url,
@@ -1150,8 +1165,8 @@ class UserController {
   async updateLegalEntityTeamMember(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id, memberId } = req.params;
-      const currentUserId = (req as any).user?.userId;
-      const isAdmin = String((req as any).user?.role || '').toLowerCase() === 'admin';
+      const currentUserId = req.user?.userId;
+      const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
       const { role } = req.body;
 
       if (!currentUserId) {
@@ -1217,7 +1232,7 @@ class UserController {
 
       const updated = updatedResult.rows[0];
       const userInfo = await this.db.query(
-        'SELECT name, username, email, avatar_url, status FROM users WHERE id = $1',
+        'SELECT name, display_name, username, email, avatar_url, status FROM users WHERE id = $1',
         [updated.user_id]
       );
 
@@ -1229,7 +1244,7 @@ class UserController {
         organizationId: updated.organization_id,
         role: updated.role,
         isPrimary: updated.is_primary,
-        name: userRow.name || userRow.username || userRow.email || 'Unknown',
+        name: getUserDisplayName(userRow, 'Unknown'),
         username: userRow.username,
         email: userRow.email,
         avatarUrl: userRow.avatar_url,
@@ -1245,8 +1260,8 @@ class UserController {
   async deleteLegalEntityTeamMember(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id, memberId } = req.params;
-      const currentUserId = (req as any).user?.userId;
-      const isAdmin = String((req as any).user?.role || '').toLowerCase() === 'admin';
+      const currentUserId = req.user?.userId;
+      const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
 
       if (!currentUserId) {
         res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });

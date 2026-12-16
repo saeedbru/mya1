@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { TextField, Button, Alert, CircularProgress, Box, Typography, MenuItem, Container, Avatar, CssBaseline } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import authService from '../services/auth.service';
 import i18n from '@/i18n';
@@ -11,6 +11,7 @@ import LockOutlined from '@mui/icons-material/LockOutlined';
 const OtpVerifyPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const { loginWithTokens } = useAuth();
 
@@ -23,12 +24,14 @@ const OtpVerifyPage: React.FC = () => {
   const [resendCountdown, setResendCountdown] = useState(60);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [warning, setWarning] = useState('');
   const [verificationMethod, setVerificationMethod] = useState<'email' | 'phone'>(email ? 'email' : 'phone');
   const [emailFallbackRequired, setEmailFallbackRequired] = useState(false);
   const [fallbackEmail, setFallbackEmail] = useState('');
   const [requestEmailLoading, setRequestEmailLoading] = useState(false);
   const locale = String(i18n.language || 'fa').toLowerCase().startsWith('fa') ? 'fa' : 'en';
   const initialSendStartedRef = useRef(false);
+  const initialDeliveryShownRef = useRef(false);
 
   useEffect(() => {
     setCode('');
@@ -37,6 +40,7 @@ const OtpVerifyPage: React.FC = () => {
     setFallbackEmail('');
     setError('');
     setSuccess('');
+    setWarning('');
     const timer = setInterval(() => setResendCountdown((seconds) => Math.max(0, seconds - 1)), 1000);
     if (!initialSendStartedRef.current) {
       initialSendStartedRef.current = true;
@@ -47,8 +51,27 @@ const OtpVerifyPage: React.FC = () => {
         setInitialSending(false);
       }, 0);
     }
+    if (!initialDeliveryShownRef.current) {
+      initialDeliveryShownRef.current = true;
+      const state = location.state as { delivery?: { email?: boolean; phone?: boolean }; smsDeliveryFailed?: boolean; emailDeliveryFailed?: boolean } | null;
+      if (state && (state.delivery || state.smsDeliveryFailed !== undefined || state.emailDeliveryFailed !== undefined)) {
+        const smsFailed = state.smsDeliveryFailed === true;
+        const emailFailed = state.emailDeliveryFailed === true;
+        const smsSent = state.delivery?.phone === true;
+        const emailSent = state.delivery?.email === true;
+        if (smsFailed && emailFailed) setError(t('auth_otp_delivery_failed_both'));
+        else if (smsFailed && emailSent) setWarning(t('auth_otp_sms_failed_email_sent'));
+        else if (emailFailed && smsSent) setWarning(t('auth_otp_email_failed_sms_sent'));
+        else if (smsFailed) setError(t('auth_otp_sms_delivery_failed'));
+        else if (emailFailed) setError(t('auth_otp_email_delivery_failed'));
+        else if (emailSent && smsSent) setSuccess(t('auth_otp_sent_to_both'));
+        else if (emailSent && email) setSuccess(t('auth_otp_email_sent_to', { email }));
+        else if (smsSent && phone) setSuccess(t('auth_otp_sms_sent_to', { phone }));
+        else setSuccess(t('auth_otp_sent'));
+      }
+    }
     return () => clearInterval(timer);
-  }, [email, phone, locale, t]);
+  }, [email, phone, locale, t, location.state]);
 
   const handleVerify = async () => {
     if (!code.trim()) {
@@ -58,6 +81,7 @@ const OtpVerifyPage: React.FC = () => {
     setLoading(true);
     setError('');
     setSuccess('');
+    setWarning('');
     try {
       const response = await authService.verifyOTP({
         email: verificationMethod === 'email' ? email : undefined,
@@ -81,6 +105,7 @@ const OtpVerifyPage: React.FC = () => {
     setResendLoading(true);
     setError('');
     setSuccess('');
+    setWarning('');
     try {
       const result = await authService.requestOTP({
         email: verificationMethod === 'email' ? email : undefined,
@@ -89,8 +114,18 @@ const OtpVerifyPage: React.FC = () => {
       });
       setResendCountdown(60);
       if (result?.requestEmailFallback) setEmailFallbackRequired(true);
-      if (result?.smsDeliveryFailed) setError(t('auth_otp_sms_delivery_failed'));
-      else if (result?.emailDeliveryFailed) setError(t('auth_otp_email_delivery_failed'));
+      const smsFailed = result?.smsDeliveryFailed === true;
+      const emailFailed = result?.emailDeliveryFailed === true;
+      const smsSent = result?.delivery?.phone === true;
+      const emailSent = result?.delivery?.email === true;
+      if (smsFailed && emailFailed) setError(t('auth_otp_delivery_failed_both'));
+      else if (smsFailed && emailSent) setWarning(t('auth_otp_sms_failed_email_sent'));
+      else if (emailFailed && smsSent) setWarning(t('auth_otp_email_failed_sms_sent'));
+      else if (smsFailed) setError(t('auth_otp_sms_delivery_failed'));
+      else if (emailFailed) setError(t('auth_otp_email_delivery_failed'));
+      else if (emailSent && smsSent) setSuccess(t('auth_otp_sent_to_both'));
+      else if (emailSent && email) setSuccess(t('auth_otp_email_sent_to', { email }));
+      else if (smsSent && phone) setSuccess(t('auth_otp_sms_sent_to', { phone }));
       else setSuccess(t('auth_otp_resent'));
     } catch (err: any) {
       const retryAfter = Number(err?.response?.data?.retryAfterSeconds);
@@ -143,6 +178,7 @@ const OtpVerifyPage: React.FC = () => {
 
         {error && <Alert severity="error" sx={{ mt: 2, width: '100%' }}>{error}</Alert>}
         {success && <Alert severity="success" sx={{ mt: 2, width: '100%' }}>{success}</Alert>}
+        {warning && <Alert severity="warning" sx={{ mt: 2, width: '100%' }}>{warning}</Alert>}
 
         {email && phone && (
           <TextField select fullWidth label={t('auth_otp_delivery_method')} value={verificationMethod} onChange={(e) => { setVerificationMethod(e.target.value as 'email' | 'phone'); setCode(''); }} sx={{ mb: 2 }}>

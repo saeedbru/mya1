@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent, Typography, Button, Box } from '@mui/material';
 import {
@@ -13,18 +13,10 @@ interface QuickActionsProps {
   onNavigate: (route: string) => void;
   onNewPost?: () => void;
   onInviteTeam?: () => void;
-  onUpload?: () => void;
 }
 
-const QuickActions: React.FC<QuickActionsProps> = ({ onNavigate, onNewPost, onInviteTeam, onUpload }) => {
+const QuickActions: React.FC<QuickActionsProps> = ({ onNavigate, onNewPost, onInviteTeam }) => {
   const { t } = useTranslation();
-  const [dragOver, setDragOver] = useState(false);
-  const dragCounter = useRef(0);
-
-  const handleUploadClick = () => {
-    if (onUpload) onUpload();
-    else onNavigate('/resources/upload');
-  };
 
   const actions = [
     {
@@ -68,24 +60,6 @@ const QuickActions: React.FC<QuickActionsProps> = ({ onNavigate, onNewPost, onIn
       primary: false,
     },
   ];
-
-  const onDragEnter = (e: React.DragEvent) => {
-    e.preventDefault();
-    dragCounter.current += 1;
-    if (e.dataTransfer.types?.includes('Files')) setDragOver(true);
-  };
-  const onDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    dragCounter.current -= 1;
-    if (dragCounter.current <= 0) { dragCounter.current = 0; setDragOver(false); }
-  };
-  const onDragOver = (e: React.DragEvent) => { e.preventDefault(); };
-  const onDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    dragCounter.current = 0;
-    setDragOver(false);
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) handleUploadClick();
-  };
 
   return (
     <Card sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
@@ -161,39 +135,6 @@ const QuickActions: React.FC<QuickActionsProps> = ({ onNavigate, onNewPost, onIn
             </Button>
           ))}
         </Box>
-
-        {onUpload && (
-          <Box
-            onDragEnter={onDragEnter}
-            onDragLeave={onDragLeave}
-            onDragOver={onDragOver}
-            onDrop={onDrop}
-            onClick={handleUploadClick}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleUploadClick(); }}
-            sx={{
-              mt: 2,
-              p: 1.5,
-              border: '1.5px dashed',
-              borderColor: dragOver ? 'primary.main' : 'divider',
-              borderRadius: 2,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 1,
-              cursor: 'pointer',
-              bgcolor: dragOver ? 'action.hover' : 'transparent',
-              transition: 'all 0.2s ease',
-              '&:hover': { borderColor: 'primary.main', bgcolor: 'action.hover' },
-            }}
-          >
-            <UploadIcon sx={{ fontSize: 20, color: dragOver ? 'primary.main' : 'text.secondary' }} />
-            <Typography variant="body2" color={dragOver ? 'primary.main' : 'text.secondary'} sx={{ fontWeight: 500 }}>
-              {t('home_drop_files_hint') || 'Drop files here to upload'}
-            </Typography>
-          </Box>
-        )}
       </CardContent>
     </Card>
   );

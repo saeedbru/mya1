@@ -1,3 +1,64 @@
+export interface ActivityDescription {
+  Objectives?: string;
+  Scope?: string;
+  Deliverables?: string;
+  SuccessCriteria?: string;
+  RisksAssumptions?: string;
+  OtherInformation?: string;
+  DescriptionRounded?: string;
+  Notes?: string;
+  [key: string]: string | undefined;
+}
+
+export type ActivityMilestone = {
+  id?: string;
+  name?: string;
+  title?: string;
+  plannedDate?: string;
+  endDate?: string;
+  date?: string;
+  current?: boolean;
+  [key: string]: unknown;
+};
+
+export type ActivityTask = {
+  id?: string;
+  name?: string;
+  title?: string;
+  status?: string;
+  startDate?: string;
+  endDate?: string;
+  notes?: string;
+  assignees?: unknown[];
+  [key: string]: unknown;
+};
+
+export type ActivityDocument = {
+  id: string;
+  name?: string;
+  title?: string;
+  file?: string;
+  fileName?: string;
+  fileSize?: number;
+  size?: number;
+  url?: string;
+  description?: string;
+  uploadedBy?: string;
+  uploaded_by?: string;
+  uploadedAt?: string;
+  type?: string;
+  status?: string;
+  visibility?: string;
+  [key: string]: unknown;
+};
+
+export type ActivityAcl = {
+  view?: string[];
+  edit?: string[];
+  delete?: string[];
+  [key: string]: unknown;
+};
+
 export interface Activity {
   id: string;
   title?: string;
@@ -5,7 +66,7 @@ export interface Activity {
   projectName?: string;
   creator_id?: string;
   creator_email?: string;
-  description?: any;
+  description?: string | ActivityDescription;
   visibility?: 'public' | 'private' | 'hidden';
   type?: string;
   priority?: string;
@@ -34,9 +95,9 @@ export interface Activity {
   progress?: number;
   userAvatar?: string;
   userName?: string;
-  image_album?: any[];
-  documents?: any[];
-  acl?: { view?: string[]; edit?: string[]; delete?: string[] };
+  image_album?: string[];
+  documents?: ActivityDocument[] | string;
+  acl?: ActivityAcl;
   status?: 'draft' | 'active' | 'completed' | 'archived';
   assignments?: ActivityAssignment[];
   schedule?: ActivitySchedule;
@@ -45,6 +106,7 @@ export interface Activity {
   comments_count?: number;
   comments?: number;
   views?: number;
+  [key: string]: unknown;
 }
 
 export interface ActivityAssignment {
@@ -54,6 +116,7 @@ export interface ActivityAssignment {
     masking: 'public' | 'private' | 'rejected';
     targetUserId?: string;
     updatedAt?: string;
+    [key: string]: unknown;
   };
   targetUserId?: string;
   targetEmail?: string;
@@ -63,15 +126,17 @@ export interface ActivityAssignment {
     name?: string;
     username?: string;
     email?: string;
+    [key: string]: unknown;
   };
   createdAt: string;
   updatedAt: string;
+  [key: string]: unknown;
 }
 
 export interface CreateActivityData {
   title?: string;
   projectID?: string;
-  description?: any;
+  description?: string | ActivityDescription;
   visibility?: 'public' | 'private' | 'hidden';
   planned_start_date?: string;
   planned_finish_date?: string;
@@ -85,10 +150,15 @@ export interface CreateActivityData {
   coordinator_id?: string;
   assignments?: ActivityAssignment[];
   schedule?: ActivitySchedule;
+  image_album?: string[];
+  documents?: ActivityDocument[];
+  status?: 'draft' | 'active' | 'completed' | 'archived';
+  [key: string]: unknown;
 }
 
 export interface UpdateActivityData {
-  description?: any;
+  title?: string;
+  description?: string | ActivityDescription;
   visibility?: 'public' | 'private' | 'hidden';
   status?: 'draft' | 'active' | 'completed' | 'archived';
   planned_start_date?: string;
@@ -105,11 +175,12 @@ export interface UpdateActivityData {
   end_date?: string;
   coordinator?: string;
   coordinator_id?: string;
-  image_album?: any[];
-  documents?: any[];
-  acl?: any;
+  image_album?: string[];
+  documents?: ActivityDocument[];
+  acl?: ActivityAcl;
   assignments?: ActivityAssignment[];
   schedule?: ActivitySchedule;
+  [key: string]: unknown;
 }
 
 export interface ActivityFilters {
@@ -120,23 +191,42 @@ export interface ActivityFilters {
   parent_activity_id?: string;
   page?: number;
   limit?: number;
+  sortBy?: string;
+  sortOrder?: string;
+  [key: string]: unknown;
 }
+
+export type ActivityResponse = Activity & {
+  activity?: Activity;
+};
+
+export type ActivityListResponse = Activity[] & {
+  data?: Activity[];
+  activities?: Activity[];
+  total?: number;
+  page?: number;
+  limit?: number;
+  totalPages?: number;
+};
 
 export interface ActivitySchedule {
   plannedStartDate?: string | null;
   plannedFinishDate?: string | null;
-  milestones?: any[];
-  tasks?: any[];
-  current?: any;
-  baseline?: any;
-  actuals?: any;
+  actualStartDate?: string | null;
+  actualFinishDate?: string | null;
+  milestones?: ActivityMilestone[];
+  tasks?: ActivityTask[];
+  current?: ActivityMilestone;
+  baseline?: Record<string, unknown>;
+  actuals?: Record<string, unknown>;
   lastUpdatedAt?: string;
-  activityDateMap?: any;
-  activityMilestoneMap?: any;
+  activityDateMap?: Record<string, unknown>;
+  activityMilestoneMap?: Record<string, string | number>;
   baselineVersion?: number;
   percentComplete?: number;
   spi?: number | null;
   sv?: number | null;
   rootStartDate?: string | null;
   rootFinishDate?: string | null;
+  [key: string]: unknown;
 }

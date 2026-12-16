@@ -11,6 +11,6 @@
       "@shared/*": ["./*"]
     }
   },
-  "include": ["index.ts", "src/**/*", "events/**/*", "services/**/*", "middleware/**/*", "database/**/*"],
+  "include": ["index.ts", "src/**/*", "events/**/*", "services/**/*", "middleware/**/*", "database/**/*", "types/**/*"],
   "exclude": ["node_modules", "dist", "database/seeds/*", "database/migrate.ts"]
 }

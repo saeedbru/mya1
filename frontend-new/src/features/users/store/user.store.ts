@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { UserProfile, UserSettings, PlanType, UserPlan } from '../types/user.types';
+import { UserProfile, UserSettings, UserPlan } from '../types/user.types';
 
 interface UserState {
   profile: UserProfile | null;

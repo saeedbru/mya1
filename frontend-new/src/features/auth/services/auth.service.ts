@@ -24,6 +24,9 @@ export interface LoginResponse {
   accessToken?: string;
   refreshToken?: string;
   token?: string;
+  delivery?: { email: boolean; phone: boolean };
+  smsDeliveryFailed?: boolean;
+  emailDeliveryFailed?: boolean;
   user: {
     id: string;
     email: string;
@@ -49,6 +52,7 @@ export interface RegisterData {
   captchaId?: string;
   captchaCode?: string;
   locale?: 'fa' | 'en';
+  detectedLocale?: 'fa' | 'en';
 }
 
 export interface LoginData {
@@ -114,7 +118,8 @@ function toRegisterPayload(data: RegisterData) {
     name,
     companyName: data.type === 'legal' ? data.companyName?.trim() || name : undefined,
     type: data.type || 'individual',
-    locale: data.locale || 'fa',
+    locale: data.locale || undefined,
+    detectedLocale: data.detectedLocale || undefined,
   };
 }
 
@@ -199,8 +204,8 @@ class AuthService {
     return normalizeAuthResponse(response.data);
   }
 
-  async forgotPassword(email?: string, captchaId?: string, captchaCode?: string, phone?: string): Promise<void> {
-    await apiClient.post('/auth/forgot-password', { email, phone, captchaId, captchaCode });
+  async forgotPassword(email?: string, captchaId?: string, captchaCode?: string, phone?: string, locale?: string): Promise<void> {
+    await apiClient.post('/auth/forgot-password', { email, phone, captchaId, captchaCode, locale });
   }
 
   async resetPassword(token: string, password: string): Promise<void> {

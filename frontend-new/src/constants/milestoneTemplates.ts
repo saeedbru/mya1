@@ -41,7 +41,7 @@ export const milestoneTemplates: DomainMilestoneTemplates = {
     { name: "Go-Live & Monitoring", nameFa: "راه‌اندازی و پایش" },
   ],
   "civil-engineering": [
-    { name: "Feasibility Study & Survey", nameFa: "مطالعه امکان‌سنجی و测绘" },
+    { name: "Feasibility Study & Survey", nameFa: "مطالعه امکان‌سنجی و پیمایش" },
     { name: "Design & Engineering", nameFa: "طراحی و مهندسی" },
     { name: "Permits & Approvals", nameFa: "مجوزها و تأییدیه‌ها" },
     { name: "Construction Phase", nameFa: "فاز ساخت و ساز" },
@@ -58,7 +58,7 @@ export const milestoneTemplates: DomainMilestoneTemplates = {
   ],
   "architecture-urban-design": [
     { name: "Site Analysis", nameFa: "تحلیل سایت" },
-    { name: "Conceptual Design", nameFa: "طر瓷 مفهومی" },
+    { name: "Conceptual Design", nameFa: "طراحی مفهومی" },
     { name: "Detailed Design", nameFa: "طراحی دقیق" },
     { name: "Regulatory Approvals", nameFa: "تأییدیه‌های قانونی" },
     { name: "Construction Documentation", nameFa: "مستندات ساخت" },

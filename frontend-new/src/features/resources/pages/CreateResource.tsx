@@ -22,6 +22,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useCreateResource } from '../hooks/useCreateResource';
 import EntityAutocomplete from '../../../components/common/EntityAutocomplete';
 import { tokens } from '../../../styles/tokens';
+import { getUserDisplayName } from '../../../utils/userDisplayName';
 
 const CreateResource: React.FC = () => {
   const navigate = useNavigate();
@@ -42,6 +43,7 @@ const CreateResource: React.FC = () => {
     resourceType,
     register,
     handleSubmit,
+    watch,
     errors,
     onSubmit,
     setProjectSearch,
@@ -210,7 +212,7 @@ const CreateResource: React.FC = () => {
                 entityType="user"
                 onSelect={(user) => {
                   setSelectedProvider(user);
-                  setProviderName(user?.username || user?.name || user?.email || '');
+                  setProviderName(getUserDisplayName({ ...user, id: undefined }, ''));
                 }}
                 onValueChange={(val) => {
                   setProviderName(val);
@@ -225,7 +227,7 @@ const CreateResource: React.FC = () => {
                 roleLabel={t('resource_provider')}
                 allUsers={allUsers}
                 createEndpoint="/users/create-placeholder"
-                createPayload={{ role: 'user' }}
+                createPayload={{ role: 'user', entityType: t('resource'), entityName: watch('title') || '' }}
                 size="small"
               />
               <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>

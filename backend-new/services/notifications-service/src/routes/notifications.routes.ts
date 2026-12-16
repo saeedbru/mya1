@@ -21,6 +21,9 @@ router.delete('/inbox/:id', notificationsController.deleteInboxItem.bind(notific
 router.post('/inbox/:id/read', notificationsController.markAsRead.bind(notificationsController));
 router.put('/inbox/:id/read', notificationsController.markAsRead.bind(notificationsController));
 
+router.get('/push/vapid-public-key', notificationsController.getPushPublicKey.bind(notificationsController));
+router.post('/push/subscriptions', notificationsController.subscribePush.bind(notificationsController));
+router.delete('/push/subscriptions', notificationsController.unsubscribePush.bind(notificationsController));
 router.post('/network/follow', notificationsController.followUser.bind(notificationsController));
 router.delete('/network/follow/:userId', notificationsController.unfollowUser.bind(notificationsController));
 router.get('/network/followers', notificationsController.getFollowers.bind(notificationsController));

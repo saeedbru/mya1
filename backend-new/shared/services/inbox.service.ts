@@ -1,6 +1,7 @@
 import { Pool } from 'pg';
 import { getDatabase } from '../database/connection';
 import { i18nService, Locale } from '../i18n/i18n.service';
+import pushNotificationService, { type InboxPushItem } from './push.service';
 
 export type InboxType = 'activity' | 'project' | 'resource' | 'projectAssignment' | 'follow' | 'activityProjectLink' | 'role_assignment' | 'dm' | 'invitation' | 'notification' | 'request' | 'conversation' | 'teamAssignment';
 
@@ -21,6 +22,10 @@ export interface CreateInboxItemData {
   project_id?: string;
   activity_id?: string;
   resource_id?: string;
+  template_key?: string;
+  template_params?: Record<string, any>;
+  locale?: string;
+  title?: string;
 }
 
 export interface UpdateInboxItemData {
@@ -38,11 +43,78 @@ export interface InboxStats {
   by_type: Record<InboxType, number>;
 }
 
+export async function getUserSettingsValue(userId: string): Promise<any | null> {
+  try {
+    const db = getDatabase();
+    const result = await db.query(
+      "SELECT value FROM settings WHERE scope = 'user' AND user_id = $1 AND key = 'user_settings' LIMIT 1",
+      [userId]
+    );
+    if (result.rows.length === 0) return null;
+    const value = result.rows[0].value;
+    return typeof value === 'string' ? JSON.parse(value) : value;
+  } catch {
+    return null;
+  }
+}
+
+export async function getRecipientLocale(userId: string, fallback: Locale): Promise<Locale> {
+  try {
+    const db = getDatabase();
+    const result = await db.query('SELECT locale FROM users WHERE id = $1 LIMIT 1', [userId]);
+    const locale = result.rows[0]?.locale;
+    if (locale === 'fa' || locale === 'en') return locale;
+  } catch {
+    // users.locale may not exist before migration 092 is applied
+  }
+  const settings = await getUserSettingsValue(userId);
+  if (settings?.language === 'fa' || settings?.language === 'en') return settings.language;
+  return fallback;
+}
+
+const SMS_TYPE_TO_FIELD: Record<string, string> = {
+  project: 'projectUpdates',
+  projectAssignment: 'projectUpdates',
+  resource: 'projectUpdates',
+  marketplace_purchase: 'projectUpdates',
+  marketplace_reservation: 'projectUpdates',
+  activity: 'activityReminders',
+  teamAssignment: 'activityReminders',
+  activityProjectLink: 'activityReminders',
+  follow: 'mentions',
+  conversation: 'mentions',
+  dm: 'mentions',
+  mention: 'mentions',
+  comment: 'comments',
+};
+
+export async function isSmsEnabledForUser(userId: string, type: string): Promise<boolean> {
+  const settings = await getUserSettingsValue(userId);
+  const field = SMS_TYPE_TO_FIELD[type] || 'systemAlerts';
+  if (!settings?.notifications?.sms) {
+    const defaults: Record<string, boolean> = {
+      projectUpdates: true,
+      activityReminders: true,
+      mentions: false,
+      comments: false,
+      systemAlerts: true,
+    };
+    return defaults[field] !== false;
+  }
+  return settings.notifications.sms[field] !== false;
+}
+
 class InboxService {
   private db: Pool;
 
   constructor() {
     this.db = getDatabase();
+  }
+
+  private dispatchPush(item: InboxPushItem): void {
+    void pushNotificationService.notifyInboxItem(item).catch((error) => {
+      console.error('[InboxService] Push notification failed:', error);
+    });
   }
 
   async createResourceAssignmentNotification(
@@ -70,9 +142,10 @@ class InboxService {
         role
       });
       
+      const recipientLocale = await getRecipientLocale(toUserId, locale);
       await this.db.query(
-        `INSERT INTO inbox (type, item_id, role, to_user_id, to_email, from_user_id, from_email, message, message_fa)
-         VALUES ('resource', $1, $2, $3, $4, $5, $6, $7, $8)`,
+        `INSERT INTO inbox (type, item_id, role, to_user_id, to_email, from_user_id, from_email, message, message_fa, template_key, template_params, locale)
+         VALUES ('resource', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
           resourceId,
           role,
@@ -81,10 +154,15 @@ class InboxService {
           fromUserId,
           fromEmail,
           message,
-          messageFa
+          messageFa,
+          'notification.user_assigned_resource',
+          JSON.stringify({ userName: fromUser, resourceName: title, role }),
+          recipientLocale
         ]
       );
       
+      this.dispatchPush({ toUserId, type: 'resource', message, messageFa });
+
       console.log(`[InboxService] Created inbox notification for resource ${resourceId} to user ${toUserId}`);
     } catch (error) {
       console.error('[InboxService] Failed to create resource assignment notification:', error);
@@ -153,12 +231,14 @@ class InboxService {
     messageFa?: string,
     fromUserId?: string,
     itemId?: string,
-    role?: string
+    role?: string,
+    template?: { key: string; params: Record<string, any> }
   ): Promise<void> {
     try {
+      const recipientLocale = await getRecipientLocale(toUserId, /[\u0600-\u06FF]/.test(message) ? 'fa' : 'en');
       await this.db.query(
-        `INSERT INTO inbox (type, item_id, role, to_user_id, from_user_id, title, message, message_fa)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        `INSERT INTO inbox (type, item_id, role, to_user_id, from_user_id, title, message, message_fa, template_key, template_params, locale)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
           type,
           itemId || null,
@@ -167,10 +247,15 @@ class InboxService {
           fromUserId || null,
           title,
           message,
-          messageFa || null
+          messageFa || null,
+          template?.key || null,
+          template ? JSON.stringify(template.params) : null,
+          recipientLocale
         ]
       );
       
+      this.dispatchPush({ toUserId, type, title, message, messageFa });
+
       console.log(`[InboxService] Created inbox notification type=${type} to user ${toUserId}`);
     } catch (error) {
       console.error('[InboxService] Failed to send inbox notification:', error);
@@ -208,9 +293,11 @@ class InboxService {
         role
       });
       
+      const recipientLocale = await getRecipientLocale(toUserId, locale);
+      const templateParams = { userName: fromUser, [paramName]: title, role };
       await this.db.query(
-        `INSERT INTO inbox (type, item_id, role, to_user_id, to_email, from_user_id, from_email, message, message_fa)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        `INSERT INTO inbox (type, item_id, role, to_user_id, to_email, from_user_id, from_email, message, message_fa, template_key, template_params, locale)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
         [
           entityType,
           entityId,
@@ -220,10 +307,15 @@ class InboxService {
           fromUserId,
           fromEmail,
           message,
-          messageFa
+          messageFa,
+          translationKey,
+          JSON.stringify(templateParams),
+          recipientLocale
         ]
       );
       
+      this.dispatchPush({ toUserId, type: entityType, message, messageFa });
+
       console.log(`[InboxService] Created assignment notification for ${entityType} ${entityId} to user ${toUserId}`);
     } catch (error) {
       console.error('[InboxService] Failed to create assignment notification:', error);
@@ -247,12 +339,15 @@ class InboxService {
         userName: fromUser
       });
       
+      const recipientLocale = await getRecipientLocale(toUserId, locale);
       await this.db.query(
-        `INSERT INTO inbox (type, to_user_id, from_user_id, from_email, message, message_fa)
-         VALUES ('follow', $1, $2, $3, $4, $5)`,
-        [toUserId, fromUserId, fromEmail, message, messageFa]
+        `INSERT INTO inbox (type, to_user_id, from_user_id, from_email, message, message_fa, template_key, template_params, locale)
+         VALUES ('follow', $1, $2, $3, $4, $5, $6, $7, $8)`,
+        [toUserId, fromUserId, fromEmail, message, messageFa, 'notification.follow_notification', JSON.stringify({ userName: fromUser }), recipientLocale]
       );
       
+      this.dispatchPush({ toUserId, type: 'follow', message, messageFa });
+
       console.log(`[InboxService] Created follow notification from ${fromUserId} to ${toUserId}`);
     } catch (error) {
       console.error('[InboxService] Failed to create follow notification:', error);
@@ -276,18 +371,24 @@ class InboxService {
         conversationName: title
       });
 
+      const recipientLocale = await getRecipientLocale(toUserId, locale);
       await this.db.query(
-        `INSERT INTO inbox (type, item_id, to_user_id, from_user_id, message, message_fa)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
+        `INSERT INTO inbox (type, item_id, to_user_id, from_user_id, message, message_fa, template_key, template_params, locale)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [
           'conversation',
           conversationId,
           toUserId,
           fromUserId,
           message,
-          messageFa
+          messageFa,
+          'notification.user_added_to_conversation',
+          JSON.stringify({ conversationName: title }),
+          recipientLocale
         ]
       );
+
+      this.dispatchPush({ toUserId, type: 'conversation', message, messageFa });
 
       console.log(`[InboxService] Created conversation notification for conversation ${conversationId} to user ${toUserId}`);
     } catch (error) {
@@ -409,9 +510,38 @@ class InboxService {
         values.push(data.resource_id);
         placeholders.push(`$${paramIndex++}`);
       }
+      if (data.template_key !== undefined) {
+        fields.push('template_key');
+        values.push(data.template_key);
+        placeholders.push(`$${paramIndex++}`);
+      }
+      if (data.template_params !== undefined) {
+        fields.push('template_params');
+        values.push(JSON.stringify(data.template_params));
+        placeholders.push(`$${paramIndex++}`);
+      }
+      if (data.locale !== undefined) {
+        fields.push('locale');
+        values.push(data.locale);
+        placeholders.push(`$${paramIndex++}`);
+      }
+      if (data.title !== undefined) {
+        fields.push('title');
+        values.push(data.title);
+        placeholders.push(`$${paramIndex++}`);
+      }
 
       const query = `INSERT INTO inbox (${fields.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING *`;
       const result = await this.db.query(query, values);
+      if (data.to_user_id && data.message) {
+        this.dispatchPush({
+          toUserId: data.to_user_id,
+          type: data.type,
+          title: data.title || data.content_name,
+          message: data.message,
+          messageFa: data.message_fa,
+        });
+      }
       return result.rows[0];
     } catch (error) {
       console.error('[InboxService] Failed to create inbox item:', error);

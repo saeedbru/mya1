@@ -65,6 +65,7 @@ const PostFeed: React.FC = () => {
     startTransition(() => {
       loadPosts(1, true);
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadPosts defined below
   }, [user?.id, isGuest]);
 
   useEffect(() => {
@@ -77,6 +78,7 @@ const PostFeed: React.FC = () => {
     };
     window.addEventListener('focus', handleFocus);
     return () => window.removeEventListener('focus', handleFocus);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadPosts defined below
   }, [user?.id, isGuest]);
 
    useEffect(() => {

@@ -5,6 +5,7 @@ import Tooltip from '@mui/material/Tooltip';
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
 import Typography from '@mui/material/Typography';
+import { formatNumber } from '@/utils/number';
 // import { tokens } from '../../styles/tokens';
 
 export interface LikeButtonProps {
@@ -41,7 +42,7 @@ const LikeButton: React.FC<LikeButtonProps> = ({
           <FavoriteBorderIcon sx={{ fontSize: 20 }} />
         )}
         <Typography variant="caption" sx={{ ml: 0.5 }}>
-          {likes}
+          {formatNumber(likes)}
         </Typography>
       </IconButton>
     </Tooltip>

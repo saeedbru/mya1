@@ -2,6 +2,7 @@
  * AI Assistant Service
  * Provides AI-powered insights and suggestions for projects, activities, and resources
  */
+import { getUserDisplayName } from './masking.service';
 
 export interface ProjectHealthScore {
   score: number;
@@ -171,7 +172,7 @@ class AIAssistantService {
           const assignee = team.find((m: any) => m.userId === activity.assigneeId);
           workload[activity.assigneeId] = {
             userId: activity.assigneeId,
-            userName: assignee?.name || 'Unknown',
+            userName: getUserDisplayName(assignee?.user || assignee, 'Unknown'),
             taskCount: 0,
           };
         }

@@ -9,6 +9,7 @@ import { useProjectStore } from '../store/project.store';
 import AddProjectForm from './AddProjectForm';
 import { useTranslation } from 'react-i18next';
 import { getStoredUser } from '../utils/authStorage';
+import { getUserDisplayName } from '../../../utils/userDisplayName';
 
 const CreateProject: React.FC = () => {
   const navigate = useNavigate();
@@ -18,7 +19,6 @@ const CreateProject: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const { t } = useTranslation();
 
-  console.log('CreateProject render');
 
   const handleSubmit = async (payload: any) => {
     setError('');
@@ -26,7 +26,6 @@ const CreateProject: React.FC = () => {
     setIsLoading(true);
 
     try {
-      console.log('CreateProject handleSubmit start', { payload });
       const { ownerSelectedUser } = payload;
 
       const createBody: any = {
@@ -56,7 +55,6 @@ const CreateProject: React.FC = () => {
         };
       }
 
-      console.log('CreateProject payload', { payload, createBody, incomingMilestones });
 
       const owner = ownerSelectedUser || getStoredUser();
       if (owner?.id) {
@@ -64,7 +62,7 @@ const CreateProject: React.FC = () => {
           {
             role: 'Project Owner',
             userId: owner.id,
-            name: owner.name || owner.username || owner.email,
+            name: getUserDisplayName(owner, ''),
             category: 'team',
             assignment: {
               targetUserId: owner.id,
@@ -76,7 +74,6 @@ const CreateProject: React.FC = () => {
       }
 
       const token = localStorage.getItem('access_token') || localStorage.getItem('token');
-      console.log('CreateProject fetch start', { url: `${import.meta.env.VITE_API_BASE_URL || ''}/api/v1/projects`, token: !!token });
       const resp = await fetch(`${import.meta.env.VITE_API_BASE_URL || ''}/api/v1/projects`, {
         method: 'POST',
         headers: {
@@ -86,16 +83,13 @@ const CreateProject: React.FC = () => {
         body: JSON.stringify(createBody),
       });
 
-      console.log('CreateProject response status', resp.status);
 
       if (!resp.ok) {
         const errBody = await resp.json().catch(() => ({}));
-        console.log('CreateProject error body', errBody);
         throw new Error(errBody?.message || errBody?.error || resp.statusText || 'Request failed');
       }
 
       const created = await resp.json();
-      console.log('CreateProject created', created);
       const newProject = created?.project || created;
       if (!newProject?.id) throw new Error('Invalid response from server');
 
@@ -116,7 +110,6 @@ const CreateProject: React.FC = () => {
     }
   };
 
-  console.log('CreateProject render end');
 
   return (
     <Container maxWidth="md">

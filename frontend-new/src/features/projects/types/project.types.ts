@@ -1,3 +1,61 @@
+export type ProjectMilestone = {
+  id?: string;
+  name?: string;
+  title?: string;
+  plannedDate?: string;
+  endDate?: string;
+  date?: string;
+  current?: boolean;
+  [key: string]: unknown;
+};
+
+export type ProjectTask = {
+  id?: string;
+  name?: string;
+  title?: string;
+  status?: string;
+  startDate?: string;
+  endDate?: string;
+  plannedDate?: string;
+  plannedFinishDate?: string;
+  assignees?: unknown[];
+  [key: string]: unknown;
+};
+
+export type ProjectDocument = {
+  id: string;
+  name?: string;
+  title?: string;
+  url?: string;
+  description?: string;
+  fileName?: string;
+  file?: string;
+  file_url?: string;
+  fileSize?: number;
+  file_size?: number;
+  file_name?: string;
+  size?: number;
+  uploadedBy?: string;
+  uploaded_by?: string;
+  uploadedAt?: string;
+  uploaded_at?: string;
+  created_at?: string;
+  status?: string;
+  visibility?: string;
+  type?: string;
+  [key: string]: unknown;
+};
+
+export interface ProjectDescription {
+  Objectives?: string;
+  Scope?: string;
+  Deliverables?: string;
+  SuccessCriteria?: string;
+  RisksAssumptions?: string;
+  OtherInformation?: string;
+  [key: string]: string | undefined;
+}
+
 export interface Project {
   id: string;
   projectname: string;
@@ -6,14 +64,7 @@ export interface Project {
   created_at?: string;
   projectDomain?: string;
   project_domain?: string;
-  description: {
-    Objectives?: string;
-    Scope?: string;
-    Deliverables?: string;
-    SuccessCriteria?: string;
-    RisksAssumptions?: string;
-    OtherInformation?: string;
-  };
+  description: ProjectDescription;
   team: ProjectTeamMember[];
   creatorId: string;
   coverimage?: string;
@@ -27,10 +78,12 @@ export interface Project {
     country?: string;
     city?: string;
     addressLine?: string;
+    [key: string]: unknown;
   };
   location?: {
     lat: number | null;
     lng: number | null;
+    [key: string]: unknown;
   };
   likes?: number;
   likedBy?: string[];
@@ -41,12 +94,31 @@ export interface Project {
     view: string[];
     edit: string[];
     delete: string[];
+    [key: string]: unknown;
   };
   schedule: ProjectSchedule;
   actual_start_date?: string | null;
   actual_finish_date?: string | null;
-  documents?: any[];
+  documents?: ProjectDocument[] | string;
+  cover_image_url?: string;
+  image_album?: string[];
+  creator_id?: string;
+  assignments?: unknown[];
+  [key: string]: unknown;
 }
+
+export type ProjectResponse = Project & {
+  project?: Project;
+};
+
+export type ProjectListResponse = Project[] & {
+  data?: Project[];
+  projects?: Project[];
+  total?: number;
+  page?: number;
+  limit?: number;
+  totalPages?: number;
+};
 
 export interface ProjectTeamMember {
   id: string;
@@ -62,8 +134,19 @@ export interface ProjectTeamMember {
     masking: 'public' | 'private' | 'rejected';
     createdAt: string;
     updatedAt?: string;
+    [key: string]: unknown;
   };
   updatedAt?: string;
+  user?: {
+    id?: string;
+    name?: string;
+    username?: string;
+    email?: string;
+    [key: string]: unknown;
+  };
+  targetUserId?: string;
+  masking?: string;
+  [key: string]: unknown;
 }
 
 export interface ProjectPermissions {
@@ -71,10 +154,10 @@ export interface ProjectPermissions {
   canDelete: boolean;
   canAddMembers: boolean;
   canRemoveMembers: boolean;
-  canManageSettings: boolean;
   canCreatePosts: boolean;
   canCreateActivities: boolean;
   canManageResources: boolean;
+  canManageSettings: boolean;
 }
 
 export interface ProjectSettings {
@@ -113,15 +196,18 @@ export interface CreateProjectData {
   description?: {
     Objectives?: string;
     Scope?: string;
+    [key: string]: string | undefined;
   };
   team?: ProjectTeamMember[];
   acl?: {
     view: string[];
     edit: string[];
     delete: string[];
+    [key: string]: unknown;
   };
   schedule?: ProjectSchedule;
   coverimage?: string;
+  [key: string]: unknown;
 }
 
 export interface UpdateProjectData {
@@ -131,15 +217,24 @@ export interface UpdateProjectData {
   description?: {
     Objectives?: string;
     Scope?: string;
+    [key: string]: string | undefined;
   };
   team?: ProjectTeamMember[];
   acl?: {
     view: string[];
     edit: string[];
     delete: string[];
+    [key: string]: unknown;
   };
   schedule?: ProjectSchedule;
   coverimage?: string;
+  address?: string;
+  location?: {
+    lat: number | null;
+    lng: number | null;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
 }
 
 export interface AddMemberData {
@@ -157,7 +252,9 @@ export interface AddTeamMemberData {
   assignment?: {
     masking?: 'public' | 'private' | 'rejected';
     targetUserId?: string;
+    [key: string]: unknown;
   };
+  [key: string]: unknown;
 }
 
 export interface ProjectSchedule {
@@ -165,18 +262,19 @@ export interface ProjectSchedule {
   plannedFinishDate?: string | null;
   actualStartDate?: string | null;
   actualFinishDate?: string | null;
-  milestones?: any[];
-  tasks?: any[];
-  current?: any;
-  baseline?: any;
-  actuals?: any;
+  milestones?: ProjectMilestone[];
+  tasks?: ProjectTask[];
+  current?: ProjectMilestone;
+  baseline?: Record<string, unknown>;
+  actuals?: Record<string, unknown>;
   lastUpdatedAt?: string;
-  activityDateMap?: Record<string, any>;
-  activityMilestoneMap?: any;
+  activityDateMap?: Record<string, unknown>;
+  activityMilestoneMap?: Record<string, string | number>;
   baselineVersion?: number;
   percentComplete?: number;
   spi?: number | null;
   sv?: number | null;
+  [key: string]: unknown;
 }
 
 export interface UpdateMemberData {
@@ -199,6 +297,8 @@ export interface ProjectFilters {
   limit?: number;
   sortBy?: 'name' | 'created' | 'updated' | 'deadline' | 'progress';
   sortOrder?: 'asc' | 'desc';
+  project_domain?: string;
+  [key: string]: unknown;
 }
 
 export interface ProjectStats {

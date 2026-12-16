@@ -16,12 +16,18 @@ import {
   FormControl,
   Select,
   MenuItem,
+  Grid,
+  Card,
+  CardContent,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import {
   Download as DownloadIcon,
   DeleteRounded as DeleteRoundedIcon,
   VisibilityRounded as ViewIcon,
   EditRounded as EditRoundedIcon,
+  VisibilityRounded as VisibilityRoundedIcon,
 } from '@mui/icons-material';
 
 export interface DocumentRow {
@@ -68,6 +74,8 @@ const DocumentsTable: React.FC<DocumentsTableProps> = ({
   emptyMessage = 'هیچ سند یافت نشد',
 }) => {
   const { t } = useTranslation();
+  const theme = useTheme();
+  const isXs = useMediaQuery(theme.breakpoints.down('sm'));
   const formatSize = (bytes?: number) => {
     if (!bytes || bytes === 0) return '—';
     const k = 1024;
@@ -108,7 +116,68 @@ const DocumentsTable: React.FC<DocumentsTableProps> = ({
   };
 
   return (
-    <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
+    isXs ? (
+      <Grid container spacing={2}>
+        {documents.map((doc) => {
+          const visibility = doc.visibility || doc.status || 'private';
+          const visibilityCycle = ['public', 'private', 'restricted', 'hidden'];
+          const nextVisibility =
+            visibilityCycle[(visibilityCycle.indexOf(visibility) + 1) % visibilityCycle.length];
+          return (
+            <Grid item xs={12} key={doc.id}>
+              <Card>
+                <CardContent sx={{ pb: 1.5 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 600, lineHeight: 1.3 }}>
+                    {doc.title || doc.name}
+                  </Typography>
+                  {doc.description ? (
+                    <Typography variant="body2">{doc.description}</Typography>
+                  ) : null}
+                  <Typography variant="body2" color="text.secondary">
+                    {doc.uploadedAt
+                      ? `${doc.uploadedAt} • ${formatSize(doc.size || 0)}`
+                      : formatSize(doc.size || 0)}
+                  </Typography>
+                  {showActions && (
+                    <Box sx={{ display: 'flex', gap: 0.5, mt: 1 }}>
+                      {onEdit && (
+                        <IconButton size="small" onClick={() => onEdit(doc)}>
+                          <EditRoundedIcon fontSize="small" />
+                        </IconButton>
+                      )}
+                      {onView && (
+                        <IconButton size="small" onClick={() => onView(doc)}>
+                          <ViewIcon fontSize="small" />
+                        </IconButton>
+                      )}
+                      {onDownload && (
+                        <IconButton size="small" onClick={() => onDownload(doc)}>
+                          <DownloadIcon fontSize="small" />
+                        </IconButton>
+                      )}
+                      {onDelete && (
+                        <IconButton size="small" onClick={() => onDelete(doc)} color="error">
+                          <DeleteRoundedIcon fontSize="small" />
+                        </IconButton>
+                      )}
+                      {onVisibilityChange && canEdit && (
+                        <IconButton
+                          size="small"
+                          onClick={() => onVisibilityChange(doc, nextVisibility)}
+                        >
+                          <VisibilityRoundedIcon fontSize="small" />
+                        </IconButton>
+                      )}
+                    </Box>
+                  )}
+                </CardContent>
+              </Card>
+            </Grid>
+          );
+        })}
+      </Grid>
+    ) : (
+      <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
       <Table size="small">
         <TableHead>
           <TableRow>
@@ -197,8 +266,9 @@ const DocumentsTable: React.FC<DocumentsTableProps> = ({
             );
           })}
         </TableBody>
-      </Table>
-    </TableContainer>
+        </Table>
+      </TableContainer>
+    )
   );
 };
 

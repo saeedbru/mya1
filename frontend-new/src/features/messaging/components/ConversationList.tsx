@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Box,
@@ -22,6 +22,7 @@ import {
 } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import ManageSearchRoundedIcon from '@mui/icons-material/ManageSearchRounded';
+import { formatNumber } from '@/utils/number';
 import PersonRoundedIcon from '@mui/icons-material/PersonRounded';
 import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
@@ -31,7 +32,8 @@ import { toDisplayDate, timeAgoDisplay, isToday, isYesterday } from '../../../ut
 import { getCurrentLanguage } from '../../../constants/projectDomainTranslations';
 import { apiFetch, normalizeAvatarUrl } from '@/utils/api';
 import { useUserStore } from '@/features/users/store/user.store';
-import { messagingService } from '../services/messaging.service';
+import { messagingService, dedupeDirectConversations } from '../services/messaging.service';
+import { useMessagingStore } from '../store/messaging.store';
 import { displayName as getUserDisplayName } from '../../../components/common/UserAvatar';
 
 interface User {
@@ -114,22 +116,7 @@ const formatConversationTime = (dateString?: string, dateFormat?: string): strin
   return toDisplayDate(dateString, dateFormat);
 };
 
-const keepOneDirectConversationPerPair = (items: Conversation[]): Conversation[] => {
-  const newestFirst = [...items].sort((a, b) => {
-    const aTime = new Date(a.last_message_at || a.updated_at || '').getTime() || 0;
-    const bTime = new Date(b.last_message_at || b.updated_at || '').getTime() || 0;
-    return bTime - aTime;
-  });
-  const seenPairs = new Set<string>();
-
-  return newestFirst.filter((conversation) => {
-    if (conversation.type !== 'direct' || !conversation.participants?.length) return true;
-    const pairKey = [...conversation.participants].sort().join(':');
-    if (seenPairs.has(pairKey)) return false;
-    seenPairs.add(pairKey);
-    return true;
-  });
-};
+const keepOneDirectConversationPerPair = dedupeDirectConversations;
 
 export const ConversationList: React.FC<ConversationListProps> = ({ onNewConversation, activeConversationId, onUnreadCountChange, hideTitle, searchQuery, onSearchChange }) => {
   const { t } = useTranslation();
@@ -143,19 +130,28 @@ export const ConversationList: React.FC<ConversationListProps> = ({ onNewConvers
   const navigate = useNavigate();
   const [menuAnchorEl, setMenuAnchorEl] = useState<null | HTMLElement>(null);
   const [menuConversationId, setMenuConversationId] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const isInitialSearch = useRef(true);
 
   const search = searchQuery ?? internalSearch;
   const setSearch = onSearchChange ?? setInternalSearch;
 
   useEffect(() => {
-    loadConversations();
+    loadConversations(0, true);
     loadUsers();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    const total = conversations.reduce((sum, c) => sum + (c.unread_count || 0), 0);
-    onUnreadCountChange?.(total);
-  }, [conversations, onUnreadCountChange]);
+    if (isInitialSearch.current) {
+      isInitialSearch.current = false;
+      return;
+    }
+    setConversations([]);
+    loadConversations(0, true);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
 
   useEffect(() => {
     if (!activeConversationId) return;
@@ -190,21 +186,35 @@ export const ConversationList: React.FC<ConversationListProps> = ({ onNewConvers
     }
   };
 
-  const loadConversations = async () => {
+  const loadConversations = async (offset = 0, replace = false) => {
     try {
-      setLoading(true);
+      if (replace) setLoading(true);
+      else setLoadingMore(true);
       setError(null);
       const base = import.meta.env.VITE_API_BASE_URL || '';
-      const response = await apiFetch(`${base}/messaging/conversations`);
+      const url = search.trim()
+        ? `${base}/messaging/conversations/search?q=${encodeURIComponent(search.trim())}&limit=20&offset=${offset}`
+        : `${base}/messaging/conversations?limit=20&offset=${offset}`;
+      const response = await apiFetch(url);
       if (!response.ok) throw new Error(`Failed to load conversations: ${response.status}`);
       const data = await response.json();
-      setConversations(keepOneDirectConversationPerPair(Array.isArray(data) ? data : []));
+      const page = keepOneDirectConversationPerPair(Array.isArray(data?.conversations) ? data.conversations : []);
+      const existingIds = new Set(conversations.map((c) => c.id));
+      const fresh = page.filter((c) => !existingIds.has(c.id));
+      setConversations(replace ? (page as Conversation[]) : [...conversations, ...(fresh as Conversation[])]);
+      setHasMore(Boolean(data.hasMore));
+      if (!search.trim()) {
+        const total = Math.max(0, Number(data.totalUnreadCount) || 0);
+        useMessagingStore.getState().setUnreadCount(total);
+        onUnreadCountChange?.(total);
+      }
     } catch (err: any) {
       console.error('Error loading conversations:', err);
       setError(err?.message || 'Failed to load conversations');
-      setConversations([]);
+      if (replace) setConversations([]);
     } finally {
-      setLoading(false);
+      if (replace) setLoading(false);
+      else setLoadingMore(false);
     }
   };
 
@@ -252,16 +262,6 @@ export const ConversationList: React.FC<ConversationListProps> = ({ onNewConvers
     return { name, color: stringToColor(name), type: 'direct' };
   };
 
-  const filteredConversations = useMemo(() => {
-    if (!search.trim()) return conversations;
-    const term = search.toLowerCase();
-    return conversations.filter((c) => {
-      const title = getConversationTitle(c).toLowerCase();
-      const preview = (c.last_message_preview || '').toLowerCase();
-      return title.includes(term) || preview.includes(term);
-    });
-  }, [conversations, search, t, userMap]);
-
   const handleMenuOpen = (event: React.MouseEvent<HTMLElement>, conversationId: string) => {
     event.stopPropagation();
     setMenuAnchorEl(event.currentTarget);
@@ -278,6 +278,11 @@ export const ConversationList: React.FC<ConversationListProps> = ({ onNewConvers
       setConversations((prev) => prev.map((item) =>
         item.id === conversation.id ? { ...item, unread_count: 0 } : item
       ));
+      const current = useMessagingStore.getState().unreadCount;
+      const prevUnread = conversation.unread_count || 0;
+      const next = Math.max(0, current - prevUnread);
+      useMessagingStore.getState().setUnreadCount(next);
+      onUnreadCountChange?.(next);
       messagingService.markConversationAsRead(conversation.id).catch((error) => {
         console.error('Failed to mark conversation as read:', error);
         loadConversations();
@@ -347,7 +352,7 @@ export const ConversationList: React.FC<ConversationListProps> = ({ onNewConvers
         {!hideTitle && <Divider />}
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', p: 3, gap: 2 }}>
           <Typography variant="body2" color="error" sx={{ textAlign: 'center' }}>{error}</Typography>
-          <Button size="small" variant="outlined" onClick={loadConversations}>{t('messaging_retry')}</Button>
+          <Button size="small" variant="outlined" onClick={() => loadConversations(0, true)}>{t('messaging_retry')}</Button>
         </Box>
       </Box>
     );
@@ -415,7 +420,7 @@ export const ConversationList: React.FC<ConversationListProps> = ({ onNewConvers
       )}
       {!hideTitle && <Divider />}
       <List sx={{ flex: 1, overflow: 'auto', p: hideTitle ? 1 : 0, minHeight: 0 }}>
-        {filteredConversations.map((conversation) => {
+        {conversations.map((conversation) => {
           const avatar = getConversationAvatar(conversation);
           const title = getConversationTitle(conversation);
           const isActive = conversation.id === activeConversationId;
@@ -457,7 +462,7 @@ export const ConversationList: React.FC<ConversationListProps> = ({ onNewConvers
                     badgeContent={
                       hasUnread ? (
                         <Chip
-                          label={conversation.unread_count && conversation.unread_count > 99 ? '99+' : conversation.unread_count}
+                          label={conversation.unread_count && conversation.unread_count > 99 ? '۹۹+' : formatNumber(conversation.unread_count)}
                           size="small"
                           sx={{
                             height: 20,
@@ -549,7 +554,14 @@ export const ConversationList: React.FC<ConversationListProps> = ({ onNewConvers
             </ListItem>
           );
         })}
-        {filteredConversations.length === 0 && (
+        {hasMore && (
+          <Box sx={{ textAlign: 'center', py: 1.5 }}>
+            <Button variant="outlined" size="small" disabled={loadingMore || !hasMore} onClick={() => loadConversations(conversations.length, false)}>
+              {loadingMore ? (t('loading') || 'Loading...') : (t('load_more') || 'Load more')}
+            </Button>
+          </Box>
+        )}
+        {conversations.length === 0 && (
           <Box sx={{ textAlign: 'center', py: 6, px: 2 }}>
             <ChatIcon sx={{ fontSize: 48, mb: 1, opacity: 0.6 }} />
             <Typography variant="body2" color="text.secondary">

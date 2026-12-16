@@ -1,6 +1,7 @@
 import { UserProfile } from '../features/users/types/user.types';
 import { Document, Packer, Paragraph, TextRun, AlignmentType, BorderStyle } from 'docx';
 import { toDisplayDate } from './date';
+import { getUserDisplayName } from './userDisplayName';
 
 export interface ResumeData {
   profile: UserProfile;
@@ -9,10 +10,7 @@ export interface ResumeData {
 }
 
 function getFullName(profile: UserProfile): string {
-  if (profile.type === 'legal') {
-    return profile.companyName || profile.name || profile.username || '';
-  }
-  return [profile.firstName, profile.lastName].filter(Boolean).join(' ') || profile.name || profile.username || '';
+  return getUserDisplayName(profile, '');
 }
 
 function getJobTitle(profile: UserProfile): string {

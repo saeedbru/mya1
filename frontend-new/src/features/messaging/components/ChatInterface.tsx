@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatNumber } from '@/utils/number';
 import {
   Box,
   TextField,
@@ -49,12 +50,14 @@ import DownloadIcon from '@mui/icons-material/Download';
 import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useRTL } from '@/contexts/RTLContext';
-import { isToday, isYesterday, formatDate } from '../../../utils/date';
+import { isToday, isYesterday, formatDate, formatTime } from '../../../utils/date';
+import { getCurrentLanguage } from '../../../constants/projectDomainTranslations';
 import { isVideoUrl } from '../../posts/utils/postMedia';
 import { useUserStore } from '../../../features/users/store/user.store';
 import { PlayArrow } from '@mui/icons-material';
 import { apiFetch, normalizeAvatarUrl } from '@/utils/api';
 import { messagingService } from '../services/messaging.service';
+import { getUserDisplayName } from '../../../utils/userDisplayName';
 import websocketService from '../services/websocket.service';
 import ReactDOM from 'react-dom';
 
@@ -100,13 +103,6 @@ const getInitials = (name?: string) => {
   return name.slice(0, 2).toUpperCase();
 };
 
-const formatTime = (dateString: string) => {
-  if (!dateString) return '';
-  const date = new Date(dateString);
-  if (isNaN(date.getTime())) return '';
-  return date.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
-};
-
 const shouldShowDateSeparator = (current: Message, previous: Message | undefined | null): boolean => {
   if (!previous) return true;
   const currentDate = new Date(current.created_at || '');
@@ -117,8 +113,9 @@ const shouldShowDateSeparator = (current: Message, previous: Message | undefined
 const getDateLabel = (dateString: string | null, dateFormat?: string): string => {
   if (!dateString) return '';
   const date = new Date(dateString);
-  if (isToday(date)) return 'Today';
-  if (isYesterday(date)) return 'Yesterday';
+  const isFa = String(getCurrentLanguage() || '').toLowerCase().startsWith('fa');
+  if (isToday(date)) return isFa ? 'امروز' : 'Today';
+  if (isYesterday(date)) return isFa ? 'دیروز' : 'Yesterday';
   return formatDate(dateString, 'long', dateFormat);
 };
 
@@ -178,6 +175,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ onBack }) => {
         websocketService.leaveConversation(conversationId);
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loader functions defined below, conversationId is the only reactive trigger
   }, [conversationId]);
 
   useEffect(() => {
@@ -353,7 +351,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ onBack }) => {
 
   const sanitizeName = (user: User | undefined, fallback: string): string => {
     if (!user) return fallback;
-    const name = user.name || user.username || user.email || '';
+    const name = getUserDisplayName(user, '');
     const trimmed = name.trim();
     if (!trimmed) return fallback;
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed)) {
@@ -387,7 +385,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ onBack }) => {
     if (!conversation) return '';
     if (conversation.type === 'group') {
       const count = (conversation.participants || []).length;
-      return `${count} participants`;
+      return `${formatNumber(count)} participants`;
     }
     const otherUserId = (() => {
       const currentUserId = getCurrentUserId();
@@ -733,13 +731,13 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ onBack }) => {
     if (typingUserIds.length === 0) return '';
     if (typingUserIds.length === 1) {
       const user = getUser(typingUserIds[0]);
-      const name = user?.name || user?.username || t('messaging_unknown_user');
+      const name = getUserDisplayName(user, t('messaging_unknown_user'));
       return `${name} ${t('messaging_typing')}`;
     }
     if (typingUserIds.length === 2) {
       return `${t('messaging_typing')}`;
     }
-    return `${typingUserIds.length} people ${t('messaging_typing')}`;
+    return `${formatNumber(typingUserIds.length)} people ${t('messaging_typing')}`;
   };
 
   if (loading) {
@@ -1357,11 +1355,11 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ onBack }) => {
                     >
                       <ListItemAvatar>
                         <Avatar sx={{ width: 32, height: 32, bgcolor: 'primary.light' }}>
-                          {(user.name || user.username || user.email || '?')[0]?.toUpperCase()}
+                          {(getUserDisplayName(user, '?'))[0]?.toUpperCase()}
                         </Avatar>
                       </ListItemAvatar>
                       <ListItemText
-                        primary={user.name || user.username || user.email}
+                        primary={getUserDisplayName(user, '')}
                         secondary={user.email}
                         primaryTypographyProps={{ noWrap: true }}
                         secondaryTypographyProps={{ noWrap: true }}

@@ -8,7 +8,7 @@ class NetworkService {
     this.db = getDatabase();
   }
 
-  async followUser(followerId: string, followingId: string): Promise<any> {
+  async followUser(followerId: string, followingId: string) {
     if (followerId === followingId) {
       throw new Error('Cannot follow yourself');
     }
@@ -36,7 +36,7 @@ class NetworkService {
     return (result.rowCount ?? 0) > 0;
   }
 
-  async getFollowers(userId: string): Promise<any[]> {
+  async getFollowers(userId: string) {
     const result = await this.db.query(
       `SELECT u.* FROM users u
        INNER JOIN follows f ON u.id = f.follower_id
@@ -47,7 +47,7 @@ class NetworkService {
     return result.rows;
   }
 
-  async getFollowing(userId: string): Promise<any[]> {
+  async getFollowing(userId: string) {
     const result = await this.db.query(
       `SELECT u.* FROM users u
        INNER JOIN follows f ON u.id = f.following_id
@@ -58,12 +58,12 @@ class NetworkService {
     return result.rows;
   }
 
-  async getSuggestions(userId: string, limit: number = 10): Promise<any[]> {
+  async getSuggestions(userId: string, limit: number = 10) {
     const followingResult = await this.db.query(
       'SELECT following_id FROM follows WHERE follower_id = $1',
       [userId]
     );
-    const followingIds = new Set(followingResult.rows.map((r: any) => r.following_id));
+    const followingIds = new Set(followingResult.rows.map((r) => r.following_id));
     followingIds.add(userId);
 
     const result = await this.db.query(
@@ -75,7 +75,7 @@ class NetworkService {
        LIMIT $2`,
       [Array.from(followingIds), limit]
     );
-    return result.rows.filter((u: any) => !followingIds.has(u.id));
+    return result.rows.filter((u) => !followingIds.has(u.id));
   }
 
   async isFollowing(followerId: string, followingId: string): Promise<boolean> {

@@ -24,10 +24,10 @@ interface ActivityState {
   updateAssignee: (assigneeId: string, updates: Partial<ActivityAssignment>) => void;
   removeAssignee: (assigneeId: string) => void;
   updateAssigneeMasking: (assigneeId: string, masking: string) => void;
-  addAssignment: (assignment: any) => void;
+  addAssignment: (assignment: ActivityAssignment) => void;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
-  setPagination: (pagination: any) => void;
+  setPagination: (pagination: ActivityState['pagination']) => void;
   clearActivities: () => void;
 }
 

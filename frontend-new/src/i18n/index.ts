@@ -2,14 +2,15 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import en from './locales/en.json';
 import fa from './locales/fa.json';
+import { detectBrowserLocale } from '../utils/locale';
 
 const DEFAULT_LOCALE = 'fa';
 
 const savedLocale = (() => {
   try {
-    return localStorage.getItem('locale') || DEFAULT_LOCALE;
+    return localStorage.getItem('locale') || detectBrowserLocale();
   } catch {
-    return DEFAULT_LOCALE;
+    return detectBrowserLocale();
   }
 })();
 
@@ -26,12 +27,20 @@ i18n.use(initReactI18next).init({
   fallbackLng: DEFAULT_LOCALE,
   interpolation: {
     escapeValue: false,
+    format: (value, format, lng) => {
+      if (format === 'number' && typeof value === 'number') {
+        const isFa = String(lng || i18n.language || '').toLowerCase().startsWith('fa');
+        return new Intl.NumberFormat(isFa ? 'fa-IR' : 'en-US').format(value);
+      }
+      return value;
+    },
   },
 });
 
 i18n.on('languageChanged', (lng) => {
   try {
     localStorage.setItem('locale', lng);
+    localStorage.setItem('locale-explicit', 'true');
   } catch {
     // ignore storage errors
   }

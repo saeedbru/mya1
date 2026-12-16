@@ -30,10 +30,10 @@ export interface Resource {
   updated_at: string;
   deleted_at?: string;
   expires_at?: string;
-  metadata?: any;
+  metadata?: ResourceMetadata;
   servicename?: string;
   provider?: string;
-  image_album?: any[];
+  image_album?: string[];
   documents?: ResourceDocument[];
   images?: ResourceImage[];
   users?: ResourceUser[];
@@ -173,7 +173,9 @@ export interface ResourceMetadata {
   language?: string;
   codec?: string;
   bitrate?: number;
-  custom?: Record<string, any>;
+  custom?: Record<string, unknown>;
+  isDeliverable?: boolean;
+  marketplaceAvailableItemNotes?: Record<string, string>;
 }
 
 export interface ResourcePermissions {
@@ -187,6 +189,7 @@ export interface ResourcePermissions {
 
 export interface CreateResourceData {
   title: string;
+  file?: File;
   description?: string;
   description_fa?: string;
   type?: string;
@@ -197,10 +200,10 @@ export interface CreateResourceData {
   activity_id?: string;
   servicename?: string;
   provider?: string;
-  images?: any[];
-  users?: any[];
-  acl?: any;
-  assignment?: any;
+  images?: string[];
+  users?: ResourceUser[];
+  acl?: { view?: string[]; edit?: string[]; delete?: string[] };
+  assignment?: { status?: string; masking?: string };
   isDeliverable?: boolean;
   offered_count?: number;
   sold_count?: number;
@@ -221,13 +224,13 @@ export interface UpdateResourceData {
   cover_image_url?: string;
   servicename?: string;
   provider?: string;
-  image_album?: any[];
-  documents?: any[];
-  images?: any[];
-  users?: any[];
-  acl?: any;
-  assignment?: any;
-  metadata?: any;
+  image_album?: string[];
+  documents?: ResourceDocument[];
+  images?: ResourceImage[];
+  users?: ResourceUser[];
+  acl?: { view?: string[]; edit?: string[]; delete?: string[] };
+  assignment?: { status?: string; masking?: string };
+  metadata?: ResourceMetadata;
 }
 
 export interface ResourceFilters {
@@ -240,6 +243,8 @@ export interface ResourceFilters {
   search?: string;
   page?: number;
   limit?: number;
+  sortBy?: string;
+  sortOrder?: string;
 }
 
 export interface ResourceAssignment {

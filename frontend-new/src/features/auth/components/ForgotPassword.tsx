@@ -42,13 +42,13 @@ type ResetForm = { otp: string; password: string; confirmPassword: string };
 
 const ForgotPassword: React.FC = () => {
   const navigate = useNavigate();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [step, setStep] = useState<'request' | 'reset'>('request');
   const [error, setError] = useState<string>('');
   const [success, setSuccess] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [captchaError, setCaptchaError] = useState<string>('');
-  const [identifier, setIdentifier] = useState<{ email?: string; phone?: string }>({});
+  const [, setIdentifier] = useState<{ email?: string; phone?: string }>({});
 
   const requestForm = useForm<RequestForm>({
     resolver: yupResolver(requestSchema),
@@ -80,7 +80,7 @@ const ForgotPassword: React.FC = () => {
     }
     setIsLoading(true);
     try {
-      await authService.forgotPassword(email || undefined, data.captchaId, data.captchaCode, phone || undefined);
+      await authService.forgotPassword(email || undefined, data.captchaId, data.captchaCode, phone || undefined, String(i18n.language || 'fa').toLowerCase().startsWith('fa') ? 'fa' : 'en');
       setIdentifier({ email: email || undefined, phone: phone || undefined });
       setStep('reset');
     } catch (err: any) {

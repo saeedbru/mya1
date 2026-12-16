@@ -2,18 +2,6 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { isUuid } from '../utils/normalize';
 
-declare module 'express' {
-  interface Request {
-    user?: {
-      userId: string;
-      email?: string;
-      username?: string;
-      role?: string;
-    };
-    requestId?: string;
-  }
-}
-
 function getSecret(): string | null {
   return process.env.JWT_SECRET || null;
 }

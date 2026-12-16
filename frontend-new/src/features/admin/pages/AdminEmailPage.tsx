@@ -27,6 +27,7 @@ import {
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import adminService, { AdminEmailLog } from '../services/admin.service';
+import { formatDateTime } from '../../../utils/date';
 
 const extractErrorMessage = (err: unknown, fallback: string): string => {
   if (err && typeof err === 'object') {
@@ -94,7 +95,7 @@ const AdminEmailPage: React.FC = () => {
       }
     };
     loadSmtpConfig();
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void loadEmailLogs();
@@ -356,7 +357,7 @@ const AdminEmailPage: React.FC = () => {
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>{log.recipient}</TableCell>
                       <TableCell sx={{ minWidth: 140, maxWidth: 260, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{log.subject || '—'}</TableCell>
                       <TableCell sx={{ minWidth: 220, maxWidth: 420, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{log.message}</TableCell>
-                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{new Date(log.created_at).toLocaleString()}</TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(log.created_at)}</TableCell>
                       <TableCell>
                         <Chip size="small"
                           color={log.status === 'success' ? 'success' : log.status === 'failed' ? 'error' : 'warning'}

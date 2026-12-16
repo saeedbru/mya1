@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { getDatabase } from '@shared/database/connection';
 import { CreateLaborRowData, UpdateLaborRowData, LaborRowFilters, LaborSummary } from '../types/labor.types';
+import { getUserDisplayName } from '@shared/services/masking.service';
 
 class LaborController {
   private db;
@@ -22,7 +23,7 @@ class LaborController {
       };
 
       const conditions: string[] = [];
-      const params: any[] = [];
+      const params: unknown[] = [];
       let paramIndex = 1;
 
       if (filters.project_id) {
@@ -106,7 +107,7 @@ class LaborController {
 
   async create(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const userId = req.user?.userId;
       const body: CreateLaborRowData = req.body || {};
 
       if (!body.date) {
@@ -126,7 +127,7 @@ class LaborController {
       }
 
       const userIdValue = body.user_id || userId;
-      const userName = body.user_name || (req as any).user?.username || (req as any).user?.name || 'User';
+      const userName = body.user_name || getUserDisplayName(req.user, 'User');
 
       const query = `INSERT INTO labor_rows (project_id, activity_id, assignment_id, user_id, user_name, date, hours, description, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW()) RETURNING *`;
       const result = await this.db.query(query, [
@@ -162,7 +163,7 @@ class LaborController {
       }
 
       const updates: string[] = [];
-      const params: any[] = [];
+      const params: unknown[] = [];
       let paramIndex = 1;
 
       if (body.date !== undefined) {
@@ -235,7 +236,7 @@ class LaborController {
       const date_to = req.query.date_to as string;
 
       const conditions: string[] = [];
-      const params: any[] = [];
+      const params: unknown[] = [];
       let paramIndex = 1;
 
       if (project_id) {
@@ -275,17 +276,17 @@ class LaborController {
 
       const summary: LaborSummary = {
         total_hours: parseFloat(totalResult.rows[0].total_hours),
-        by_project: byProjectResult.rows.map((row: any) => ({
+        by_project: byProjectResult.rows.map((row) => ({
           project_id: row.project_id,
           total_hours: parseFloat(row.total_hours),
           row_count: parseInt(row.row_count)
         })),
-        by_activity: byActivityResult.rows.map((row: any) => ({
+        by_activity: byActivityResult.rows.map((row) => ({
           activity_id: row.activity_id,
           total_hours: parseFloat(row.total_hours),
           row_count: parseInt(row.row_count)
         })),
-        by_user: byUserResult.rows.map((row: any) => ({
+        by_user: byUserResult.rows.map((row) => ({
           user_id: row.user_id,
           user_name: row.user_name,
           total_hours: parseFloat(row.total_hours),
@@ -306,7 +307,7 @@ class LaborController {
         ...req.body,
         project_id: projectId
       };
-      (req as any).body = body;
+      req.body = body;
       await this.create(req, res, next);
     } catch (error) {
       next(error);
@@ -330,7 +331,7 @@ class LaborController {
         ...req.body,
         activity_id: activityId
       };
-      (req as any).body = body;
+      req.body = body;
       await this.create(req, res, next);
     } catch (error) {
       next(error);

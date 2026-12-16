@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../auth/context/AuthContext';
 import adminService, { GuestSession, GuestSessionsResponse } from '../services/admin.service';
 import {
   Box,
@@ -42,6 +41,7 @@ import {
   Tablet as TabletIcon,
 } from '@mui/icons-material';
 import { toDisplayDate } from '../../../utils/date';
+import DateInputL10n from '../../../components/common/DateInputL10n';
 import { useUserStore } from '../../../features/users/store/user.store';
 
 interface Order {
@@ -56,7 +56,6 @@ const AdminGuestSessions: React.FC = () => {
     return val === key ? fallback : val;
   };
   const navigate = useNavigate();
-  const { user: currentUser } = useAuth();
   const { settings } = useUserStore();
   const [sessions, setSessions] = useState<GuestSession[]>([]);
   const [loading, setLoading] = useState(true);
@@ -70,7 +69,7 @@ const AdminGuestSessions: React.FC = () => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [order, setOrder] = useState<Order>({ key: 'first_visit', direction: 'desc' });
-  const [sortLoading, setSortLoading] = useState(false);
+  const [, setSortLoading] = useState(false);
 
   const statusOptions = [
     { value: '', label: t('all_statuses') || 'همه وضعیت‌ها' },
@@ -139,6 +138,7 @@ const AdminGuestSessions: React.FC = () => {
 
   useEffect(() => {
     loadSessions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadSessions defined above, reads all filter state
   }, [page, rowsPerPage]);
 
   useEffect(() => {
@@ -147,6 +147,7 @@ const AdminGuestSessions: React.FC = () => {
       loadSessions();
     }, 300);
     return () => clearTimeout(timeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadSessions defined above, reads all filter state
   }, [searchQuery, statusFilter, startDate, endDate]);
 
   const handleRequestSort = (property: string) => {
@@ -173,12 +174,12 @@ const AdminGuestSessions: React.FC = () => {
     setStatusFilter(event.target.value);
   };
 
-  const handleStartDateChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setStartDate(event.target.value);
+  const handleStartDateChange = (value: string | null) => {
+    setStartDate(value || '');
   };
 
-  const handleEndDateChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setEndDate(event.target.value);
+  const handleEndDateChange = (value: string | null) => {
+    setEndDate(value || '');
   };
 
   const handleRefresh = () => {
@@ -239,22 +240,16 @@ const AdminGuestSessions: React.FC = () => {
                 ))}
               </Select>
             </FormControl>
-            <TextField
-              size="small"
-              type="date"
+            <DateInputL10n
               label={t('admin_guest_sessions_start_date') || 'تاریخ شروع'}
               value={startDate}
               onChange={handleStartDateChange}
-              InputLabelProps={{ shrink: true }}
               sx={{ minWidth: 150 }}
             />
-            <TextField
-              size="small"
-              type="date"
+            <DateInputL10n
               label={t('admin_guest_sessions_end_date') || 'تاریخ پایان'}
               value={endDate}
               onChange={handleEndDateChange}
-              InputLabelProps={{ shrink: true }}
               sx={{ minWidth: 150 }}
             />
             <Button variant="outlined" startIcon={<RefreshIcon fontSize="small" />} onClick={handleRefresh} disabled={loading} sx={{ ml: 'auto' }}>

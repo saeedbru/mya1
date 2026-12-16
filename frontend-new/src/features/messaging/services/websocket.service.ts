@@ -57,6 +57,14 @@ class WebSocketService {
           this.emit('message-notification', data);
         });
 
+        this.socket.on('inbox-notification', (data: { operation?: string; itemId?: string; type?: string }) => {
+          this.emit('inbox-notification', data);
+        });
+
+        this.socket.on('network-follow-changed', (data: { action?: string; followerId?: string; followingId?: string }) => {
+          this.emit('network-follow-changed', data);
+        });
+
         this.socket.on('message-read', (data: any) => {
           this.emit('message-read', data);
         });
@@ -109,6 +117,7 @@ class WebSocketService {
   }
 
   private attemptReconnect(): void {
+    if (!this.socket) return;
     if (this.reconnectAttempts >= this.maxReconnectAttempts) {
       console.log('Max reconnection attempts reached');
       return;
@@ -131,6 +140,7 @@ class WebSocketService {
       this.socket.disconnect();
       this.socket = null;
     }
+    this.isConnecting = false;
     this.reconnectAttempts = 0;
   }
 

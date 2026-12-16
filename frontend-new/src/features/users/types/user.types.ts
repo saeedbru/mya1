@@ -1,5 +1,6 @@
 export interface UserProfile {
   id: string;
+  _id?: string;
   email: string;
   role: string;
   name?: string;
@@ -28,11 +29,20 @@ export interface UserProfile {
   github?: string;
   telegram?: string;
   links?: Array<{ id?: string; platform: string; url: string }>;
+  socials?: Array<{ id?: string; platform: string; url: string; key?: string; name?: string; value?: string }>;
   isLegalRepresentative?: boolean;
   organizationId?: string;
   legalRepresentativeId?: string;
   displayName?: string;
   nationalId?: string;
+  legalName?: string;
+  registrationNumber?: string;
+  taxId?: string;
+  legal_name?: string;
+  registration_number?: string;
+  tax_id?: string;
+  national_id?: string;
+  display_name?: string;
   createdAt: string;
   updatedAt: string;
   workExperiences?: WorkExperience[];

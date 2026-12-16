@@ -18,6 +18,7 @@ interface ToastContextValue {
 
 const ToastContext = createContext<ToastContextValue | undefined>(undefined);
 
+// eslint-disable-next-line react-refresh/only-export-components -- context hook consumed app-wide; moving it would require changing many import paths
 export const useToast = (): ToastContextValue => {
   const context = useContext(ToastContext);
   if (!context) {

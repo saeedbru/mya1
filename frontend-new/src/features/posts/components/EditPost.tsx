@@ -71,8 +71,8 @@ const EditPost: React.FC<EditPostProps> = ({ post: postProp = null, open, onClos
 
   const [existingImages, setExistingImages] = useState<string[]>([]);
   const [existingVideos, setExistingVideos] = useState<string[]>([]);
-  const [newImages, setNewImages] = useState<File[]>([]);
-  const [newVideos, setNewVideos] = useState<File[]>([]);
+  const [, setNewImages] = useState<File[]>([]);
+  const [, setNewVideos] = useState<File[]>([]);
   const [newImageUrls, setNewImageUrls] = useState<string[]>([]);
   const [newVideoUrls, setNewVideoUrls] = useState<string[]>([]);
 
@@ -106,6 +106,7 @@ const EditPost: React.FC<EditPostProps> = ({ post: postProp = null, open, onClos
     } else {
       setIsLoading(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- isPersian derived from i18n, loadPost defined below
   }, [id, postProp]);
 
   const loadPost = async (postId: string) => {

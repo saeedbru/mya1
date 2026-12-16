@@ -27,6 +27,7 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email,
   const [resendCountdown, setResendCountdown] = useState(60);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [warning, setWarning] = useState('');
   const [editingEmail, setEditingEmail] = useState(false);
   const [emailFallbackRequired, setEmailFallbackRequired] = useState(false);
   const [fallbackEmail, setFallbackEmail] = useState('');
@@ -51,6 +52,7 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email,
     setFallbackEmail('');
     setError('');
     setSuccess('');
+    setWarning('');
     const timer = setInterval(() => setResendCountdown((seconds) => Math.max(0, seconds - 1)), 1000);
     const method = email ? 'email' : 'phone';
     if (!initialSendStarted.current && initialSendRef.current) {
@@ -59,14 +61,25 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email,
       void initialSendRef.current(method).then((result) => {
         setResendCountdown(60);
         if (result?.requestEmailFallback) setEmailFallbackRequired(true);
-        if (result?.smsDeliveryFailed) setError(t('auth_otp_sms_delivery_failed'));
-        else if (result?.emailDeliveryFailed) setError(t('auth_otp_email_delivery_failed'));
+        const smsFailed = result?.smsDeliveryFailed === true;
+        const emailFailed = result?.emailDeliveryFailed === true;
+        const smsSent = result?.delivery?.phone === true;
+        const emailSent = result?.delivery?.email === true;
+        if (smsFailed && emailFailed) setError(t('auth_otp_delivery_failed_both'));
+        else if (smsFailed && emailSent) setWarning(t('auth_otp_sms_failed_email_sent'));
+        else if (emailFailed && smsSent) setWarning(t('auth_otp_email_failed_sms_sent'));
+        else if (smsFailed) setError(t('auth_otp_sms_delivery_failed'));
+        else if (emailFailed) setError(t('auth_otp_email_delivery_failed'));
+        else if (emailSent && smsSent) setSuccess(t('auth_otp_sent_to_both'));
+        else if (emailSent && email) setSuccess(t('auth_otp_email_sent_to', { email }));
+        else if (smsSent && phone) setSuccess(t('auth_otp_sms_sent_to', { phone }));
         else setSuccess(t('auth_otp_sent'));
       }).catch((err: any) => {
         setError(err?.response?.data?.message || err?.message || t('auth_otp_resend_failed'));
       }).finally(() => setInitialSending(false));
     }
     return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- email/phone are stable props for this session
   }, [open, t]);
 
   const handleVerify = async () => {
@@ -77,6 +90,7 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email,
     setLoading(true);
     setError('');
     setSuccess('');
+    setWarning('');
     try {
       await authService.verifyOTP({ email: verificationMethod === 'email' ? email : undefined, phone: verificationMethod === 'phone' ? phone : undefined, code: code.trim() });
       setSuccess(t('auth_otp_verified'));
@@ -93,12 +107,23 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email,
     setResendLoading(true);
     setError('');
     setSuccess('');
+    setWarning('');
     try {
       const result = await onResend(verificationMethod);
       if (result?.requestEmailFallback) setEmailFallbackRequired(true);
       setResendCountdown(60);
-      if (result?.smsDeliveryFailed) setError(t('auth_otp_sms_delivery_failed'));
-      else if (result?.emailDeliveryFailed) setError(t('auth_otp_email_delivery_failed'));
+      const smsFailed = result?.smsDeliveryFailed === true;
+      const emailFailed = result?.emailDeliveryFailed === true;
+      const smsSent = result?.delivery?.phone === true;
+      const emailSent = result?.delivery?.email === true;
+      if (smsFailed && emailFailed) setError(t('auth_otp_delivery_failed_both'));
+      else if (smsFailed && emailSent) setWarning(t('auth_otp_sms_failed_email_sent'));
+      else if (emailFailed && smsSent) setWarning(t('auth_otp_email_failed_sms_sent'));
+      else if (smsFailed) setError(t('auth_otp_sms_delivery_failed'));
+      else if (emailFailed) setError(t('auth_otp_email_delivery_failed'));
+      else if (emailSent && smsSent) setSuccess(t('auth_otp_sent_to_both'));
+      else if (emailSent && email) setSuccess(t('auth_otp_email_sent_to', { email }));
+      else if (smsSent && phone) setSuccess(t('auth_otp_sms_sent_to', { phone }));
       else setSuccess(t('auth_otp_resent'));
     } catch (err: any) {
       const retryAfter = Number(err?.response?.data?.retryAfterSeconds);
@@ -176,6 +201,7 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email,
       <Box component="form" onSubmit={(e) => { e.preventDefault(); handleVerify(); }} sx={{ direction }}>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         {success && <Alert severity="success" sx={{ mb: 2 }}>{success}</Alert>}
+        {warning && <Alert severity="warning" sx={{ mb: 2 }}>{warning}</Alert>}
         {email && phone && <TextField select fullWidth label={t('auth_otp_delivery_method')} value={verificationMethod} onChange={(e) => { setVerificationMethod(e.target.value as 'email' | 'phone'); setCode(''); }} sx={{ mb: 2 }}>
           <MenuItem value="email">{t('auth_verify_by_email')}: {email}</MenuItem>
           <MenuItem value="phone">{t('auth_verify_by_sms')}: {phone}</MenuItem>

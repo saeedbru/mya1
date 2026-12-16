@@ -1,4 +1,5 @@
 import { apiClient, normalizeAvatarUrl } from '@/utils/api';
+import { getUserDisplayName } from '@/utils/userDisplayName';
 
 const BASE = '/api/v1/posts';
 
@@ -66,7 +67,7 @@ export function normalizePost(row: any): any {
     : entityData;
   return {
     ...row,
-    authorName: row.authorName || row.author_name || author.name || 'Unknown',
+    authorName: row.displayName || row.display_name || row.authorName || row.author_name || getUserDisplayName(author, '') || 'Unknown',
     authorUsername: row.authorUsername || row.author_username || author.username || '',
     authorAvatar: normalizeAvatarUrl(row.authorAvatar || row.author_avatar || author.avatar || '', row.authorId || row.user_id || row.author?.id || ''),
     authorAvatarThumb: normalizeAvatarUrl(row.authorAvatarThumb || row.author_avatar_thumb || author.avatarThumb || '', row.authorId || row.user_id || row.author?.id || ''),
@@ -102,7 +103,7 @@ function normalizeComment(row: any): any {
   return {
     ...row,
     comment: row.comment || row.content || '',
-    authorName: row.authorName || row.author_name || row.username || row.user_email || 'Unknown',
+    authorName: row.displayName || row.display_name || row.authorName || row.author_name || row.username || row.user_email || 'Unknown',
     authorUsername: row.authorUsername || row.author_username || '',
     authorAvatar: row.authorAvatar || row.author_avatar || '',
     authorAvatarThumb: row.authorAvatarThumb || row.author_avatar_thumb || '',

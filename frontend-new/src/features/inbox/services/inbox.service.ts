@@ -43,8 +43,16 @@ class InboxService {
     return response.json();
   }
 
-  async getInbox(_userId?: string): Promise<any> {
-    return this.request('/inbox');
+  async getInbox(
+    _userId?: string,
+    options: { limit?: number; offset?: number; status?: string; search?: string } = {}
+  ): Promise<any> {
+    const params = new URLSearchParams();
+    params.set('limit', String(options.limit ?? 200));
+    if (options.offset) params.set('offset', String(options.offset));
+    if (options.status && options.status !== 'all') params.set('status', options.status);
+    if (options.search?.trim()) params.set('search', options.search.trim());
+    return this.request(`/inbox?${params.toString()}`);
   }
 
   async getInboxItem(_userId: string, itemId: string): Promise<any> {
