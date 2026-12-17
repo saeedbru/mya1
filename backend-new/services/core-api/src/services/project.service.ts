@@ -13,8 +13,6 @@ import { getRecipientLocale, isSmsEnabledForUser } from '@shared/services/inbox.
 import planService from './plan.service';
 import { AppError } from '@shared/middleware/error.middleware';
 import { sendEmail } from './email.service';
-import { recordSmsLog } from './sms-log.service';
-import { enqueueSmsRetry } from '@shared/services/notification-queue.service';
 import { sendSms } from '@shared/services/sms.service';
 
 type ProjectRecord = Record<string, unknown> & {
@@ -175,7 +173,8 @@ class ProjectService {
       project_domain,
       search,
       creator_id,
-      includeDrafts
+      includeDrafts,
+      editableOnly
     } = filters;
     let { page = 1, limit = 20 } = filters;
 
@@ -232,6 +231,9 @@ class ProjectService {
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
+    // If editableOnly is requested, fetch more records to account for filtering
+    const fetchLimit = editableOnly ? limit * 3 : limit;
+
     const query = `
       SELECT * FROM projects
       ${whereClause}
@@ -239,10 +241,21 @@ class ProjectService {
       LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
     `;
 
-    params.push(limit, offset);
+    params.push(fetchLimit, offset);
 
     const result = await this.db.query(query, params);
-    return result.rows.map((row) => this.normalizeProjectRecord(row));
+    let projects = result.rows.map((row) => this.normalizeProjectRecord(row));
+
+    // Filter by edit access if requested
+    if (editableOnly && viewerId) {
+      // Create a minimal user object for permission checking
+      const viewer = { userId: viewerId };
+      projects = projects.filter((project) => permissionService.canEditProject(viewer, project));
+      // Apply pagination after filtering
+      projects = projects.slice(0, limit);
+    }
+
+    return projects;
   }
 
   async getById(id: string): Promise<Project | null> {
@@ -823,6 +836,11 @@ class ProjectService {
 
     if (deleted) {
       try {
+        await this.smartPostService.deletePostsByEntity('project', id);
+      } catch (postError) {
+        console.error('Failed to delete posts for deleted project:', postError);
+      }
+      try {
           await planService.decrementUsage(existing.creator_id || existing.creatorId, 'project');
       } catch (planError) {
         console.error('Failed to decrement plan usage for deleted project:', planError);
@@ -953,16 +971,18 @@ class ProjectService {
         );
 
         const fromUserName = await this.getUserDisplayName(assignedByUserId, locale) || assignedByName || i18nService.t('system', locale);
-const assignedUserEmail = await this.getUserEmail(teamMember.userId, locale);
+        const roleMsg = i18nService.t(teamMember.role, locale);
+        const roleMsgFa = i18nService.t(teamMember.role, 'fa');
+        const assignedUserEmail = await this.getUserEmail(teamMember.userId, locale);
         const message = i18nService.t('notification.user_assigned_project', locale, {
           userName: fromUserName,
           projectName: project.projectname,
-          role: teamMember.role
+          role: roleMsg
         });
         const messageFa = i18nService.t('notification.user_assigned_project', 'fa', {
           userName: fromUserName,
           projectName: project.projectname,
-          role: teamMember.role
+          role: roleMsgFa
         });
 const recipientLocale = await getRecipientLocale(teamMember.userId, locale);
 await this.db.query(
@@ -988,7 +1008,7 @@ const assignedPhone = await this.getUserPhone(teamMember.userId);
         if (assignedPhone && (assignedPhone.startsWith('+98') || assignedPhone.startsWith('98')) && (await isSmsEnabledForUser(teamMember.userId, 'project'))) {
           try {
             const appUrl = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'https://a1platform.com').replace(/\/$/, '');
-            const smsText = `شما به پروژه ${project.projectname} در نقش ${teamMember.role} در پلتفرم ایوان اضافه شدید. لینک پروژه: ${appUrl}/projects/${projectId}`;
+            const smsText = `شما به پروژه ${project.projectname} در نقش ${i18nService.t(teamMember.role, 'fa')} در پلتفرم ایوان اضافه شدید. لینک پروژه: ${appUrl}/projects/${projectId}`;
             await sendSms(assignedPhone, smsText, { templateKey: 'project_assignment_sms', locale: recipientLocale });
             console.log(`[sms/shared] Sent to ${assignedPhone}`);
           } catch (smsError) {
@@ -998,7 +1018,7 @@ const assignedPhone = await this.getUserPhone(teamMember.userId);
         // Send email
         const assignedEmail = await this.getUserEmail(teamMember.userId, locale);
         if (assignedEmail) {
-          const emailSubject = i18nService.t('notification.user_assigned_project', recipientLocale, { userName: fromUserName, projectName: project.projectname, role: teamMember.role });
+          const emailSubject = i18nService.t('notification.user_assigned_project', recipientLocale, { userName: fromUserName, projectName: project.projectname, role: i18nService.t(teamMember.role, recipientLocale) });
           const emailHtml = `<p>${emailSubject}</p>`;
           await sendEmail(assignedEmail, emailSubject, emailHtml, recipientLocale).catch(console.error);
         }
@@ -1628,15 +1648,17 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     try {
       const newOwnerName = await this.getUserDisplayName(newOwnerUserId, locale);
       const fromUserName = await this.getUserDisplayName(currentOwnerUserId, locale);
+      const roleMsg = i18nService.t(ownerRole, locale);
+      const roleMsgFa = i18nService.t(ownerRole, 'fa');
       const message = i18nService.t('notification.user_assigned_project', locale, {
         userName: fromUserName,
         projectName: project.projectname,
-        role: ownerRole
+        role: roleMsg
       });
       const messageFa = i18nService.t('notification.user_assigned_project', 'fa', {
         userName: fromUserName,
         projectName: project.projectname,
-        role: ownerRole
+        role: roleMsgFa
       });
 
       await this.db.query(
@@ -1651,7 +1673,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     return this.getById(projectId);
   }
 
-  async updateTeamMember(projectId: string, memberId: string, data: Partial<ProjectTeamMember> & { assignment?: Partial<ProjectTeamMember['assignment']> }) {
+  async updateTeamMember(projectId: string, memberId: string, data: Partial<ProjectTeamMember> & { assignment?: Partial<ProjectTeamMember['assignment']> }, assignedByUserId?: string, assignedByName?: string, locale: Locale = 'en') {
     const project = await this.getById(projectId);
     if (!project) {
       throw new Error('Project not found');
@@ -1694,6 +1716,62 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
       'UPDATE projects SET team = $1, updated_at = NOW() WHERE id = $2',
       [JSON.stringify(updatedTeam), projectId]
     );
+
+    const targetUserId = existingMember.userId || existingMember.id;
+    if (targetUserId) {
+      const fromUserName = await this.getUserDisplayName(assignedByUserId, locale) || assignedByName || i18nService.t('system', locale);
+      const roleLabel = data.role || existingMember.role || '';
+      const roleMsg = i18nService.t(roleLabel, locale);
+      const roleMsgFa = i18nService.t(roleLabel, 'fa');
+      const message = i18nService.t('notification.user_assigned_project', locale, {
+        userName: fromUserName,
+        projectName: project.projectname,
+        role: roleMsg,
+      });
+      const messageFa = i18nService.t('notification.user_assigned_project', 'fa', {
+        userName: fromUserName,
+        projectName: project.projectname,
+        role: roleMsgFa,
+      });
+      const recipientLocale = await getRecipientLocale(targetUserId, locale);
+      const assignedUserEmail = await this.getUserEmail(targetUserId, locale);
+      await this.db.query(
+        `INSERT INTO inbox (type, item_id, role, to_user_id, to_email, from_user_id, from_email, masking, message, message_fa, template_key, template_params, locale)
+         VALUES ('projectAssignment', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [
+          projectId,
+          roleLabel,
+          targetUserId,
+          assignedUserEmail,
+          assignedByUserId,
+          fromUserName,
+          'private',
+          message,
+          messageFa,
+          'notification.user_assigned_project',
+          JSON.stringify({ userName: fromUserName, projectName: project.projectname, role: roleLabel }),
+          recipientLocale
+        ]
+      );
+
+      const assignedPhone = await this.getUserPhone(targetUserId);
+      if (assignedPhone && (assignedPhone.startsWith('+98') || assignedPhone.startsWith('98')) && (await isSmsEnabledForUser(targetUserId, 'project'))) {
+        try {
+          const appUrl = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'https://a1platform.com').replace(/\/$/, '');
+          const smsText = `شما به پروژه ${project.projectname} در نقش ${i18nService.t(roleLabel, 'fa')} در پلتفرم ایوان اضافه شدید. لینک پروژه: ${appUrl}/projects/${projectId}`;
+          await sendSms(assignedPhone, smsText, { templateKey: 'project_assignment_sms', locale: recipientLocale });
+          console.log(`[sms/shared] Sent to ${assignedPhone}`);
+        } catch (smsError) {
+          console.error('[sms] Failed to send SMS:', smsError);
+        }
+      }
+      const assignedEmail = await this.getUserEmail(targetUserId, locale);
+      if (assignedEmail) {
+        const emailSubject = i18nService.t('notification.user_assigned_project', recipientLocale, { userName: fromUserName, projectName: project.projectname, role: i18nService.t(roleLabel, recipientLocale) });
+        const emailHtml = `<p>${emailSubject}</p>`;
+        await sendEmail(assignedEmail, emailSubject, emailHtml, recipientLocale).catch(console.error);
+      }
+    }
 
     return updatedMember;
   }

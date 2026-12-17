@@ -25,6 +25,7 @@ import {
 import { useAuth } from '../../features/auth/context/AuthContext';
 import { useUserStore } from '../../features/users/store/user.store';
 import { toDisplayDate } from '../../utils/date';
+import { formatNumber } from '../../utils/number';
 import { apiFetch } from '../../utils/api';
 import renderContentWithMentions from '../../utils/contentLinks';
 import { useAllUsers } from '../../utils/userLinks';

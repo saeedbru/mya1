@@ -475,5 +475,7 @@
     "sms_not_available": "SMS verification is only available for Iranian numbers",
     "email_not_available": "No email address is available for verification",
     "otp_resend_too_soon": "Please wait before requesting another code"
-  }
+  },
+  "recorder": "Recorder",
+  "supervisor": "Supervisor"
 }

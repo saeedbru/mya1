@@ -11,6 +11,6 @@
       "@shared/*": ["../../shared/dist/*"]
     }
   },
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "../../shared/types/**/*"],
   "exclude": ["node_modules", "dist"]
 }

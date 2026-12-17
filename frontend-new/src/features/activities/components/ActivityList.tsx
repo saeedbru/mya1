@@ -18,15 +18,13 @@ import {
   FolderOpen as FolderOpenIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
-import { formatDistanceToNow } from 'date-fns';
-import { faIR } from 'date-fns/locale';
 import { useTranslation } from 'react-i18next';
 import activityService from '../services/activity.service';
 import resourceService from '../../resources/services/resource.service';
 import { useActivityStore } from '../store/activity.store';
 import { Activity } from '../types/activity.types';
 import { getAPIBaseURL } from '../../../utils/api';
-import { toDisplayDate } from '../../../utils/date';
+import { toDisplayDate, formatRelativeToNow } from '../../../utils/date';
 import { useUserStore } from '../../../features/users/store/user.store';
 import AddActivityDialog from '../../../components/common/AddActivityDialog';
 import ResponsiveCoverImage from '../../../components/common/ResponsiveCoverImage';
@@ -61,7 +59,7 @@ interface ActivityListProps {
 }
 
 const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -243,12 +241,14 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
     const loadProjects = async () => {
       try {
         const token = localStorage.getItem('access_token') || localStorage.getItem('token');
-        const response = await fetch(`/api/v1/projects`, {
+        const response = await fetch(`/api/v1/projects?editableOnly=true`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (response.ok) {
           const data = await response.json();
-          setProjects(Array.isArray(data) ? data : []);
+          // Handle both legacy array response and paginated response
+          const projectsData = Array.isArray(data) ? data : data?.data || [];
+          setProjects(projectsData);
         }
       } catch (error) {
         console.error('Error loading projects:', error);
@@ -622,7 +622,7 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
                         )}
                       </Box>
                       <Typography variant="caption" color="text.secondary">
-                        {activity.createdAt ? formatDistanceToNow(new Date(activity.createdAt), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined }) : '-'}
+                        {activity.createdAt ? formatRelativeToNow(activity.createdAt) : '-'}
                       </Typography>
                     </CardContent>
                   </Card>
@@ -662,7 +662,7 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
                         </TableCell>
                         <TableCell>
                           <Typography variant="caption" color="text.secondary">
-                            {activity.createdAt ? formatDistanceToNow(new Date(activity.createdAt), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined }) : '-'}
+                            {activity.createdAt ? formatRelativeToNow(activity.createdAt) : '-'}
                           </Typography>
                         </TableCell>
                         <TableCell>
@@ -838,7 +838,7 @@ const ActivityList: React.FC<ActivityListProps> = ({ myContentOnly = false }) =>
                           ) : null}
                         </Box>
                         <Typography variant="caption" color="text.secondary">
-                          {activity.createdAt ? formatDistanceToNow(new Date(activity.createdAt), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined }) : ''}
+                          {activity.createdAt ? formatRelativeToNow(activity.createdAt) : ''}
                         </Typography>
                       </Box>
                     </CardActions>

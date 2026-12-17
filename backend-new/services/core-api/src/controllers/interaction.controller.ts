@@ -1180,17 +1180,6 @@ const result = await this.db.query(
       }
 
       const post = postResult.rows[0];
-      if (post.entity_id && post.entity_type) {
-        const entityTable = post.entity_type === 'project' ? 'projects' : post.entity_type === 'activity' ? 'activities' : post.entity_type === 'resource' ? 'resources' : null;
-        if (entityTable) {
-          const entityResult = await this.db.query(`SELECT id FROM ${entityTable} WHERE id = $1 AND deleted_at IS NULL LIMIT 1`, [post.entity_id]);
-          if (entityResult.rows.length > 0) {
-            res.status(403).json({ error: 'POST_LINKED_TO_ENTITY', message: 'This post is linked to an existing entity and cannot be deleted. Please delete the entity first.' });
-            return;
-          }
-        }
-      }
-
       const canDelete = await PermissionService.canDeletePost(user, post);
       if (!canDelete) {
         res.status(403).json({ error: 'FORBIDDEN', message: 'You do not have permission to delete this post' });

@@ -9,9 +9,15 @@
     "preview": "vite preview",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "build:role-rules": "tsc -p ../shared/role-rules/tsconfig.esm.json && tsc -p ../shared/role-rules/tsconfig.cjs.json && node ../shared/role-rules/scripts/write-format.mjs",
+    "predev": "npm run build:role-rules",
+    "prebuild": "npm run build:role-rules",
+    "pretype-check": "npm run build:role-rules",
+    "verify:role-rules": "npm run build:role-rules && node ../shared/role-rules/scripts/verify.mjs"
   },
   "dependencies": {
+    "@a1/role-rules": "file:../shared/role-rules",
     "@emotion/react": "^11.11.1",
     "@emotion/styled": "^11.11.0",
     "@hookform/resolvers": "^3.3.4",

@@ -529,7 +529,7 @@ const UpcomingDeadlines: React.FC<UpcomingDeadlinesProps> = ({ deadlines, onNavi
                             })}
                             {dayDeadlines.length > 3 && (
                               <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.65rem', mt: 0.25 }}>
-                                +{dayDeadlines.length - 3} more
+                                +{isFa ? toPersianDigits(dayDeadlines.length - 3) : dayDeadlines.length - 3} more
                               </Typography>
                             )}
                           </Box>

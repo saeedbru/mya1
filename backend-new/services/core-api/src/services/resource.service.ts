@@ -575,6 +575,11 @@ class ResourceService {
       } catch (inboxError) {
         console.error('Failed to delete resource inbox items:', inboxError);
       }
+      try {
+        await this.smartPostService.deletePostsByEntity('resource', id);
+      } catch (postError) {
+        console.error('Failed to delete posts for deleted resource:', postError);
+      }
     }
 
     return deleted;

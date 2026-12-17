@@ -30,11 +30,12 @@ async function recordSms(
   status: 'success' | 'failed' | 'simulated',
   error?: unknown,
   templateKey?: string,
-  locale = 'fa'
+  locale = 'fa',
+  fromNumber = ''
 ): Promise<void> {
   try {
     await getDatabase().query(
-      'INSERT INTO sms_logs (recipient, message, status, error, template_key, locale) VALUES ($1, $2, $3, $4, $5, $6)',
+      'INSERT INTO sms_logs (recipient, message, status, error, template_key, locale, from_number) VALUES ($1, $2, $3, $4, $5, $6, $7)',
       [
         to,
         text,
@@ -42,6 +43,7 @@ async function recordSms(
         error ? String(error instanceof Error ? error.message : error).slice(0, 1000) : null,
         templateKey || null,
         locale,
+        fromNumber || null,
       ]
     );
   } catch (logError) {
@@ -104,7 +106,7 @@ export async function reloadSmsConfig(): Promise<void> {
 
 async function sendIppanelSms(config: SmsConfig, to: string, text: string): Promise<{ queued: boolean }> {
   const client = ippanel.createClient(config.api_key!);
-  const sender = config.sender_id || config.from_number;
+  const sender = config.sender_id || config.from_number || '';
   if (config.pattern_code) {
     await client.sendPattern(config.pattern_code, sender, to, { code: text });
   } else {
@@ -132,15 +134,15 @@ export async function sendSms(
 
     if (!config || !config.enabled || !config.api_key) {
       console.log(`[sms/dev] to=${recipient}: ${message}`);
-      await recordSms(recipient, message, 'simulated', undefined, options.templateKey, options.locale);
+      await recordSms(recipient, message, 'simulated', undefined, options.templateKey, options.locale, config.sender_id || config.from_number || '');
       return { queued: true, dev: true };
     }
 
     await sendIppanelSms(config, recipient, message);
-    await recordSms(recipient, message, 'success', undefined, options.templateKey, options.locale);
+    await recordSms(recipient, message, 'success', undefined, options.templateKey, options.locale, config.sender_id || config.from_number || '');
     return { queued: true };
   } catch (error) {
-    await recordSms(recipient, message, 'failed', error, options.templateKey, options.locale);
+    await recordSms(recipient, message, 'failed', error, options.templateKey, options.locale, '');
     console.error('[sms] Failed to send SMS:', error);
     if (!options.fromQueue) {
       await enqueueSmsRetry({
@@ -151,6 +153,6 @@ export async function sendSms(
         source: 'shared',
       });
     }
-    throw error;
+    return { queued: false };
   }
 }

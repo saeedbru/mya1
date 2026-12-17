@@ -22,6 +22,7 @@ import ErrorBoundary from '../../home/components/ErrorBoundary';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../../features/auth/context/AuthContext';
 import { Post } from '../types/post.types';
+import { formatNumber } from '@/utils/number';
 
 const PostFeed: React.FC = () => {
   const navigate = useNavigate();
@@ -56,9 +57,9 @@ const PostFeed: React.FC = () => {
 
   const formatCount = (count: number): string => {
     if (count >= 1000) {
-      return (count / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+      return formatNumber(Math.floor(count / 1000)) + 'k';
     }
-    return String(count);
+    return formatNumber(count);
   };
 
   useEffect(() => {

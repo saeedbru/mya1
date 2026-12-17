@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import ResourceService from '../services/resource.service';
 import SmartPostService from '../services/smart-post.service';
+import { isForbiddenAssignmentRole, isForbiddenRoleChange } from '@a1/role-rules';
 import { getDatabase } from '@shared/database/connection';
 import { CreateResourceData, UpdateResourceData, ResourceFilters, ResourceUser, ResourceTransactionFilters } from '../types/resource.types';
 import { ActivityAssignment } from '../types/activity.types';
@@ -9,8 +10,6 @@ import assignmentService from '@shared/services/assignment.service';
 import { getRequestLocale } from '@shared/middleware/locale.middleware';
 import { sendEmail } from '../services/email.service';
 import { isSmsEnabledForUser, getRecipientLocale } from '@shared/services/inbox.service';
-import { recordSmsLog } from '../services/sms-log.service';
-import { enqueueSmsRetry } from '@shared/services/notification-queue.service';
 import { sendSms } from '@shared/services/sms.service';
 import { getUserDisplayName } from '@shared/services/masking.service';
 import { i18nService } from '@shared/i18n/i18n.service';
@@ -724,6 +723,14 @@ class ResourceController {
         return;
       }
 
+      if (isForbiddenAssignmentRole(body.role, body.displayRole, 'resource')) {
+        res.status(403).json({
+          error: 'ROLE_NOT_ALLOWED',
+          message: 'This role is not allowed for this entity'
+        });
+        return;
+      }
+
       const targetUserId = body.userId || body.targetUserId;
       const role = body.role;
       const name = body.name || body.userName || '';
@@ -884,6 +891,7 @@ class ResourceController {
   async updateAssignment(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
+      const body = req.body || {};
 
       // Check if user has permission to edit
       const existingResource = await this.resourceService.getById(id);
@@ -900,6 +908,14 @@ class ResourceController {
         res.status(403).json({
           error: 'FORBIDDEN',
           message: 'You do not have permission to update assignment for this resource'
+        });
+        return;
+      }
+
+      if (isForbiddenAssignmentRole(body.role, body.displayRole, 'resource')) {
+        res.status(403).json({
+          error: 'ROLE_NOT_ALLOWED',
+          message: 'This role is not allowed for this entity'
         });
         return;
       }
@@ -1439,6 +1455,14 @@ class ResourceController {
         res.status(404).json({
           error: 'MEMBER_NOT_FOUND',
           message: 'Team member not found'
+        });
+        return;
+      }
+
+      if (isForbiddenRoleChange(role, undefined, currentUsers[memberIndex].role, 'resource')) {
+        res.status(403).json({
+          error: 'ROLE_NOT_ALLOWED',
+          message: 'This role is not allowed for this entity'
         });
         return;
       }

@@ -18,6 +18,10 @@
   Search **3005** · Notifications **3006** · Network **3008**. دیتابیس PostgreSQL 15، کش/صف Redis 7.
 - کد مشترک بک‌اند: `backend-new/shared/` (types, middleware, services, database, events, i18n).
   خروجی آن `dist/` است؛ بعد از تغییر shared اول آن را build کن، بعد سرویس‌ها را بررسی کن.
+- پکیج قوانین نقش مشترک: `shared/role-rules` (`@a1/role-rules`)، توسط فرانت و core-api از طریق وابستگی
+  `file:` و اسکریپت `build:role-rules` (در `predev`/`prebuild`/`pretype-check`) قبل از build/type-check ساخته می‌شود.
+  هر تغییر در فهرست forbidden فقط در `shared/role-rules/src/roleRestrictions.ts` انجام شود و `npm run verify:role-rules`
+  در هر دو مصرف‌کننده اجرا شود.
 - همه سرویس‌ها از یک `.env` مشترک در `backend-new/.env` می‌خوانند
   (`DOTENV_CONFIG_PATH=..\.env`). کلید جدید = اضافه‌کردن به `.env.example` + جستجوی همه مصرف‌کننده‌ها.
 - زیرساخت: `infrastructure/` (Terraform/AWS). بدون اجازه صریح دست نزن.

@@ -1,11 +1,14 @@
 export type EmailLocale = 'fa' | 'en';
 
-export const SUPPORT_EMAIL = 'support@a1platform.com';
+export const SUPPORT_EMAIL = 'brumandfar@gmail.com';
+
+const DEFAULT_LOGO_DATA_URL = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgNDAiPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJsb2dvR3JhZGllbnQiIHgxPSIwJSIgeTE9IjAlIiB4Mj0iMTAwJSIgeTI9IjAlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzE5NzZkMiIgLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjNDJhNWY1IiAvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICA8L2RlZnM+CiAgPHJlY3QgeD0iMCIgeT0iNCIgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNiIgZmlsbD0idXJsKCNsb2dvR3JhZGllbnQpIiAvPgogIDx0ZXh0IHg9IjE2IiB5PSIyNiIgZm9udC1mYW1pbHk9IkFyaWFsLCBzYW5zLXNlcmlmIiBmb250LXNpemU9IjE4IiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0id2hpdGUiIHRleHQtYW5jaG9yPSJtaWRkbGUiPkExPC90ZXh0PgogIDx0ZXh0IHg9IjQyIiB5PSIyNyIgZm9udC1mYW1pbHk9IkFyaWFsLCBzYW5zLXNlcmlmIiBmb250LXNpemU9IjE2IiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0iIzE5NzZkMiI+UGxhdGZvcm08L3RleHQ+Cjwvc3ZnPgo=';
 
 import { formatDateForLocale, formatDateTimeForLocale } from './date-formatter.service';
 
 interface EmailTemplateStrings {
   brand: string;
+  slogan: string;
   intro: string;
   featuresTitle: string;
   features: string[];
@@ -13,11 +16,13 @@ interface EmailTemplateStrings {
   links: Array<{ label: string; path: string }>;
   contactLabel: string;
   loginButton: string;
+  footerText: string;
 }
 
 const STRINGS: Record<EmailLocale, EmailTemplateStrings> = {
   fa: {
     brand: 'ایوان',
+    slogan: 'حذف مرزها، تولید همزمان',
     intro: 'پلتفرم جامع برای مدیریت پروژه، همکاری و کار تیمی هوشمند.',
     featuresTitle: 'قابلیت‌های پلتفرم',
     features: [
@@ -34,10 +39,12 @@ const STRINGS: Record<EmailLocale, EmailTemplateStrings> = {
       { label: 'بازارگاه', path: '/marketplace' },
     ],
     contactLabel: 'تماس با پشتیبانی',
-    loginButton: 'ورود به پلتفرم',
+    loginButton: 'ورود به ایوان',
+    footerText: '© ۱۴۰۵ پلتفرم ایوان — کلیه حقوق محفوظ است. این ایمیل برای شما ارسال شد زیرا عضو پلتفرم هستید.',
   },
   en: {
     brand: 'A1',
+    slogan: 'Remove barriers, build together',
     intro: 'A comprehensive platform for project management, collaboration, and intelligent teamwork.',
     featuresTitle: 'Platform capabilities',
     features: [
@@ -54,7 +61,8 @@ const STRINGS: Record<EmailLocale, EmailTemplateStrings> = {
       { label: 'Marketplace', path: '/marketplace' },
     ],
     contactLabel: 'Support contact',
-    loginButton: 'Open A1 Platform',
+    loginButton: 'Login to Aivan',
+    footerText: '© 2026 A1 Platform — All rights reserved. You received this email because you are a member of the platform.',
   },
 };
 
@@ -81,7 +89,7 @@ export function formatEmailDateTime(date: Date | string, locale?: EmailLocale): 
   return formatDateTimeForLocale(date, resolved);
 }
 
-export function buildBrandedEmailHtml(html: string, locale?: EmailLocale): string {
+export function buildBrandedEmailHtml(html: string, locale?: EmailLocale, logoUrl?: string): string {
   const resolved = locale || detectEmailLocale(html);
   const strings = STRINGS[resolved];
   const appUrl = getEmailAppUrl();
@@ -93,26 +101,29 @@ export function buildBrandedEmailHtml(html: string, locale?: EmailLocale): strin
   const linksHtml = strings.links
     .map((link) => `<a href="${appUrl}${link.path}" style="color:#1976d2;text-decoration:none;margin:0 6px;">${link.label}</a>`)
     .join('');
+  const logoSrc = logoUrl || DEFAULT_LOGO_DATA_URL;
 
   return `<!DOCTYPE html>
 <html dir="${dir}" lang="${resolved}">
 <head><meta charset="utf-8"></head>
 <body style="margin:0;padding:0;background-color:#f5f7fa;font-family:${fontFamily};">
-<div style="max-width:600px;margin:0 auto;background-color:#ffffff;">
-  <div style="padding:28px 24px 8px;text-align:center;">
-    <img src="${appUrl}/logo.svg" alt="${strings.brand}" width="180" style="max-width:180px;height:auto;border:0;">
-    <div style="font-size:22px;font-weight:bold;color:#1976d2;margin-top:10px;">${strings.brand}</div>
+<div style="max-width:600px;margin:0 auto;border:1px solid #dbe3ec;border-radius:12px;overflow:hidden;background-color:#ffffff;box-shadow:0 4px 12px rgba(0,0,0,0.06);">
+  <div style="padding:28px 24px 16px;text-align:center;background:linear-gradient(135deg,#1976d2 0%,#1565c0 100%);color:#ffffff;">
+    <img src="${logoSrc}" alt="${strings.brand}" width="160" style="max-width:160px;height:auto;display:block;margin:0 auto 14px;border:0;">
+    <div style="font-size:26px;font-weight:bold;letter-spacing:0.5px;margin-bottom:4px;">${strings.brand}</div>
+    <div style="font-size:14px;font-weight:400;opacity:0.95;line-height:1.5;">${strings.slogan}</div>
   </div>
-  <div style="padding:12px 24px 24px;text-align:${align};direction:${dir};color:#263238;font-size:15px;line-height:1.9;">
+  <div style="padding:20px 24px 24px;text-align:${align};direction:${dir};color:#263238;font-size:15px;line-height:1.9;">
     ${html}
-    <p style="margin:20px 0 0;"><a href="${appUrl}/login" style="display:inline-block;background-color:#1976d2;color:#ffffff;text-decoration:none;padding:10px 22px;border-radius:4px;">${strings.loginButton}</a></p>
+    <p style="margin:24px 0 0;text-align:center;"><a href="${appUrl}/login" style="display:inline-block;background-color:#1976d2;color:#ffffff;text-decoration:none;padding:10px 22px;border-radius:4px;">${strings.loginButton}</a></p>
   </div>
-  <div style="padding:20px 24px;background-color:#eef3f8;color:#455a64;font-size:13px;line-height:1.9;text-align:${align};direction:${dir};">
-    <p style="margin:0 0 8px;"><strong>${strings.brand}</strong> — ${strings.intro}</p>
-    <p style="margin:0 0 4px;"><strong>${strings.featuresTitle}:</strong></p>
-    <ul style="margin:0 0 12px;padding-${isFa ? 'right' : 'left'}:18px;">${featuresHtml}</ul>
-    <p style="margin:0 0 8px;"><strong>${strings.linksTitle}:</strong> ${linksHtml}</p>
-    <p style="margin:0;">${strings.contactLabel}: <a href="mailto:${SUPPORT_EMAIL}" style="color:#1976d2;text-decoration:none;">${SUPPORT_EMAIL}</a></p>
+  <div style="padding:20px 24px;background-color:#f5f7fa;border-top:1px solid #e3eaf2;text-align:${align};direction:${dir};color:#6b7a90;font-size:12px;line-height:1.7;">
+    <div style="width:40px;height:2px;background:#1976d2;margin:${isFa ? '0 right' : '0 left'} auto 12px;border-radius:1px;"></div>
+    <p style="margin:0 0 6px;"><strong>${strings.brand}</strong> — ${strings.footerText}</p>
+    <p style="margin:0 0 8px;"><strong>${strings.contactLabel}:</strong> <a href="mailto:${SUPPORT_EMAIL}" style="color:#1976d2;text-decoration:none;">${SUPPORT_EMAIL}</a></p>
+    <div style="display:flex;justify-content:center;gap:12px;">
+      ${linksHtml}
+    </div>
   </div>
 </div>
 </body>
@@ -126,13 +137,19 @@ export function buildBrandedEmailText(text: string, locale?: EmailLocale): strin
   const featuresText = strings.features.map((feature) => `- ${feature}`).join('\n');
   const linksText = strings.links.map((link) => `- ${link.label}: ${appUrl}${link.path}`).join('\n');
 
-  return `${text.trim()}
+  const border = '─'.repeat(40);
 
----
-${strings.brand} — ${strings.intro}
-${strings.featuresTitle}:
-${featuresText}
+  return `${border}
+${strings.brand}
+${strings.slogan}
+${border}
+
+${text.trim()}
+
+${border}
+${strings.brand} — ${strings.footerText}
+${strings.contactLabel}: ${SUPPORT_EMAIL}
 ${strings.linksTitle}:
 ${linksText}
-${strings.contactLabel}: ${SUPPORT_EMAIL}`;
+${border}`;
 }

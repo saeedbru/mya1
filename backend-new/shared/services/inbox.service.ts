@@ -131,15 +131,17 @@ class InboxService {
     try {
       const fromUser = fromUserName || fromEmail || fromUserId || i18nService.t('system', locale);
       const title = resourceTitle || i18nService.t('untitled', locale);
+      const roleMsg = i18nService.t(role, locale);
+      const roleMsgFa = i18nService.t(role, 'fa');
       const message = i18nService.t('notification.user_assigned_resource', locale, {
         userName: fromUser,
         resourceName: title,
-        role
+        role: roleMsg
       });
       const messageFa = i18nService.t('notification.user_assigned_resource', 'fa', {
         userName: fromUser,
         resourceName: title,
-        role
+        role: roleMsgFa
       });
       
       const recipientLocale = await getRecipientLocale(toUserId, locale);
@@ -282,15 +284,17 @@ class InboxService {
         ? 'notification.user_assigned_to_team'
         : `notification.user_assigned_${entityType}`;
       const paramName = entityType === 'project' ? 'projectName' : entityType === 'activity' ? 'activityName' : entityType === 'resource' ? 'resourceName' : 'activityName';
+      const roleMsg = i18nService.t(role, locale);
+      const roleMsgFa = i18nService.t(role, 'fa');
       const message = i18nService.t(translationKey, locale, {
         userName: fromUser,
         [paramName]: title,
-        role
+        role: roleMsg
       });
       const messageFa = i18nService.t(translationKey, 'fa', {
         userName: fromUser,
         [paramName]: title,
-        role
+        role: roleMsgFa
       });
       
       const recipientLocale = await getRecipientLocale(toUserId, locale);

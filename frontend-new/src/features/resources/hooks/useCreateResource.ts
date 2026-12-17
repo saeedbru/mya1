@@ -86,7 +86,7 @@ export const useCreateResource = (source?: string, activityId?: string, isOpen?:
     const fetchInitialData = async () => {
       try {
         const [projectsRes, activitiesRes, usersRes] = await Promise.all([
-          apiFetch('/api/v1/projects'),
+          apiFetch('/api/v1/projects?editableOnly=true'),
           apiFetch('/api/v1/activities'),
           apiFetch('/users/public')
         ]);

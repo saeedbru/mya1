@@ -115,6 +115,8 @@ const AdminGuestSessions: React.FC = () => {
     }
   };
 
+  const REFRESH_INTERVAL = 10 * 1000; // ۱۰ ثانیه (پولینگ خودکار برای به‌روز ماندن جدول)
+
   const loadSessions = async () => {
     setLoading(true);
     setError('');
@@ -149,6 +151,24 @@ const AdminGuestSessions: React.FC = () => {
     return () => clearTimeout(timeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadSessions defined above, reads all filter state
   }, [searchQuery, statusFilter, startDate, endDate]);
+
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      loadSessions();
+    }, REFRESH_INTERVAL);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        loadSessions();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadSessions reads latest filter state
+  }, [page, rowsPerPage, searchQuery, statusFilter, startDate, endDate]);
 
   const handleRequestSort = (property: string) => {
     const isAsc = order.key === property && order.direction === 'asc';

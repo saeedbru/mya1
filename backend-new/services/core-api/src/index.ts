@@ -18,7 +18,8 @@ import { localeMiddleware } from '@shared/middleware/locale.middleware';
 import { startSmsRetryWorker, closeNotificationQueues } from '@shared/services/notification-queue.service';
 import { startScheduledJobs, stopScheduledJobs } from './services/scheduler.service';
 import { recordSmsLog } from './services/sms-log.service';
-import { sendSms } from '@shared/services/sms.service';
+import { initMailer } from '@shared/services/email.service';
+import { sendSms, getSmsConfig } from '@shared/services/sms.service';
 
 const __dirname = path.dirname(__filename);
 
@@ -136,6 +137,8 @@ const startServer = async () => {
     await db.query('SELECT 1');
     console.log('Database connected successfully');
 
+    await initMailer();
+
     const migrationsPath = path.join(__dirname, '../../../shared/database/migrations');
     
     const appliedResult = await db.query('SELECT filename FROM schema_migrations ORDER BY id');
@@ -164,7 +167,8 @@ const startServer = async () => {
     try {
       await sendSms(data.to, data.text, { templateKey: data.templateKey, locale: data.locale, fromQueue: true });
     } catch (error) {
-      await recordSmsLog(data.to, data.text, 'failed', error, data.templateKey, data.locale);
+      const config = await getSmsConfig().catch(() => null);
+      await recordSmsLog(data.to, data.text, 'failed', error, data.templateKey, data.locale, config?.sender_id || config?.from_number || '');
       throw error;
     }
   });

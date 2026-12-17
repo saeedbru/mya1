@@ -316,8 +316,8 @@ export default class SmartPostService {
          approval_status = 'deleted', 
          deleted_at = NOW(),
          updated_at = NOW()
-       WHERE id = $1 AND approval_status = 'approved' RETURNING *`,
-      [postId]
+        WHERE id = $1 AND user_id = $2 AND approval_status IN ('approved', 'pending_approval', 'rejected') RETURNING *`,
+      [postId, ownerId]
     );
 
     if (result.rows[0]) {
@@ -326,6 +326,14 @@ export default class SmartPostService {
     }
 
     return result.rows[0];
+  }
+
+  async deletePostsByEntity(entityType: string, entityId: string): Promise<void> {
+    await this.db.query(
+      `UPDATE posts SET deleted_at = NOW(), updated_at = NOW()
+       WHERE entity_id = $1 AND entity_type = $2 AND deleted_at IS NULL`,
+      [entityId, entityType]
+    );
   }
 
   async getPendingApprovalPosts(userId: string) {

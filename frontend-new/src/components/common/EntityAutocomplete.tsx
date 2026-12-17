@@ -632,7 +632,7 @@ const isIranPhone = (val: string) => /^(\+98|0098|98|0)?9\d{9}$/.test(val.trim()
 
   return (
     <Box className={className} style={style} sx={{ position: 'relative', width: '100%' }}>
-      {children ?? null}
+      {children}
       <TextField
         ref={inputRef}
         inputProps={{

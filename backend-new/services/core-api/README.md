@@ -149,6 +149,22 @@ The Core API service handles the main business logic for projects, activities, a
 - `project_id` - Filter by project
 - `activity_id` - Filter by activity
 
+## Role Restrictions
+
+Adding a member, or setting a `role`/`displayRole` on an assignment, through `POST /projects/:id/team`, `POST /projects/:id/invite`, `PATCH /projects/:id/team/:memberId`, `PATCH /projects/:id/assignment`, `POST /activities/:id/assignments`, `PATCH /activities/:id/assignment`, `PUT /activities/:id/assignees/:assigneeId`, `POST /resources/:id/users`, `PATCH /resources/:id/team/:memberId`, or `PATCH /resources/:id/assignment` rejects `creator` and the entity's main role with `403 ROLE_NOT_ALLOWED`:
+
+- Project: `creator`, `owner` / `Project Owner` (and the Persian label `مالک پروژه`)
+- Activity: `creator`, `coordinator`, `supplier`, `provider` (including Persian labels)
+- Resource: `creator`, `provider`, `supplier` (including Persian labels)
+
+Custom (`other`) roles matching these names in English or Persian are also rejected. Requests that keep a member's current role unchanged (for example, renaming a member) are allowed.
+
+The frontend and backend role lists must stay identical. Check them with:
+
+```bash
+node scripts/check-role-rules-sync.mjs
+```
+
 ## Development
 
 ### Install Dependencies

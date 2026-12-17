@@ -55,7 +55,8 @@ import { getStoredUser } from '../../projects/utils/authStorage';
 import { getUserDisplayName } from '../../../utils/userDisplayName';
 import { getValidToken, getAPIBaseURL, apiFetch } from '../../../utils/api';
 import { formatNumber } from '@/utils/number';
-import { getDomainRoles, getRoleLabelForDisplay, standardActivityRoles } from '../../../constants/projectDomainRoles';
+import { getActivityRoleLabel, getActivityRoleOptions, getDomainRoles, getRoleLabelForDisplay, standardActivityRoles } from '../../../constants/projectDomainRoles';
+import { isForbiddenRole } from '@a1/role-rules';
 import AddResourceModal from '../../resources/components/AddResourceModal';
 import EntityComments from '../../../components/common/EntityComments';
 import ViewCount from '../../../components/common/ViewCount';
@@ -161,6 +162,17 @@ const ActivityDetails: React.FC = () => {
     // CreatePost states
     const [createPostOpen, setCreatePostOpen] = useState(false);
     const [checkingPosts, setCheckingPosts] = useState(false);
+
+    const activityDomain = useMemo(() => {
+      const currentProject = projectOptions.find((p) => String(p.id) === String(activity?.projectID));
+      return currentProject?.projectDomain || currentProject?.project_domain || '';
+    }, [activity?.projectID, projectOptions]);
+
+    const editActivityRoleOptions = useMemo(() => {
+      const currentProject = projectOptions.find((p) => String(p.id) === String(activity?.projectID));
+      const domain = currentProject?.projectDomain || currentProject?.project_domain || '';
+      return getActivityRoleOptions(domain);
+    }, [activity?.projectID, projectOptions]);
 
     const activityRoleOptions = useMemo(() => {
       const currentProject = projectOptions.find((p) => String(p.id) === String(activity?.projectID));
@@ -756,6 +768,7 @@ const ActivityDetails: React.FC = () => {
      }
    };
 
+  const newAssignmentCustomRoleForbidden = newAssignmentRole === 'other' && isForbiddenRole(newAssignmentCustomRole, 'activity');
   const handleAddAssignment = async () => {
     if (!id || !canEditActivity) return;
     const roleSel = newAssignmentRole.trim();
@@ -770,6 +783,10 @@ const ActivityDetails: React.FC = () => {
     }
     if (roleSel === 'other' && !finalRole) {
       setError(t('enterCustomRole'));
+      return;
+    }
+    if (isForbiddenRole(finalRole, 'activity')) {
+      setError(t('roleNotAllowed'));
       return;
     }
     const nameForApi = selectedAssignmentUser.username || selectedAssignmentUser.email || selectedAssignmentUser.name || '';
@@ -1045,35 +1062,48 @@ const ActivityDetails: React.FC = () => {
     };
 
     const handleStartEditRole = (assignment: ActivityAssignment) => {
-    if (!canEditActivity || !assignment.targetUserId) return;
-    const currentRole = (assignment.role || '').toLowerCase();
-    const normalizedRole = ['creator', 'coordinator', 'editor', 'member', 'viewer', 'other'].find((r) => currentRole.includes(r)) || 'member';
-    setEditingRoleAssignmentId(assignment.targetUserId);
-    if (normalizedRole === 'other') {
-      setEditingRoleValue('other');
-      setEditingOtherRoleDraft(assignment.role || '');
-      editingOtherRef.current = true;
-    } else {
-      setEditingRoleValue(normalizedRole);
-      setEditingOtherRoleDraft('');
-      editingOtherRef.current = false;
-    }
-  };
+      if (!canEditActivity || !assignment.targetUserId) return;
+      const currentRole = (assignment.role || '').toLowerCase();
+      const matchedRole = editActivityRoleOptions.find((role) => role.value.toLowerCase() === currentRole);
+      setEditingRoleAssignmentId(assignment.targetUserId);
+      if (matchedRole) {
+        setEditingRoleValue(matchedRole.value);
+        setEditingOtherRoleDraft('');
+        editingOtherRef.current = false;
+      } else {
+        setEditingRoleValue('other');
+        setEditingOtherRoleDraft(assignment.displayRole || '');
+        editingOtherRef.current = true;
+      }
+    };
 
-  const handleSaveRole = async (assignment: ActivityAssignment, newRole?: string) => {
-    if (!activity || !assignment.targetUserId || !editingRoleAssignmentId) return;
-    const role = newRole ?? editingRoleValue;
-    try {
-      await activityService.updateAssignee(activity.id, assignment.targetUserId, { role });
-       await loadActivity(activity.id);
-     } catch (err: unknown) {
-       setError(isAdmin ? (err as Error).message || 'Failed to update role' : 'Failed to update role');
-     } finally {
-      setEditingRoleAssignmentId(null);
-      setEditingRoleValue('');
-      editingOtherRef.current = false;
-    }
-  };
+    const handleSaveRole = async (
+      assignment: ActivityAssignment,
+      role: string,
+      displayRole?: string
+    ) => {
+      if (!activity || !assignment.targetUserId || !editingRoleAssignmentId) return;
+      const finalRole = role === 'other' ? (displayRole?.trim() || '') : role;
+      if (isForbiddenRole(finalRole, 'activity')) {
+        setError(t('roleNotAllowed'));
+        return;
+      }
+      const payload =
+        role === 'other'
+          ? { role: 'other', displayRole: displayRole?.trim() || '' }
+          : { role };
+      try {
+        await activityService.updateAssignee(activity.id, assignment.targetUserId, payload);
+        await loadActivity(activity.id);
+      } catch (err: unknown) {
+        setError(isAdmin ? (err as Error).message || 'Failed to update role' : 'Failed to update role');
+      } finally {
+        setEditingRoleAssignmentId(null);
+        setEditingRoleValue('');
+        setEditingOtherRoleDraft('');
+        editingOtherRef.current = false;
+      }
+    };
 
   const handleCancelRole = () => {
     setEditingRoleAssignmentId(null);
@@ -1335,6 +1365,9 @@ const ActivityDetails: React.FC = () => {
       setDocumentVisibility('public');
       setEditingDocumentId(null);
       setDocumentTitleError('');
+      if (id) {
+        navigate(`/activities/${id}?tab=documents`, { replace: true });
+      }
     } catch (err: unknown) {
       setError(isAdmin ? (err as Error).message || 'Failed to add document' : 'Failed to add document');
     } finally {
@@ -1842,60 +1875,67 @@ const ActivityDetails: React.FC = () => {
                             </TableCell>
                             <TableCell>
                               {editingRoleAssignmentId === assignment.targetUserId ? (
-                                editingRoleValue === 'other' ? (
-                                  <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-                                     <TextField
-                                       size="small"
-                                       fullWidth
-                                       InputLabelProps={{ shrink: true }}
-                                       value={editingOtherRoleDraft}
-                                       onChange={(e) => setEditingOtherRoleDraft(e.target.value)}
-                                       onKeyDown={(e) => {
-                                         if (e.key === 'Enter') handleSaveRole(assignment, editingOtherRoleDraft);
-                                         if (e.key === 'Escape') handleCancelRole();
-                                       }}
-                                       autoFocus
-                                       sx={{ minWidth: { xs: 80, sm: 100 } }}
-                                     />
-                                     <IconButton size="small" onClick={() => handleSaveRole(assignment, editingOtherRoleDraft)} aria-label="Save role">
-                                      <CheckIcon fontSize="small" />
-                                    </IconButton>
-                                     <IconButton size="small" onClick={handleCancelRole} aria-label="Cancel role edit">
-                                      <CloseRoundedIcon fontSize="small" />
-                                    </IconButton>
-                                  </Box>
-                                ) : (
-                                  <FormControl size="small" variant="standard">
-                                    <Select
-                                      value={editingRoleValue}
-                                      onChange={(e) => {
-                                        const val = e.target.value;
-                                        if (val === 'other') {
-                                          editingOtherRef.current = true;
-                                          setEditingOtherRoleDraft('');
-                                          setEditingRoleValue('other');
-                                        } else {
-                                          handleSaveRole(assignment, val);
-                                        }
-                                      }}
-                                      onClose={() => {
-                                        if (!editingOtherRef.current) {
-                                          handleCancelRole();
-                                        }
-                                      }}
-                                      autoFocus
-                                      displayEmpty
-                                      inputProps={{ 'aria-label': 'Without label' }}
-                                    >
-                                       <MenuItem value="creator">{t('creator_role')}</MenuItem>
-                                       <MenuItem value="coordinator">{t('coordinator_role')}</MenuItem>
-                                       <MenuItem value="editor">{t('editor_role')}</MenuItem>
-                                       <MenuItem value="member">{t('member_role')}</MenuItem>
-                                       <MenuItem value="viewer">{t('viewer_role')}</MenuItem>
-                                      <MenuItem value="other">{t('other')}</MenuItem>
-                                    </Select>
-                                  </FormControl>
-                                )
+                                <FormControl size="small" variant="standard">
+                                  <Select
+                                    value={editingRoleValue}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      if (val === 'other') {
+                                        editingOtherRef.current = true;
+                                        setEditingRoleValue('other');
+                                      } else {
+                                        handleSaveRole(assignment, val);
+                                      }
+                                    }}
+                                    onClose={() => {
+                                      if (!editingOtherRef.current) {
+                                        handleCancelRole();
+                                      }
+                                    }}
+                                    autoFocus={editingRoleValue !== 'other'}
+                                    displayEmpty
+                                    inputProps={{ 'aria-label': 'Without label' }}
+                                  >
+                                    {editActivityRoleOptions
+                                      .filter((role) => !isForbiddenRole(role.value, 'activity'))
+                                      .map((role) => (
+                                      <MenuItem key={role.value} value={role.value}>
+                                        {t(role.labelKey) || role.labelEn}
+                                      </MenuItem>
+                                    ))}
+                                    <MenuItem value="other">{t('other')}</MenuItem>
+                                  </Select>
+                                  {editingRoleValue === 'other' && (
+                                    <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', mt: 1 }}>
+                                      <TextField
+                                        size="small"
+                                        fullWidth
+                                        value={editingOtherRoleDraft}
+                                        onChange={(e) => setEditingOtherRoleDraft(e.target.value)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter' && editingOtherRoleDraft.trim()) {
+                                            handleSaveRole(assignment, 'other', editingOtherRoleDraft);
+                                          }
+                                          if (e.key === 'Escape') handleCancelRole();
+                                        }}
+                                        autoFocus
+                                        sx={{ minWidth: { xs: 80, sm: 100 } }}
+                                      />
+                                      <IconButton
+                                        size="small"
+                                        color="primary"
+                                        disabled={!editingOtherRoleDraft.trim()}
+                                        onClick={() => handleSaveRole(assignment, 'other', editingOtherRoleDraft)}
+                                        aria-label="Save role"
+                                      >
+                                        <CheckIcon fontSize="small" />
+                                      </IconButton>
+                                      <IconButton size="small" onClick={handleCancelRole} aria-label="Cancel role edit">
+                                        <CloseRoundedIcon fontSize="small" />
+                                      </IconButton>
+                                    </Box>
+                                  )}
+                                </FormControl>
                               ) : (
                                 <Typography
                                   variant="body2"
@@ -1907,7 +1947,9 @@ const ActivityDetails: React.FC = () => {
                                   }}
                                   onClick={() => handleStartEditRole(assignment)}
                                 >
-                                  {assignment.role ? assignment.role.charAt(0).toUpperCase() + assignment.role.slice(1) : '—'}
+                                  {(assignment.role || '') === 'other'
+                                    ? (assignment.displayRole || t('other'))
+                                    : getActivityRoleLabel(assignment.role || '', activityDomain)}
                                 </Typography>
                               )}
                             </TableCell>
@@ -2841,12 +2883,14 @@ const ActivityDetails: React.FC = () => {
                         }
                       }}
                      >
-                     {activityRoleOptions.map((role) => (
-                       <MenuItem key={role.value} value={role.value}>
-                         {t(role.labelKey) || role.labelEn}
-                       </MenuItem>
-                     ))}
-                     <MenuItem value="other">{t('other')}</MenuItem>
+{activityRoleOptions
+                      .filter((role) => !isForbiddenRole(role.value, 'activity'))
+                      .map((role) => (
+                        <MenuItem key={role.value} value={role.value}>
+                          {t(role.labelKey) || role.labelEn}
+                        </MenuItem>
+                      ))}
+                    <MenuItem value="other">{t('other')}</MenuItem>
                    </Select>
                 </FormControl>
                 {newAssignmentRole === 'other' && (
@@ -2860,6 +2904,11 @@ const ActivityDetails: React.FC = () => {
                     onChange={(e) => setNewAssignmentCustomRole(e.target.value)}
                     placeholder={t('customRolePlaceholder')}
                   />
+                )}
+                {newAssignmentRole === 'other' && newAssignmentCustomRoleForbidden && (
+                  <Typography color="error" variant="caption" display="block" sx={{ mt: 0.5 }}>
+                    {t('roleNotAllowed')}
+                  </Typography>
                 )}
               </Box>
             </Box>
@@ -2875,7 +2924,8 @@ const ActivityDetails: React.FC = () => {
                 savingAssignment ||
                 !selectedAssignmentUser ||
                 !newAssignmentRole.trim() ||
-                (newAssignmentRole.trim() === 'other' && !newAssignmentCustomRole.trim())
+                (newAssignmentRole.trim() === 'other' && !newAssignmentCustomRole.trim()) ||
+                newAssignmentCustomRoleForbidden
               }
             >
               {savingAssignment ? t('addingEllipsis') : t('add')}

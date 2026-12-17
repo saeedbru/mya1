@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Box, Button, TextField, Alert, CircularProgress, FormControl, InputLabel, Select, MenuItem } from '@mui/material';
 import { AddRounded as TaskAltRoundedIcon, WorkspacesRounded as BusinessIcon } from '@mui/icons-material';
@@ -6,7 +6,36 @@ import DateInputL10n from './DateInputL10n';
 import EntityAutocomplete from './EntityAutocomplete';
 import StandardDialog from './StandardDialog';
 import { useRTL } from '../../contexts/RTLContext';
+import { getStoredUser } from '../../features/projects/utils/authStorage';
 import { getUserDisplayName } from '../../utils/userDisplayName';
+
+const userCanEditProject = (project: any): boolean => {
+  const user = getStoredUser();
+  if (!user) return false;
+  const role = String(user.role || '').toLowerCase();
+  if (role === 'admin') return true;
+  const meId = String(user.id || '');
+  const meEmail = String(user.email || '').toLowerCase();
+  if (meId) {
+    if (Array.isArray(project.team)) {
+      const isOwner = project.team.some(
+        (m: any) =>
+          m &&
+          String(m.role || '').toLowerCase() === 'project owner' &&
+          String(m.userId || '') === meId
+      );
+      if (isOwner) return true;
+    }
+    const creatorId = String(project.creator_id || project.creatorId || '');
+    if (creatorId && creatorId === meId) return true;
+  }
+  if (meEmail) {
+    const acl = project.acl || {};
+    const editArr = Array.isArray(acl.edit) ? acl.edit : [];
+    if (editArr.some((e: any) => String(e).toLowerCase() === meEmail)) return true;
+  }
+  return false;
+};
 
 export interface AddActivityDialogProps {
   open: boolean;
@@ -39,6 +68,7 @@ const AddActivityDialog: React.FC<AddActivityDialogProps> = ({
   isSubmitting = false,
   error,
   allUsers,
+  projects = [],
   lockedProjectName,
   lockedProjectId,
   milestones = [],
@@ -46,7 +76,6 @@ const AddActivityDialog: React.FC<AddActivityDialogProps> = ({
   defaultMilestoneIndex,
 }) => {
   const [title, setTitle] = useState('');
-  const [projectSearch, setProjectSearch] = useState('');
   const [projectId, setProjectId] = useState('');
   const [coordinatorName, setCoordinatorName] = useState('');
   const [coordinatorId, setCoordinatorId] = useState<string | undefined>(undefined);
@@ -60,10 +89,11 @@ const AddActivityDialog: React.FC<AddActivityDialogProps> = ({
   const { t } = useTranslation();
   const { isRTL } = useRTL();
 
+  const editableProjects = useMemo(() => (projects || []).filter(userCanEditProject), [projects]);
+
   useEffect(() => {
     if (open) {
       setTitle('');
-      setProjectSearch('');
       setProjectId(lockedProjectId || '');
       setCoordinatorName('');
       setCoordinatorId(undefined);
@@ -76,12 +106,6 @@ const AddActivityDialog: React.FC<AddActivityDialogProps> = ({
       setMilestoneIndex(defaultMilestoneIndex);
     }
   }, [open, lockedProjectId, defaultMilestoneId, defaultMilestoneIndex, milestones]);
-
-  useEffect(() => {
-    if (lockedProjectName) {
-      setProjectSearch(lockedProjectName);
-    }
-  }, [lockedProjectName]);
 
   const handleSubmit = async () => {
     if (!title.trim()) return;
@@ -163,8 +187,11 @@ const AddActivityDialog: React.FC<AddActivityDialogProps> = ({
               {lockedProjectName}
             </Box>
           ) : (
-            <TextField
+            <Select
               fullWidth
+              size="small"
+              value={projectId ?? ''}
+              displayEmpty
               label={
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                   <BusinessIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
@@ -172,16 +199,20 @@ const AddActivityDialog: React.FC<AddActivityDialogProps> = ({
                   <span style={{ color: 'text.secondary' }}>({t('optional')})</span>
                 </Box>
               }
-              value={projectSearch}
-              onChange={(e) => setProjectSearch(e.target.value)}
-              placeholder={t('search_project_placeholder')}
-                size="small"
-            sx={{ '& input': { textAlign: isRTL ? 'right !important' : 'left !important' } }}
-                inputProps={{ dir: isRTL ? 'rtl' : 'ltr', style: { textAlign: isRTL ? 'right' : 'left' } }}
-                InputProps={{
-                  autoComplete: 'off',
-                }}
-            />
+              onChange={(e) => {
+                const val = e.target.value;
+                setProjectId(val === '' ? '' : String(val));
+              }}
+              inputProps={{ dir: isRTL ? 'rtl' : 'ltr' }}
+              sx={{ '& input': { textAlign: isRTL ? 'right !important' : 'left !important' } }}
+            >
+              <MenuItem value=""><em>{t('none_option')}</em></MenuItem>
+              {editableProjects.map((p) => (
+                <MenuItem key={String(p.id)} value={String(p.id)}>
+                  {p.projectname || p.name || ''}
+                </MenuItem>
+              ))}
+            </Select>
           )}
         </Box>
 

@@ -34,13 +34,12 @@ import {
   ExpandMore as ExpandMoreIcon,
   ExpandLess as ExpandLessIcon,
 } from '@mui/icons-material';
-import { formatDistanceToNow } from 'date-fns';
-import { faIR } from 'date-fns/locale';
 import postService from '../services/post.service';
 import { messagingService } from '../../messaging/services/messaging.service';
 import { usePostStore } from '../store/post.store';
 import { Post } from '../types/post.types';
 import { useTranslation } from 'react-i18next';
+import { formatRelativeToNow } from '../../../utils/date';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../features/auth/context/AuthContext';
 import EntityComments from '../../../components/common/EntityComments';
@@ -68,7 +67,7 @@ interface PostCardProps {
 const PostCard: React.FC<PostCardProps> = ({ post, onClick, onBookmarkChange, onEdit, onPinChange, full, highlight }) => {
   const { user, isGuest } = useAuth();
   const { updatePost } = usePostStore();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { locale } = useI18n();
   const navigate = useNavigate();
   const resourceName = useEntityName(post.entityType, post.entityId, !!(post.projectName || post.activityName || post.entityData?.title || post.entityData?.name || post.entityData?.servicename));
@@ -534,7 +533,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, onClick, onBookmarkChange, on
               )}
             </Box>
             <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1 }}>
-              {[post.authorRole || post.authorUsername, post.createdAt ? formatDistanceToNow(new Date(post.createdAt), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined }) : ''].filter(Boolean).join(' · ')}
+              {[post.authorRole || post.authorUsername, post.createdAt ? formatRelativeToNow(post.createdAt) : ''].filter(Boolean).join(' · ')}
             </Typography>
           </Box>
           {canEditThisPost() && (
@@ -775,7 +774,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, onClick, onBookmarkChange, on
                           {t('post_details_version') || 'Version'} {version.version}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
-                          {formatDistanceToNow(new Date(version.created_at), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined })}
+                          {formatRelativeToNow(version.created_at)}
                         </Typography>
                       </Box>
                       <Typography variant="body2">

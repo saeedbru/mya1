@@ -58,6 +58,12 @@ const MessagingPage = lazy(() => import('./features/messaging/pages/MessagingPag
 const SearchPage = lazy(() => import('./features/search/pages/SearchPage'));
 const Documentation = lazy(() => import('./features/pages/Documentation'));
 const HelpCenter = lazy(() => import('./features/pages/HelpCenter'));
+const GettingStartedPage = lazy(() => import('./features/pages/documentation/GettingStartedPage'));
+const ApiDocPage = lazy(() => import('./features/pages/documentation/ApiDocPage'));
+const ProjectsDocPage = lazy(() => import('./features/pages/documentation/ProjectsDocPage'));
+const ActivitiesDocPage = lazy(() => import('./features/pages/documentation/ActivitiesDocPage'));
+const ResourcesDocPage = lazy(() => import('./features/pages/documentation/ResourcesDocPage'));
+const UsersDocPage = lazy(() => import('./features/pages/documentation/UsersDocPage'));
 const PrivacyPolicy = lazy(() => import('./features/pages/PrivacyPolicy'));
 const TermsOfResource = lazy(() => import('./features/pages/TermsOfResource'));
 const CookiePolicy = lazy(() => import('./features/pages/CookiePolicy'));
@@ -491,6 +497,36 @@ function App() {
                  <Route path="/documentation" element={
                   <Suspense fallback={<SuspenseLoader />}>
                     <Documentation />
+                  </Suspense>
+                } />
+                 <Route path="/documentation/getting-started" element={
+                  <Suspense fallback={<SuspenseLoader />}>
+                    <GettingStartedPage />
+                  </Suspense>
+                } />
+                 <Route path="/documentation/api" element={
+                  <Suspense fallback={<SuspenseLoader />}>
+                    <ApiDocPage />
+                  </Suspense>
+                } />
+                 <Route path="/documentation/projects" element={
+                  <Suspense fallback={<SuspenseLoader />}>
+                    <ProjectsDocPage />
+                  </Suspense>
+                } />
+                 <Route path="/documentation/activities" element={
+                  <Suspense fallback={<SuspenseLoader />}>
+                    <ActivitiesDocPage />
+                  </Suspense>
+                } />
+                 <Route path="/documentation/resources" element={
+                  <Suspense fallback={<SuspenseLoader />}>
+                    <ResourcesDocPage />
+                  </Suspense>
+                } />
+                 <Route path="/documentation/users" element={
+                  <Suspense fallback={<SuspenseLoader />}>
+                    <UsersDocPage />
                   </Suspense>
                 } />
                  <Route path="/api" element={

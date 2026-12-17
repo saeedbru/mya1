@@ -42,9 +42,8 @@ import {
 } from '@mui/icons-material';
 import { InputAdornment, useMediaQuery, useTheme } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
-import { formatDistanceToNow } from 'date-fns';
-import { faIR } from 'date-fns/locale';
 import { useTranslation } from 'react-i18next';
+import { formatRelativeToNow } from '../../../utils/date';
 import resourceService from '../services/resource.service';
 import { useResourceStore } from '../store/resource.store';
 import { Resource } from '../types/resource.types';
@@ -79,7 +78,7 @@ interface ResourceListProps {
 }
 
 const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { resources, setResources } = useResourceStore();
   const { isGuest } = useAuth();
@@ -439,7 +438,7 @@ const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) =>
                       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
                       </Box>
                     <Typography variant="caption" color="text.secondary">
-                      {resource.created_at ? formatDistanceToNow(new Date(resource.created_at), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined }) : '-'}
+                      {resource.created_at ? formatRelativeToNow(resource.created_at) : '-'}
                     </Typography>
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
                       {formatOfferedCount(resource)}
@@ -571,7 +570,7 @@ const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) =>
                             </Tooltip>
                           </Box>
                           <Typography variant="caption" color="text.secondary">
-                            {resource.created_at ? formatDistanceToNow(new Date(resource.created_at), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined }) : ''}
+                            {resource.created_at ? formatRelativeToNow(resource.created_at) : ''}
                           </Typography>
                           {resource.listing_status && (
                             <Typography variant="caption" sx={{ fontWeight: 600, textTransform: 'capitalize' }}>

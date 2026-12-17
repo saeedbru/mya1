@@ -16,6 +16,7 @@ import { i18nService } from '@shared/i18n/i18n.service';
 import { getRequestLocale } from '@shared/middleware/locale.middleware';
 import { normalizePhone, isPhoneLike } from '../utils/phone.utils';
 import { getUserDisplayName } from '@shared/services/masking.service';
+import { UserVisibilityService } from '@shared/services/user-visibility.service';
 
 const LOOKS_LIKE_KEY = /^[a-zA-Z0-9_.]+$/;
 
@@ -44,12 +45,14 @@ class AuthController {
   private sessionService: SessionService;
   private guestSessionService: GuestSessionService;
   private mfaService: MFAService;
+  private userVisibilityService: UserVisibilityService;
 
   constructor() {
     const db = getDatabase();
     this.sessionService = new SessionService(db);
     this.guestSessionService = new GuestSessionService(db);
     this.mfaService = new MFAService(db);
+    this.userVisibilityService = new UserVisibilityService();
   }
 
   private static DEFAULT_PRIVACY = {
@@ -1277,6 +1280,8 @@ class AuthController {
       const page = Math.max(1, parseInt(req.query.page as string || '1', 10) || 1);
       const size = Math.max(1, parseInt(req.query.size as string || '20', 10) || 20);
 
+      const viewerId = (req as any).user?.userId || null;
+
       const conditions: string[] = ['deleted_at IS NULL'];
       const params: any[] = [];
       let idx = 1;
@@ -1287,6 +1292,11 @@ class AuthController {
         params.push(`%${search}%`);
         idx++;
       }
+
+      // Add visibility filter
+      const visibilityFilter = this.userVisibilityService.buildVisibilityFilter(viewerId, 'u');
+      conditions.push(visibilityFilter.condition);
+      params.push(...visibilityFilter.params);
 
       const db = getDatabase();
       const countResult = await db.query(`SELECT COUNT(*) FROM users WHERE ${conditions.join(' AND ')}`, params);
@@ -1320,19 +1330,21 @@ class AuthController {
 
   async getPublicUsers(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
+      const viewerId = (req as any).user?.userId || null;
       const db = getDatabase();
-      const isGuest = !(req as any).user?.userId;
-      const visibilityCondition = isGuest ? "AND profile_visibility = 'public'" : "";
+
+      const visibilityFilter = this.userVisibilityService.buildVisibilityFilter(viewerId, 'u');
+
       const result = await db.query(
         `SELECT u.id, u.email, u.username, u.name, u.display_name, u.role, u.type, u.avatar_url, u.bio, u.created_at,
                 us.value as user_settings, ps.value as privacy_settings
          FROM users u
          LEFT JOIN settings us ON us.scope = 'user' AND us.user_id = u.id AND us.key = 'user_settings'
          LEFT JOIN settings ps ON ps.scope = 'user' AND ps.user_id = u.id AND ps.key = 'privacy_settings'
-         WHERE u.status = 'active' AND u.deleted_at IS NULL ${visibilityCondition}
+         WHERE u.status = 'active' AND u.deleted_at IS NULL ${visibilityFilter.condition}
          ORDER BY u.created_at DESC
          LIMIT 100`,
-        []
+        visibilityFilter.params
       );
       const users = result.rows.map((row: any) => {
         let privacy = { ...AuthController.DEFAULT_PRIVACY };
@@ -1352,19 +1364,24 @@ class AuthController {
   async searchUsers(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const q = String(req.query.q || '').trim();
+      const viewerId = (req as any).user?.userId || null;
       const db = getDatabase();
-      const isGuest = !(req as any).user?.userId;
-      const visibilityCondition = isGuest ? "AND profile_visibility = 'public'" : "";
+
+      const visibilityFilter = this.userVisibilityService.buildVisibilityFilter(viewerId, 'u');
+
+      const params = [`%${q}%`, ...visibilityFilter.params];
+      const searchParamIdx = 1;
+
       const result = await db.query(
         `SELECT u.id, u.email, u.username, u.name, u.display_name, u.role, u.type, u.avatar_url, u.bio, u.created_at,
                 us.value as user_settings, ps.value as privacy_settings
          FROM users u
          LEFT JOIN settings us ON us.scope = 'user' AND us.user_id = u.id AND us.key = 'user_settings'
          LEFT JOIN settings ps ON ps.scope = 'user' AND ps.user_id = u.id AND ps.key = 'privacy_settings'
-         WHERE u.status = 'active' AND u.deleted_at IS NULL ${visibilityCondition}
-           AND (LOWER(u.email) LIKE LOWER($1) OR LOWER(u.username) LIKE LOWER($1) OR LOWER(u.name) LIKE LOWER($1) OR LOWER(u.display_name) LIKE LOWER($1))
+         WHERE u.status = 'active' AND u.deleted_at IS NULL ${visibilityFilter.condition}
+           AND (LOWER(u.email) LIKE LOWER($${searchParamIdx}) OR LOWER(u.username) LIKE LOWER($${searchParamIdx}) OR LOWER(u.name) LIKE LOWER($${searchParamIdx}) OR LOWER(u.display_name) LIKE LOWER($${searchParamIdx}))
          LIMIT 50`,
-        [`%${q}%`]
+        params
       );
       const users = result.rows.map((row: any) => {
         let privacy = { ...AuthController.DEFAULT_PRIVACY };
@@ -1384,13 +1401,14 @@ class AuthController {
   async getUserById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
+      const viewerId = (req as any).user?.userId || null;
       const user = await this.fetchUserById(id);
       if (!user) {
         res.status(404).json({ error: 'USER_NOT_FOUND', message: 'User not found' });
         return;
       }
-      const isGuest = !(req as any).user?.userId;
-      if (isGuest && user.profile_visibility !== 'public') {
+      const visibilityResult = await this.userVisibilityService.canViewUser(viewerId, user);
+      if (!visibilityResult.canView) {
         res.status(404).json({ error: 'USER_NOT_FOUND', message: 'User not found' });
         return;
       }
@@ -2433,7 +2451,7 @@ const user = result.rows[0];
     try {
       const db = getDatabase();
       const result = await db.query(
-        'SELECT id, recipient, message, status, error, created_at FROM sms_logs ORDER BY created_at DESC LIMIT 200'
+        'SELECT id, recipient, from_number, message, status, error, created_at FROM sms_logs ORDER BY created_at DESC LIMIT 200'
       );
       res.json(result.rows);
     } catch (error) {
@@ -2450,9 +2468,7 @@ const user = result.rows[0];
       }
       const config = await getSmsConfig();
       res.json({
-        provider: config.provider || '',
         api_key: config.api_key ? '********' : '',
-        api_secret: config.api_secret ? '********' : '',
         from_number: config.from_number || '',
         sender_id: config.sender_id || '',
         enabled: config.enabled || false,
@@ -2469,15 +2485,15 @@ const user = result.rows[0];
         res.status(403).json({ error: 'FORBIDDEN', message: 'Admin access required' });
         return;
       }
-      const { provider, api_key, api_secret, from_number, sender_id, pattern_code, enabled } = req.body || {};
-      if (!provider || !api_key) {
-        res.status(400).json({ error: 'BAD_REQUEST', message: 'provider and api_key are required' });
+      const { api_key, from_number, sender_id, pattern_code, enabled } = req.body || {};
+      if (!api_key) {
+        res.status(400).json({ error: 'BAD_REQUEST', message: 'api_key is required' });
         return;
       }
       const db = getDatabase();
       await db.query(
         `INSERT INTO system_settings (key, value) VALUES ('sms_config', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = $1::jsonb, updated_at = NOW()`,
-        [JSON.stringify({ provider, api_key, api_secret, from_number, sender_id, pattern_code, enabled: enabled ?? true })]
+        [JSON.stringify({ api_key, from_number, sender_id, pattern_code, enabled: enabled ?? true })]
       );
       await reloadSmsConfig();
       res.json({ success: true });

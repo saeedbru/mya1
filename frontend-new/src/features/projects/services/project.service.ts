@@ -166,6 +166,11 @@ class ProjectService {
     return payload;
   }
 
+  async getEditableProjects(filters?: any): Promise<any> {
+    const mergedFilters = { ...filters, editableOnly: true };
+    return this.getProjects(mergedFilters);
+  }
+
   async getProject(projectId: string): Promise<any> {
     const response = await apiClient.get(`${BASE}/${projectId}`);
     return normalizeProject(response.data);

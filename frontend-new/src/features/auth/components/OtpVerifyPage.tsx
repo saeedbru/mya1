@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import authService from '../services/auth.service';
 import i18n from '@/i18n';
 import LanguageSwitcher from '@/components/common/LanguageSwitcher';
+import PhoneDisplay from '@/components/common/PhoneDisplay';
 import LockOutlined from '@mui/icons-material/LockOutlined';
 
 const OtpVerifyPage: React.FC = () => {
@@ -183,11 +184,11 @@ const OtpVerifyPage: React.FC = () => {
         {email && phone && (
           <TextField select fullWidth label={t('auth_otp_delivery_method')} value={verificationMethod} onChange={(e) => { setVerificationMethod(e.target.value as 'email' | 'phone'); setCode(''); }} sx={{ mb: 2 }}>
             <MenuItem value="email">{t('auth_verify_by_email')}: {email}</MenuItem>
-            <MenuItem value="phone">{t('auth_verify_by_sms')}: {phone}</MenuItem>
+            <MenuItem value="phone">{t('auth_verify_by_sms')}: <PhoneDisplay phone={phone} variant="inherit" /></MenuItem>
           </TextField>
         )}
         {verificationMethod === 'email' && email && <Typography variant="body2" sx={{ mb: 2, textAlign: 'center' }}>{t('auth_otp_email_sent_to', { email })}</Typography>}
-        {verificationMethod === 'phone' && phone && <Typography variant="body2" sx={{ mb: 2, textAlign: 'center' }}>{t('auth_otp_sms_sent_to', { phone })}</Typography>}
+        {verificationMethod === 'phone' && phone && <Typography variant="body2" sx={{ mb: 2, textAlign: 'center' }}>{t('auth_otp_sms_sent_to_prefix')} <PhoneDisplay phone={phone} variant="inherit" />{t('auth_otp_sms_sent_to_suffix')}</Typography>}
         {initialSending && <Alert severity="info" sx={{ mt: 2 }}>{t('auth_otp_sending')}</Alert>}
         {emailFallbackRequired && !email && <Box sx={{ mt: 2 }}>
           <Typography variant="body2" sx={{ mb: 1 }}>{t('auth_otp_email_fallback_prompt')}</Typography>

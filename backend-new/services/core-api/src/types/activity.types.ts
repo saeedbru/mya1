@@ -150,6 +150,7 @@ export interface ActivityAssignment {
   status?: string;
   respondedAt?: string;
   role: 'creator' | 'coordinator' | 'editor' | 'member' | 'viewer' | 'other';
+  displayRole?: string;
   assignment?: {
     masking: 'public' | 'private' | 'rejected';
     targetUserId?: string;

@@ -1,0 +1,29 @@
+{
+  "name": "@a1/role-rules",
+  "version": "1.0.0",
+  "description": "Single source of truth for forbidden entity roles in A1 Platform",
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/esm/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "npm run build:esm && npm run build:cjs && node scripts/write-format.mjs",
+    "build:cjs": "tsc -p tsconfig.cjs.json",
+    "build:esm": "tsc -p tsconfig.esm.json",
+    "clean": "node -e \"const fs=require('fs');fs.rmSync('dist',{recursive:true,force:true})\"",
+    "type-check": "tsc -p tsconfig.esm.json --noEmit",
+    "verify": "npm run build && node scripts/verify.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.3"
+  }
+}

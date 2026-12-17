@@ -98,6 +98,7 @@ export interface GuestSessionsResponse {
 export interface AdminSmsLog {
   id: number;
   recipient: string;
+  from_number?: string | null;
   message: string;
   status: 'success' | 'failed' | 'simulated';
   error?: string | null;
@@ -237,12 +238,12 @@ class AdminService {
     return response.data;
   }
 
-  async getSmsConfig(): Promise<{ provider: string; api_key: string; api_secret: string; from_number: string; sender_id: string; pattern_code: string; enabled: boolean }> {
+  async getSmsConfig(): Promise<{ api_key: string; from_number: string; sender_id: string; pattern_code: string; enabled: boolean }> {
     const response = await apiClient.get('/api/v1/admin/sms/config');
     return response.data;
   }
 
-  async setSmsConfig(data: { provider: string; api_key: string; api_secret: string; from_number: string; sender_id: string; pattern_code: string; enabled: boolean }): Promise<any> {
+  async setSmsConfig(data: { api_key: string; from_number: string; sender_id: string; pattern_code: string; enabled: boolean }): Promise<any> {
     const response = await apiClient.post('/api/v1/admin/sms/config', data);
     return response.data;
   }

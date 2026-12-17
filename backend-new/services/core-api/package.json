@@ -9,9 +9,16 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "lint": "eslint src --ext .ts",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "build:role-rules": "tsc -p ../../../shared/role-rules/tsconfig.esm.json && tsc -p ../../../shared/role-rules/tsconfig.cjs.json && node ../../../shared/role-rules/scripts/write-format.mjs",
+    "predev": "npm run build:role-rules",
+    "predev:stable": "npm run build:role-rules",
+    "prebuild": "npm run build:role-rules",
+    "pretype-check": "npm run build:role-rules",
+    "verify:role-rules": "npm run build:role-rules && node ../../../shared/role-rules/scripts/verify.mjs"
   },
   "dependencies": {
+    "@a1/role-rules": "file:../../../shared/role-rules",
     "@types/cron": "^2.0.1",
     "cors": "^2.8.5",
     "cron": "^4.4.2",

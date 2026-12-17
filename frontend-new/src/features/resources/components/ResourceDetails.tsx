@@ -27,6 +27,7 @@ import { DetailEditActions } from '../../../components/common/detailEditForm';
 import { detailEditCoverBoxSx, detailEditFieldSx, detailEditHeadingSx, detailEditSectionSx, detailEditTextareaSx, detailEditTriggerButtonSx } from '../../../components/common/detailEditStyles';
 import { toDisplayDate } from '@/utils/date';
 import CreatePost from '../../../features/posts/components/CreatePost';
+import { isForbiddenRole } from '@a1/role-rules';
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -691,7 +692,7 @@ useEffect(() => {
       setEditDescription(getLocalizedDescription(resource) || '');
       setEditType(resource.type || '');
       setEditProjectId(resource.project_id || '');
-      projectService.getProjects({ limit: 100 }).then((data) => {
+      projectService.getEditableProjects({ limit: 100 }).then((data) => {
         const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
         setProjects(list);
         const current = list.find((p: any) => p.id === resource?.project_id);
@@ -1356,6 +1357,7 @@ useEffect(() => {
   };
 
   // User management handlers
+  const newUserCustomRoleForbidden = newUserRole === 'other' && isForbiddenRole(newUserCustomRole, 'resource');
   const handleAddUser = async () => {
     if (!id || !canManageResourceUsers) return;
     const roleSel = newUserRole.trim();
@@ -1370,6 +1372,10 @@ useEffect(() => {
     }
     if (roleSel === 'other' && !finalRole) {
       setError(t('enterCustomRole'));
+      return;
+    }
+    if (isForbiddenRole(finalRole, 'resource')) {
+      setError(t('roleNotAllowed'));
       return;
     }
     const nameForApi = selectedUserForAdd.username || selectedUserForAdd.email || selectedUserForAdd.name || '';
@@ -1434,6 +1440,9 @@ useEffect(() => {
       setNewUserRole('');
       setNewUserCustomRole('');
       setSelectedUserForAdd(null);
+      if (id) {
+        navigate(`/resources/${id}?tab=team`, { replace: true });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add user');
     } finally {
@@ -1507,6 +1516,11 @@ useEffect(() => {
   const handleSaveRole = async (member: ResourceUser, newRole?: string) => {
     if (!id || !member?.userId || !editingRoleMemberId) return;
     const role = newRole ?? editingRoleValue;
+    const finalRole = role === 'other' ? (editingRoleInput.trim() || '') : role;
+    if (isForbiddenRole(finalRole, 'resource')) {
+      setError(t('roleNotAllowed'));
+      return;
+    }
     try {
       await resourceService.updateTeamMember(id, member.userId, { role });
       await loadResource(id);
@@ -2370,11 +2384,13 @@ useEffect(() => {
                                               label={t('role')}
                                               onChange={(e) => { const val = e.target.value; setEditingRoleValue(val); if (val === 'other') { setEditingRoleInput(member.role || ''); editingOtherRef.current = true; } else { setEditingRoleInput(''); handleSaveRole(member, val); } }}
                                             >
-                                              {getResourceRoles(resource?.type || 'material').map((role) => (
-                                                <MenuItem key={role.value} value={role.value}>
-                                                  {role.label}
-                                                </MenuItem>
-                                              ))}
+                                              {getResourceRoles(resource?.type || 'material')
+                                                .filter((role) => !isForbiddenRole(role.value, 'resource'))
+                                                .map((role) => (
+                                                  <MenuItem key={role.value} value={role.value}>
+                                                    {role.label}
+                                                  </MenuItem>
+                                                ))}
                                             </Select>
                                           </FormControl>
                                         )
@@ -2511,12 +2527,14 @@ useEffect(() => {
                                               label={t('role')}
                                               onChange={(e) => { const val = e.target.value; setEditingRoleValue(val); if (val === 'other') { setEditingRoleInput(member.role || ''); editingOtherRef.current = true; } else { setEditingRoleInput(''); handleSaveRole(member, val); } }}
                                             >
-                                              {getResourceRoles(resource?.type || 'material').map((role) => (
-                                                <MenuItem key={role.value} value={role.value}>
-                                                  {role.label}
-                                                </MenuItem>
-                                              ))}
-                                            </Select>
+{getResourceRoles(resource?.type || 'material')
+                                                  .filter((role) => !isForbiddenRole(role.value, 'resource'))
+                                                  .map((role) => (
+                                                    <MenuItem key={role.value} value={role.value}>
+                                                      {role.label}
+                                                    </MenuItem>
+                                                  ))}
+                                              </Select>
                                           </FormControl>
                                         )
                                       ) : (
@@ -3116,7 +3134,9 @@ useEffect(() => {
                             }
                           }}
                         >
-                          {getResourceRoles(resource?.type || 'material').map((role) => (
+                          {getResourceRoles(resource?.type || 'material')
+                          .filter((role) => !isForbiddenRole(role.value, 'resource'))
+                          .map((role) => (
                             <MenuItem key={role.value} value={role.value}>{role.label}</MenuItem>
                           ))}
                         </Select>
@@ -3133,6 +3153,11 @@ useEffect(() => {
                         InputLabelProps={{ shrink: true }}
                       />
                     )}
+                    {newUserRole === 'other' && newUserCustomRoleForbidden && (
+                      <Typography color="error" variant="caption" display="block" sx={{ mt: 0.5 }}>
+                        {t('roleNotAllowed')}
+                      </Typography>
+                    )}
                   </Box>
                </Box>
              </DialogContent>
@@ -3143,12 +3168,13 @@ useEffect(() => {
                <Button
                  onClick={handleAddUser}
                  variant="contained"
-                 disabled={
-                   savingUser ||
-                   !selectedUserForAdd ||
-                   !newUserRole.trim() ||
-                   (newUserRole.trim() === 'other' && !newUserCustomRole.trim())
-                 }
+disabled={
+                  savingUser ||
+                  !selectedUserForAdd ||
+                  !newUserRole.trim() ||
+                  (newUserRole.trim() === 'other' && !newUserCustomRole.trim()) ||
+                  newUserCustomRoleForbidden
+                }
                >
                   {savingUser ? t('addingEllipsis') : t('add')}
                </Button>

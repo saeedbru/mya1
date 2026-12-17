@@ -511,16 +511,14 @@ class PermissionService {
   async canDeletePost(user: any, post: any): Promise<boolean> {
     if (!post) return false;
 
-    const isAdmin = this.isAdmin(user);
+    if (this.isAdmin(user)) return true;
+
+    if (this.isCreator(user, post)) return true;
+
     const postType = String(post.type || '').toLowerCase();
     const isUserPost = postType === 'user_post' || !post.entity_id;
 
-    // User-created posts: creator or admin can delete
-    if (isUserPost) {
-      return isAdmin || this.isCreator(user, post);
-    }
-
-    if (isAdmin) return true;
+    if (isUserPost) return false;
 
     if (post.entity_id && post.entity_type) {
       const entity = await this.getEntityForPermissionCheck(post.entity_type, post.entity_id);

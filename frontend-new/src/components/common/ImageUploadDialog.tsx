@@ -73,7 +73,7 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
     setError(null);
     try {
       const [projectsResult, activitiesResult, resourcesResult] = await Promise.allSettled([
-        projectService.getProjects({ limit: 50, sortBy: 'created', sortOrder: 'desc' }),
+        projectService.getEditableProjects({ limit: 50, sortBy: 'created', sortOrder: 'desc' }),
         activityService.getActivities({ limit: 50, sortBy: 'created', sortOrder: 'desc' }),
         resourceService.getResources({ limit: 50, sortBy: 'created', sortOrder: 'desc' }),
       ]);

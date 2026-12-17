@@ -112,6 +112,7 @@ export interface Activity {
 export interface ActivityAssignment {
   id?: string;
   role: 'creator' | 'coordinator' | 'editor' | 'member' | 'viewer' | 'other';
+  displayRole?: string;
   assignment?: {
     masking: 'public' | 'private' | 'rejected';
     targetUserId?: string;

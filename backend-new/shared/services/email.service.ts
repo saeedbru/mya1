@@ -161,7 +161,20 @@ export async function sendEmail(arg1: SendEmailOptions | string, subject?: strin
   if (!to) return { queued: false };
 
   const resolvedLocale = localeOpt || detectEmailLocale(htmlStr, subjectStr, textStr);
-  const linkedHtml = htmlStr ? buildBrandedEmailHtml(htmlStr, resolvedLocale) : undefined;
+
+  // Load dynamic site logo from system_settings (uploaded via Admin -> Settings -> Site Logo)
+  let logoUrl: string | undefined;
+  try {
+    const logoResult = await getDatabase().query("SELECT value FROM system_settings WHERE key = 'logo' LIMIT 1");
+    if (logoResult.rows.length > 0) {
+      const raw = logoResult.rows[0].value;
+      logoUrl = typeof raw === 'string' ? raw : String(raw);
+    }
+  } catch {
+    // ignore; fallback to default logo.svg
+  }
+
+  const linkedHtml = htmlStr ? buildBrandedEmailHtml(htmlStr, resolvedLocale, logoUrl) : undefined;
   const linkedText = textStr ? buildBrandedEmailText(textStr, resolvedLocale) : undefined;
 
   const mailTransporter = await getTransporter();

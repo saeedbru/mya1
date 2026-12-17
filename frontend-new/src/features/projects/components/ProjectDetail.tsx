@@ -45,6 +45,7 @@ import {
 import { projectDomains } from '../../../constants/projectDomains';
 import { getUserDisplayName } from '../../../utils/userDisplayName';
 import { getDomainRoles, getRoleLabelForDisplay } from '../../../constants/projectDomainRoles';
+import { isForbiddenRole } from '@a1/role-rules';
 import { getStoredAuthToken, getStoredUser } from '../utils/authStorage';
 import { getProjectDisplayName } from '../utils/projectName';
 import { apiFetch } from '../../../utils/api';
@@ -910,6 +911,7 @@ useEffect(() => {
     'Business Analyst': 'contributor',
     Other: 'other',
   };
+  const newTeamCustomRoleForbidden = newTeamRole === 'other' && isForbiddenRole(newTeamCustomRole, 'project');
   // Handle adding team member
   const handleAddTeamMember = async () => {
     if (!id || !canEditProject) return;
@@ -927,9 +929,8 @@ useEffect(() => {
       setError(t('enterCustomRole'));
       return;
     }
-    const ownerRoleLower = String('Project Owner').toLowerCase();
-    if (String(finalRole || '').toLowerCase() === ownerRoleLower || String(roleSel || '').toLowerCase() === ownerRoleLower) {
-      setError(t('ownerAlreadyExists'));
+    if (isForbiddenRole(finalRole, 'project')) {
+      setError(t('roleNotAllowed'));
       return;
     }
     const nameForApi =
@@ -1118,6 +1119,11 @@ useEffect(() => {
   const handleSaveRole = async (member: ProjectTeamMember, newRole?: string) => {
     if (!id || !member?.id || !editingRoleMemberId) return;
     const role = newRole ?? editingRoleValue;
+    const finalRole = role === 'other' ? (editingRoleCustomValue.trim() || '') : role;
+    if (isForbiddenRole(finalRole, 'project')) {
+      setError(t('roleNotAllowed'));
+      return;
+    }
     const displayRole = getRoleLabelForDisplay(role, currentProject?.projectDomain || currentProject?.project_domain);
     const ownerRoleLower = String('Project Owner').toLowerCase();
     if (String(role || '').toLowerCase() === ownerRoleLower) {
@@ -1801,9 +1807,9 @@ useEffect(() => {
                         }
                       }}
                      >
-                       {getDomainRoles(currentProject.projectDomain || currentProject.project_domain)
-                         .filter((role) => role.value.toLowerCase() !== 'owner')
-                         .map((role) => (
+{getDomainRoles(currentProject.projectDomain || currentProject.project_domain)
+                          .filter((role) => !isForbiddenRole(role.value, 'project'))
+                          .map((role) => (
                            <MenuItem key={role.value} value={role.value}>
                              {t(role.labelKey) || role.labelEn}
                            </MenuItem>
@@ -1824,6 +1830,11 @@ useEffect(() => {
                       InputLabelProps={{ shrink: true }}
                     />
                   )}
+                  {newTeamRole === 'other' && newTeamCustomRoleForbidden && (
+                    <Typography color="error" variant="caption" display="block" sx={{ mt: 0.5 }}>
+                      {t('roleNotAllowed')}
+                    </Typography>
+                  )}
                 </Box>
               </Box>
             </DialogContent>
@@ -1839,7 +1850,8 @@ useEffect(() => {
                   savingTeam ||
                   !newTeamSelectedUser ||
                   !newTeamRole.trim() ||
-                  (newTeamRole.trim() === 'other' && !newTeamCustomRole.trim())
+                  (newTeamRole.trim() === 'other' && !newTeamCustomRole.trim()) ||
+                  newTeamCustomRoleForbidden
                 }
               >
                 {savingTeam ? t('addingEllipsis') : t('add')}

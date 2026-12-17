@@ -18,6 +18,7 @@ import {
   Phone as PhoneIcon,
 } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
+import PhoneDisplay from '../common/PhoneDisplay';
 import { formatDisplayYear } from '../../utils/date';
 
 const Footer: React.FC<{ sx?: React.CSSProperties }> = ({ sx }) => {
@@ -183,7 +184,7 @@ const Footer: React.FC<{ sx?: React.CSSProperties }> = ({ sx }) => {
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <PhoneIcon sx={{ color: iconColor, fontSize: 18 }} />
                 <Link href="tel:+989133419424" color="inherit" underline="hover">
-                  <Typography variant="body2">+989133419424</Typography>
+                  <PhoneDisplay phone="+989133419424" variant="body2" />
                 </Link>
               </Box>
                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>

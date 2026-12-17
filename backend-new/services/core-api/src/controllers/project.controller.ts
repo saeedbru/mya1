@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import ProjectService from '../services/project.service';
 import SmartPostService from '../services/smart-post.service';
+import { isForbiddenAssignmentRole, isForbiddenRoleChange } from '@a1/role-rules';
 import { getDatabase } from '@shared/database/connection';
 import { CreateProjectData, UpdateProjectData, ProjectFilters } from '../types/project.types';
 import { ActivityAssignment } from '../types/activity.types';
@@ -29,7 +30,8 @@ class ProjectController {
         search: req.query.search as string,
         creator_id: req.query.creator_id as string,
         page: req.query.page ? Math.max(1, parseInt(req.query.page as string) || 1) : 1,
-        limit: req.query.limit ? Math.max(1, parseInt(req.query.limit as string) || 20) : 20
+        limit: req.query.limit ? Math.max(1, parseInt(req.query.limit as string) || 20) : 20,
+        editableOnly: req.query.editableOnly === 'true'
       };
 
       const user = req.user;
@@ -38,21 +40,21 @@ class ProjectController {
       const limit = filters.limit || 20;
 
       // Check if legacy path (without /api/v1 prefix) - return array directly for compatibility
-    const isLegacyPath = !req.path.startsWith('/api/v1');
-    console.log('DEBUG getAll:', { path: req.path, isLegacyPath, query: req.query });
-    if (isLegacyPath) {
-        res.json(projects);
-      } else {
-        res.json({
-          data: projects,
-          pagination: {
-            page: filters.page,
-            limit,
-            total: count,
-            totalPages: Math.ceil(count / limit)
-          }
-        });
-      }
+      const isLegacyPath = !req.path.startsWith('/api/v1');
+      console.log('DEBUG getAll:', { path: req.path, isLegacyPath, query: req.query });
+      if (isLegacyPath) {
+          res.json(projects);
+        } else {
+          res.json({
+            data: projects,
+            pagination: {
+              page: filters.page,
+              limit,
+              total: count,
+              totalPages: Math.ceil(count / limit)
+            }
+          });
+        }
     } catch (error) {
       next(error);
     }
@@ -350,22 +352,12 @@ class ProjectController {
         return;
       }
 
-      const normalizedRole = String(body.role || '').toLowerCase();
-      const ownerRole = String('Project Owner').toLowerCase();
-
-      if (normalizedRole === ownerRole) {
-        const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
-        const isCurrentOwner = Array.isArray(project.team)
-          ? project.team.some((m) => String(m.role || '').toLowerCase() === ownerRole && String(m.userId || '') === String(userId || ''))
-          : false;
-
-        if (!isAdmin && !isCurrentOwner) {
-          res.status(403).json({
-            error: 'FORBIDDEN',
-            message: 'Only the current Project Owner or an admin can assign Project Owner role'
-          });
-          return;
-        }
+      if (isForbiddenAssignmentRole(body.role, body.displayRole, 'project')) {
+        res.status(403).json({
+          error: 'ROLE_NOT_ALLOWED',
+          message: 'This role is not allowed for this entity'
+        });
+        return;
       }
 
       const teamMember = await this.projectService.addTeamMember(
@@ -563,7 +555,17 @@ class ProjectController {
   async updateAssignment(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const assignment = await this.projectService.updateAssignment(id, req.body);
+      const body = req.body || {};
+
+      if (isForbiddenAssignmentRole(body.role, body.displayRole, 'project')) {
+        res.status(403).json({
+          error: 'ROLE_NOT_ALLOWED',
+          message: 'This role is not allowed for this entity'
+        });
+        return;
+      }
+
+      const assignment = await this.projectService.updateAssignment(id, body);
       res.json({ data: assignment });
     } catch (error) {
       next(error);
@@ -866,13 +868,16 @@ class ProjectController {
   async updateTeamMember(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id, memberId } = req.params;
+      const userId = req.user?.userId;
+      const userEmail = req.user?.email;
+      const locale = getRequestLocale(req);
       const body = req.body || {};
-      const project = await this.projectService.getById(id);
 
+      const project = await this.projectService.getById(id);
       if (!project) {
         res.status(404).json({
           error: 'PROJECT_NOT_FOUND',
-          message: 'Project not found'
+          message: 'Team member not found'
         });
         return;
       }
@@ -906,7 +911,21 @@ class ProjectController {
         return;
       }
 
-      const updatedMember = await this.projectService.updateTeamMember(id, memberId, body);
+      if (isForbiddenRoleChange(
+        body.role as string | undefined,
+        body.displayRole as string | undefined,
+        member.role,
+        'project',
+        member.displayRole
+      )) {
+        res.status(403).json({
+          error: 'ROLE_NOT_ALLOWED',
+          message: 'This role is not allowed for this entity'
+        });
+        return;
+      }
+
+      const updatedMember = await this.projectService.updateTeamMember(id, memberId, body, userId, userEmail, locale);
 
       if (!updatedMember) {
         res.status(404).json({
@@ -1284,6 +1303,14 @@ class ProjectController {
 
       if (!email || !role) {
         res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Email and role are required' });
+        return;
+      }
+
+      if (isForbiddenAssignmentRole(role, undefined, 'project')) {
+        res.status(403).json({
+          error: 'ROLE_NOT_ALLOWED',
+          message: 'This role is not allowed for this entity'
+        });
         return;
       }
 

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import ActivityService from '../services/activity.service';
+import { isForbiddenAssignmentRole, isForbiddenRoleChange } from '@a1/role-rules';
 import SmartPostService from '../services/smart-post.service';
 import { getDatabase } from '@shared/database/connection';
 import { InteractionService } from '../services/interaction.service';
@@ -8,8 +9,6 @@ import assignmentService from '@shared/services/assignment.service';
 import { sendEmail } from '../services/email.service';
 import { getRequestLocale } from '@shared/middleware/locale.middleware';
 import inboxService, { isSmsEnabledForUser, getRecipientLocale } from '@shared/services/inbox.service';
-import { recordSmsLog } from '../services/sms-log.service';
-import { enqueueSmsRetry } from '@shared/services/notification-queue.service';
 import { sendSms } from '@shared/services/sms.service';
 import permissionService from '@shared/services/permission.service';
 import { getUserDisplayName } from '@shared/services/masking.service';
@@ -444,7 +443,36 @@ class ActivityController {
   async updateAssignment(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const assignment = await this.activityService.updateAssignment(id, req.body);
+      const body = req.body || {};
+
+      const activity = await this.activityService.getById(id);
+      if (!activity) {
+        res.status(404).json({
+          error: 'ACTIVITY_NOT_FOUND',
+          message: 'Activity not found'
+        });
+        return;
+      }
+
+      const currentAssignment = Array.isArray(activity.assignments)
+        ? activity.assignments.find((a) => String(a.targetUserId) === String(body.targetUserId ?? ''))
+        : undefined;
+
+      if (isForbiddenRoleChange(
+        body.role as string | undefined,
+        body.displayRole as string | undefined,
+        currentAssignment?.role || currentAssignment?.displayRole,
+        'activity',
+        currentAssignment?.displayRole
+      )) {
+        res.status(403).json({
+          error: 'ROLE_NOT_ALLOWED',
+          message: 'This role is not allowed for this entity'
+        });
+        return;
+      }
+
+      const assignment = await this.activityService.updateAssignment(id, body);
       res.json({ data: assignment });
     } catch (error) {
       next(error);
@@ -464,6 +492,14 @@ class ActivityController {
         res.status(404).json({
           error: 'ACTIVITY_NOT_FOUND',
           message: 'Activity not found'
+        });
+        return;
+      }
+
+      if (isForbiddenAssignmentRole(body.role, body.displayRole, 'activity')) {
+        res.status(403).json({
+          error: 'ROLE_NOT_ALLOWED',
+          message: 'This role is not allowed for this entity'
         });
         return;
       }
@@ -679,6 +715,23 @@ try {
         res.status(404).json({ error: 'ACTIVITY_NOT_FOUND', message: 'Activity not found' });
         return;
       }
+      const currentAssignment = activity.assignments.find((a) => String(a.targetUserId) === String(assigneeId));
+      const body = req.body || {};
+
+      if (isForbiddenRoleChange(
+        body.role as string | undefined,
+        body.displayRole as string | undefined,
+        currentAssignment?.role || currentAssignment?.displayRole,
+        'activity',
+        currentAssignment?.displayRole
+      )) {
+        res.status(403).json({
+          error: 'ROLE_NOT_ALLOWED',
+          message: 'This role is not allowed for this entity'
+        });
+        return;
+      }
+
       const updatedAssignments = activity.assignments.map((a) =>
         String(a.targetUserId) === String(assigneeId) ? { ...a, ...req.body } : a
       );

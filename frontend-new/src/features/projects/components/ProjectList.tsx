@@ -3,9 +3,8 @@ import StandardDialog from '../../../components/common/StandardDialog';
 import { Box, Container, Typography, Button, TextField, Grid, Card, CardContent, CardActions, Chip, CircularProgress, Alert, FormControl, InputLabel, Select, MenuItem, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton, InputAdornment, useMediaQuery, useTheme } from '@mui/material';
 import { AddRounded as AddRoundedIcon, ManageSearchRounded as ManageSearchRoundedIcon, Refresh as RefreshIcon, CloseRounded as CloseRoundedIcon, ViewModule as ViewModuleIcon, ViewList as ViewListIcon, EditRounded as EditRoundedIcon, DeleteRounded as DeleteRoundedIcon, LocationOn as LocationOnIcon, FolderOpen as FolderOpenIcon, Groups as GroupsIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
-import { formatDistanceToNow } from 'date-fns';
-import { faIR } from 'date-fns/locale';
 import { useTranslation } from 'react-i18next';
+import { formatRelativeToNow } from '../../../utils/date';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import { divIcon } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -48,7 +47,7 @@ interface ProjectListProps {
 }
 
 const ProjectList: React.FC<ProjectListProps> = ({ myContentOnly = false }) => {
-const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -461,7 +460,7 @@ const { t, i18n } = useTranslation();
                       />
                     </Box>
                     <Typography variant="caption" color="text.secondary">
-                      {(project.actual_start_date || project.schedule?.actualStartDate || project.schedule?.plannedStartDate || project.created_at || project.createdAt) ? formatDistanceToNow(new Date(project.actual_start_date || project.schedule?.actualStartDate || project.schedule?.plannedStartDate || project.created_at || project.createdAt), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined }) : '-'}
+                      {(project.actual_start_date || project.schedule?.actualStartDate || project.schedule?.plannedStartDate || project.created_at || project.createdAt) ? formatRelativeToNow(project.actual_start_date || project.schedule?.actualStartDate || project.schedule?.plannedStartDate || project.created_at || project.createdAt) : '-'}
                     </Typography>
                   </CardContent>
                 </Card>

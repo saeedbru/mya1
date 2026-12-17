@@ -135,6 +135,7 @@ export interface ProjectFilters {
   page?: number;
   limit?: number;
   includeDrafts?: boolean;
+  editableOnly?: boolean;
 }
 
 export interface ProjectSchedule {

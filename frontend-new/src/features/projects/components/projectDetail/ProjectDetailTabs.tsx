@@ -70,6 +70,7 @@ import { getUserDisplayName } from '../../../../utils/userDisplayName';
 import { useUserStore } from '../../../users/store/user.store';
 import AddActivityDialog from '../../../../components/common/AddActivityDialog';
 import { getDomainRoles, getRoleLabelForDisplay } from '../../../../constants/projectDomainRoles';
+import { isForbiddenRole } from '@a1/role-rules';
 import { useRTL } from '../../../../contexts/RTLContext';
 import {
   detailEditActionsSx,
@@ -1259,7 +1260,7 @@ sx={{
                                       inputProps={{ 'aria-label': t('role') }}
                                     >
                                       {getDomainRoles(currentProject.projectDomain || currentProject.project_domain)
-                                        .filter((role) => role.value.toLowerCase() !== 'owner')
+                                        .filter((role) => role.value.toLowerCase() !== 'owner' && !isForbiddenRole(role.value, 'project'))
                                         .map((role) => (
                                           <MenuItem key={role.value} value={role.value}>
                                             {t(role.labelKey) || role.labelEn}
@@ -1437,7 +1438,7 @@ sx={{
                                          inputProps={{ 'aria-label': t('role') }}
                      >
                        {getDomainRoles(currentProject.projectDomain || currentProject.project_domain)
-                         .filter((role) => role.value.toLowerCase() !== 'owner')
+                         .filter((role) => role.value.toLowerCase() !== 'owner' && !isForbiddenRole(role.value, 'project'))
                          .map((role) => (
                            <MenuItem key={role.value} value={role.value}>
                              {t(role.labelKey) || role.labelEn}

@@ -9,7 +9,7 @@ export interface SmsRetryJobData {
   text: string;
   templateKey?: string;
   locale?: string;
-  source?: 'auth' | 'core-api';
+  source?: 'auth' | 'core-api' | 'shared';
 }
 
 export interface PushRetryJobData {

@@ -3,6 +3,7 @@ import { TextField, Button, Alert, CircularProgress, Box, Typography, MenuItem }
 import { useTranslation } from 'react-i18next';
 import { useRTL } from '@/contexts/RTLContext';
 import StandardDialog from '@/components/common/StandardDialog';
+import PhoneDisplay from '@/components/common/PhoneDisplay';
 import authService from '../services/auth.service';
 
 interface OtpVerifyDialogProps {
@@ -204,10 +205,10 @@ const OtpVerifyDialog: React.FC<OtpVerifyDialogProps> = ({ open, onClose, email,
         {warning && <Alert severity="warning" sx={{ mb: 2 }}>{warning}</Alert>}
         {email && phone && <TextField select fullWidth label={t('auth_otp_delivery_method')} value={verificationMethod} onChange={(e) => { setVerificationMethod(e.target.value as 'email' | 'phone'); setCode(''); }} sx={{ mb: 2 }}>
           <MenuItem value="email">{t('auth_verify_by_email')}: {email}</MenuItem>
-          <MenuItem value="phone">{t('auth_verify_by_sms')}: {phone}</MenuItem>
+          <MenuItem value="phone">{t('auth_verify_by_sms')}: <PhoneDisplay phone={phone} variant="inherit" /></MenuItem>
         </TextField>}
         {verificationMethod === 'email' && email && <Typography variant="body2" sx={{ mb: 2, textAlign: 'center' }}>{t('auth_otp_email_sent_to', { email })}</Typography>}
-        {verificationMethod === 'phone' && phone && <Typography variant="body2" sx={{ mb: 2, textAlign: 'center' }}>{t('auth_otp_sms_sent_to', { phone })}</Typography>}
+        {verificationMethod === 'phone' && phone && <Typography variant="body2" sx={{ mb: 2, textAlign: 'center' }}>{t('auth_otp_sms_sent_to_prefix')} <PhoneDisplay phone={phone} variant="inherit" />{t('auth_otp_sms_sent_to_suffix')}</Typography>}
         {initialSending && <Alert severity="info" sx={{ mb: 2 }}>{t('auth_otp_sending')}</Alert>}
         {emailFallbackRequired && !email && <Box sx={{ mb: 2 }}>
           <Typography variant="body2" sx={{ mb: 1 }}>{t('auth_otp_email_fallback_prompt')}</Typography>

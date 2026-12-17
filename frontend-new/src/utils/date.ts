@@ -3,6 +3,9 @@
  * Based on the old system's date.js
  */
 
+import { formatDistanceToNow } from 'date-fns';
+import { faIR } from 'date-fns/locale';
+
 let persianDateFormatter: Intl.DateTimeFormat | null = null;
 
 function getPersianFormatter(): Intl.DateTimeFormat | null {
@@ -329,6 +332,19 @@ export function safeFormatDistanceToNow(dateString: string | Date | null | undef
   }
 }
 
+export function formatRelativeToNow(dateString: string | Date, options: { addSuffix?: boolean } = {}): string {
+  if (!dateString) return '';
+  const date = typeof dateString === 'string' ? new Date(dateString) : dateString;
+  if (isNaN(date.getTime())) return '';
+  const isFa = String(getCurrentLanguage() || '').toLowerCase().startsWith('fa');
+  let result = formatDistanceToNow(date, {
+    addSuffix: options.addSuffix ?? true,
+    locale: isFa ? faIR : undefined,
+  });
+  if (isFa) result = toPersianDigits(result);
+  return result;
+}
+
 export default {
   toYmd,
   toDisplayDate,
@@ -337,6 +353,7 @@ export default {
   formatDateTime,
   formatTime,
   formatDisplayYear,
+  formatRelativeToNow,
   toPersianDigits,
   getJalaliParts,
   jalaliMonthDays,

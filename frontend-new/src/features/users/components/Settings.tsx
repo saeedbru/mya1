@@ -551,18 +551,16 @@ const Settings: React.FC = () => {
                 </Typography>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, pb: 1 }}>
-                    <Button
-                      variant={pushSubscribed ? 'outlined' : 'contained'}
-                      color={pushSubscribed ? 'inherit' : 'primary'}
-                      onClick={pushSubscribed ? handlePushUnsubscribe : handlePushSubscribe}
-                      disabled={pushLoading || !pushSupported}
-                      startIcon={pushLoading ? <CircularProgress size={20} /> : undefined}
-                    >
-                      {pushSubscribed ? t('push_disable_button') : t('push_enable_button')}
-                    </Button>
-                    <Typography variant="body2" color={pushSubscribed ? 'success.main' : 'text.secondary'}>
-                      {pushSubscribed ? t('push_enabled_status') : t('push_disabled_status')}
-                    </Typography>
+                    <FormControlLabel
+                      control={
+                        <Switch
+                          checked={pushSubscribed}
+                          onChange={() => (pushSubscribed ? handlePushUnsubscribe() : handlePushSubscribe())}
+                          disabled={pushLoading || !pushSupported}
+                        />
+                      }
+                      label={pushSubscribed ? t('push_enabled_status') : t('push_disabled_status')}
+                    />
                     {!pushSupported && (
                       <Typography variant="body2" color="error" sx={{ ml: 1 }}>
                         {t('push_not_supported')}

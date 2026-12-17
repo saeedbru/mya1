@@ -1,9 +1,8 @@
 import { CronJob } from 'cron';
 import { getDatabase } from '@shared/database/connection';
-import { formatEmailDate, formatEmailDateTime, detectEmailLocale } from '@shared/services/email-template.service';
+import { formatEmailDate, formatEmailDateTime } from '@shared/services/email-template.service';
 import { sendEmail } from '../services/email.service';
 import inboxService from '@shared/services/inbox.service';
-import { i18nService } from '@shared/i18n/i18n.service';
 
 export type ScheduledJobName = 
   | 'daily-deadline-reminders'

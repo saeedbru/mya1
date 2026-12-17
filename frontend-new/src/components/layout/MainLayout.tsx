@@ -194,7 +194,7 @@ const MainLayout: React.FC = () => {
               }}
             >
               <ManageSearchRoundedIcon sx={{ color: 'rgba(255,255,255,0.75)', fontSize: 20 }} />
-              <Typography sx={{ color: 'rgba(255,255,255,0.7)', fontSize: '0.9rem', flex: 1, textAlign: 'left' }} noWrap>
+              <Typography sx={{ color: 'rgba(255,255,255,0.7)', fontSize: '0.9rem', flex: 1, textAlign: 'start' }} noWrap>
                 {t('layout_search_placeholder')}
               </Typography>
               <Box component="kbd" sx={{ display: { xs: 'none', md: 'inline-flex' }, alignItems: 'center', px: 0.75, py: 0.1, borderRadius: 1, border: '1px solid rgba(255,255,255,0.25)', color: 'rgba(255,255,255,0.7)', fontSize: '0.7rem', fontFamily: 'inherit' }}>

@@ -74,6 +74,7 @@ import CoverUploadDialog from '../components/CoverUploadDialog';
 import ProfileHeader from '../components/ProfileHeader';
 import DocumentsTable from '../../../components/common/DocumentsTable';
 import SampleTextField from '../../../components/common/SampleTextField';
+import PhoneDisplay from '../../../components/common/PhoneDisplay';
 import { DocumentRow } from '../../../components/common/DocumentsTable';
 import documentService from '../../../features/documents/services/document.service';
 import { Document } from '../../../features/documents/types/document.types';
@@ -423,21 +424,6 @@ const UserProfilePage: React.FC = () => {
     }
     if (phone.startsWith('0')) return phone.slice(1);
     return phone;
-  };
-
-  const formatPhoneForDisplay = (phone?: string): string => {
-    if (!phone) return '';
-    const countryCode = extractCountryCode(phone);
-    const national = getNationalPhoneNumber(phone);
-    if (!national) return '';
-    const cleaned = national.replace(/\D/g, '');
-    const grouped =
-      cleaned.length > 6
-        ? `${cleaned.slice(0, 3)} ${cleaned.slice(3, 6)} ${cleaned.slice(6)}`
-        : cleaned.length > 3
-          ? `${cleaned.slice(0, 3)} ${cleaned.slice(3)}`
-          : cleaned;
-    return `${countryCode} ${grouped}`;
   };
 
   const _bilingualSelectFile = useCallback((key: string, fallback?: string) => {
@@ -2184,7 +2170,7 @@ const UserProfilePage: React.FC = () => {
                     {t('profile_phone') || 'Phone'}
                   </Typography>
                   <Typography variant="body2" sx={{ mt: 0.5 }}>
-                    {formatPhoneForDisplay(profile?.phone)}
+                    <PhoneDisplay phone={profile?.phone} variant="body2" />
                   </Typography>
                 </Box>
               </Grid>
@@ -3625,36 +3611,38 @@ return (
         <TableCell>
           <Chip label={t(`visibility_${item.visibility}`) || t('visibility_private')} size="small" color={item.visibility === 'public' ? 'success' : item.visibility === 'hidden' ? 'error' : item.visibility === 'restricted' ? 'warning' : 'default'} />
         </TableCell>
-        <TableCell align="right">
-          <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
-            {item.fileUrl && (
-              <>
-                <IconButton size="small" aria-label={t('view') || 'View'} onClick={() => window.open(item.fileUrl, '_blank')}>
-                  <ViewIcon fontSize="small" />
-                </IconButton>
-                <IconButton size="small" aria-label={t('download') || 'Download'} onClick={() => {
-                  const a = document.createElement('a');
-                  a.href = item.fileUrl;
-                  a.download = item.fileName || 'download';
-                  document.body.appendChild(a);
-                  a.click();
-                  document.body.removeChild(a);
-                }}>
-                  <DownloadIcon fontSize="small" />
-                </IconButton>
-              </>
-            )}
-            <IconButton size="small" aria-label={t('visibility') || 'VisibilityRounded'} onClick={(e) => { setEducationVisibilityAnchor(e.currentTarget); setEducationVisibilityItem(item); }}>
-              <VisibilityRoundedIcon fontSize="small" />
-            </IconButton>
-            <IconButton size="small" aria-label={t('edit') || 'EditRounded'} onClick={() => openEditEducation(type, item)}>
-              <EditRoundedIcon fontSize="small" />
-            </IconButton>
-            <IconButton size="small" color="error" aria-label={t('delete') || 'DeleteRounded'} onClick={() => { setEducationDeleteItem(item); setEducationDeleteConfirmOpen(true); }}>
-              <DeleteRoundedIcon fontSize="small" />
-            </IconButton>
-          </Box>
-        </TableCell>
+        {isOwnProfile && (
+          <TableCell align="right">
+            <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
+              {item.fileUrl && (
+                <>
+                  <IconButton size="small" aria-label={t('view') || 'View'} onClick={() => window.open(item.fileUrl, '_blank')}>
+                    <ViewIcon fontSize="small" />
+                  </IconButton>
+                  <IconButton size="small" aria-label={t('download') || 'Download'} onClick={() => {
+                    const a = document.createElement('a');
+                    a.href = item.fileUrl;
+                    a.download = item.fileName || 'download';
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                  }}>
+                    <DownloadIcon fontSize="small" />
+                  </IconButton>
+                </>
+              )}
+              <IconButton size="small" aria-label={t('visibility') || 'VisibilityRounded'} onClick={(e) => { setEducationVisibilityAnchor(e.currentTarget); setEducationVisibilityItem(item); }}>
+                <VisibilityRoundedIcon fontSize="small" />
+              </IconButton>
+              <IconButton size="small" aria-label={t('edit') || 'EditRounded'} onClick={() => openEditEducation(type, item)}>
+                <EditRoundedIcon fontSize="small" />
+              </IconButton>
+              <IconButton size="small" color="error" aria-label={t('delete') || 'DeleteRounded'} onClick={() => { setEducationDeleteItem(item); setEducationDeleteConfirmOpen(true); }}>
+                <DeleteRoundedIcon fontSize="small" />
+              </IconButton>
+            </Box>
+          </TableCell>
+        )}
       </TableRow>
     );
   };
@@ -3700,7 +3688,7 @@ return (
               )}
               <TableCell>{t('education_description') || 'DescriptionRounded'}</TableCell>
               <TableCell>{t('visibility') || 'VisibilityRounded'}</TableCell>
-              <TableCell align="right">{t('documents_table_actions') || 'Actions'}</TableCell>
+              {isOwnProfile && <TableCell align="right">{t('documents_table_actions') || 'Actions'}</TableCell>}
             </TableRow>
           </TableHead>
           <TableBody>

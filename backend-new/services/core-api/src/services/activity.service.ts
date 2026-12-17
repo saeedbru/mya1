@@ -675,6 +675,14 @@ class ActivityService {
 
     const deleted = (result.rowCount ?? 0) > 0;
 
+    if (deleted) {
+      try {
+        await this.smartPostService.deletePostsByEntity('activity', id);
+      } catch (postError) {
+        console.error('Failed to delete posts for deleted activity:', postError);
+      }
+    }
+
     return deleted;
   }
 

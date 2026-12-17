@@ -19,6 +19,7 @@ import httpsEnforcementMiddleware from '@shared/middleware/https-enforcement.mid
 import xssSanitizationMiddleware from '@shared/middleware/xss-sanitization.middleware';
 import { localeMiddleware } from '@shared/middleware/locale.middleware';
 import { errorHandler, notFoundHandler } from '@shared/middleware/error.middleware';
+import guestSessionTracking from './middleware/guest-session-tracking.middleware';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -75,6 +76,9 @@ app.use(cors({
 // Body parsing
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Guest session tracking for unauthenticated visitors
+app.use(guestSessionTracking);
 
 // XSS sanitization (must run after body parsing to sanitize request bodies)
 app.use(xssSanitizationMiddleware);

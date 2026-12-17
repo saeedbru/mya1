@@ -14,12 +14,11 @@ import {
   PushPin as PushPinIcon,
   PersonAdd as PersonAddIcon,
 } from '@mui/icons-material';
-import { formatDistanceToNow } from 'date-fns';
-import { faIR } from 'date-fns/locale';
 import postService from '../services/post.service';
 import { usePostStore } from '../store/post.store';
 import { Post } from '../types/post.types';
 import { useTranslation } from 'react-i18next';
+import { formatRelativeToNow } from '../../../utils/date';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../features/auth/context/AuthContext';
 import UserAvatar from '../../../components/common/UserAvatar';
@@ -44,7 +43,7 @@ interface MasonryPostCardProps {
 const MasonryPostCard: React.FC<MasonryPostCardProps> = ({ post, onClick, onBookmarkChange, onPinChange }) => {
   const { user } = useAuth();
   const { updatePost, removePost } = usePostStore();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { locale } = useI18n();
   const navigate = useNavigate();
   const resourceName = useEntityName(post.entityType, post.entityId, !!(post.projectName || post.activityName || post.entityData?.title || post.entityData?.name || post.entityData?.servicename));
@@ -439,7 +438,7 @@ if (liked) {
               {post.authorName || t('post_card_unknown')}
             </Typography>
             <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1 }}>
-              {post.createdAt ? formatDistanceToNow(new Date(post.createdAt), { addSuffix: true, locale: (i18n.language?.startsWith('fa')) ? faIR : undefined }) : ''}
+              {post.createdAt ? formatRelativeToNow(post.createdAt) : ''}
             </Typography>
           </Box>
 {canManagePost() && !post.entityId && !post.entityType && (
@@ -527,17 +526,17 @@ if (liked) {
           onClose={handleMenuClose}
         >
           {!post.entityId && !post.entityType && (
-            <>
-              <MenuItem onClick={handleEditClick}>
-                <EditRoundedIcon fontSize="small" sx={{ mr: 1 }} />
-                {t('post_card_edit')}
-              </MenuItem>
-              <MenuItem onClick={handleDeleteClick} sx={{ color: 'error.main' }}>
-                <DeleteRoundedIcon fontSize="small" sx={{ mr: 1 }} />
-                {t('post_card_delete')}
-              </MenuItem>
-            </>
-)}
+            <MenuItem onClick={handleEditClick}>
+              <EditRoundedIcon fontSize="small" sx={{ mr: 1 }} />
+              {t('post_card_edit')}
+            </MenuItem>
+          )}
+          {post.canDelete && (
+            <MenuItem onClick={handleDeleteClick} sx={{ color: 'error.main' }}>
+              <DeleteRoundedIcon fontSize="small" sx={{ mr: 1 }} />
+              {t('post_card_delete')}
+            </MenuItem>
+          )}
         </Menu>
 
         <Dialog open={deleteOpen} onClose={() => setDeleteOpen(false)} maxWidth="xs" fullWidth>

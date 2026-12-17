@@ -496,6 +496,36 @@ export function getRoleLabelForDisplay(roleValue: string, domain?: string, lang?
   return readable;
 }
 
+const standardActivityRoleLabels: DomainRoleOption[] = [
+  { value: 'creator', labelKey: 'creator_role', labelEn: 'Creator', labelFa: 'ایجادکننده' },
+  { value: 'coordinator', labelKey: 'coordinator_role', labelEn: 'Coordinator', labelFa: 'هماهنگ‌کننده' },
+  { value: 'editor', labelKey: 'editor_role', labelEn: 'Editor', labelFa: 'ویراستار' },
+  { value: 'member', labelKey: 'member_role', labelEn: 'Member', labelFa: 'عضو' },
+];
+
+export function getActivityRoleOptions(domain?: string): DomainRoleOption[] {
+  const roles = [...standardActivityRoleLabels, ...getDomainRoles(domain), ...standardActivityRoles];
+  const seen = new Set<string>();
+  return roles.filter((role) => {
+    const key = role.value.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export function getActivityRoleLabel(roleValue: string, domain?: string, lang?: string): string {
+  if (!roleValue) return '—';
+  const matched = getActivityRoleOptions(domain).find((r) => r.value.toLowerCase() === roleValue.toLowerCase());
+  if (matched) {
+    return getDomainRoleLabel(matched, lang);
+  }
+  const readable = roleValue
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+  return readable;
+}
+
 export function getBilingualRoleLabelForDisplay(roleValue: string, domain?: string): string {
   const roles = getDomainRoles(domain);
   const matched = roles.find((r) => r.value.toLowerCase() === roleValue.toLowerCase());

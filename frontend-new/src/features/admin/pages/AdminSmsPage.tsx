@@ -28,6 +28,7 @@ import {
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { formatNumber } from '@/utils/number';
+import PhoneDisplay from '@/components/common/PhoneDisplay';
 import { useTranslation } from 'react-i18next';
 import adminService, { AdminSmsLog } from '../services/admin.service';
 import { formatDateTime } from '../../../utils/date';
@@ -58,9 +59,7 @@ const AdminSmsPage: React.FC = () => {
     }
   };
 
-  const [provider, setProvider] = useState('');
   const [apiKey, setApiKey] = useState('');
-  const [apiSecret, setApiSecret] = useState('');
   const [fromNumber, setFromNumber] = useState('');
   const [senderId, setSenderId] = useState('');
   const [patternCode, setPatternCode] = useState('');
@@ -75,9 +74,7 @@ const AdminSmsPage: React.FC = () => {
       setConfigError('');
       try {
         const config = await adminService.getSmsConfig();
-        setProvider(config.provider || '');
         setApiKey(config.api_key === '********' ? '' : config.api_key || '');
-        setApiSecret(config.api_secret === '********' ? '' : config.api_secret || '');
         setFromNumber(config.from_number || '');
         setSenderId(config.sender_id || '');
         setPatternCode(config.pattern_code || '');
@@ -126,7 +123,7 @@ const AdminSmsPage: React.FC = () => {
   };
 
   const handleSaveConfig = async () => {
-    if (!provider.trim() || !apiKey.trim()) {
+    if (!apiKey.trim()) {
       setConfigError(t('sms_provider_api_key_required') || 'صنعت و کلید API الزامی است');
       return;
     }
@@ -135,9 +132,7 @@ const AdminSmsPage: React.FC = () => {
     setConfigSuccess('');
     try {
       await adminService.setSmsConfig({
-        provider: provider.trim(),
         api_key: apiKey,
-        api_secret: apiSecret,
         from_number: fromNumber.trim(),
         sender_id: senderId.trim(),
         pattern_code: patternCode.trim(),
@@ -145,7 +140,6 @@ const AdminSmsPage: React.FC = () => {
       });
       setConfigSuccess(t('sms_config_saved') || 'پیکربندی پیامک با موفقیت ذخیره شد');
       setApiKey('');
-      setApiSecret('');
     } catch (err) {
       setConfigError(err instanceof Error ? err.message : t('sms_failed_save_config') || 'ذخیره پیکربندی پیامک ناموفق بود');
     } finally {
@@ -186,37 +180,10 @@ const AdminSmsPage: React.FC = () => {
                 <TextField
                   size="small"
                   fullWidth
-                  label={t('sms_provider') || 'تامین کننده'}
-                  value={provider}
-                  onChange={(e) => setProvider(e.target.value)}
-                  disabled={configLoading}
-                  placeholder={t('sms_provider_placeholder') || 'مثلاً twilio, aws, ippanel'}
-                  InputLabelProps={{ shrink: true }}
-                />
-              </Grid>
-
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  size="small"
-                  fullWidth
                   label={t('sms_api_key') || 'کلید API'}
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
                   disabled={configLoading}
-                  InputLabelProps={{ shrink: true }}
-                />
-              </Grid>
-
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t('sms_api_secret') || 'راز API'}
-                  type="password"
-                  value={apiSecret}
-                  onChange={(e) => setApiSecret(e.target.value)}
-                  disabled={configLoading}
-                  autoComplete="off"
                   InputLabelProps={{ shrink: true }}
                 />
               </Grid>
@@ -342,6 +309,7 @@ const AdminSmsPage: React.FC = () => {
                 <Table size="small">
                   <TableHead><TableRow>
                     <TableCell>{t('sms_recipient') || 'گیرنده'}</TableCell>
+                    <TableCell>{t('sms_from_number') || ' فرستنده'}</TableCell>
                     <TableCell>{t('sms_message') || 'پیام'}</TableCell>
                     <TableCell>{t('sms_sent_at') || 'زمان ارسال'}</TableCell>
                     <TableCell>{t('status') || 'وضعیت'}</TableCell>
@@ -349,7 +317,8 @@ const AdminSmsPage: React.FC = () => {
                   <TableBody>
                     {logs.length ? logs.map(log => (
                       <TableRow key={log.id} hover>
-                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{log.recipient}</TableCell>
+                        <TableCell sx={{ whiteSpace: 'nowrap' }}><PhoneDisplay phone={log.recipient} variant="body2" /></TableCell>
+                        <TableCell sx={{ whiteSpace: 'nowrap' }}><PhoneDisplay phone={log.from_number || undefined} variant="body2" /></TableCell>
                         <TableCell sx={{ minWidth: 240, maxWidth: 480, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{log.message}</TableCell>
                         <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(log.created_at)}</TableCell>
                         <TableCell>
@@ -372,7 +341,7 @@ const AdminSmsPage: React.FC = () => {
                           </Tooltip>
                         </TableCell>
                       </TableRow>
-                    )) : <TableRow><TableCell colSpan={4} align="center">{t('sms_logs_empty') || 'هنوز پیامکی ثبت نشده است'}</TableCell></TableRow>}
+                    )) : <TableRow><TableCell colSpan={5} align="center">{t('sms_logs_empty') || 'هنوز پیامکی ثبت نشده است'}</TableCell></TableRow>}
                   </TableBody>
                 </Table>
               </TableContainer>

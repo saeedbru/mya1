@@ -43,6 +43,7 @@ import {
   VisibilityOff as VisibilityOffIcon,
 } from '@mui/icons-material';
 import { toDisplayDate } from '../../../utils/date';
+import { PhoneDisplay } from '@/components/common/PhoneDisplay';
 import { useUserStore } from '../../../features/users/store/user.store';
 import PhoneInput from '@/components/common/PhoneInput';
 
@@ -471,9 +472,11 @@ const AdminUsers: React.FC = () => {
                         </Typography>
                       </TableCell>
                       <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
-                        <Typography variant="body2" sx={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {user.phone || (user.email && user.email.endsWith('@phone.local') ? user.email.replace(/@phone\.local$/, '') : '—')}
-                        </Typography>
+                        <PhoneDisplay
+                          phone={user.phone || (user.email && user.email.endsWith('@phone.local') ? user.email.replace(/@phone\.local$/, '') : undefined)}
+                          variant="body2"
+                          sx={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                        />
                       </TableCell>
 <TableCell>
                          <Chip label={t(`role_${user.role}`) || user.role} color={getRoleColor(user.role)} size="small" />
