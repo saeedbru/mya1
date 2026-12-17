@@ -2,8 +2,13 @@ FROM node:20-alpine
 
 WORKDIR /app
 
-COPY . .
+COPY backend-new/package*.json ./
+COPY shared/role-rules/ /shared/role-rules/
 
+RUN npm install --prefix /shared/role-rules
+RUN npm run build --prefix /shared/role-rules
+
+COPY backend-new/ .
 RUN npm install
 
 CMD ["node_modules/.bin/tsx", "services/core-api/src/index.ts"]

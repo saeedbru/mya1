@@ -49,8 +49,8 @@ services:
 
   api-gateway:
     build:
-      context: ../../backend-new
-      dockerfile: Dockerfile.backend
+      context: ../..
+      dockerfile: backend-new/Dockerfile.backend
     image: a1-backend
     container_name: a1-api-gateway
     restart: unless-stopped
@@ -71,8 +71,8 @@ services:
 
   auth-service:
     build:
-      context: ../../backend-new
-      dockerfile: Dockerfile.backend
+      context: ../..
+      dockerfile: backend-new/Dockerfile.backend
     image: a1-backend
     container_name: a1-auth-service
     restart: unless-stopped
@@ -91,8 +91,8 @@ services:
 
   core-api:
     build:
-      context: ../../backend-new
-      dockerfile: Dockerfile.backend
+      context: ../..
+      dockerfile: backend-new/Dockerfile.backend
     image: a1-backend
     container_name: a1-core-api
     restart: unless-stopped
@@ -113,8 +113,8 @@ services:
 
   media-service:
     build:
-      context: ../../backend-new
-      dockerfile: Dockerfile.backend
+      context: ../..
+      dockerfile: backend-new/Dockerfile.backend
     image: a1-backend
     container_name: a1-media-service
     restart: unless-stopped
@@ -135,8 +135,8 @@ services:
 
   messaging-service:
     build:
-      context: ../../backend-new
-      dockerfile: Dockerfile.backend
+      context: ../..
+      dockerfile: backend-new/Dockerfile.backend
     image: a1-backend
     container_name: a1-messaging-service
     restart: unless-stopped
@@ -155,8 +155,8 @@ services:
 
   search-service:
     build:
-      context: ../../backend-new
-      dockerfile: Dockerfile.backend
+      context: ../..
+      dockerfile: backend-new/Dockerfile.backend
     image: a1-backend
     container_name: a1-search-service
     restart: unless-stopped
@@ -175,8 +175,8 @@ services:
 
   notifications-service:
     build:
-      context: ../../backend-new
-      dockerfile: Dockerfile.backend
+      context: ../..
+      dockerfile: backend-new/Dockerfile.backend
     image: a1-backend
     container_name: a1-notifications-service
     restart: unless-stopped
@@ -195,8 +195,8 @@ services:
 
   network-service:
     build:
-      context: ../../backend-new
-      dockerfile: Dockerfile.backend
+      context: ../..
+      dockerfile: backend-new/Dockerfile.backend
     image: a1-backend
     container_name: a1-network-service
     restart: unless-stopped
