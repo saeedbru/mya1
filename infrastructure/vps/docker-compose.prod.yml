@@ -215,8 +215,8 @@ services:
 
   web:
     build:
-      context: ../../frontend-new
-      dockerfile: Dockerfile.prod
+      context: ../..
+      dockerfile: frontend-new/Dockerfile.prod
     image: a1-web
     container_name: a1-web
     restart: unless-stopped
