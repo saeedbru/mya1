@@ -198,9 +198,21 @@ const Settings: React.FC = () => {
       const data = await userService.getSettings();
       const settingsData = data && typeof data === 'object' && !Array.isArray(data) ? data : null;
       if (settingsData) {
-        setSettings(settingsData);
-        setLocalSettings(settingsData);
-        setSavedSettings(settingsData);
+        const normalizedSettings = {
+          ...settingsData,
+          privacy: {
+            profileVisibility: 'public',
+            showEmail: true,
+            showPhone: true,
+            showLocation: false,
+            allowMessages: 'everyone',
+            showOnlineStatus: true,
+            ...(settingsData.privacy || {}),
+          },
+        };
+        setSettings(normalizedSettings);
+        setLocalSettings(normalizedSettings);
+        setSavedSettings(normalizedSettings);
         setLanguageChanged(false);
       } else {
         throw new Error('Invalid settings response');
@@ -314,7 +326,7 @@ const Settings: React.FC = () => {
         adminService.getAds(),
         adminService.getSlideshow(),
       ]);
-      setUsersCount(Array.isArray(usersData) ? usersData.length : 0);
+      setUsersCount(usersData.pagination.total);
       setAdsCount(Array.isArray(adsData) ? adsData.length : 0);
       setSlideshowsCount(Array.isArray(slideshowData) ? slideshowData.length : 0);
     } catch (err) {
@@ -432,6 +444,16 @@ const Settings: React.FC = () => {
       privacy: {
         ...(prev?.privacy || {}),
         [field]: event.target.checked,
+      },
+    }));
+  };
+
+  const handleProfileVisibilityChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    setLocalSettings((prev: any) => ({
+      ...(prev || {}),
+      privacy: {
+        ...(prev?.privacy || {}),
+        profileVisibility: event.target.checked ? 'public' : 'private',
       },
     }));
   };
@@ -688,6 +710,15 @@ const Settings: React.FC = () => {
                     {t('settings_privacy_settings')}
                   </Typography>
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <FormControlLabel
+                      control={
+                        <Switch
+                          checked={(localSettings?.privacy?.profileVisibility || 'public') === 'public'}
+                          onChange={handleProfileVisibilityChange}
+                        />
+                      }
+                      label={t('settings_profile_visibility')}
+                    />
                     <FormControlLabel
                       control={
                         <Switch

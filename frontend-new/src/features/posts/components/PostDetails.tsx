@@ -74,7 +74,6 @@ const PostDetails: React.FC = () => {
   const [isShared, setIsShared] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [shareUserOpen, setShareUserOpen] = useState(false);
-  const [shareUserOptions, setShareUserOptions] = useState<any[]>([]);
   const [shareUserError, setShareUserError] = useState('');
   const [alreadySharedUsers, setAlreadySharedUsers] = useState<any[]>([]);
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
@@ -245,7 +244,6 @@ const PostDetails: React.FC = () => {
   const handleShareUserOpen = async () => {
     setShareOpen(false);
     setShareUserOpen(true);
-    setShareUserOptions([]);
     setShareUserError('');
     setAlreadySharedUsers([]);
     if (!id || !post) return;
@@ -259,7 +257,6 @@ const PostDetails: React.FC = () => {
 
   const handleShareUserClose = () => {
     setShareUserOpen(false);
-    setShareUserOptions([]);
     setShareUserError('');
     setAlreadySharedUsers([]);
   };
@@ -788,12 +785,9 @@ const PostDetails: React.FC = () => {
                    handleShareWithUser(user);
                  }
                }}
-               onValueChange={() => {}}
                inputName="no-autofill-share-user"
                placeholder={t('search_users') || 'ManageSearchRounded users'}
-               showAllOnFocus={true}
                allowCreate={true}
-               allUsers={shareUserOptions}
                createEndpoint="/users/create-placeholder"
                createPayload={{ role: 'user', entityType: t('post'), roleLabel: t('viewer') }}
              />

@@ -42,9 +42,10 @@ router.get('/me', authMiddleware.authenticate(), authController.getCurrentUser.b
 router.patch('/profile', authMiddleware.authenticate(), authController.updateProfile.bind(authController));
 router.put('/profile', authMiddleware.authenticate(), authController.updateProfile.bind(authController));
 router.post('/change-password', authMiddleware.authenticate(), authController.changePassword.bind(authController));
+router.get('/admin/users', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.getAdminUsers.bind(authController));
 router.get('/users', authMiddleware.authenticate(), authController.getUsers.bind(authController));
-router.get('/users/public', authController.getPublicUsers.bind(authController));
-router.get('/users/search', authController.searchUsers.bind(authController));
+router.get('/users/public', authMiddleware.optionalAuthenticate(), authController.getPublicUsers.bind(authController));
+router.get('/users/search', authMiddleware.optionalAuthenticate(), authController.searchUsers.bind(authController));
 router.get('/users/:id/followers', authController.getFollowers.bind(authController));
 router.get('/users/:id/following', authController.getFollowing.bind(authController));
 router.post('/users/:id/follow', authMiddleware.authenticate(), authController.followUser.bind(authController));
@@ -52,7 +53,7 @@ router.delete('/users/:id/follow', authMiddleware.authenticate(), authController
 router.post('/users/:id/inbox', authMiddleware.authenticate(), authController.addInboxMessage.bind(authController));
 router.patch('/users/:id/inbox/:messageId', authMiddleware.authenticate(), authController.updateInboxMessage.bind(authController));
 router.get('/users/:id/inbox', authMiddleware.authenticate(), authController.getInbox.bind(authController));
-router.get('/users/:id', authController.getUserById.bind(authController));
+router.get('/users/:id', authMiddleware.optionalAuthenticate(), authController.getUserById.bind(authController));
 router.patch('/users/:id', authMiddleware.authenticate(), authController.updateUser.bind(authController));
 router.delete('/users/:id', authMiddleware.authenticate(), authController.deleteUser.bind(authController));
 router.patch('/users/:id/role', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.updateUserRole.bind(authController));

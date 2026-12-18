@@ -941,6 +941,7 @@ useEffect(() => {
     const addTeamMemberToProject = async (nameForApi: string, finalRole: string, userId?: string) => {
       try {
         setSavingTeam(true);
+        setError('');
         const body: Record<string, unknown> = {
           name: nameForApi,
           role: finalRole,
@@ -993,10 +994,10 @@ useEffect(() => {
         console.error('add team member failed:', { status: resp.status, body: text || err });
         return;
       }
-      const data = await resp.json();
+      const data = await resp.json().catch(() => null);
       if (id) {
         setCurrentProject((prev) => {
-          if (!prev) return prev;
+          if (!prev || !data || typeof data !== 'object') return prev;
           const newMemberUserId = data.userId || data.id;
           const sameUserAndRole = (m: ProjectTeamMember) => String(m.userId || '') === String(newMemberUserId || '') && String(m.role || '').toLowerCase() === String(data.role || '').toLowerCase();
           const filtered = prev.team.filter((m: ProjectTeamMember) => !sameUserAndRole(m));
@@ -1013,6 +1014,7 @@ useEffect(() => {
       }
     } catch (e) {
       console.error('add team member failed', e);
+      setError(t('saveFailed'));
     } finally {
       setSavingTeam(false);
     }
@@ -1767,13 +1769,21 @@ useEffect(() => {
           {/* AddRounded Team Member Dialog */}
           <Dialog
             open={showAddTeamMember}
-            onClose={() => setShowAddTeamMember(false)}
+            onClose={() => {
+              setError('');
+              setShowAddTeamMember(false);
+            }}
             maxWidth="sm"
             fullWidth
           >
             <DialogTitle>{t('project_detail_add_team_member')}</DialogTitle>
             <DialogContent>
               <Box sx={{ pt: 2 }}>
+                 {error && (
+                   <Alert severity="error" sx={{ mb: 2 }}>
+                     {error}
+                   </Alert>
+                 )}
                  <Box sx={{ mb: 2 }}>
                      <EntityAutocomplete
                        entityType="user"
@@ -1839,7 +1849,14 @@ useEffect(() => {
               </Box>
             </DialogContent>
             <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
-              <Button onClick={() => setShowAddTeamMember(false)} disabled={savingTeam} sx={detailEditCancelButtonSx}>
+              <Button
+                onClick={() => {
+                  setError('');
+                  setShowAddTeamMember(false);
+                }}
+                disabled={savingTeam}
+                sx={detailEditCancelButtonSx}
+              >
                 {t('cancel')}
               </Button>
               <Button

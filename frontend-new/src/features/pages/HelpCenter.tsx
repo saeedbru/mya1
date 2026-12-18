@@ -30,6 +30,7 @@ const HelpCenter: React.FC = () => {
     { question: 'How do I reset my password?', answer: 'Click "Forgot password" on the login page. Enter your email and follow the instructions sent to your inbox.' },
     { question: 'What file types are supported?', answer: 'Documents: PDF, DOC, DOCX. Images: PNG, JPG, GIF. Videos: MP4, MOV. Archives: ZIP, RAR.' },
     { question: 'How do I change notification settings?', answer: 'Go to SettingsRounded > Notifications to customize email, push, and in-app notification preferences.' },
+    { question: t('helpFaqAdminVisibilityQ'), answer: t('helpFaqAdminVisibilityA') },
     { question: t('help_faq_pmp_question'), answer: t('help_faq_pmp_answer') },
   ];
 

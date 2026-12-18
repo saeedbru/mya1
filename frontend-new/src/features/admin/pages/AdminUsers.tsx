@@ -59,6 +59,7 @@ interface User {
   role: string;
   type?: string;
   status?: string;
+  profile_visibility?: string;
   avatar_url?: string;
   avatar?: string;
   created_at?: string;
@@ -151,40 +152,12 @@ const AdminUsers: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const data = await authService.getUsers({ search: query || undefined, page: 1, size: 20 });
-      const list = Array.isArray(data?.data)
-        ? data.data
-        : Array.isArray(data?.items)
-        ? data.items
-        : Array.isArray(data)
-        ? data
-        : [];
-
-      const CHUNK = 5;
-      const chunks: User[][] = [];
-      for (let i = 0; i < list.length; i += CHUNK) {
-        chunks.push(list.slice(i, i + CHUNK));
-      }
-
-      const fullUsers = await Promise.all(
-        chunks.map(async (chunk) => {
-          const results = await Promise.allSettled(
-            chunk.map(async (u: User) => {
-              try {
-                const detail = (await authService.getUserById(u.id)) as User | undefined;
-                return detail || u;
-              } catch {
-                return u;
-              }
-            })
-          );
-          return results
-            .filter((r): r is PromiseFulfilledResult<User> => r.status === 'fulfilled')
-            .map((r) => r.value);
-        })
-      );
-
-      setUsers(fullUsers.flat());
+      const response = await adminService.getUsers({ search: query || undefined, page: 1, size: 20 });
+      setUsers(response.data.map((user) => ({
+        ...user,
+        email: user.email || '',
+        role: user.role || 'user',
+      })));
     } catch (err: unknown) {
       setError((err instanceof Error ? err.message : '') || t('admin_users_failed_to_load_users') || 'بارگذاری کاربران ناموفق بود');
     } finally {
@@ -362,6 +335,34 @@ const AdminUsers: React.FC = () => {
     }
   };
 
+  const getVisibilityLabel = (visibility?: string) => {
+    switch (visibility) {
+      case 'public':
+        return t('admin_users_visibility_public');
+      case 'private':
+        return t('admin_users_visibility_private');
+      case 'friends':
+      case 'contacts_only':
+        return t('admin_users_visibility_friends');
+      default:
+        return t('admin_users_visibility_unknown');
+    }
+  };
+
+  const getVisibilityColor = (visibility?: string): 'success' | 'default' | 'info' | 'warning' => {
+    switch (visibility) {
+      case 'public':
+        return 'success';
+      case 'private':
+        return 'default';
+      case 'friends':
+      case 'contacts_only':
+        return 'info';
+      default:
+        return 'warning';
+    }
+  };
+
   return (
     <Container maxWidth="lg" sx={{ px: { xs: 1, sm: 2, md: 3 } }}>
       <Box sx={{ mt: { xs: 2, sm: 3, md: 4 }, mb: { xs: 2, sm: 3 } }}>
@@ -418,6 +419,7 @@ const AdminUsers: React.FC = () => {
                   <TableCell>{t('admin_users_email') || 'ایمیل'}</TableCell>
                   <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{t('admin_users_phone') || 'شماره موبایل'}</TableCell>
                   <TableCell>{t('admin_users_role') || 'نقش'}</TableCell>
+                  <TableCell>{t('admin_users_account_visibility')}</TableCell>
                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{t('admin_users_force_password_reset')}</TableCell>
                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{t('admin_users_status') || 'وضعیت'}</TableCell>
                   <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{t('admin_users_created_at') || 'تاریخ ایجاد'}</TableCell>
@@ -427,7 +429,7 @@ const AdminUsers: React.FC = () => {
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={7} align="center">
+                    <TableCell colSpan={9} align="center">
                       <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: { xs: 3, sm: 4 } }}>
                         <CircularProgress size={32} />
                         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
@@ -438,7 +440,7 @@ const AdminUsers: React.FC = () => {
                   </TableRow>
                 ) : users.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} align="center">
+                    <TableCell colSpan={9} align="center">
                       <Box sx={{ py: { xs: 4, sm: 6 } }}>
                         <Typography variant="body2" color="text.secondary">
                           {t('admin_users_no_users') || 'کاربری یافت نشد'}
@@ -478,9 +480,12 @@ const AdminUsers: React.FC = () => {
                           sx={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                         />
                       </TableCell>
-<TableCell>
-                         <Chip label={t(`role_${user.role}`) || user.role} color={getRoleColor(user.role)} size="small" />
-                       </TableCell>
+                      <TableCell>
+                        <Chip label={t(`role_${user.role}`) || user.role} color={getRoleColor(user.role)} size="small" />
+                      </TableCell>
+                      <TableCell>
+                        <Chip label={getVisibilityLabel(user.profile_visibility)} color={getVisibilityColor(user.profile_visibility)} size="small" />
+                      </TableCell>
                        <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
                          {user.force_password_reset ? t('yes') : t('no')}
                        </TableCell>

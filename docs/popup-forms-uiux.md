@@ -27,3 +27,4 @@
 8. i18n: all labels/placeholders/errors via t(); two locales (fa/en) with complete key parity; direction flips; font family per locale.
 9. Accessibility: aria labels, keyboard close (Esc), focus trap, announce errors.
 10. Responsive: full-width on xs, centered on sm+; max height 80vh; touch targets 44px.
+11. User selectors: search the server-filtered users the current viewer may access as text is entered; when no accessible result matches, show a prominent localized “Add user” action.

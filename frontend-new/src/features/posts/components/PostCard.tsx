@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Card,
   CardContent,
@@ -112,6 +112,7 @@ const PostCard: React.FC<PostCardProps> = ({ post, onClick, onBookmarkChange, on
 
   const [shareUserOpen, setShareUserOpen] = useState(false);
   const [shareUserOptions, setShareUserOptions] = useState<any[]>([]);
+  const shareSearchRequestId = useRef(0);
   const [selectedShareUsers, setSelectedShareUsers] = useState<any[]>([]);
   const [shareUserLoading, setShareUserLoading] = useState(false);
   const [shareUserError, setShareUserError] = useState('');
@@ -189,13 +190,16 @@ const PostCard: React.FC<PostCardProps> = ({ post, onClick, onBookmarkChange, on
   };
 
   const handleShareUserSearch = async (query: string) => {
+    const requestId = ++shareSearchRequestId.current;
     if (!query.trim()) {
       setShareUserOptions([]);
+      setShareUserLoading(false);
       return;
     }
     setShareUserLoading(true);
     try {
       const results = await userService.searchUsers(query, 10, 0);
+      if (requestId !== shareSearchRequestId.current) return;
       const users = Array.isArray(results) ? results : results?.data || results?.users || [];
       const sharedEmails = new Set(
         alreadySharedUsers.map((u: any) => (u.target_user_email || '').toLowerCase())
@@ -210,9 +214,12 @@ const PostCard: React.FC<PostCardProps> = ({ post, onClick, onBookmarkChange, on
         setShareUserOptions(filtered);
       }
     } catch (err) {
-      console.error('Failed to search users:', err);
+      if (requestId === shareSearchRequestId.current) {
+        console.error('Failed to search users:', err);
+        setShareUserOptions([]);
+      }
     } finally {
-      setShareUserLoading(false);
+      if (requestId === shareSearchRequestId.current) setShareUserLoading(false);
     }
   };
 
@@ -653,9 +660,12 @@ const PostCard: React.FC<PostCardProps> = ({ post, onClick, onBookmarkChange, on
               multiple
               options={shareUserOptions}
               value={selectedShareUsers}
-              getOptionLabel={(option: any) => (option.type === 'create' ? `Create new user: ${option.query}` : getUserDisplayName(option, '').trim())}
+              getOptionLabel={(option: any) => (option.type === 'create' ? t('add_user_from_search', { query: option.query }) : getUserDisplayName(option, '').trim())}
+              filterOptions={(options) => options}
               loading={shareUserLoading}
-              onInputChange={(_, value) => handleShareUserSearch(value)}
+              onInputChange={(_, value, reason) => {
+                if (reason === 'input' || reason === 'clear') handleShareUserSearch(value);
+              }}
               onChange={(_, value) => {
                 const createOptions = value.filter((v: any) => v.type === 'create');
                 const normalOptions = value.filter((v: any) => v.type !== 'create');
@@ -669,13 +679,10 @@ const PostCard: React.FC<PostCardProps> = ({ post, onClick, onBookmarkChange, on
                 if (option.type === 'create') {
                   return (
                     <li {...props} key="create-user-option">
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, py: 0.75, bgcolor: 'action.hover', borderLeft: 3, borderColor: 'primary.main', borderRadius: 1 }}>
                         <PersonAddIcon fontSize="small" />
                         <Typography>
-                          Create new user:{' '}
-                          <Box component="span" sx={{ textDecoration: 'underline', color: 'primary.main', cursor: 'pointer' }}>
-                            {option.query}
-                          </Box>
+                          {t('add_user_from_search', { query: option.query })}
                         </Typography>
                       </Box>
                     </li>

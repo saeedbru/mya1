@@ -312,9 +312,85 @@ class SearchService {
     let uidUuidParam = '';
     if (requesterId) {
       uidUuidParam = builder.add(requesterId);
-      conditions.push(`(profile_visibility = 'public' OR id = ${uidUuidParam}::uuid)`);
+      conditions.push(`(
+        COALESCE(
+          (
+            SELECT COALESCE(
+              us.value->'privacy'->>'profileVisibility',
+              ps.value->>'profileVisibility',
+              us.value->'privacy'->>'profile_visibility',
+              ps.value->>'profile_visibility'
+            )
+            FROM settings us
+            LEFT JOIN settings ps ON ps.scope = 'user' AND ps.user_id = us.user_id AND ps.key = 'privacy_settings'
+            WHERE us.scope = 'user' AND us.user_id = users.id AND us.key = 'user_settings'
+            LIMIT 1
+          ),
+          (
+            SELECT COALESCE(ps.value->>'profileVisibility', ps.value->>'profile_visibility')
+            FROM settings ps
+            WHERE ps.scope = 'user' AND ps.user_id = users.id AND ps.key = 'privacy_settings'
+            LIMIT 1
+          ),
+          CASE WHEN users.profile_visibility = 'friends' THEN 'contacts_only' ELSE users.profile_visibility END,
+          'public'
+        ) = 'public'
+        OR id = ${uidUuidParam}::uuid
+        OR (
+          COALESCE(
+            (
+              SELECT COALESCE(
+                us.value->'privacy'->>'profileVisibility',
+                ps.value->>'profileVisibility',
+                us.value->'privacy'->>'profile_visibility',
+                ps.value->>'profile_visibility'
+              )
+              FROM settings us
+              LEFT JOIN settings ps ON ps.scope = 'user' AND ps.user_id = us.user_id AND ps.key = 'privacy_settings'
+              WHERE us.scope = 'user' AND us.user_id = users.id AND us.key = 'user_settings'
+              LIMIT 1
+            ),
+            (
+              SELECT COALESCE(ps.value->>'profileVisibility', ps.value->>'profile_visibility')
+              FROM settings ps
+              WHERE ps.scope = 'user' AND ps.user_id = users.id AND ps.key = 'privacy_settings'
+              LIMIT 1
+            ),
+            CASE WHEN users.profile_visibility = 'friends' THEN 'contacts_only' ELSE users.profile_visibility END,
+            'public'
+          ) = 'contacts_only'
+          AND EXISTS (
+            SELECT 1 FROM follows f
+            WHERE (f.follower_id = ${uidUuidParam}::uuid AND f.following_id = users.id)
+               OR (f.follower_id = users.id AND f.following_id = ${uidUuidParam}::uuid)
+          )
+        )
+      )`);
     } else {
-      conditions.push(`profile_visibility = 'public'`);
+      conditions.push(`(
+        COALESCE(
+          (
+            SELECT COALESCE(
+              us.value->'privacy'->>'profileVisibility',
+              ps.value->>'profileVisibility',
+              us.value->'privacy'->>'profile_visibility',
+              ps.value->>'profile_visibility'
+            )
+            FROM settings us
+            LEFT JOIN settings ps ON ps.scope = 'user' AND ps.user_id = us.user_id AND ps.key = 'privacy_settings'
+            WHERE us.scope = 'user' AND us.user_id = users.id AND us.key = 'user_settings'
+            LIMIT 1
+          ),
+          (
+            SELECT COALESCE(ps.value->>'profileVisibility', ps.value->>'profile_visibility')
+            FROM settings ps
+            WHERE ps.scope = 'user' AND ps.user_id = users.id AND ps.key = 'privacy_settings'
+            LIMIT 1
+          ),
+          CASE WHEN users.profile_visibility = 'friends' THEN 'contacts_only' ELSE users.profile_visibility END,
+          'public'
+        ) = 'public'
+      )`);
     }
 
     const selfEmailMatch = requesterId

@@ -94,6 +94,14 @@ class SettingsController {
         [userId, JSON.stringify(value)]
       );
 
+      const profileVisibility = value?.privacy?.profileVisibility;
+      if (profileVisibility === 'public' || profileVisibility === 'private') {
+        await this.db.query(
+          'UPDATE users SET profile_visibility = $1, updated_at = NOW() WHERE id = $2',
+          [profileVisibility, userId]
+        );
+      }
+
       res.json(result.rows[0].value);
     } catch (error) {
       next(error);

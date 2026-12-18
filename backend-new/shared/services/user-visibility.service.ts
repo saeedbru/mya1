@@ -69,30 +69,56 @@ export class UserVisibilityService {
    * Build SQL condition for filtering users by visibility for a given viewer
    * Returns a WHERE clause fragment and parameter values
    */
-  buildVisibilityFilter(viewerId: string | null, tableAlias: string = 'u'): { condition: string; params: any[] } {
+  buildVisibilityFilter(viewerId: string | null, tableAlias: string = 'u', parameterIndex: number = 1): { condition: string; params: any[] } {
     const params: any[] = [];
-    let idx = 1;
+    const effectiveVisibility = `COALESCE(
+      (
+        SELECT COALESCE(
+          us.value->'privacy'->>'profileVisibility',
+          ps.value->>'profileVisibility',
+          us.value->'privacy'->>'profile_visibility',
+          ps.value->>'profile_visibility'
+        )
+        FROM settings us
+        LEFT JOIN settings ps
+          ON ps.scope = 'user'
+         AND ps.user_id = us.user_id
+         AND ps.key = 'privacy_settings'
+        WHERE us.scope = 'user'
+          AND us.user_id = ${tableAlias}.id
+          AND us.key = 'user_settings'
+        LIMIT 1
+      ),
+      (
+        SELECT COALESCE(ps.value->>'profileVisibility', ps.value->>'profile_visibility')
+        FROM settings ps
+        WHERE ps.scope = 'user'
+          AND ps.user_id = ${tableAlias}.id
+          AND ps.key = 'privacy_settings'
+        LIMIT 1
+      ),
+      CASE
+        WHEN ${tableAlias}.profile_visibility = 'friends' THEN 'contacts_only'
+        ELSE ${tableAlias}.profile_visibility
+      END,
+      'public'
+    )`;
 
     if (!viewerId) {
-      // Guest users can only see public profiles
       return {
-        condition: `${tableAlias}.profile_visibility = 'public'`,
+        condition: `(${effectiveVisibility} = 'public')`,
         params: []
       };
     }
 
-    // Authenticated users can see:
-    // 1. Public profiles
-    // 2. Their own profile
-    // 3. Profiles with contacts_only where there's a follow relationship
-    const viewerIdParam = `$${idx++}`;
+    const viewerIdParam = `$${parameterIndex}`;
     params.push(viewerId);
 
     const condition = `(
-      ${tableAlias}.profile_visibility = 'public'
+      ${effectiveVisibility} = 'public'
       OR ${tableAlias}.id = ${viewerIdParam}::uuid
       OR (
-        ${tableAlias}.profile_visibility = 'contacts_only'
+        ${effectiveVisibility} = 'contacts_only'
         AND EXISTS (
           SELECT 1 FROM follows f
           WHERE (f.follower_id = ${viewerIdParam}::uuid AND f.following_id = ${tableAlias}.id)

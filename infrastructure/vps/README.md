@@ -90,6 +90,10 @@ All services use `restart: unless-stopped`; the stack returns after `reboot` wit
 # logs
 docker compose -f infrastructure/vps/docker-compose.prod.yml logs -f api-gateway
 
+# validate and reload nginx after changing nginx.conf
+docker compose -f infrastructure/vps/docker-compose.prod.yml exec -T web nginx -t
+docker compose -f infrastructure/vps/docker-compose.prod.yml exec -T web nginx -s reload
+
 # restart one service
 docker compose -f infrastructure/vps/docker-compose.prod.yml restart core-api
 

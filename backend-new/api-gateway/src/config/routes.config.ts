@@ -277,7 +277,7 @@ export const routes: Route[] = [
     path: '/api/v1/admin/users',
     method: 'GET',
     targetService: 'auth-service',
-    targetPath: '/auth/users',
+    targetPath: '/auth/admin/users',
     authenticated: true
   },
   {

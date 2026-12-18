@@ -5,7 +5,7 @@ import { TextField, CircularProgress, Button, InputAdornment, Box, Typography, A
 import { ManageSearchRounded,
   PersonAdd, CheckCircle } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
-import { normalizeAvatarUrl } from '../../utils/api';
+import { apiClient, normalizeAvatarUrl } from '../../utils/api';
 import { getUserDisplayName } from '../../utils/userDisplayName';
 
 /* ------------------------------------------------------------------ */
@@ -219,7 +219,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
   displayField,
   secondaryFields,
   valueField = 'id',
-  debounceMs: _debounceMs = 150,
+  debounceMs = 150,
   maxDropdownHeight: _maxDropdownHeight = 280,
   maxVisibleItems = 6,
   showAllOnFocus = false,
@@ -240,6 +240,10 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
   const [activeIdx, setActiveIdx] = useState(-1);
   const [items, setItems] = useState<T[]>(Array.isArray(itemsProp) ? itemsProp : (Array.isArray(allUsers) ? allUsers : []));
   const [loading, setLoading] = useState(false);
+  const [userSearchResults, setUserSearchResults] = useState<T[]>([]);
+  const [userSearchTerm, setUserSearchTerm] = useState('');
+  const [userSearchLoading, setUserSearchLoading] = useState(false);
+  const [userSearchError, setUserSearchError] = useState('');
   const [_creating, setCreating] = useState(false);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -318,10 +322,49 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
     };
   }, [fetchEndpoint, entityType, itemsProp]);
 
+  useEffect(() => {
+    const term = value.trim();
+    if (entityType !== 'user' || !term) {
+      setUserSearchResults([]);
+      setUserSearchTerm('');
+      setUserSearchLoading(false);
+      setUserSearchError('');
+      return;
+    }
+
+    let cancelled = false;
+    const timeout = window.setTimeout(async () => {
+      setUserSearchLoading(true);
+      setUserSearchError('');
+      try {
+        const response = await apiClient.get('/users/search', { params: { q: term } });
+        const data = response.data;
+        const results = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+        if (!cancelled) {
+          setUserSearchResults(results as T[]);
+          setUserSearchTerm(term);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setUserSearchResults([]);
+          setUserSearchTerm(term);
+          setUserSearchError(error instanceof Error ? error.message : t('user_search_failed'));
+        }
+      } finally {
+        if (!cancelled) setUserSearchLoading(false);
+      }
+    }, debounceMs);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [value, entityType, debounceMs, t]);
+
   const effectiveMatchByNameOnly = preferNameOnly || matchByNameOnly;
 
   /* ---- search logic ---- */
-  const suggestions = useMemo(() => {
+  const localSuggestions = useMemo(() => {
     const term = value.toLowerCase().trim();
     if (!term) return [];
     const scored = (items || [])
@@ -330,6 +373,14 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
       .sort((a, b) => b.score - a.score);
     return scored.slice(0, 50).map((x) => x.item);
   }, [value, items, effectiveMatchByNameOnly]);
+  const suggestions = entityType === 'user' && value.trim()
+    ? userSearchTerm === value.trim()
+      ? userSearchResults
+      : []
+    : localSuggestions;
+  const activeUserSearchError = userSearchTerm === value.trim() ? userSearchError : '';
+  const isUserSearchPending = entityType === 'user' && !!value.trim() &&
+    (userSearchLoading || userSearchTerm !== value.trim()) && !activeUserSearchError;
 
   /* ---- keyboard nav ---- */
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -456,10 +507,11 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
     if (showAllOnFocus && open && !value.trim()) {
       list = items.slice(0, maxVisibleItems * 2);
     }
-    const showCreateOption = allowCreate && value.trim() && list.length === 0;
+    const showCreateOption = allowCreate && value.trim() && list.length === 0 &&
+      !isUserSearchPending && !activeUserSearchError;
     if (list.length === 0 && !showCreateOption) return null;
     const visibleCount = showCreateOption ? 1 : Math.min(list.length, maxVisibleItems);
-    const dynamicHeight = visibleCount * 36;
+    const dynamicHeight = showCreateOption ? 68 : visibleCount * 52;
     const rect = inputRef.current?.getBoundingClientRect();
     const content = (
       <Card
@@ -488,19 +540,22 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
                 setShowCreateDialog(true);
               }}
               sx={{
-                bgcolor: 'transparent',
-                '&:hover': { bgcolor: 'action.hover' },
+                minHeight: 64,
+                bgcolor: 'action.hover',
+                borderLeft: 3,
+                borderColor: 'primary.main',
+                '&:hover': { bgcolor: 'action.selected' },
               }}
             >
               <ListItemAvatar>
-                <Avatar sx={{ width: 32, height: 32, bgcolor: 'primary.main' }}>
+                <Avatar sx={{ width: 36, height: 36, bgcolor: 'primary.main' }}>
                   <PersonAdd fontSize="small" />
                 </Avatar>
               </ListItemAvatar>
               <ListItemText
-                primary={`${t('createNew') || '????? ????'} "${value.trim()}"`}
-                secondary={t('createNewUser') || '????? ????? ????'}
-                primaryTypographyProps={{ noWrap: true }}
+                primary={t('add_user_from_search', { query: value.trim() })}
+                secondary={t('createNewUser')}
+                primaryTypographyProps={{ noWrap: true, fontWeight: 700, color: 'primary.main' }}
                 secondaryTypographyProps={{ noWrap: true }}
               />
             </ListItem>
@@ -629,10 +684,16 @@ const isIranPhone = (val: string) => /^(\+98|0098|98|0)?9\d{9}$/.test(val.trim()
   };
 
   const isLoading = loadingProp || loading;
+  const validChildren = typeof children === 'string' ||
+    typeof children === 'number' ||
+    Array.isArray(children) ||
+    React.isValidElement(children)
+    ? children
+    : null;
 
   return (
     <Box className={className} style={style} sx={{ position: 'relative', width: '100%' }}>
-      {children}
+      {validChildren}
       <TextField
         ref={inputRef}
         inputProps={{
@@ -666,6 +727,8 @@ const isIranPhone = (val: string) => /^(\+98|0098|98|0)?9\d{9}$/.test(val.trim()
         disabled={disabled || isLoading}
         placeholder={placeholder || t(`search${entityType.charAt(0).toUpperCase() + entityType.slice(1)}Placeholder`) || `?????? ${entityType}...`}
         label={label}
+        error={!!activeUserSearchError}
+        helperText={activeUserSearchError || undefined}
         variant={variant}
         InputProps={{
           startAdornment: (
@@ -675,14 +738,14 @@ const isIranPhone = (val: string) => /^(\+98|0098|98|0)?9\d{9}$/.test(val.trim()
           ),
           endAdornment: (
             <InputAdornment position="end">
-              {isLoading ? (
+              {isLoading || userSearchLoading ? (
                 <CircularProgress size={18} />
               ) : null}
             </InputAdornment>
           ),
         }}
       />
-      {open && (suggestions.length > 0 || (showAllOnFocus && !value.trim() && items.length > 0) || (allowCreate && value.trim() && suggestions.length === 0)) ? renderList() : null}
+      {open && (suggestions.length > 0 || (showAllOnFocus && !value.trim() && items.length > 0) || (allowCreate && value.trim() && suggestions.length === 0 && !isUserSearchPending && !activeUserSearchError)) ? renderList() : null}
       {renderCreateDialog()}
     </Box>
   );

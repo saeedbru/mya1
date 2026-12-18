@@ -19,13 +19,14 @@ export function PhoneDisplay({ phone, variant = 'body2', sx, ...rest }: PhoneDis
   const isFa = String(i18n.language || '').toLowerCase().startsWith('fa');
 
   if (!phone) {
-    return <Typography variant={variant} sx={sx} {...rest}>—</Typography>;
+    return <Typography component="span" variant={variant} sx={sx} {...rest}>—</Typography>;
   }
 
   const display = isFa ? toPersianDigits(phone) : phone;
 
   return (
     <Typography
+      component="span"
       variant={variant}
       sx={{ display: 'inline-block', direction: 'ltr', textAlign: 'left', ...sx }}
       {...rest}

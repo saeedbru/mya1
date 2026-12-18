@@ -123,7 +123,18 @@ export interface AdminUser {
   username?: string;
   role?: string;
   status?: string;
+  profile_visibility?: string;
   [key: string]: unknown;
+}
+
+export interface AdminUsersResponse {
+  data: AdminUser[];
+  pagination: {
+    page: number;
+    size: number;
+    total: number;
+    totalPages: number;
+  };
 }
 
 export interface AdminMutationResult {
@@ -143,8 +154,8 @@ class AdminService {
     return response.data;
   }
 
-  async getUsers(): Promise<AdminUser[]> {
-    const response = await apiClient.get('/api/v1/admin/users');
+  async getUsers(filters?: { search?: string; page?: number; size?: number }): Promise<AdminUsersResponse> {
+    const response = await apiClient.get('/api/v1/admin/users', { params: filters });
     return response.data;
   }
 

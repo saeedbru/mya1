@@ -42,8 +42,43 @@ function getColumns(db: Pool, table: string): Promise<Set<string>> {
 function contentAcl(table: string, uidUuid: string, uidText: string, columns: Set<string>): string {
   if (table === 'users') {
     return uidUuid
-      ? `(profile_visibility = 'public' OR id = ${uidUuid}::uuid)`
-      : `profile_visibility = 'public'`;
+      ? `(
+          COALESCE(
+            (SELECT COALESCE(us.value->'privacy'->>'profileVisibility', ps.value->>'profileVisibility', us.value->'privacy'->>'profile_visibility', ps.value->>'profile_visibility')
+             FROM settings us LEFT JOIN settings ps ON ps.scope = 'user' AND ps.user_id = us.user_id AND ps.key = 'privacy_settings'
+             WHERE us.scope = 'user' AND us.user_id = users.id AND us.key = 'user_settings' LIMIT 1),
+            (SELECT COALESCE(ps.value->>'profileVisibility', ps.value->>'profile_visibility') FROM settings ps
+             WHERE ps.scope = 'user' AND ps.user_id = users.id AND ps.key = 'privacy_settings' LIMIT 1),
+            CASE WHEN users.profile_visibility = 'friends' THEN 'contacts_only' ELSE users.profile_visibility END,
+            'public'
+          ) = 'public'
+          OR id = ${uidUuid}::uuid
+          OR (
+            COALESCE(
+              (SELECT COALESCE(us.value->'privacy'->>'profileVisibility', ps.value->>'profileVisibility', us.value->'privacy'->>'profile_visibility', ps.value->>'profile_visibility')
+               FROM settings us LEFT JOIN settings ps ON ps.scope = 'user' AND ps.user_id = us.user_id AND ps.key = 'privacy_settings'
+               WHERE us.scope = 'user' AND us.user_id = users.id AND us.key = 'user_settings' LIMIT 1),
+              (SELECT COALESCE(ps.value->>'profileVisibility', ps.value->>'profile_visibility') FROM settings ps
+               WHERE ps.scope = 'user' AND ps.user_id = users.id AND ps.key = 'privacy_settings' LIMIT 1),
+              CASE WHEN users.profile_visibility = 'friends' THEN 'contacts_only' ELSE users.profile_visibility END,
+              'public'
+            ) = 'contacts_only'
+            AND EXISTS (
+              SELECT 1 FROM follows f
+              WHERE (f.follower_id = ${uidUuid}::uuid AND f.following_id = users.id)
+                 OR (f.follower_id = users.id AND f.following_id = ${uidUuid}::uuid)
+            )
+          )
+        )`
+      : `COALESCE(
+          (SELECT COALESCE(us.value->'privacy'->>'profileVisibility', ps.value->>'profileVisibility', us.value->'privacy'->>'profile_visibility', ps.value->>'profile_visibility')
+           FROM settings us LEFT JOIN settings ps ON ps.scope = 'user' AND ps.user_id = us.user_id AND ps.key = 'privacy_settings'
+           WHERE us.scope = 'user' AND us.user_id = users.id AND us.key = 'user_settings' LIMIT 1),
+          (SELECT COALESCE(ps.value->>'profileVisibility', ps.value->>'profile_visibility') FROM settings ps
+           WHERE ps.scope = 'user' AND ps.user_id = users.id AND ps.key = 'privacy_settings' LIMIT 1),
+          CASE WHEN users.profile_visibility = 'friends' THEN 'contacts_only' ELSE users.profile_visibility END,
+          'public'
+        ) = 'public'`;
   }
   const parts: string[] = [`visibility = 'public'`];
   if (uidUuid) {

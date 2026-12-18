@@ -1273,6 +1273,14 @@ class AuthController {
   }
 
   async getUsers(req: Request, res: Response, next: NextFunction): Promise<void> {
+    await this.listUsers(req, res, next, false);
+  }
+
+  async getAdminUsers(req: Request, res: Response, next: NextFunction): Promise<void> {
+    await this.listUsers(req, res, next, true);
+  }
+
+  private async listUsers(req: Request, res: Response, next: NextFunction, includePrivateProfiles: boolean): Promise<void> {
     try {
       const type = req.query.type as string | undefined;
       const role = req.query.role as string | undefined;
@@ -1293,17 +1301,22 @@ class AuthController {
         idx++;
       }
 
-      // Add visibility filter
-      const visibilityFilter = this.userVisibilityService.buildVisibilityFilter(viewerId, 'u');
-      conditions.push(visibilityFilter.condition);
-      params.push(...visibilityFilter.params);
+      if (!includePrivateProfiles) {
+        const visibilityFilter = this.userVisibilityService.buildVisibilityFilter(viewerId, 'u', idx);
+        conditions.push(visibilityFilter.condition);
+        params.push(...visibilityFilter.params);
+        if (visibilityFilter.params.length > 0) {
+          idx++;
+        }
+      }
 
       const db = getDatabase();
-      const countResult = await db.query(`SELECT COUNT(*) FROM users WHERE ${conditions.join(' AND ')}`, params);
+      const countResult = await db.query(`SELECT COUNT(*) FROM users u WHERE ${conditions.join(' AND ')}`, params);
       const total = parseInt(countResult.rows[0].count, 10);
       const offset = (page - 1) * size;
+      const profileVisibilityColumn = includePrivateProfiles ? ', u.profile_visibility' : '';
       const result = await db.query(
-        `SELECT u.id, u.email, u.phone, u.username, u.name, u.display_name, u.role, u.type, u.status, u.avatar_url, u.bio, u.created_at, u.updated_at, u.force_password_reset,
+        `SELECT u.id, u.email, u.phone, u.username, u.name, u.display_name, u.role, u.type, u.status${profileVisibilityColumn}, u.avatar_url, u.bio, u.created_at, u.updated_at, u.force_password_reset,
                 us.value as user_settings, ps.value as privacy_settings
          FROM users u
          LEFT JOIN settings us ON us.scope = 'user' AND us.user_id = u.id AND us.key = 'user_settings'
@@ -1341,7 +1354,7 @@ class AuthController {
          FROM users u
          LEFT JOIN settings us ON us.scope = 'user' AND us.user_id = u.id AND us.key = 'user_settings'
          LEFT JOIN settings ps ON ps.scope = 'user' AND ps.user_id = u.id AND ps.key = 'privacy_settings'
-         WHERE u.status = 'active' AND u.deleted_at IS NULL ${visibilityFilter.condition}
+         WHERE u.status = 'active' AND u.deleted_at IS NULL AND ${visibilityFilter.condition}
          ORDER BY u.created_at DESC
          LIMIT 100`,
         visibilityFilter.params
@@ -1367,7 +1380,7 @@ class AuthController {
       const viewerId = (req as any).user?.userId || null;
       const db = getDatabase();
 
-      const visibilityFilter = this.userVisibilityService.buildVisibilityFilter(viewerId, 'u');
+      const visibilityFilter = this.userVisibilityService.buildVisibilityFilter(viewerId, 'u', 2);
 
       const params = [`%${q}%`, ...visibilityFilter.params];
       const searchParamIdx = 1;
@@ -1378,7 +1391,7 @@ class AuthController {
          FROM users u
          LEFT JOIN settings us ON us.scope = 'user' AND us.user_id = u.id AND us.key = 'user_settings'
          LEFT JOIN settings ps ON ps.scope = 'user' AND ps.user_id = u.id AND ps.key = 'privacy_settings'
-         WHERE u.status = 'active' AND u.deleted_at IS NULL ${visibilityFilter.condition}
+         WHERE u.status = 'active' AND u.deleted_at IS NULL AND ${visibilityFilter.condition}
            AND (LOWER(u.email) LIKE LOWER($${searchParamIdx}) OR LOWER(u.username) LIKE LOWER($${searchParamIdx}) OR LOWER(u.name) LIKE LOWER($${searchParamIdx}) OR LOWER(u.display_name) LIKE LOWER($${searchParamIdx}))
          LIMIT 50`,
         params
@@ -2396,10 +2409,33 @@ const user = result.rows[0];
         return;
       }
       const value = req.body || {};
-      await getDatabase().query(
+      const db = getDatabase();
+      await db.query(
         `INSERT INTO settings (scope, user_id, key, value) VALUES ('user', $1, 'privacy_settings', $2::jsonb) ON CONFLICT (scope, user_id, key) DO UPDATE SET value = $2::jsonb, updated_at = NOW()`,
         [userId, JSON.stringify(value)]
       );
+
+      const profileVisibility = value.profileVisibility || value.profile_visibility;
+      if (profileVisibility === 'public' || profileVisibility === 'private' || profileVisibility === 'contacts_only') {
+        const columnVisibility = profileVisibility === 'contacts_only' ? 'friends' : profileVisibility;
+        await db.query(
+          'UPDATE users SET profile_visibility = $1, updated_at = NOW() WHERE id = $2',
+          [columnVisibility, userId]
+        );
+      }
+
+      const userSettingsResult = await db.query(
+        "SELECT value FROM settings WHERE scope = 'user' AND user_id = $1 AND key = 'user_settings' LIMIT 1",
+        [userId]
+      );
+      if (userSettingsResult.rows.length > 0) {
+        const existing = userSettingsResult.rows[0].value || {};
+        await db.query(
+          `INSERT INTO settings (scope, user_id, key, value) VALUES ('user', $1, 'user_settings', $2::jsonb)
+           ON CONFLICT (scope, user_id, key) DO UPDATE SET value = $2::jsonb, updated_at = NOW()`,
+          [userId, JSON.stringify({ ...existing, privacy: { ...(existing.privacy || {}), ...value } })]
+        );
+      }
       res.json(value);
     } catch (error) {
       next(error);

@@ -90,6 +90,40 @@ class AuthMiddleware {
     };
   }
 
+  optionalAuthenticate() {
+    return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      const token = this.getToken(req);
+      if (!token) {
+        next();
+        return;
+      }
+      try {
+        const payload = jwtService.verifyToken(token);
+        if (payload.type !== 'access') {
+          next();
+          return;
+        }
+        const crypto = await import('crypto');
+        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        const session = await this.sessionService.getSessionByTokenHash(tokenHash);
+        if (!session) {
+          next();
+          return;
+        }
+        await this.sessionService.updateLastUsed(session.id);
+        req.user = {
+          userId: payload.userId,
+          email: payload.email,
+          username: payload.username,
+          role: payload.role
+        };
+      } catch {
+        // Optional authentication must not turn public user lists into auth failures.
+      }
+      next();
+    };
+  }
+
   requireRole(...allowedRoles: string[]) {
     return (req: Request, res: Response, next: NextFunction): void => {
       if (!req.user) {
