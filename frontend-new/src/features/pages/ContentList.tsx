@@ -70,7 +70,7 @@ const ContentList: React.FC = () => {
         </Box>
         <Typography variant="body2" color="text.secondary">
           {scope === 'all'
-            ? (t('content_list_description') || 'Browse and manage your projects, activities, and resources')
+            ? (t('content_list_description') || 'View all publicly available content')
             : (t('content_list_description_mine') || 'Showing only content you have a role in')}
         </Typography>
       </Box>

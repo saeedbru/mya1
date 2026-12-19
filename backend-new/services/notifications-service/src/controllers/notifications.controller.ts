@@ -15,7 +15,8 @@ import {
 } from '../validators/notifications.validator';
 import { i18nService } from '@shared/i18n/i18n.service';
 import pushNotificationService from '@shared/services/push.service';
-import { getRecipientLocale } from '@shared/services/inbox.service';
+import { getRecipientLocale, isIranianPhoneUser } from '@shared/services/inbox.service';
+import { renderInboxTemplateFields } from '@shared/services/inbox-template.service';
 
 const LOOKS_LIKE_KEY = /^[a-zA-Z0-9_.]+$/;
 
@@ -34,36 +35,6 @@ const maybeTranslate = (value: string | undefined, locale: string, targetLocale?
   }
 
   return value;
-};
-
-const renderTemplateFields = (item: any, locale: string): any => {
-  if (!item?.template_key) return item;
-  let params: Record<string, any> = {};
-  try {
-    params = typeof item.template_params === 'string'
-      ? JSON.parse(item.template_params || '{}')
-      : (item.template_params || {});
-  } catch {
-    return item;
-  }
-
-  const renderedMessage = i18nService.t(item.template_key, locale as any, params);
-  const renderedFa = i18nService.t(item.template_key, 'fa', params);
-  if (renderedMessage === item.template_key || renderedMessage.includes('{{')) {
-    return item;
-  }
-
-  const titleKey = item.template_key.replace(/_message$/, '_title');
-  const renderedTitle = titleKey !== item.template_key
-    ? i18nService.t(titleKey, locale as any)
-    : null;
-
-  return {
-    ...item,
-    message: renderedMessage,
-    message_fa: renderedFa === item.template_key || renderedFa.includes('{{') ? item.message_fa : renderedFa,
-    ...(renderedTitle && renderedTitle !== titleKey && (item.title || item.content_name) ? { title: renderedTitle } : {}),
-  };
 };
 
 class NotificationsController {
@@ -134,11 +105,12 @@ class NotificationsController {
       const offset = parseInt(req.query.offset as string) || 0;
       const statusParam = req.query.status === 'unread' || req.query.status === 'read' ? req.query.status : 'all';
       const search = typeof req.query.search === 'string' ? req.query.search : undefined;
-      const locale = (req as any).locale || 'en';
+      const requestLocale = (req as any).locale === 'fa' ? 'fa' : 'en';
+      const locale = await isIranianPhoneUser(userId) ? 'fa' : requestLocale;
       const items = await inboxService.getInbox(userId, limit, offset, statusParam, search);
       const translated = Array.isArray(items)
         ? items.map((item: any) => {
-            const templated = renderTemplateFields(item, locale);
+            const templated = renderInboxTemplateFields(item, locale as 'fa' | 'en');
             return {
               ...templated,
               message: maybeTranslate(templated.message, locale, locale),
@@ -161,13 +133,14 @@ class NotificationsController {
       }
 
       const { id } = req.params;
-      const locale = (req as any).locale || 'en';
+      const requestLocale = (req as any).locale === 'fa' ? 'fa' : 'en';
+      const locale = await isIranianPhoneUser(userId) ? 'fa' : requestLocale;
       const item = await inboxService.getInboxItem(userId, id);
       if (!item) {
         res.status(404).json({ error: 'NOT_FOUND', message: 'Inbox item not found' });
         return;
       }
-      const templated = renderTemplateFields(item, locale);
+      const templated = renderInboxTemplateFields(item, locale as 'fa' | 'en');
       const translated = {
         ...templated,
         message: maybeTranslate(templated.message, locale, locale),
@@ -189,12 +162,13 @@ class NotificationsController {
 
       const data: CreateInboxItemData = value;
       const locale = (req as any).locale || 'en';
+      const recipientLocale = await getRecipientLocale(data.to_user_id, locale === 'fa' ? 'fa' : 'en');
 
       const translated: CreateInboxItemData = {
         ...data,
         message: maybeTranslate(data.message, locale, locale),
         message_fa: maybeTranslate(data.message_fa, locale, 'fa'),
-        locale: data.locale || (await getRecipientLocale(data.to_user_id, locale === 'fa' ? 'fa' : 'en')),
+        locale: recipientLocale,
       };
 
       const item = await inboxService.createInboxItem(translated, data.to_user_id);
@@ -202,7 +176,8 @@ class NotificationsController {
       if (data.to_email && item) {
         const settings = await inboxService.getUserNotificationSettings(data.to_user_id);
         if (inboxService.isEmailNotificationEnabled(settings, data.type)) {
-          emailService.sendInboxNotification(data.to_email, item, locale === 'fa' ? 'fa' : 'en').catch((emailErr) => {
+          const emailLocale = item.locale === 'fa' || item.locale === 'en' ? item.locale : recipientLocale;
+          emailService.sendInboxNotification(data.to_email, item, emailLocale).catch((emailErr) => {
             console.error('[NotificationsController] Failed to send email notification:', emailErr);
           });
         } else {
@@ -211,13 +186,15 @@ class NotificationsController {
       }
 
       if (item) {
+        const pushItem = renderInboxTemplateFields(item, recipientLocale);
         void pushNotificationService
           .notifyInboxItem({
             toUserId: data.to_user_id,
             type: data.type,
-            title: (item as any).content_name || undefined,
-            message: translated.message || '',
-            messageFa: translated.message_fa,
+            title: pushItem.title || pushItem.content_name || undefined,
+            message: pushItem.message || translated.message || '',
+            messageFa: pushItem.message_fa || translated.message_fa,
+            locale: recipientLocale,
           })
           .catch((pushErr) => {
             console.error('[NotificationsController] Failed to send push notification:', pushErr);

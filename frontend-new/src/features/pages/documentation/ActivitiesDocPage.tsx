@@ -14,7 +14,7 @@ const ActivitiesDocPage: React.FC = () => {
       sections={[
         {
           title: t('documentationCreateTasks') || 'Create Tasks',
-          text: 'Create and organize tasks within projects.',
+          text: t('documentationCreateActivitiesAccess') || 'Create and organize activities within projects you can edit.',
           items: [
             { title: t('documentationAssignTasks') || 'Assign Tasks', description: 'Assign tasks to team members' },
             { title: t('documentationTrackProgress') || 'Track Progress', description: 'Track progress and update task status' },

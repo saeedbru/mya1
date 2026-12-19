@@ -165,10 +165,7 @@ const AddResourceModal: React.FC<AddResourceModalProps> = ({ open, onClose, sour
   const selectedProject = projects.find(
     (p) => (p.projectname || p.name || '').toLowerCase() === projectSearch.toLowerCase()
   );
-  const projectActivities = selectedProject
-    ? activities.filter((a) => String(a.projectID || '') === String(selectedProject.id))
-    : [];
-  const showActivityField = !!selectedProject && !projectId && projectActivities.length > 0;
+  const showActivityField = !!selectedProject && !projectId && filteredActivities.length > 0;
 
   const renderTypeSelector = () => (
     <>
@@ -257,9 +254,9 @@ const AddResourceModal: React.FC<AddResourceModalProps> = ({ open, onClose, sour
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
             <TextField fullWidth label={t('resource_name')} {...register('title')} error={!!errors.title} helperText={typeof errors.title?.message === 'string' ? errors.title.message : ''} autoComplete="new-password" disabled={isLoading} />
             {renderTypeSelector()}
-            <EntityAutocomplete entityType="project" items={projects} onSelect={(project) => { setProjectSearch(project?.projectname || project?.name || project?.title || ''); setActivitySearch(''); }} onValueChange={(val) => setProjectSearch(val)} label={t('project')} placeholder={t('create_resource_search_project')} disabled={isProjectLocked || isLoading} showAllOnFocus={true} allowCreate={false} variant="outlined" initialValue={projectSearch} />
+            <EntityAutocomplete entityType="project" items={projects} onSelect={(project) => { setProjectSearch(project?.projectname || project?.name || project?.title || ''); setActivitySearch(''); }} onValueChange={(val) => setProjectSearch(val)} label={t('project')} placeholder={t('create_resource_search_project')} disabled={isProjectLocked || isLoading} showAllOnFocus={true} showSecondaryText={false} allowCreate={false} variant="outlined" initialValue={projectSearch} />
             {showActivityField && (
-              <EntityAutocomplete entityType="activity" items={filteredActivities} onSelect={(activity) => { setActivitySearch(activity?.name || activity?.title || ''); }} onValueChange={(val) => setActivitySearch(val)} label={t('activity')} placeholder={t('create_resource_search_activity')} disabled={isActivityLocked || isLoading} showAllOnFocus={true} allowCreate={false} variant="outlined" initialValue={activitySearch} />
+              <EntityAutocomplete entityType="activity" items={filteredActivities} onSelect={(activity) => { setActivitySearch(activity?.name || activity?.title || ''); }} onValueChange={(val) => setActivitySearch(val)} label={t('activity')} placeholder={t('create_resource_search_activity')} disabled={isActivityLocked || isLoading} showAllOnFocus={true} showSecondaryText={false} allowCreate={false} variant="outlined" initialValue={activitySearch} />
             )}
             <Box>
               <EntityAutocomplete entityType="user" onSelect={(user) => { setSelectedProvider(user); setProviderName(getUserDisplayName({ ...user, id: undefined }, '')); }} onValueChange={(val) => { setProviderName(val); if (!val) setSelectedProvider(null); }} inputName="no-autofill-resource-provider-modal" label={t('resource_provider')} placeholder={t('create_resource_search_provider')} showAllOnFocus={true} allowCreate={true} variant="outlined" roleLabel={t('resource_provider')} allUsers={allUsers} createEndpoint="/users/create-placeholder" createPayload={{ role: 'user', entityType: t('resource'), entityName: watch('title') || '' }} />
@@ -276,9 +273,9 @@ const AddResourceModal: React.FC<AddResourceModalProps> = ({ open, onClose, sour
           {selectedExistingResource && (
             <Alert severity="info" sx={{ mt: 1.5 }}>{t('selected_resource') || 'Selected'}: <strong>{selectedExistingResource.resourcename || selectedExistingResource.name || selectedExistingResource.title}</strong>{selectedExistingResource.type && ` (${selectedExistingResource.type})`}</Alert>
           )}
-          <EntityAutocomplete entityType="project" items={projects} onSelect={(project) => { setProjectSearch(project?.projectname || project?.name || project?.title || ''); setActivitySearch(''); }} onValueChange={(val) => setProjectSearch(val)} label={t('project')} placeholder={t('create_resource_search_project')} disabled={isProjectLocked || linkingLoading} showAllOnFocus={true} allowCreate={false} variant="outlined" initialValue={projectSearch} />
+          <EntityAutocomplete entityType="project" items={projects} onSelect={(project) => { setProjectSearch(project?.projectname || project?.name || project?.title || ''); setActivitySearch(''); }} onValueChange={(val) => setProjectSearch(val)} label={t('project')} placeholder={t('create_resource_search_project')} disabled={isProjectLocked || linkingLoading} showAllOnFocus={true} showSecondaryText={false} allowCreate={false} variant="outlined" initialValue={projectSearch} />
           {showActivityField && (
-            <EntityAutocomplete entityType="activity" items={filteredActivities} onSelect={(activity) => { setActivitySearch(activity?.name || activity?.title || ''); }} onValueChange={(val) => setActivitySearch(val)} label={t('activity')} placeholder={t('create_resource_search_activity')} disabled={isActivityLocked || linkingLoading} showAllOnFocus={true} allowCreate={false} variant="outlined" initialValue={activitySearch} />
+            <EntityAutocomplete entityType="activity" items={filteredActivities} onSelect={(activity) => { setActivitySearch(activity?.name || activity?.title || ''); }} onValueChange={(val) => setActivitySearch(val)} label={t('activity')} placeholder={t('create_resource_search_activity')} disabled={isActivityLocked || linkingLoading} showAllOnFocus={true} showSecondaryText={false} allowCreate={false} variant="outlined" initialValue={activitySearch} />
           )}
         </Box>
       )}

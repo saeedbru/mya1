@@ -10,7 +10,7 @@ function getCookie(req: Request, name: string): string | undefined {
 }
 
 export default function guestSessionTracking(req: Request, res: Response, next: NextFunction) {
-  if (req.headers.authorization) return next();
+  if (req.headers.authorization || req.path === '/health') return next();
 
   const db = getDatabase();
   const service = new GuestSessionService(db);

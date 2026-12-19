@@ -100,6 +100,8 @@ export interface EntityAutocompleteProps<T extends EntityItem = EntityItem> {
   allUsers?: T[];
   /** Role / context label for creation dialog */
   roleLabel?: string;
+  /** Helper text for the email/mobile field in the user creation dialog */
+  createEmailHelperText?: string;
   /** Custom class name for root */
   className?: string;
   /** Custom style for root */
@@ -227,6 +229,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
   preferNameOnly = false,
   showSecondaryText = true,
   roleLabel = '',
+  createEmailHelperText,
   className,
   style,
   allUsers,
@@ -609,19 +612,24 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
 const isEmail = (val: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val.trim());
 const isPhone = (val: string) => /^[+]?[\d\s\-()]{7,15}$/.test(val.trim());
 const isIranPhone = (val: string) => /^(\+98|0098|98|0)?9\d{9}$/.test(val.trim().replace(/[\s\-()]/g, ''));
+const getEmailOrMobileError = (value: string) => {
+  const val = value.trim();
+  if (!val) return t('emailOrMobileRequired') || 'Email or mobile is required';
+  if (/^[+\d\s\-()]+$/.test(val) && /\d/.test(val) && !isIranPhone(val)) {
+    return t('invalidIranianMobileFormat') || 'Enter a valid Iranian mobile number, e.g. +989123456789';
+  }
+  if (!isEmail(val) && !isIranPhone(val)) {
+    return t('invalidEmailOrMobile') || 'Invalid email or mobile number';
+  }
+  return '';
+};
 
     const submit = async () => {
       const next: Record<string, string> = {};
       if (!createName.trim()) next.name = t('nameRequired') || 'Name is required';
       if (entityType === 'user') {
-        const val = createEmail.trim();
-        if (!val) {
-          next.email = t('emailOrMobileRequired') || 'Email or mobile is required';
-        } else if (isPhone(val) && !isIranPhone(val)) {
-          next.email = t('iranPhoneOnly') || 'Only Iranian mobile numbers with +98 code are allowed';
-        } else if (!isEmail(val) && !isIranPhone(val)) {
-          next.email = t('invalidEmailOrMobile') || 'Invalid email or mobile number';
-        }
+        const emailError = getEmailOrMobileError(createEmail);
+        if (emailError) next.email = emailError;
       }
       if (Object.keys(next).length > 0) {
         setLocalErrors(next);
@@ -673,8 +681,19 @@ const isIranPhone = (val: string) => /^(\+98|0098|98|0)?9\d{9}$/.test(val.trim()
               label={t('emailOrMobile') || '????? ?? ??????'}
               value={createEmail}
               onChange={(e) => { setCreateEmail(e.target.value); if (localErrors.email) setLocalErrors((p) => { const n = { ...p }; delete n.email; return n; }); }}
+              onBlur={() => {
+                if (createEmail.trim()) {
+                  const error = getEmailOrMobileError(createEmail);
+                  setLocalErrors((current) => {
+                    if (error) return { ...current, email: error };
+                    const remainingErrors = { ...current };
+                    delete remainingErrors.email;
+                    return remainingErrors;
+                  });
+                }
+              }}
               error={!!localErrors.email}
-              helperText={localErrors.email || (t('emailOrMobileHelperText') || '????? ?? ????? ?????? ?? ???? ????')}
+              helperText={localErrors.email || createEmailHelperText || (t('emailOrMobileHelperText') || '????? ?? ????? ?????? ?? ???? ????')}
               fullWidth
             />
           )}

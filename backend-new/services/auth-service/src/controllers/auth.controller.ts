@@ -9,10 +9,11 @@ import { sendEmail } from '../services/email.service';
 import { sendSms, getSmsConfig, reloadSmsConfig } from '../services/sms.service';
 import { generateNumericCode, hashCode, ttlFromNow, isExpired } from '../services/otp.service';
 import { getDatabase } from '@shared/database/connection';
-import inboxService, { isSmsEnabledForUser } from '@shared/services/inbox.service';
+import inboxService, { isIranianPhone, isSmsEnabledForUser } from '@shared/services/inbox.service';
 import { getRedis } from '@shared/database/redis.connection';
 import { LoginCredentials } from '../types/auth.types';
 import { i18nService } from '@shared/i18n/i18n.service';
+import { translateRoleLabel } from '@shared/services/inbox-template.service';
 import { getRequestLocale } from '@shared/middleware/locale.middleware';
 import { normalizePhone, isPhoneLike } from '../utils/phone.utils';
 import { getUserDisplayName } from '@shared/services/masking.service';
@@ -34,10 +35,10 @@ const resolveNewUserLocale = (
   email: string | null | undefined,
   browserDetected?: string | null
 ): 'fa' | 'en' => {
+  if (isIranianPhone(phone)) return 'fa';
   if (explicit === 'fa' || explicit === 'en') return explicit;
-  const hasIranianPhone = Boolean(phone && (phone.startsWith('+98') || phone.startsWith('98')));
   const hasIranianEmail = Boolean(email && email.split('@')[1]?.toLowerCase().endsWith('.ir'));
-  if (hasIranianPhone || hasIranianEmail || browserDetected === 'fa') return 'fa';
+  if (hasIranianEmail || browserDetected === 'fa') return 'fa';
   return 'en';
 };
 
@@ -238,9 +239,11 @@ class AuthController {
       }
       if (sendPhone && finalSmsCode) {
         const loginUrl = `${process.env.FRONTEND_URL || ''}/login`;
-        const smsText = `کد تأیید ثبت‌نام شما در ایوان: ${finalSmsCode}\nلینک ورود: ${loginUrl}`;
+        const smsText = reqLocale === 'fa'
+          ? `کد تأیید ثبت‌نام شما در ایوان: ${finalSmsCode}\nلینک ورود: ${loginUrl}`
+          : `Your A1 registration verification code: ${finalSmsCode}\nLogin: ${loginUrl}`;
         try {
-          await sendSms(phone!, smsText, { appendWebsiteUrl: false, templateKey: 'auth_otp_sms', locale: 'fa' });
+          await sendSms(phone!, smsText, { appendWebsiteUrl: false, templateKey: 'auth_otp_sms', locale: reqLocale });
         } catch (error) {
           smsDeliveryFailed = true;
           console.error('[register] SMS delivery failed:', error);
@@ -293,7 +296,7 @@ class AuthController {
           [normalizedEmail, codeHash, ttlFromNow(10), user.id]
         );
       }
-      const locale = requestedLocale === 'en' ? 'en' : 'fa';
+      const locale = isIranianPhone(user.phone) ? 'fa' : requestedLocale === 'en' ? 'en' : 'fa';
       void sendEmail(normalizedEmail, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان: <b>' + code + '</b></p>' : '<p>Your A1 registration verification code: <b>' + code + '</b></p>', locale)
         .catch((error) => console.error('[register] Updated email verification failed:', error));
       res.json({ ok: true });
@@ -326,7 +329,7 @@ class AuthController {
         'UPDATE pending_registrations SET email = $1, otp_expires_at = $2, otp_attempts = 0, otp_last_sent_at = NOW(), updated_at = NOW() WHERE id = $3',
         [email, ttlFromNow(10), pending.id]
       );
-      const locale = requestedLocale === 'en' ? 'en' : 'fa';
+      const locale = isIranianPhone(pending.phone) ? 'fa' : requestedLocale === 'en' ? 'en' : 'fa';
       try {
         await sendEmail(email, locale === 'fa' ? 'کد تأیید ثبت‌نام' : 'Your registration verification code', locale === 'fa' ? '<p>کد تأیید ثبت‌نام شما در ایوان است. لطفاً همان کد پیامکی دریافتی را وارد کنید.</p>' : '<p>Your A1 registration verification code. Please enter the same SMS code you received.</p>', locale);
       } catch (error) {
@@ -552,7 +555,7 @@ class AuthController {
           [codeHash, smsCodeHash, expiresAt, userRecord.id]
         );
       }
-      const locale = req.body?.locale === 'en' ? 'en' : 'fa';
+      const locale = isIranianPhone(userRecord.phone) ? 'fa' : req.body?.locale === 'en' ? 'en' : 'fa';
       let smsDeliveryFailed = false;
       let emailDeliveryFailed = false;
       if (sendEmailCode && emailCode) {
@@ -565,9 +568,11 @@ class AuthController {
       }
       if (sendPhone && smsCode) {
         const loginUrl = `${process.env.FRONTEND_URL || ''}/login`;
-        const smsText = `کد تأیید ثبت‌نام شما در ایوان: ${smsCode}\nلینک ورود: ${loginUrl}`;
+        const smsText = locale === 'fa'
+          ? `کد تأیید ثبت‌نام شما در ایوان: ${smsCode}\nلینک ورود: ${loginUrl}`
+          : `Your A1 registration verification code: ${smsCode}\nLogin: ${loginUrl}`;
         try {
-          await sendSms(userRecord.phone, smsText, { appendWebsiteUrl: false, templateKey: 'auth_otp_sms', locale: 'fa' });
+          await sendSms(userRecord.phone, smsText, { appendWebsiteUrl: false, templateKey: 'auth_otp_sms', locale });
         } catch (error) {
           smsDeliveryFailed = true;
           console.error('[otp] SMS resend failed:', error);
@@ -674,7 +679,9 @@ class AuthController {
           [userRecord.id, verifiedViaPhone]
         );
       }
-      const locale = userRecord.locale === 'en' ? 'en' : userRecord.locale === 'fa' ? 'fa' : getRequestLocale(req);
+      const locale = isIranianPhone(verifiedUser.phone || userRecord.phone)
+        ? 'fa'
+        : verifiedUser.locale === 'en' ? 'en' : verifiedUser.locale === 'fa' ? 'fa' : getRequestLocale(req);
 
       // Generate tokens (same as login)
       const { accessToken, refreshToken } = jwtService.generateTokenPair({
@@ -732,9 +739,10 @@ class AuthController {
           .catch((error) => console.error('[otp] Welcome email failed:', error));
       }
       if (verifiedUser.phone && (await isSmsEnabledForUser(verifiedUser.id, 'system'))) {
-        const welcomeText = i18nService.t('welcome_sms_account_created', 'fa', { phone: verifiedUser.phone, username: verifiedUser.username });
+        const welcomeText = i18nService.t('welcome_sms_account_created', locale as 'fa' | 'en', { phone: verifiedUser.phone, username: verifiedUser.username });
         const loginUrl = `${process.env.FRONTEND_URL || ''}/login`;
-        void sendSms(verifiedUser.phone, `${welcomeText}\nلینک ورود: ${loginUrl}`, { templateKey: 'welcome_sms_account_created', locale: 'fa' })
+        const loginLabel = locale === 'fa' ? 'لینک ورود' : 'Login';
+        void sendSms(verifiedUser.phone, `${welcomeText}\n${loginLabel}: ${loginUrl}`, { templateKey: 'welcome_sms_account_created', locale: locale as 'fa' | 'en' })
           .catch((error) => console.error('[otp] Welcome SMS failed:', error));
       }
     } catch (error) {
@@ -1009,7 +1017,7 @@ class AuthController {
   async forgotPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { email, phone, locale: requestedLocale }: { email?: string; phone?: string; locale?: string } = req.body || {};
-      const resetLocale = requestedLocale === 'en' ? 'en' : 'fa';
+      const requestedResetLocale = requestedLocale === 'en' ? 'en' : 'fa';
       const normalizedEmail = String(email || '').trim().toLowerCase();
       const normalizedPhone = normalizePhone(phone);
 
@@ -1036,6 +1044,7 @@ class AuthController {
         );
 
         const user = result.rows[0];
+        const resetLocale = isIranianPhone(user.phone) ? 'fa' : requestedResetLocale;
         if (user.email) {
           try {
             await sendEmail(user.email, resetLocale === 'fa' ? 'کد بازیابی رمز عبور' : 'Your password reset code', resetLocale === 'fa' ? `<p>کد بازیابی رمز عبور شما: <b>${otp}</b> (۱۵ دقیقه اعتبار)</p>` : `<p>Your password reset code: <b>${otp}</b> (valid 15 mins)</p>`, resetLocale);
@@ -1046,7 +1055,10 @@ class AuthController {
         if (user.phone && (await isSmsEnabledForUser(user.id, 'system'))) {
           try {
             const resetUrl = `${process.env.FRONTEND_URL || ''}/reset-password`;
-            await sendSms(user.phone, `کد بازیابی رمز عبور: ${otp} (معتبر ۱۵ دقیقه)\nلینک بازیابی: ${resetUrl}`, { templateKey: 'password_reset_sms', locale: 'fa' });
+            const smsText = resetLocale === 'fa'
+              ? `کد بازیابی رمز عبور: ${otp} (معتبر ۱۵ دقیقه)\nلینک بازیابی: ${resetUrl}`
+              : `Password reset code: ${otp} (valid for 15 minutes)\nReset link: ${resetUrl}`;
+            await sendSms(user.phone, smsText, { templateKey: 'password_reset_sms', locale: resetLocale });
           } catch (error) {
             console.error('[forgotPassword] Reset SMS delivery failed:', error);
           }
@@ -1315,8 +1327,9 @@ class AuthController {
       const total = parseInt(countResult.rows[0].count, 10);
       const offset = (page - 1) * size;
       const profileVisibilityColumn = includePrivateProfiles ? ', u.profile_visibility' : '';
+      const lastLoginColumn = includePrivateProfiles ? ', u.last_login_at' : '';
       const result = await db.query(
-        `SELECT u.id, u.email, u.phone, u.username, u.name, u.display_name, u.role, u.type, u.status${profileVisibilityColumn}, u.avatar_url, u.bio, u.created_at, u.updated_at, u.force_password_reset,
+        `SELECT u.id, u.email, u.phone, u.username, u.name, u.display_name, u.role, u.type, u.status${profileVisibilityColumn}${lastLoginColumn}, u.avatar_url, u.bio, u.created_at, u.updated_at, u.force_password_reset,
                 us.value as user_settings, ps.value as privacy_settings
          FROM users u
          LEFT JOIN settings us ON us.scope = 'user' AND us.user_id = u.id AND us.key = 'user_settings'
@@ -1555,28 +1568,47 @@ normalizedPhone,
 
 const user = result.rows[0];
        const actor = (req as any).user;
-       const locale = (normalizedPhone && (normalizedPhone.startsWith('+98') || normalizedPhone.startsWith('98'))) ? 'fa' : (getRequestLocale ? getRequestLocale(req) : 'fa');
+       const locale = user.locale === 'en' ? 'en' : 'fa';
        const isFa = locale === 'fa';
        const loginUrl = `${process.env.FRONTEND_URL || ''}/login`;
        const cleanLabel = (v: unknown) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, 80) : '');
        const escLabel = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
        const roleLabelText = cleanLabel(roleLabel);
-       const entityLabelText = [cleanLabel(entityType), cleanLabel(entityName)].filter(Boolean).join(' ');
-       const roleFa = roleLabelText || 'نقش';
-       const roleEn = roleLabelText || 'role';
-       const entityFa = entityLabelText || 'انتیتی';
-       const entityEn = entityLabelText || 'entity';
+       const roleFa = roleLabelText ? translateRoleLabel(roleLabelText, 'fa') : 'نقش';
+       const roleEn = roleLabelText ? translateRoleLabel(roleLabelText, 'en') : 'role';
+       const rawEntityType = cleanLabel(entityType);
+       const entityTypeKey = ({
+         project: 'project',
+         'پروژه': 'project',
+         activity: 'activity',
+         'فعالیت': 'activity',
+         resource: 'resource',
+         'منبع': 'resource',
+       } as Record<string, string>)[rawEntityType.toLowerCase()];
+       const entityTypeFa = entityTypeKey ? i18nService.t(entityTypeKey, 'fa') : rawEntityType || 'انتیتی';
+       const entityTypeEn = entityTypeKey ? i18nService.t(entityTypeKey, 'en') : rawEntityType || 'entity';
+       const entityNameText = cleanLabel(entityName);
+       const recipientName = cleanLabel(user.name) || normalizedUsername || baseUsername;
          if (normalizedPhone && (normalizedPhone.startsWith('+98') || normalizedPhone.startsWith('98'))) {
-           const actorName = getUserDisplayName(actor, 'ادمین');
-           const smsText = `شما توسط ${actorName} به این ${roleFa} در این ${entityFa} اختصاص داده شدید. نام کاربری: ${normalizedUsername || baseUsername} | رمز یک‌بارمصرف: ${oneTimePassword} (در اولین ورود باید تغییر دهید). لینک ورود: ${loginUrl}`;
-           void sendSms(normalizedPhone, smsText, { templateKey: 'admin_placeholder_assignment_sms', locale: 'fa' }).catch(console.error);
+           const actorName = getUserDisplayName(actor, isFa ? 'ادمین' : 'Admin');
+           const smsText = i18nService.t('notification.placeholder_assignment', locale, {
+             recipientName,
+             actorName,
+             role: isFa ? roleFa : roleEn,
+             entityType: isFa ? entityTypeFa : entityTypeEn,
+             entityName: entityNameText,
+             username: normalizedUsername || baseUsername,
+             password: oneTimePassword,
+             loginUrl,
+           });
+           void sendSms(normalizedPhone, smsText, { templateKey: 'admin_placeholder_assignment_sms', locale }).catch(console.error);
          }
        if (normalizedEmail) {
           const actorName = getUserDisplayName(actor, isFa ? 'ادمین' : 'Admin');
-         const subject = isFa ? 'اختصاص نقش در انتیتی' : 'Role assignment in entity';
+         const subject = isFa ? 'اختصاص نقش' : 'Role assignment';
           const html = isFa
-            ? `<p>شما توسط <b>${escLabel(actorName)}</b> به این ${escLabel(roleFa)} در این ${escLabel(entityFa)} اختصاص داده شدید. نام کاربری: <b>${normalizedUsername || baseUsername}</b> | رمز یک‌بارمصرف: <b>${oneTimePassword}</b> (در اولین ورود باید تغییر دهید). لینک ورود: <a href="${loginUrl}">${loginUrl}</a></p>`
-            : `<p>You have been assigned to this ${escLabel(roleEn)} in this ${escLabel(entityEn)} by <b>${escLabel(actorName)}</b>. Username: <b>${normalizedUsername || baseUsername}</b> | One-time password: <b>${oneTimePassword}</b> (must change on first login). Login: <a href="${loginUrl}">${loginUrl}</a></p>`;
+            ? `<p>کاربر گرامی <b>${escLabel(recipientName)}</b>، شما توسط <b>${escLabel(actorName)}</b> به‌عنوان «${escLabel(roleFa)}» در ${escLabel(entityTypeFa)} «${escLabel(entityNameText)}» اختصاص داده شدید. نام کاربری: <b>${escLabel(normalizedUsername || baseUsername)}</b> | رمز یک‌بارمصرف: <b>${oneTimePassword}</b> (در اولین ورود باید تغییر دهید). لینک ورود: <a href="${loginUrl}">${loginUrl}</a></p>`
+            : `<p>Dear <b>${escLabel(recipientName)}</b>, you have been assigned as “${escLabel(roleEn)}” in ${escLabel(entityTypeEn)} “${escLabel(entityNameText)}” by <b>${escLabel(actorName)}</b>. Username: <b>${escLabel(normalizedUsername || baseUsername)}</b> | One-time password: <b>${oneTimePassword}</b> (must change on first login). Login: <a href="${loginUrl}">${loginUrl}</a></p>`;
            void sendEmail(normalizedEmail, subject, html, isFa ? 'fa' : 'en').catch(console.error);
        }
        res.json({ user: { ...user, privacy: { ...AuthController.DEFAULT_PRIVACY } } });
@@ -1737,18 +1769,19 @@ const user = result.rows[0];
 
       const newUser = result.rows[0];
       const actor = (req as any).user;
+      const newUserLocale = newUser.locale === 'en' ? 'en' : 'fa';
+      const loginUrl = `${process.env.FRONTEND_URL || ''}/login`;
+      const actorName = getUserDisplayName(actor, newUserLocale === 'fa' ? 'ادمین' : 'Admin');
+      const addedMessage = i18nService.t('notification.admin_user_added', newUserLocale, { actorName, loginUrl });
 
       if (normalizedPhone && (normalizedPhone.startsWith('+98') || normalizedPhone.startsWith('98'))) {
-        const actorName = getUserDisplayName(actor, 'ادمین');
-         const loginUrl = `${process.env.FRONTEND_URL || ''}/login`;
-         const smsText = `شما توسط ${actorName} به پلتفرم ایوان اضافه شده‌اید.\nلینک ورود: ${loginUrl}`;
-         await sendSms(normalizedPhone, smsText, { templateKey: 'admin_create_user_sms', locale: 'fa' }).catch(console.error);
+        await sendSms(normalizedPhone, addedMessage, { templateKey: 'admin_create_user_sms', locale: newUserLocale }).catch(console.error);
       }
 
       if (normalizedEmail) {
-        const actorName = getUserDisplayName(actor, 'ادمین');
-         const html = `<p>شما توسط <b>${actorName}</b> به پلتفرم <b>ایوان</b> اضافه شدید.</p>`;
-         await sendEmail(normalizedEmail, 'به پلتفرم ایوان اضافه شدید', html, 'fa').catch(console.error);
+        const subject = newUserLocale === 'fa' ? 'به پلتفرم ایوان اضافه شدید' : 'You were added to A1 Platform';
+        const html = `<p>${addedMessage}</p>`;
+        await sendEmail(normalizedEmail, subject, html, newUserLocale).catch(console.error);
       }
 
       res.status(201).json(newUser);

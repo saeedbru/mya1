@@ -2,6 +2,7 @@ import { Pool } from 'pg';
 import { getDatabase } from '../database/connection';
 import { i18nService, Locale } from '../i18n/i18n.service';
 import pushNotificationService, { type InboxPushItem } from './push.service';
+import { translateRoleLabel } from './inbox-template.service';
 
 export type InboxType = 'activity' | 'project' | 'resource' | 'projectAssignment' | 'follow' | 'activityProjectLink' | 'role_assignment' | 'dm' | 'invitation' | 'notification' | 'request' | 'conversation' | 'teamAssignment';
 
@@ -58,10 +59,21 @@ export async function getUserSettingsValue(userId: string): Promise<any | null> 
   }
 }
 
+export function isIranianPhone(phone: string | null | undefined): boolean {
+  return Boolean(phone && (phone.startsWith('+98') || phone.startsWith('98')));
+}
+
+export async function isIranianPhoneUser(userId: string): Promise<boolean> {
+  const db = getDatabase();
+  const result = await db.query('SELECT phone FROM users WHERE id = $1 LIMIT 1', [userId]);
+  return isIranianPhone(result.rows[0]?.phone);
+}
+
 export async function getRecipientLocale(userId: string, fallback: Locale): Promise<Locale> {
   try {
     const db = getDatabase();
-    const result = await db.query('SELECT locale FROM users WHERE id = $1 LIMIT 1', [userId]);
+    const result = await db.query('SELECT locale, phone FROM users WHERE id = $1 LIMIT 1', [userId]);
+    if (isIranianPhone(result.rows[0]?.phone)) return 'fa';
     const locale = result.rows[0]?.locale;
     if (locale === 'fa' || locale === 'en') return locale;
   } catch {
@@ -131,8 +143,8 @@ class InboxService {
     try {
       const fromUser = fromUserName || fromEmail || fromUserId || i18nService.t('system', locale);
       const title = resourceTitle || i18nService.t('untitled', locale);
-      const roleMsg = i18nService.t(role, locale);
-      const roleMsgFa = i18nService.t(role, 'fa');
+      const roleMsg = translateRoleLabel(role, locale);
+      const roleMsgFa = translateRoleLabel(role, 'fa');
       const message = i18nService.t('notification.user_assigned_resource', locale, {
         userName: fromUser,
         resourceName: title,
@@ -163,7 +175,7 @@ class InboxService {
         ]
       );
       
-      this.dispatchPush({ toUserId, type: 'resource', message, messageFa });
+      this.dispatchPush({ toUserId, type: 'resource', message, messageFa, locale: recipientLocale });
 
       console.log(`[InboxService] Created inbox notification for resource ${resourceId} to user ${toUserId}`);
     } catch (error) {
@@ -256,7 +268,7 @@ class InboxService {
         ]
       );
       
-      this.dispatchPush({ toUserId, type, title, message, messageFa });
+      this.dispatchPush({ toUserId, type, title, message, messageFa, locale: recipientLocale });
 
       console.log(`[InboxService] Created inbox notification type=${type} to user ${toUserId}`);
     } catch (error) {
@@ -284,8 +296,8 @@ class InboxService {
         ? 'notification.user_assigned_to_team'
         : `notification.user_assigned_${entityType}`;
       const paramName = entityType === 'project' ? 'projectName' : entityType === 'activity' ? 'activityName' : entityType === 'resource' ? 'resourceName' : 'activityName';
-      const roleMsg = i18nService.t(role, locale);
-      const roleMsgFa = i18nService.t(role, 'fa');
+      const roleMsg = translateRoleLabel(role, locale);
+      const roleMsgFa = translateRoleLabel(role, 'fa');
       const message = i18nService.t(translationKey, locale, {
         userName: fromUser,
         [paramName]: title,
@@ -318,7 +330,7 @@ class InboxService {
         ]
       );
       
-      this.dispatchPush({ toUserId, type: entityType, message, messageFa });
+      this.dispatchPush({ toUserId, type: entityType, message, messageFa, locale: recipientLocale });
 
       console.log(`[InboxService] Created assignment notification for ${entityType} ${entityId} to user ${toUserId}`);
     } catch (error) {
@@ -350,7 +362,7 @@ class InboxService {
         [toUserId, fromUserId, fromEmail, message, messageFa, 'notification.follow_notification', JSON.stringify({ userName: fromUser }), recipientLocale]
       );
       
-      this.dispatchPush({ toUserId, type: 'follow', message, messageFa });
+      this.dispatchPush({ toUserId, type: 'follow', message, messageFa, locale: recipientLocale });
 
       console.log(`[InboxService] Created follow notification from ${fromUserId} to ${toUserId}`);
     } catch (error) {
@@ -392,7 +404,7 @@ class InboxService {
         ]
       );
 
-      this.dispatchPush({ toUserId, type: 'conversation', message, messageFa });
+      this.dispatchPush({ toUserId, type: 'conversation', message, messageFa, locale: recipientLocale });
 
       console.log(`[InboxService] Created conversation notification for conversation ${conversationId} to user ${toUserId}`);
     } catch (error) {
@@ -544,6 +556,7 @@ class InboxService {
           title: data.title || data.content_name,
           message: data.message,
           messageFa: data.message_fa,
+          ...(data.locale === 'fa' || data.locale === 'en' ? { locale: data.locale } : {}),
         });
       }
       return result.rows[0];

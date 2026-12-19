@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Box, Button, TextField, Alert, CircularProgress, FormControl, InputLabel, Select, MenuItem } from '@mui/material';
 import { AddRounded as TaskAltRoundedIcon, WorkspacesRounded as BusinessIcon } from '@mui/icons-material';
@@ -6,36 +6,7 @@ import DateInputL10n from './DateInputL10n';
 import EntityAutocomplete from './EntityAutocomplete';
 import StandardDialog from './StandardDialog';
 import { useRTL } from '../../contexts/RTLContext';
-import { getStoredUser } from '../../features/projects/utils/authStorage';
 import { getUserDisplayName } from '../../utils/userDisplayName';
-
-const userCanEditProject = (project: any): boolean => {
-  const user = getStoredUser();
-  if (!user) return false;
-  const role = String(user.role || '').toLowerCase();
-  if (role === 'admin') return true;
-  const meId = String(user.id || '');
-  const meEmail = String(user.email || '').toLowerCase();
-  if (meId) {
-    if (Array.isArray(project.team)) {
-      const isOwner = project.team.some(
-        (m: any) =>
-          m &&
-          String(m.role || '').toLowerCase() === 'project owner' &&
-          String(m.userId || '') === meId
-      );
-      if (isOwner) return true;
-    }
-    const creatorId = String(project.creator_id || project.creatorId || '');
-    if (creatorId && creatorId === meId) return true;
-  }
-  if (meEmail) {
-    const acl = project.acl || {};
-    const editArr = Array.isArray(acl.edit) ? acl.edit : [];
-    if (editArr.some((e: any) => String(e).toLowerCase() === meEmail)) return true;
-  }
-  return false;
-};
 
 export interface AddActivityDialogProps {
   open: boolean;
@@ -88,8 +59,6 @@ const AddActivityDialog: React.FC<AddActivityDialogProps> = ({
   const [milestonesLoading] = useState(false);
   const { t } = useTranslation();
   const { isRTL } = useRTL();
-
-  const editableProjects = useMemo(() => (projects || []).filter(userCanEditProject), [projects]);
 
   useEffect(() => {
     if (open) {
@@ -187,32 +156,50 @@ const AddActivityDialog: React.FC<AddActivityDialogProps> = ({
               {lockedProjectName}
             </Box>
           ) : (
-            <Select
-              fullWidth
-              size="small"
-              value={projectId ?? ''}
-              displayEmpty
-              label={
+            <FormControl fullWidth size="small">
+              <InputLabel
+                id="add-activity-project-label"
+                shrink
+                sx={{ color: 'text.primary', '&.Mui-focused': { color: 'primary.main' } }}
+              >
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                   <BusinessIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
                   {t('project_label')}
-                  <span style={{ color: 'text.secondary' }}>({t('optional')})</span>
+                  <Box component="span" sx={{ color: 'text.secondary' }}>({t('optional')})</Box>
                 </Box>
-              }
-              onChange={(e) => {
-                const val = e.target.value;
-                setProjectId(val === '' ? '' : String(val));
-              }}
-              inputProps={{ dir: isRTL ? 'rtl' : 'ltr' }}
-              sx={{ '& input': { textAlign: isRTL ? 'right !important' : 'left !important' } }}
-            >
-              <MenuItem value=""><em>{t('none_option')}</em></MenuItem>
-              {editableProjects.map((p) => (
-                <MenuItem key={String(p.id)} value={String(p.id)}>
-                  {p.projectname || p.name || ''}
-                </MenuItem>
-              ))}
-            </Select>
+              </InputLabel>
+              <Select
+                id="add-activity-project"
+                labelId="add-activity-project-label"
+                fullWidth
+                size="small"
+                value={projectId ?? ''}
+                displayEmpty
+                label={
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                    <BusinessIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
+                    {t('project_label')}
+                    <Box component="span" sx={{ color: 'text.secondary' }}>({t('optional')})</Box>
+                  </Box>
+                }
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setProjectId(val === '' ? '' : String(val));
+                }}
+                inputProps={{ dir: isRTL ? 'rtl' : 'ltr' }}
+                sx={{
+                  color: 'text.primary',
+                  '& .MuiSelect-icon': { color: 'text.secondary' },
+                }}
+              >
+                <MenuItem value=""><em>{t('none_option')}</em></MenuItem>
+                {(projects || []).map((p) => (
+                  <MenuItem key={String(p.id)} value={String(p.id)}>
+                    {p.projectname || p.name || ''}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
           )}
         </Box>
 

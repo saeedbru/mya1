@@ -94,7 +94,11 @@ class GuestSessionService {
     const { page, limit, search, status, startDate, endDate } = params;
     const offset = (page - 1) * limit;
 
-    const conditions: string[] = [];
+    const conditions: string[] = [
+      "user_agent IS DISTINCT FROM 'API-Gateway-Health-Check'",
+      "landing_page IS DISTINCT FROM '/health'",
+      "current_page IS DISTINCT FROM '/health'",
+    ];
     const queryParams: any[] = [];
     let paramIndex = 1;
 

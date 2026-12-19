@@ -1,5 +1,5 @@
 import { getDatabase } from '../database/connection';
-import { i18nService } from '../i18n/i18n.service';
+import { i18nService, Locale } from '../i18n/i18n.service';
 import { detectEmailLocale } from './email-template.service';
 import { enqueuePushRetry } from './notification-queue.service';
 
@@ -27,6 +27,7 @@ export interface InboxPushItem {
   title?: string;
   message: string;
   messageFa?: string | null;
+  locale?: Locale;
   url?: string;
 }
 
@@ -232,12 +233,18 @@ class PushNotificationService {
     try {
       const db = getDatabase();
       const result = await db.query(
-        "SELECT value FROM settings WHERE scope = 'user' AND user_id = $1 AND key = 'user_settings' LIMIT 1",
+        `SELECT settings.value, users.phone
+         FROM users
+         LEFT JOIN settings ON settings.user_id = users.id
+           AND settings.scope = 'user' AND settings.key = 'user_settings'
+         WHERE users.id = $1
+         LIMIT 1`,
         [userId]
       );
       if (result.rows.length === 0) return null;
       const value = result.rows[0].value;
-      return typeof value === 'string' ? JSON.parse(value) : value;
+      const settings = typeof value === 'string' ? JSON.parse(value) : value;
+      return { ...(settings || {}), phone: result.rows[0].phone };
     } catch {
       return null;
     }
@@ -256,9 +263,11 @@ class PushNotificationService {
       }
     }
 
-    const locale = settings?.language === 'fa' || settings?.language === 'en'
+    const locale = settings?.phone && (settings.phone.startsWith('+98') || settings.phone.startsWith('98'))
+      ? 'fa'
+      : item.locale || (settings?.language === 'fa' || settings?.language === 'en'
       ? settings.language
-      : detectEmailLocale(item.messageFa || undefined, item.message);
+      : detectEmailLocale(item.messageFa || undefined, item.message));
     const body = locale === 'fa' ? (item.messageFa || item.message) : item.message;
     const title = item.title || i18nService.t('notification.generic_notification', locale);
 

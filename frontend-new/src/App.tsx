@@ -208,6 +208,11 @@ function App() {
                   <ChangePassword />
                 </Suspense>
               } />
+              <Route path="/terms" element={
+                <Suspense fallback={<SuspenseLoader />}>
+                  <TermsOfResource />
+                </Suspense>
+              } />
               <Route path="/explore" element={
                 <GuestRoute>
                   <Suspense fallback={<SuspenseLoader />}>
@@ -482,11 +487,6 @@ function App() {
                  <Route path="/privacy" element={
                   <Suspense fallback={<SuspenseLoader />}>
                     <PrivacyPolicy />
-                  </Suspense>
-                } />
-                 <Route path="/terms" element={
-                  <Suspense fallback={<SuspenseLoader />}>
-                    <TermsOfResource />
                   </Suspense>
                 } />
                  <Route path="/cookies" element={

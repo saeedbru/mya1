@@ -127,7 +127,7 @@ const Login: React.FC = () => {
             autoFocus
             {...register('email')}
             error={!!errors.email}
-            helperText={errors.email?.message}
+            helperText={errors.email?.message || t('auth_login_phone_format_hint')}
           />
           <TextField
             margin="normal"

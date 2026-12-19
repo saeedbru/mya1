@@ -1800,6 +1800,7 @@ useEffect(() => {
                        allUsers={allUsers}
                        createEndpoint="/users/create-placeholder"
                        createPayload={{ role: 'user', entityType: t('project'), entityName: currentProject.projectname || currentProject.name || '', roleLabel: newTeamRole === 'other' ? newTeamCustomRole : getRoleLabelForDisplay(newTeamRole, currentProject.projectDomain || currentProject.project_domain) }}
+                       createEmailHelperText={t('project_team_phone_format_hint')}
                        label={t('name')}
                        variant="outlined"
                      />

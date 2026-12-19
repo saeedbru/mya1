@@ -40,7 +40,7 @@ import {
   Smartphone as MobileIcon,
   Tablet as TabletIcon,
 } from '@mui/icons-material';
-import { toDisplayDate } from '../../../utils/date';
+import { formatDateTime } from '../../../utils/date';
 import DateInputL10n from '../../../components/common/DateInputL10n';
 import { useUserStore } from '../../../features/users/store/user.store';
 
@@ -115,8 +115,6 @@ const AdminGuestSessions: React.FC = () => {
     }
   };
 
-  const REFRESH_INTERVAL = 10 * 1000; // ۱۰ ثانیه (پولینگ خودکار برای به‌روز ماندن جدول)
-
   const loadSessions = async () => {
     setLoading(true);
     setError('');
@@ -151,24 +149,6 @@ const AdminGuestSessions: React.FC = () => {
     return () => clearTimeout(timeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadSessions defined above, reads all filter state
   }, [searchQuery, statusFilter, startDate, endDate]);
-
-  useEffect(() => {
-    const intervalId = setInterval(() => {
-      if (document.visibilityState !== 'visible') return;
-      loadSessions();
-    }, REFRESH_INTERVAL);
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        loadSessions();
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => {
-      clearInterval(intervalId);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadSessions reads latest filter state
-  }, [page, rowsPerPage, searchQuery, statusFilter, startDate, endDate]);
 
   const handleRequestSort = (property: string) => {
     const isAsc = order.key === property && order.direction === 'asc';
@@ -465,12 +445,12 @@ const AdminGuestSessions: React.FC = () => {
                         </TableCell>
                         <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
                           <Typography variant="body2">
-                            {session.first_visit ? toDisplayDate(session.first_visit, settings?.dateFormat) : '—'}
+                            {session.first_visit ? formatDateTime(session.first_visit, settings?.dateFormat) : '—'}
                           </Typography>
                         </TableCell>
                         <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
                           <Typography variant="body2">
-                            {session.last_activity ? toDisplayDate(session.last_activity, settings?.dateFormat) : '—'}
+                            {session.last_activity ? formatDateTime(session.last_activity, settings?.dateFormat) : '—'}
                           </Typography>
                         </TableCell>
                         <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>

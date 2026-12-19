@@ -570,7 +570,22 @@ const [countryCode, setCountryCode] = useState('+98');
                     color="primary"
                   />
                 }
-                label={t('auth_agree_terms')}
+                label={
+                  <Typography component="span" variant="body2">
+                    {t('auth_agree_terms_prefix')}
+                    <Link
+                      component={RouterLink}
+                      to="/terms"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      underline="hover"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      {t('auth_agree_terms_link')}
+                    </Link>
+                    {t('auth_agree_terms_suffix')}
+                  </Typography>
+                }
               />
               {errors.agreeToTerms && (
                 <Typography variant="caption" color="error">

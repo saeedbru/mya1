@@ -227,7 +227,7 @@ export function formatDate(dateString: string | Date, format: 'short' | 'long' |
   });
 }
 
-export function formatDateTime(dateString: string | Date): string {
+export function formatDateTime(dateString: string | Date, dateFormat?: string): string {
   if (!dateString) return '';
 
   const date = typeof dateString === 'string' ? new Date(dateString) : dateString;
@@ -237,7 +237,16 @@ export function formatDateTime(dateString: string | Date): string {
     const hh = String(date.getHours()).padStart(2, '0');
     const mm = String(date.getMinutes()).padStart(2, '0');
     const ss = String(date.getSeconds()).padStart(2, '0');
-    return toPersianDigits(`${toDisplayDate(date)} ${hh}:${mm}:${ss}`);
+    return toPersianDigits(`${toDisplayDate(date, dateFormat)} ${hh}:${mm}:${ss}`);
+  }
+
+  if (dateFormat) {
+    const time = date.toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    return `${toDisplayDate(date, dateFormat)} ${time}`;
   }
 
   return date.toLocaleString('en-US');

@@ -42,10 +42,10 @@ import {
   VisibilityRounded as VisibilityRoundedIcon,
   VisibilityOff as VisibilityOffIcon,
 } from '@mui/icons-material';
-import { toDisplayDate } from '../../../utils/date';
+import { formatDateTime, toDisplayDate } from '../../../utils/date';
 import { PhoneDisplay } from '@/components/common/PhoneDisplay';
 import { useUserStore } from '../../../features/users/store/user.store';
-import PhoneInput from '@/components/common/PhoneInput';
+import PhoneInput, { COUNTRY_CODES } from '@/components/common/PhoneInput';
 
 interface User {
   id: string;
@@ -63,6 +63,7 @@ interface User {
   avatar_url?: string;
   avatar?: string;
   created_at?: string;
+  last_login_at?: string | null;
   force_password_reset?: boolean;
 }
 
@@ -183,19 +184,22 @@ const AdminUsers: React.FC = () => {
     setEditEmail(user.email && !user.email.endsWith('@phone.local') ? user.email : '');
     const rawPhone = user.phone || (user.email && user.email.endsWith('@phone.local') ? user.email.replace(/@phone\.local$/, '') : '');
     
-    // Parse phone: handle formats like "+989123456789", "+98 9123456789", "9123456789", "+98 (IR) 9123456789"
     let countryCode = '+98';
-    let phoneNumber = rawPhone;
-    
-    // Try to match country code at the start
-    const match = rawPhone.match(/^(\+\d{1,4})[\s-]*(.*)$/);
-    if (match) {
-      countryCode = match[1];
-      phoneNumber = match[2].replace(/[\s\-()]/g, '');
-    } else if (rawPhone && !rawPhone.startsWith('+')) {
-      // If no country code, assume Iran (+98)
-      countryCode = '+98';
-      phoneNumber = rawPhone.replace(/[\s\-()]/g, '');
+    let phoneNumber = rawPhone.replace(/\D/g, '');
+    const supportedCountryCode = COUNTRY_CODES
+      .map((item) => item.split(' ')[0])
+      .sort((a, b) => b.length - a.length)
+      .find((code) => rawPhone.startsWith(code));
+
+    if (supportedCountryCode) {
+      countryCode = supportedCountryCode;
+      phoneNumber = rawPhone.slice(supportedCountryCode.length).replace(/\D/g, '');
+    } else if (rawPhone.startsWith('+')) {
+      const match = rawPhone.match(/^(\+\d{1,4})[\s-]*(.*)$/);
+      if (match) {
+        countryCode = match[1];
+        phoneNumber = match[2].replace(/\D/g, '');
+      }
     }
     
     setEditCountryCode(countryCode);
@@ -416,6 +420,7 @@ const AdminUsers: React.FC = () => {
               <TableHead>
                 <TableRow>
                   <TableCell>{t('admin_users_user') || 'کاربر'}</TableCell>
+                  <TableCell>{t('admin_users_last_login') || 'آخرین ورود'}</TableCell>
                   <TableCell>{t('admin_users_email') || 'ایمیل'}</TableCell>
                   <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{t('admin_users_phone') || 'شماره موبایل'}</TableCell>
                   <TableCell>{t('admin_users_role') || 'نقش'}</TableCell>
@@ -429,7 +434,7 @@ const AdminUsers: React.FC = () => {
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={9} align="center">
+                    <TableCell colSpan={10} align="center">
                       <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: { xs: 3, sm: 4 } }}>
                         <CircularProgress size={32} />
                         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
@@ -440,7 +445,7 @@ const AdminUsers: React.FC = () => {
                   </TableRow>
                 ) : users.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={9} align="center">
+                    <TableCell colSpan={10} align="center">
                       <Box sx={{ py: { xs: 4, sm: 6 } }}>
                         <Typography variant="body2" color="text.secondary">
                           {t('admin_users_no_users') || 'کاربری یافت نشد'}
@@ -467,6 +472,11 @@ const AdminUsers: React.FC = () => {
                             )}
                           </Box>
                         </Box>
+                      </TableCell>
+                      <TableCell>
+                        <Typography variant="body2">
+                          {user.last_login_at ? formatDateTime(user.last_login_at, settings?.dateFormat) : '—'}
+                        </Typography>
                       </TableCell>
                       <TableCell>
                         <Typography variant="body2" sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

@@ -98,10 +98,11 @@ function CreateActivity() {
     const loadProjects = async () => {
       setProjectsLoading(true);
       try {
-        const response = await apiFetch(`${getAPIBaseURL()}/projects/accessible`);
+        const response = await apiFetch('/api/v1/projects?editableOnly=true');
         if (response.ok) {
           const data = await response.json();
-          setProjects(Array.isArray(data) ? data : []);
+          const projectsData = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];
+          setProjects(projectsData);
         }
       } catch (error) {
         console.error('Error loading projects:', error);
@@ -354,11 +355,11 @@ function CreateActivity() {
               </Grid>
 
                <Grid item xs={12}>
-                <InputLabel sx={{ mb: 0.5, display: 'flex', alignItems: 'center', gap: 0.5, fontSize: '0.875rem', fontWeight: 500 }}>
+                <InputLabel sx={{ mb: 0.5, display: 'flex', alignItems: 'center', gap: 0.5, fontSize: '0.875rem', fontWeight: 500, color: 'text.primary' }}>
                   <BusinessIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
                   {t('project')}
                   {!currentProjectID && (
-                    <span style={{ color: 'text.secondary' }}>({t('optional')})</span>
+                    <Box component="span" sx={{ color: 'text.secondary' }}>({t('optional')})</Box>
                   )}
                 </InputLabel>
                 <EntityAutocomplete

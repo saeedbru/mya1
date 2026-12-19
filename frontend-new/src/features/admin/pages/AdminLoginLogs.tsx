@@ -30,7 +30,7 @@ import {
   Tooltip,
 } from '@mui/material';
 import { ArrowBack as ArrowBackIcon, ManageSearchRounded as ManageSearchRoundedIcon, Refresh as RefreshIcon, Download as DownloadIcon, VisibilityRounded as VisibilityRoundedIcon, Block as BlockIcon } from '@mui/icons-material';
-import { toDisplayDate } from '../../../utils/date';
+import { formatDateTime, toDisplayDate } from '../../../utils/date';
 import DateInputL10n from '../../../components/common/DateInputL10n';
 import { getUserDisplayName } from '../../../utils/userDisplayName';
 import { useUserStore } from '../../../features/users/store/user.store';
@@ -413,7 +413,7 @@ const AdminLoginLogs: React.FC = () => {
                         </TableCell>
                         <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
                           <Typography variant="body2">
-                            {log.created_at ? toDisplayDate(log.created_at, settings?.dateFormat) : '—'}
+                            {log.created_at ? formatDateTime(log.created_at, settings?.dateFormat) : '—'}
                           </Typography>
                         </TableCell>
                         <TableCell align="right">

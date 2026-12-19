@@ -13,6 +13,7 @@ import { isSmsEnabledForUser, getRecipientLocale } from '@shared/services/inbox.
 import { sendSms } from '@shared/services/sms.service';
 import { getUserDisplayName } from '@shared/services/masking.service';
 import { i18nService } from '@shared/i18n/i18n.service';
+import { translateRoleLabel } from '@shared/services/inbox-template.service';
 
 class ResourceController {
   private resourceService: ResourceService;
@@ -771,9 +772,15 @@ class ResourceController {
           const phone = userResult.rows[0]?.phone;
           if (phone && (await isSmsEnabledForUser(targetUserId, 'resource'))) {
             const appUrl = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'https://a1platform.com').replace(/\/$/, '');
-            const smsText = `شما به منبع ${existingResource.title || 'بدون عنوان'} در نقش ${displayRole} در پلتفرم ایوان اضافه شدید. لینک منبع: ${appUrl}/resources/${id}`;
+            const recipientLocale = await getRecipientLocale(targetUserId, locale);
+            const smsText = i18nService.t('notification.assignment_sms', recipientLocale, {
+              entityType: i18nService.t('resource', recipientLocale),
+              entityName: existingResource.title || i18nService.t('untitled', recipientLocale),
+              role: translateRoleLabel(displayRole, recipientLocale),
+              url: `${appUrl}/resources/${id}`,
+            });
             try {
-              await sendSms(phone, smsText, { templateKey: 'resource_assignment_sms', locale });
+              await sendSms(phone, smsText, { templateKey: 'resource_assignment_sms', locale: recipientLocale });
               console.log(`[sms/shared] Sent to ${phone}`);
             } catch (sendError) {
               console.error('[sms] Failed to send SMS:', sendError);

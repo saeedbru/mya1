@@ -39,6 +39,10 @@ const Home: React.FC = () => {
   const navigate = useNavigate();
   const { user, isGuest } = useAuth();
   const { profile } = useUserStore();
+  const currentProfile =
+    profile?.id && user?.id && String(profile.id) === String(user.id)
+      ? profile
+      : null;
   const {
     stats,
     upcomingDeadlines,
@@ -175,7 +179,7 @@ const Home: React.FC = () => {
                 }}
               />
               <Box sx={{ position: 'relative', zIndex: 2 }}>
-                <WelcomeBanner userName={getUserDisplayName(profile || user, t('home_welcome'))} userRole={user?.role} transparent />
+                <WelcomeBanner userName={getUserDisplayName(currentProfile || user, t('home_welcome'))} userRole={user?.role} transparent />
               </Box>
             </Box>
 

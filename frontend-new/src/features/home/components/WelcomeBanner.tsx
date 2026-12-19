@@ -38,16 +38,17 @@ const WelcomeBanner: React.FC<WelcomeBannerProps> = ({ userName, userRole, trans
         color: 'white',
         display: 'flex',
         alignItems: 'center',
-        justifyContent: 'space-between',
+        justifyContent: 'flex-start',
         flexWrap: 'wrap',
         gap: 2,
+        direction: 'ltr',
         ...(transparent ? {
           backgroundColor: 'transparent',
           boxShadow: 'none',
         } : {}),
       }}
     >
-      <Box>
+      <Box sx={{ width: { xs: '100%', sm: 'fit-content' }, textAlign: 'center' }}>
         <Typography sx={{ fontSize: { xs: '1.5rem', sm: '2.125rem', md: '2.125rem' }, fontWeight: 700, mb: 0.5 }}>
           {greeting}
         </Typography>

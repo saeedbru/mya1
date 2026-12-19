@@ -2,6 +2,7 @@ import { Pool } from 'pg';
 import { getDatabase } from '@shared/database/connection';
 import * as fs from 'fs';
 import { getUserDisplayName } from '@shared/services/masking.service';
+import { i18nService } from '@shared/i18n/i18n.service';
 import { ProjectTeamMember } from '../types/project.types';
 import { ResourceUser } from '../types/resource.types';
 
@@ -537,9 +538,8 @@ export default class SmartPostService {
     const entityName = entityData.projectname || entityData.title || entityData.name || entityData.servicename || '';
 
     const isDeliverable = entityData?.metadata?.isDeliverable === true || entityData?.status === 'for_sale';
-    const resourceLabel = isDeliverable 
-      ? (entityName || (entityType === 'resource' ? 'تحویلی' : 'Deliverable'))
-      : (entityName || (entityType === 'resource' ? 'سرویس' : 'Resource'));
+    const resourceLabelFa = entityName || i18nService.t(isDeliverable ? 'smartPost.resource_label_deliverable' : 'smartPost.resource_label', 'fa');
+    const resourceLabelEn = entityName || i18nService.t(isDeliverable ? 'smartPost.resource_label_deliverable' : 'smartPost.resource_label_en', 'en');
 
     const wrap = (textFa: string, textEn: string) => ({
       fa: textFa || '',
@@ -550,11 +550,11 @@ export default class SmartPostService {
       entity_created: {
         project: wrap(`پروژه «${entityName}» ایجاد شد`, `Project "${entityName}" created`),
         activity: wrap(`فعالیت «${entityName}» ایجاد شد`, `Activity "${entityName}" created`),
-        resource: wrap(`منبع «${resourceLabel}» اضافه شد`, `Resource "${resourceLabel}" added`),
+        resource: wrap(`منبع «${resourceLabelFa}» اضافه شد`, `Resource "${resourceLabelEn}" added`),
       },
       cover_changed: wrap('تصویر کاور به‌روزرسانی شد', 'Cover image updated'),
       media_changed: wrap('مدیا به‌روزرسانی شد', 'Media updated'),
-      resource_for_sale: wrap(`منبع «${resourceLabel}» برای فروش در دسترس است`, `Resource "${resourceLabel}" is now for sale`),
+      resource_for_sale: wrap(`منبع «${resourceLabelFa}» برای فروش در دسترس است`, `Resource "${resourceLabelEn}" is now for sale`),
     };
 
     const template = templates[type];
@@ -650,7 +650,9 @@ export default class SmartPostService {
 
   private async getRecipientLocale(userId: string): Promise<string> {
     try {
-      const result = await this.db.query('SELECT locale FROM users WHERE id = $1', [userId]);
+      const result = await this.db.query('SELECT locale, phone FROM users WHERE id = $1', [userId]);
+      const phone = result.rows[0]?.phone;
+      if (phone && (phone.startsWith('+98') || phone.startsWith('98'))) return 'fa';
       const locale = result.rows[0]?.locale;
       if (locale === 'fa' || locale === 'en') return locale;
     } catch {

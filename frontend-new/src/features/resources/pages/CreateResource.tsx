@@ -39,7 +39,7 @@ const CreateResource: React.FC = () => {
     allUsers,
     projects,
     projectSearch,
-    activities,
+    filteredActivities,
     resourceType,
     register,
     handleSubmit,
@@ -68,10 +68,7 @@ const CreateResource: React.FC = () => {
   const selectedProject = projects.find(
     (p) => (p.projectname || p.name || '').toLowerCase() === projectSearch.toLowerCase()
   );
-  const projectActivities = selectedProject
-    ? activities.filter((a) => String(a.projectID || '') === String(selectedProject.id))
-    : [];
-  const showActivityField = !!selectedProject && projectActivities.length > 0;
+  const showActivityField = !!selectedProject && filteredActivities.length > 0;
 
   const handleClose = () => navigate('/resources');
 
@@ -167,6 +164,7 @@ const CreateResource: React.FC = () => {
                 placeholder={t('create_resource_search_project')}
                 disabled={isProjectLocked || isLoading}
                 showAllOnFocus={true}
+                showSecondaryText={false}
                 allowCreate={false}
                 variant="outlined"
                 initialValue={projectSearch}
@@ -194,13 +192,14 @@ const CreateResource: React.FC = () => {
               <Grid item xs={12}>
                 <EntityAutocomplete
                   entityType="activity"
-                  items={projectActivities}
+                  items={filteredActivities}
                   onSelect={(activity) => setActivitySearch(activity?.name || activity?.title || '')}
                   onValueChange={(val) => setActivitySearch(val)}
                   label={t('activity')}
                   placeholder={t('create_resource_search_activity')}
                   disabled={isActivityLocked || isLoading}
                   showAllOnFocus={true}
+                  showSecondaryText={false}
                   allowCreate={false}
                   size="small"
                 />

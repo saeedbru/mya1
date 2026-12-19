@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { CreateResourceData } from '../types/resource.types';
 import resourceService from '../services/resource.service';
 import { apiFetch } from '../../../utils/api';
+import { userCanEditActivity } from '../../projects/utils/contentOwnership';
 
 export const useCreateResource = (source?: string, activityId?: string, isOpen?: boolean, projectId?: string, onSuccess?: (resource: any) => void) => {
   const { t } = useTranslation();
@@ -32,6 +33,11 @@ export const useCreateResource = (source?: string, activityId?: string, isOpen?:
   const [isActivityLocked, setIsActivityLocked] = useState(false);
   const [isProjectLocked, setIsProjectLocked] = useState(false);
 
+  const editableActivities = useMemo(
+    () => activities.filter(userCanEditActivity),
+    [activities]
+  );
+
   const {
     register,
     handleSubmit,
@@ -53,10 +59,10 @@ export const useCreateResource = (source?: string, activityId?: string, isOpen?:
       (p) => (p.projectname || p.name || '').toLowerCase() === projectSearch.toLowerCase()
     );
     if (!selectedProject) {
-      return activities.filter((a) => !a.projectID || a.projectID === null || a.projectID === '');
+      return editableActivities.filter((a) => !a.projectID || a.projectID === null || a.projectID === '');
     }
-    return activities.filter((a) => String(a.projectID) === String(selectedProject.id));
-  }, [activities, projectSearch, projects]);
+    return editableActivities.filter((a) => String(a.projectID) === String(selectedProject.id));
+  }, [editableActivities, projectSearch, projects]);
 
   useEffect(() => {
     if (!isOpen) {

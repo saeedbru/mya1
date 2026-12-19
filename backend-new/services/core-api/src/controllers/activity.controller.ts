@@ -13,6 +13,7 @@ import { sendSms } from '@shared/services/sms.service';
 import permissionService from '@shared/services/permission.service';
 import { getUserDisplayName } from '@shared/services/masking.service';
 import { i18nService } from '@shared/i18n/i18n.service';
+import { translateRoleLabel } from '@shared/services/inbox-template.service';
 
 class ActivityController {
   private activityService: ActivityService;
@@ -329,9 +330,15 @@ class ActivityController {
             const phone = userResult.rows[0]?.phone;
             if (phone && (await isSmsEnabledForUser(assigneeId, 'activity'))) {
               const taskName = req.body.title || req.body.name || 'یک تسک';
-              const smsText = `تسک "${taskName}" در فعالیت ${activity?.title || 'بدون عنوان'} در پلتفرم ایوان به شما اساین شد.`;
+              const recipientLocale = await getRecipientLocale(assigneeId, getRequestLocale(req));
+              const appUrl = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'https://a1platform.com').replace(/\/$/, '');
+              const smsText = i18nService.t('notification.task_assignment_sms', recipientLocale, {
+                taskName,
+                activityName: activity?.title || i18nService.t('untitled', recipientLocale),
+                url: `${appUrl}/activities/${id}`,
+              });
               try {
-                await sendSms(phone, smsText, { templateKey: 'activity_task_assignment_sms', locale: getRequestLocale(req) });
+                await sendSms(phone, smsText, { templateKey: 'activity_task_assignment_sms', locale: recipientLocale });
                 console.log(`[sms/shared] Sent to ${phone}`);
               } catch (sendError) {
                 console.error('[sms] Failed to send SMS:', sendError);
@@ -569,9 +576,15 @@ try {
           const phone = userResult.rows[0]?.phone;
           if (phone && (await isSmsEnabledForUser(assignment.targetUserId, 'activity'))) {
             const appUrl = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'https://a1platform.com').replace(/\/$/, '');
-            const smsText = `شما به فعالیت ${activity.title || 'بدون عنوان'} در نقش ${assignment.role} در پلتفرم ایوان اضافه شدید. لینک فعالیت: ${appUrl}/activities/${id}`;
+            const recipientLocale = await getRecipientLocale(assignment.targetUserId, locale);
+            const smsText = i18nService.t('notification.assignment_sms', recipientLocale, {
+              entityType: i18nService.t('activity', recipientLocale),
+              entityName: activity.title || i18nService.t('untitled', recipientLocale),
+              role: translateRoleLabel(assignment.role, recipientLocale),
+              url: `${appUrl}/activities/${id}`,
+            });
             try {
-              await sendSms(phone, smsText, { templateKey: 'activity_assignment_sms', locale });
+              await sendSms(phone, smsText, { templateKey: 'activity_assignment_sms', locale: recipientLocale });
               console.log(`[sms/shared] Sent to ${phone}`);
             } catch (sendError) {
               console.error('[sms] Failed to send SMS:', sendError);

@@ -1,6 +1,8 @@
 import nodemailer from 'nodemailer';
 import { getDatabase } from '../database/connection';
 import { buildBrandedEmailHtml, buildBrandedEmailText, detectEmailLocale, type EmailLocale } from './email-template.service';
+import { i18nService } from '../i18n/i18n.service';
+import { renderInboxTemplateFields } from './inbox-template.service';
 
 interface SmtpConfig {
   host: string;
@@ -204,10 +206,14 @@ export async function sendEmail(arg1: SendEmailOptions | string, subject?: strin
 }
 
 export interface InboxNotificationItem {
+  title?: string;
   content_name?: string;
   message?: string;
   message_fa?: string;
   template_key?: string;
+  template_params?: Record<string, unknown> | string | null;
+  locale?: string;
+  [key: string]: unknown;
 }
 
 export async function sendInboxNotification(
@@ -215,10 +221,15 @@ export async function sendInboxNotification(
   inboxItem: InboxNotificationItem,
   locale?: EmailLocale
 ): Promise<void> {
-  const message = inboxItem.message || '';
-  const subject = inboxItem.content_name || 'Notification';
-  const resolvedLocale = locale || detectEmailLocale(message, inboxItem.message_fa, subject);
-  const templateKey = inboxItem.template_key;
+  const resolvedLocale = locale || (inboxItem.locale === 'fa' || inboxItem.locale === 'en'
+    ? inboxItem.locale
+    : detectEmailLocale(inboxItem.message, inboxItem.message_fa, inboxItem.content_name));
+  const localizedItem = renderInboxTemplateFields(inboxItem, resolvedLocale);
+  const message = resolvedLocale === 'fa'
+    ? localizedItem.message_fa || localizedItem.message || ''
+    : localizedItem.message || localizedItem.message_fa || '';
+  const subject = localizedItem.title || localizedItem.content_name || i18nService.t('notification.inbox_subject', resolvedLocale);
+  const templateKey = localizedItem.template_key;
 
   const mailTransporter = await getTransporter();
   if (!mailTransporter) {

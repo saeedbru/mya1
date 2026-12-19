@@ -124,6 +124,7 @@ export interface AdminUser {
   role?: string;
   status?: string;
   profile_visibility?: string;
+  last_login_at?: string | null;
   [key: string]: unknown;
 }
 

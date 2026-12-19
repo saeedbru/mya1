@@ -26,11 +26,12 @@ const HelpCenter: React.FC = () => {
   const { t } = useTranslation();
   const faqs = [
     { question: 'How do I create a project?', answer: 'Navigate to the Projects page and click the "Create New Project" button. Fill in the required details and click Create.' },
-    { question: 'How do I invite team members?', answer: 'Open a project, go to the Team tab, and click "Invite Member". Enter the email address and select a role.' },
+    { question: t('helpFaqAddTeamQ'), answer: t('helpFaqAddTeamA') },
     { question: 'How do I reset my password?', answer: 'Click "Forgot password" on the login page. Enter your email and follow the instructions sent to your inbox.' },
     { question: 'What file types are supported?', answer: 'Documents: PDF, DOC, DOCX. Images: PNG, JPG, GIF. Videos: MP4, MOV. Archives: ZIP, RAR.' },
     { question: 'How do I change notification settings?', answer: 'Go to SettingsRounded > Notifications to customize email, push, and in-app notification preferences.' },
     { question: t('helpFaqAdminVisibilityQ'), answer: t('helpFaqAdminVisibilityA') },
+    { question: t('helpFaqGuestSessionsQ'), answer: t('helpFaqGuestSessionsA') },
     { question: t('help_faq_pmp_question'), answer: t('help_faq_pmp_answer') },
   ];
 

@@ -97,6 +97,56 @@ export const userHasRoleInActivity = (activity: unknown): boolean => {
   return false;
 };
 
+export const userCanEditActivity = (activity: unknown): boolean => {
+  const user = getStoredUser();
+  if (!user || !activity) return false;
+
+  const activityRecord = asRecord(activity);
+  const userId = String(user.userId || user.id || '');
+  const userEmail = String(user.email || '').toLowerCase();
+  const username = String(user.username || '').toLowerCase();
+
+  if ([user.role, user.type].some((role) => String(role || '').toLowerCase() === 'admin')) return true;
+
+  const coordinator = asRecord(activityRecord.coordinator);
+  const coordinatorId = String(activityRecord.coordinator_id || activityRecord.coordinatorId || coordinator.id || '');
+  if (userId && coordinatorId === userId) return true;
+
+  const assignments = Array.isArray(activityRecord.assignments) ? activityRecord.assignments : [];
+  const isCoordinator = assignments.some((value: unknown) => {
+    const assignment = asRecord(value);
+    const assignedUser = asRecord(assignment.user);
+    const assignmentId = String(assignment.targetUserId || assignment.user_id || '');
+    const assignmentEmail = String(assignment.targetEmail || assignedUser.email || '').toLowerCase();
+    return (
+      String(assignment.role || '').toLowerCase() === 'coordinator' &&
+      Boolean((userId && assignmentId === userId) || (userEmail && assignmentEmail === userEmail))
+    );
+  });
+  if (isCoordinator) return true;
+
+  const isEditor = assignments.some((value: unknown) => {
+    const assignment = asRecord(value);
+    const assignmentId = String(assignment.targetUserId || assignment.user_id || '');
+    const role = String(assignment.role || '').toLowerCase();
+    const masking = String(assignment.masking || assignment.status || '').toLowerCase();
+    return Boolean(
+      userId &&
+      assignmentId === userId &&
+      (role === 'coordinator' || role === 'editor') &&
+      masking !== 'rejected'
+    );
+  });
+  if (isEditor) return true;
+
+  const acl = asRecord(activityRecord.acl);
+  const editEntries = Array.isArray(acl.edit) ? acl.edit : [];
+  const userTokens = [userId, userEmail, username].filter(Boolean);
+  return editEntries.some((entry: unknown) =>
+    userTokens.some((token) => String(entry).toLowerCase() === token)
+  );
+};
+
 export const userHasRoleInResource = (resource: unknown): boolean => {
   const meId = getCurrentUserId();
   const meEmail = getCurrentUserEmail();

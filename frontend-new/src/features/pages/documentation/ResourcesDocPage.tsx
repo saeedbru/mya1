@@ -19,6 +19,7 @@ const ResourcesDocPage: React.FC = () => {
             { title: t('documentation_resources_file_types') || 'Supported File Types', description: t('documentation_resources_file_types_desc') || 'Documents: PDF, DOC, DOCX. Images: PNG, JPG, GIF. Videos: MP4, MOV. Archives: ZIP, RAR.' },
             { title: t('documentation_resources_upload_process') || 'Upload Process', description: t('documentation_resources_upload_process_desc') || 'Drag and drop files or browse to select from your computer.' },
             { title: t('documentation_resources_file_organization') || 'File Organization', description: t('documentation_resources_file_organization_desc') || 'Organize resources by project, type, and tags.' },
+            { title: t('documentation_resources_editable_entities') || 'Project and activity selection', description: t('documentation_resources_editable_entities_desc') || 'Only the names of projects and activities you can edit are shown; IDs are hidden from the list.' },
           ],
         },
         {

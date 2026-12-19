@@ -2,7 +2,8 @@ import { CronJob } from 'cron';
 import { getDatabase } from '@shared/database/connection';
 import { formatEmailDate, formatEmailDateTime } from '@shared/services/email-template.service';
 import { sendEmail } from '../services/email.service';
-import inboxService from '@shared/services/inbox.service';
+import inboxService, { getRecipientLocale } from '@shared/services/inbox.service';
+import { i18nService } from '@shared/i18n/i18n.service';
 
 export type ScheduledJobName = 
   | 'daily-deadline-reminders'
@@ -106,7 +107,7 @@ async function sendDailyDeadlineReminders(): Promise<void> {
 
   for (const [userId, activities] of groupedByUser) {
     const user = activities[0];
-    const locale = (user.language === 'fa' || user.language === 'en') ? user.language : 'fa';
+    const locale = await getRecipientLocale(userId, user.language === 'en' ? 'en' : 'fa');
     const isFa = locale === 'fa';
 
     const items = activities.map(a => {
@@ -168,7 +169,7 @@ async function sendWeeklyActivityReports(): Promise<void> {
   oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
 
   for (const user of result.rows) {
-    const locale = (user.language === 'fa' || user.language === 'en') ? user.language : 'fa';
+    const locale = await getRecipientLocale(user.user_id, user.language === 'en' ? 'en' : 'fa');
     const isFa = locale === 'fa';
 
     // Get user's activities updated in the last week
@@ -203,9 +204,7 @@ async function sendWeeklyActivityReports(): Promise<void> {
     const items = activitiesResult.rows.map(a => {
       const updatedAt = formatEmailDateTime(a.updated_at, locale);
       const dueDate = a.due_date ? formatEmailDate(a.due_date, locale) : (isFa ? 'تعیین نشده' : 'Not set');
-      const statusLabel = isFa 
-        ? (a.status === 'completed' ? 'انجام شده' : a.status === 'active' ? 'فعال' : a.status)
-        : a.status;
+      const statusLabel = i18nService.t(a.status, locale);
       return isFa
         ? `<li><strong>${a.title}</strong> (${a.project_title}) — وضعیت: ${statusLabel} — مهلت: ${dueDate} — بروزرسانی: ${updatedAt}</li>`
         : `<li><strong>${a.title}</strong> (${a.project_title}) — Status: ${statusLabel} — Due: ${dueDate} — Updated: ${updatedAt}</li>`;
@@ -280,7 +279,7 @@ async function sendOverdueTaskNotifications(): Promise<void> {
 
   for (const [userId, activities] of groupedByUser) {
     const user = activities[0];
-    const locale = (user.language === 'fa' || user.language === 'en') ? user.language : 'fa';
+    const locale = await getRecipientLocale(userId, user.language === 'en' ? 'en' : 'fa');
     const isFa = locale === 'fa';
 
     const items = activities.map(a => {

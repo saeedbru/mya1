@@ -10,6 +10,7 @@ import { normalizeMaskingState, MaskingState, getUserDisplayName } from '@shared
 import { i18nService, Locale } from '@shared/i18n/i18n.service';
 import permissionService from '@shared/services/permission.service';
 import { getRecipientLocale, isSmsEnabledForUser } from '@shared/services/inbox.service';
+import { translateRoleLabel } from '@shared/services/inbox-template.service';
 import planService from './plan.service';
 import { AppError } from '@shared/middleware/error.middleware';
 import { sendEmail } from './email.service';
@@ -971,8 +972,8 @@ class ProjectService {
         );
 
         const fromUserName = await this.getUserDisplayName(assignedByUserId, locale) || assignedByName || i18nService.t('system', locale);
-        const roleMsg = i18nService.t(teamMember.role, locale);
-        const roleMsgFa = i18nService.t(teamMember.role, 'fa');
+        const roleMsg = translateRoleLabel(teamMember.role, locale);
+        const roleMsgFa = translateRoleLabel(teamMember.role, 'fa');
         const assignedUserEmail = await this.getUserEmail(teamMember.userId, locale);
         const message = i18nService.t('notification.user_assigned_project', locale, {
           userName: fromUserName,
@@ -1008,7 +1009,12 @@ const assignedPhone = await this.getUserPhone(teamMember.userId);
         if (assignedPhone && (assignedPhone.startsWith('+98') || assignedPhone.startsWith('98')) && (await isSmsEnabledForUser(teamMember.userId, 'project'))) {
           try {
             const appUrl = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'https://a1platform.com').replace(/\/$/, '');
-            const smsText = `شما به پروژه ${project.projectname} در نقش ${i18nService.t(teamMember.role, 'fa')} در پلتفرم ایوان اضافه شدید. لینک پروژه: ${appUrl}/projects/${projectId}`;
+    const smsText = i18nService.t('notification.assignment_sms', recipientLocale, {
+      entityType: i18nService.t('project', recipientLocale),
+      entityName: project.projectname,
+      role: translateRoleLabel(teamMember.role, recipientLocale),
+      url: `${appUrl}/projects/${projectId}`,
+    });
             await sendSms(assignedPhone, smsText, { templateKey: 'project_assignment_sms', locale: recipientLocale });
             console.log(`[sms/shared] Sent to ${assignedPhone}`);
           } catch (smsError) {
@@ -1018,7 +1024,7 @@ const assignedPhone = await this.getUserPhone(teamMember.userId);
         // Send email
         const assignedEmail = await this.getUserEmail(teamMember.userId, locale);
         if (assignedEmail) {
-          const emailSubject = i18nService.t('notification.user_assigned_project', recipientLocale, { userName: fromUserName, projectName: project.projectname, role: i18nService.t(teamMember.role, recipientLocale) });
+          const emailSubject = i18nService.t('notification.user_assigned_project', recipientLocale, { userName: fromUserName, projectName: project.projectname, role: translateRoleLabel(teamMember.role, recipientLocale) });
           const emailHtml = `<p>${emailSubject}</p>`;
           await sendEmail(assignedEmail, emailSubject, emailHtml, recipientLocale).catch(console.error);
         }
@@ -1721,8 +1727,8 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     if (targetUserId) {
       const fromUserName = await this.getUserDisplayName(assignedByUserId, locale) || assignedByName || i18nService.t('system', locale);
       const roleLabel = data.role || existingMember.role || '';
-      const roleMsg = i18nService.t(roleLabel, locale);
-      const roleMsgFa = i18nService.t(roleLabel, 'fa');
+      const roleMsg = translateRoleLabel(roleLabel, locale);
+      const roleMsgFa = translateRoleLabel(roleLabel, 'fa');
       const message = i18nService.t('notification.user_assigned_project', locale, {
         userName: fromUserName,
         projectName: project.projectname,
@@ -1758,7 +1764,12 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
       if (assignedPhone && (assignedPhone.startsWith('+98') || assignedPhone.startsWith('98')) && (await isSmsEnabledForUser(targetUserId, 'project'))) {
         try {
           const appUrl = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'https://a1platform.com').replace(/\/$/, '');
-          const smsText = `شما به پروژه ${project.projectname} در نقش ${i18nService.t(roleLabel, 'fa')} در پلتفرم ایوان اضافه شدید. لینک پروژه: ${appUrl}/projects/${projectId}`;
+          const smsText = i18nService.t('notification.assignment_sms', recipientLocale, {
+            entityType: i18nService.t('project', recipientLocale),
+            entityName: project.projectname,
+            role: translateRoleLabel(roleLabel, recipientLocale),
+            url: `${appUrl}/projects/${projectId}`,
+          });
           await sendSms(assignedPhone, smsText, { templateKey: 'project_assignment_sms', locale: recipientLocale });
           console.log(`[sms/shared] Sent to ${assignedPhone}`);
         } catch (smsError) {
@@ -1767,7 +1778,7 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
       }
       const assignedEmail = await this.getUserEmail(targetUserId, locale);
       if (assignedEmail) {
-        const emailSubject = i18nService.t('notification.user_assigned_project', recipientLocale, { userName: fromUserName, projectName: project.projectname, role: i18nService.t(roleLabel, recipientLocale) });
+        const emailSubject = i18nService.t('notification.user_assigned_project', recipientLocale, { userName: fromUserName, projectName: project.projectname, role: translateRoleLabel(roleLabel, recipientLocale) });
         const emailHtml = `<p>${emailSubject}</p>`;
         await sendEmail(assignedEmail, emailSubject, emailHtml, recipientLocale).catch(console.error);
       }

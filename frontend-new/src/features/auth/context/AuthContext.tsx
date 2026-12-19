@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import authService, { LoginResponse } from '../services/auth.service';
 import { getValidToken, normalizeAvatarUrl, clearAuth } from '../../../utils/api';
 import { useUserStore } from '../../users/store/user.store';
@@ -21,6 +21,25 @@ const getErrorMessage = (error: any, fallback = 'An error occurred'): string => 
   if (error?.message) return String(error.message);
   return fallback;
 };
+
+const PUBLIC_AUTH_PATHS = new Set([
+  '/',
+  '/login',
+  '/register',
+  '/verify-otp',
+  '/forgot-password',
+  '/help',
+  '/privacy',
+  '/terms',
+  '/cookies',
+  '/documentation',
+  '/unauthorized',
+]);
+
+const isPublicAuthPath = (pathname: string) =>
+  PUBLIC_AUTH_PATHS.has(pathname) ||
+  pathname.startsWith('/terms/') ||
+  pathname === '/marketplace';
 
 interface User {
   id: string;
@@ -137,6 +156,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [isGuest, setIsGuest] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     const initAuth = async () => {
@@ -181,7 +201,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
               localStorage.removeItem('user');
               setUser(null);
               setToken(null);
-              navigate('/login');
             }
           } else {
             localStorage.removeItem('access_token');
@@ -189,7 +208,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             localStorage.removeItem('user');
             setUser(null);
             setToken(null);
-            navigate('/login');
           }
         } catch (e: any) {
           const status = e?.response?.status || e?.status;
@@ -199,7 +217,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             localStorage.removeItem('user');
             setUser(null);
             setToken(null);
-            navigate('/login');
+            if (!isPublicAuthPath(location.pathname)) {
+              navigate('/login');
+            }
           }
         }
       } else if (storedToken && parsedStoredUser && !parsedStoredUser.avatar && !parsedStoredUser.avatarThumb) {
@@ -217,7 +237,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     };
 
     initAuth();
-  }, [navigate]);
+  }, [navigate, location.pathname]);
 
   useEffect(() => {
     const handleAuthCleared = () => {
@@ -236,11 +256,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       useResourceStore.getState().clearResources();
       useSearchStore.getState().clearSearch();
       useNetworkStore.getState().clearNetwork();
-      navigate('/login');
+      if (!isPublicAuthPath(location.pathname)) {
+        navigate('/login');
+      }
     };
     window.addEventListener('auth:cleared', handleAuthCleared);
     return () => window.removeEventListener('auth:cleared', handleAuthCleared);
-  }, [navigate]);
+  }, [navigate, location.pathname]);
 
   useEffect(() => {
     if (!token) return;
@@ -384,10 +406,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const login = async (identifier: string, password: string, rememberMe?: boolean, captchaId?: string, captchaCode?: string) => {
     try {
-      const isEmail = identifier.includes('@');
+      const normalizedIdentifier = identifier.trim();
+      const isEmail = normalizedIdentifier.includes('@');
       const data = await authService.login({ 
-        email: isEmail ? identifier : '', 
-        phone: isEmail ? undefined : identifier,
+        email: isEmail ? normalizedIdentifier : '', 
+        phone: isEmail ? undefined : normalizedIdentifier,
         password, 
         rememberMe, 
         captchaId, 
@@ -459,7 +482,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     useResourceStore.getState().clearResources();
     useSearchStore.getState().clearSearch();
     useNetworkStore.getState().clearNetwork();
-    navigate('/login');
+    if (!isPublicAuthPath(location.pathname)) {
+      navigate('/login');
+    }
   };
 
   const refreshToken = async () => {
