@@ -4,7 +4,7 @@ import { isForbiddenAssignmentRole, isForbiddenRoleChange } from '@a1/role-rules
 import SmartPostService from '../services/smart-post.service';
 import { getDatabase } from '@shared/database/connection';
 import { InteractionService } from '../services/interaction.service';
-import { CreateActivityData, UpdateActivityData, ActivityFilters, ActivityAssignment } from '../types/activity.types';
+import { Activity, CreateActivityData, UpdateActivityData, ActivityFilters, ActivityAssignment } from '../types/activity.types';
 import assignmentService from '@shared/services/assignment.service';
 import { sendEmail } from '../services/email.service';
 import { getRequestLocale } from '@shared/middleware/locale.middleware';
@@ -12,8 +12,8 @@ import inboxService, { isSmsEnabledForUser, getRecipientLocale } from '@shared/s
 import { sendSms } from '@shared/services/sms.service';
 import permissionService from '@shared/services/permission.service';
 import { getUserDisplayName } from '@shared/services/masking.service';
-import { i18nService } from '@shared/i18n/i18n.service';
-import { translateRoleLabel } from '@shared/services/inbox-template.service';
+import { i18nService, Locale } from '@shared/i18n/i18n.service';
+import { sendAssignmentNotifications } from '../services/assignment-notification.service';
 
 class ActivityController {
   private activityService: ActivityService;
@@ -24,6 +24,60 @@ class ActivityController {
     this.db = getDatabase();
     this.activityService = new ActivityService(this.db, new InteractionService(this.db));
     this.smartPostService = new SmartPostService();
+  }
+
+  private async notifyActivityAssignment(
+    activity: Activity,
+    assignment: ActivityAssignment & { category?: string },
+    assignedByUserId: string,
+    assignedByEmail: string,
+    locale: Locale
+  ): Promise<void> {
+    if (!assignment.targetUserId || assignment.targetUserId === assignedByUserId) return;
+
+    let assignedByName = assignedByEmail || null;
+    try {
+      const actorResult = await this.db.query(
+        'SELECT name, display_name, username, email FROM users WHERE id = $1',
+        [assignedByUserId]
+      );
+      assignedByName = getUserDisplayName(actorResult.rows[0], assignedByName || '') || assignedByName;
+    } catch (error) {
+      console.error('Failed to load activity assignment actor name:', error);
+    }
+
+    const notificationType = assignment.category === 'team' ? 'teamAssignment' : 'activity';
+    try {
+      await inboxService.createAssignmentNotification(
+        notificationType,
+        activity.id,
+        activity.title || i18nService.t('untitled', locale),
+        assignment.targetUserId,
+        assignment.targetEmail || '',
+        assignedByUserId,
+        assignedByEmail,
+        assignedByName,
+        assignment.displayRole || assignment.role,
+        locale
+      );
+    } catch (error) {
+      console.error('Failed to create activity assignment inbox entry:', error);
+    }
+
+    try {
+      await sendAssignmentNotifications({
+        entityType: 'activity',
+        entityId: activity.id,
+        entityName: activity.title || i18nService.t('untitled', locale),
+        targetUserId: assignment.targetUserId,
+        assignedByUserId,
+        assignedByEmail,
+        role: assignment.displayRole || assignment.role,
+        locale,
+      });
+    } catch (error) {
+      console.error('Failed to send activity assignment notifications:', error);
+    }
   }
 
   async getAll(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -117,6 +171,29 @@ class ActivityController {
       }
       
       const activity = await this.activityService.create(data, userId as string, userEmail as string);
+
+      const coordinatorAssignment = data.assignments?.find(
+        (assignment) => String(assignment.role || '').toLowerCase() === 'coordinator'
+      );
+      const assignedCoordinatorId = String(
+        data.coordinator_id
+        || coordinatorAssignment?.targetUserId
+        || coordinatorAssignment?.assignment?.targetUserId
+        || ''
+      );
+      const assignedCoordinator: (ActivityAssignment & { category?: string }) | undefined = assignedCoordinatorId
+        ? data.assignments?.find((assignment) => String(assignment.targetUserId || assignment.assignment?.targetUserId || '') === assignedCoordinatorId)
+          || {
+            role: 'coordinator',
+            targetUserId: assignedCoordinatorId,
+            category: 'team',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          }
+        : undefined;
+      if (assignedCoordinator && String(assignedCoordinator.targetUserId || '') !== userId) {
+        await this.notifyActivityAssignment(activity, assignedCoordinator, userId, userEmail || '', getRequestLocale(req));
+      }
 
       res.status(201).json(activity);
     } catch (error) {
@@ -464,6 +541,9 @@ class ActivityController {
       const currentAssignment = Array.isArray(activity.assignments)
         ? activity.assignments.find((a) => String(a.targetUserId) === String(body.targetUserId ?? ''))
         : undefined;
+      const newRole = String(body.displayRole || body.role || '').trim().toLowerCase();
+      const currentRole = String(currentAssignment?.displayRole || currentAssignment?.role || '').trim().toLowerCase();
+      const roleChanged = Boolean(currentAssignment && newRole && newRole !== currentRole);
 
       if (isForbiddenRoleChange(
         body.role as string | undefined,
@@ -479,7 +559,20 @@ class ActivityController {
         return;
       }
 
-      const assignment = await this.activityService.updateAssignment(id, body);
+      const actorId = req.user?.userId;
+      const updateData = { ...body };
+      if (roleChanged && actorId && String(body.targetUserId) !== String(actorId)) {
+        updateData.assignment = {
+          ...currentAssignment?.assignment,
+          ...(body.assignment || {}),
+          masking: body.assignment?.masking || 'private',
+        };
+      }
+      const assignment = await this.activityService.updateAssignment(id, updateData);
+      const updatedAssignment = assignment.find((item) => String(item.targetUserId) === String(body.targetUserId));
+      if (roleChanged && actorId && updatedAssignment) {
+        await this.notifyActivityAssignment(activity, updatedAssignment, actorId, req.user?.email || '', getRequestLocale(req));
+      }
       res.json({ data: assignment });
     } catch (error) {
       next(error);
@@ -528,87 +621,14 @@ class ActivityController {
         ...body,
         assigned_by_user_id: userId,
         assigned_by_name: userEmail,
-        masking: body.masking || 'private',
+        masking: body.assignment?.masking
+          || body.masking
+          || (String(body.targetUserId || '') === String(userId || '') ? 'public' : 'private'),
         category: body.category || 'team'
       });
 
-try {
-        const currentUserResult = await this.db.query(
-          'SELECT username, name, display_name, email, metadata FROM users WHERE id = $1',
-          [userId]
-        );
-        const currentUser = currentUserResult.rows[0];
-        let firstName = '';
-        let lastName = '';
-        if (currentUser?.metadata) {
-          try {
-            const metadata = typeof currentUser.metadata === 'string'
-              ? JSON.parse(currentUser.metadata)
-              : currentUser.metadata;
-            firstName = String(metadata.firstName || '').trim();
-            lastName = String(metadata.lastName || '').trim();
-          } catch {
-            // ignore metadata parse errors
-          }
-        }
-        const fromUserName = getUserDisplayName({ ...currentUser, firstName, lastName }, '') || null;
-        const notificationType = assignment.category === 'team' ? 'teamAssignment' : 'activity';
-        await inboxService.createAssignmentNotification(
-          notificationType,
-          id,
-          activity.title || i18nService.t('untitled', locale),
-          assignment.targetUserId as string,
-          assignment.targetEmail as string,
-          userId as string,
-          userEmail as string,
-          fromUserName,
-          assignment.role,
-          locale
-        );
-      } catch (inboxError) {
-        console.error('Failed to create activity assignment inbox entry:', inboxError);
-      }
-
-      // Send SMS to assigned user
-      try {
-        if (assignment.targetUserId) {
-          const userResult = await this.db.query('SELECT phone FROM users WHERE id = $1', [assignment.targetUserId]);
-          const phone = userResult.rows[0]?.phone;
-          if (phone && (await isSmsEnabledForUser(assignment.targetUserId, 'activity'))) {
-            const appUrl = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'https://a1platform.com').replace(/\/$/, '');
-            const recipientLocale = await getRecipientLocale(assignment.targetUserId, locale);
-            const smsText = i18nService.t('notification.assignment_sms', recipientLocale, {
-              entityType: i18nService.t('activity', recipientLocale),
-              entityName: activity.title || i18nService.t('untitled', recipientLocale),
-              role: translateRoleLabel(assignment.role, recipientLocale),
-              url: `${appUrl}/activities/${id}`,
-            });
-            try {
-              await sendSms(phone, smsText, { templateKey: 'activity_assignment_sms', locale: recipientLocale });
-              console.log(`[sms/shared] Sent to ${phone}`);
-            } catch (sendError) {
-              console.error('[sms] Failed to send SMS:', sendError);
-            }
-          }
-        }
-      } catch (smsError) {
-        console.error('[sms] Failed to send SMS:', smsError);
-      }
-
-      // Send email
-      if (assignment.targetUserId) {
-        try {
-          const emailResult = await this.db.query('SELECT email FROM users WHERE id = $1', [assignment.targetUserId]);
-          const email = emailResult.rows[0]?.email;
-          if (email) {
-            const recipientLocale = await getRecipientLocale(assignment.targetUserId, locale);
-            const emailSubject = recipientLocale === 'fa' ? 'شما به فعالیت اضافه شدید' : 'You were added to activity';
-            const emailHtml = recipientLocale === 'fa' ? `<p>شما به فعالیت <b>${activity.title || 'بدون عنوان'}</b> اضافه شدید.</p>` : `<p>You were added to activity <b>${activity.title || 'untitled'}</b>.</p>`;
-            await sendEmail(email, emailSubject, emailHtml, recipientLocale).catch(console.error);
-          }
-        } catch (emailError) {
-          console.error('[email] Failed to send email:', emailError);
-        }
+      if (userId) {
+        await this.notifyActivityAssignment(activity, assignment, userId, userEmail || '', locale);
       }
 
       res.status(201).json(assignment);
@@ -730,6 +750,9 @@ try {
       }
       const currentAssignment = activity.assignments.find((a) => String(a.targetUserId) === String(assigneeId));
       const body = req.body || {};
+      const newRole = String(body.displayRole || body.role || '').trim().toLowerCase();
+      const currentRole = String(currentAssignment?.displayRole || currentAssignment?.role || '').trim().toLowerCase();
+      const roleChanged = Boolean(currentAssignment && newRole && newRole !== currentRole);
 
       if (isForbiddenRoleChange(
         body.role as string | undefined,
@@ -745,14 +768,24 @@ try {
         return;
       }
 
-      const updatedAssignments = activity.assignments.map((a) =>
-        String(a.targetUserId) === String(assigneeId) ? { ...a, ...req.body } : a
-      );
-      await this.db.query(
-        'UPDATE activities SET assignments = $1, updated_at = NOW() WHERE id = $2',
-        [JSON.stringify(updatedAssignments), id]
-      );
-      res.json({ data: updatedAssignments.find((a) => String(a.targetUserId) === String(assigneeId)) });
+      const actorId = req.user?.userId;
+      const assignmentUpdate: Partial<ActivityAssignment> & { targetUserId: string } = {
+        ...body,
+        targetUserId: assigneeId,
+      };
+      if (roleChanged && actorId && String(assigneeId) !== String(actorId)) {
+        assignmentUpdate.assignment = {
+          ...currentAssignment?.assignment,
+          ...(body.assignment || {}),
+          masking: body.assignment?.masking || 'private',
+        };
+      }
+      const updatedAssignments = await this.activityService.updateAssignment(id, assignmentUpdate);
+      const updatedAssignment = updatedAssignments.find((a) => String(a.targetUserId) === String(assigneeId));
+      if (roleChanged && actorId && updatedAssignment) {
+        await this.notifyActivityAssignment(activity, updatedAssignment, actorId, req.user?.email || '', getRequestLocale(req));
+      }
+      res.json({ data: updatedAssignment });
     } catch (error) {
       next(error);
     }
@@ -1418,7 +1451,28 @@ try {
         return;
       }
 
-      const updatedActivity = await this.activityService.transferActivityCoordinator(id, newCoordinatorId, coordinator.targetUserId || '');
+      const updatedActivity = await this.activityService.transferActivityCoordinator(
+        id,
+        newCoordinatorId,
+        coordinator.targetUserId || '',
+        currentUserId || ''
+      );
+      if (!updatedActivity) {
+        res.status(404).json({ error: 'ACTIVITY_NOT_FOUND', message: 'Activity not found' });
+        return;
+      }
+      const newCoordinator = updatedActivity.assignments?.find(
+        (assignment) => String(assignment.role || '').toLowerCase() === 'coordinator'
+      );
+      if (newCoordinator && currentUserId && String(newCoordinatorId) !== String(coordinator.targetUserId || '')) {
+        await this.notifyActivityAssignment(
+          updatedActivity,
+          newCoordinator,
+          currentUserId,
+          req.user?.email || '',
+          getRequestLocale(req)
+        );
+      }
       res.json(updatedActivity);
     } catch (error) {
       console.error('transferCoordinator error:', error);

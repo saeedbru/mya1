@@ -227,6 +227,8 @@ const CreateResource: React.FC = () => {
                 allUsers={allUsers}
                 createEndpoint="/users/create-placeholder"
                 createPayload={{ role: 'user', entityType: t('resource'), entityName: watch('title') || '' }}
+                createEmailHelperText={t('project_team_phone_format_hint')}
+                normalizeIranianPhoneOnCreate
                 size="small"
               />
               <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>

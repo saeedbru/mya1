@@ -912,6 +912,9 @@ useEffect(() => {
     Other: 'other',
   };
   const newTeamCustomRoleForbidden = newTeamRole === 'other' && isForbiddenRole(newTeamCustomRole, 'project');
+  const canCreateNewTeamMember = Boolean(newTeamRole) &&
+    (newTeamRole !== 'other' || Boolean(newTeamCustomRole.trim())) &&
+    !newTeamCustomRoleForbidden;
   // Handle adding team member
   const handleAddTeamMember = async () => {
     if (!id || !canEditProject) return;
@@ -1784,30 +1787,9 @@ useEffect(() => {
                      {error}
                    </Alert>
                  )}
-                 <Box sx={{ mb: 2 }}>
-                     <EntityAutocomplete
-                       entityType="user"
-                        onSelect={(user) => {
-                          setNewTeamSelectedUser(user);
-                        }}
-                        onValueChange={(_val) => {}}
-                       inputName="no-autofill-team-member"
-                        placeholder={t('searchUserPlaceholder')}
-                        showAllOnFocus={true}
-                        allowCreate={true}
-                        showSecondaryText={true}
-                       roleLabel={t('role')}
-                       allUsers={allUsers}
-                       createEndpoint="/users/create-placeholder"
-                       createPayload={{ role: 'user', entityType: t('project'), entityName: currentProject.projectname || currentProject.name || '', roleLabel: newTeamRole === 'other' ? newTeamCustomRole : getRoleLabelForDisplay(newTeamRole, currentProject.projectDomain || currentProject.project_domain) }}
-                       createEmailHelperText={t('project_team_phone_format_hint')}
-                       label={t('name')}
-                       variant="outlined"
-                     />
-                  </Box>
                 <Box sx={{ mb: 2 }}>
                   <FormControl fullWidth size="small" sx={detailEditFieldSx}>
-                     <InputLabel shrink>{t('role')}</InputLabel>
+                    <InputLabel shrink>{t('role')}</InputLabel>
                     <Select
                       value={newTeamRole}
                       label={t('role')}
@@ -1817,16 +1799,16 @@ useEffect(() => {
                           setNewTeamCustomRole('');
                         }
                       }}
-                     >
-{getDomainRoles(currentProject.projectDomain || currentProject.project_domain)
-                          .filter((role) => !isForbiddenRole(role.value, 'project'))
-                          .map((role) => (
-                           <MenuItem key={role.value} value={role.value}>
-                             {t(role.labelKey) || role.labelEn}
-                           </MenuItem>
-                         ))}
-                       <MenuItem value="other">{t('other')}</MenuItem>
-                     </Select>
+                    >
+                      {getDomainRoles(currentProject.projectDomain || currentProject.project_domain)
+                        .filter((role) => !isForbiddenRole(role.value, 'project'))
+                        .map((role) => (
+                          <MenuItem key={role.value} value={role.value}>
+                            {t(role.labelKey) || role.labelEn}
+                          </MenuItem>
+                        ))}
+                      <MenuItem value="other">{t('other')}</MenuItem>
+                    </Select>
                   </FormControl>
                   {newTeamRole === 'other' && (
                     <TextField
@@ -1847,6 +1829,28 @@ useEffect(() => {
                     </Typography>
                   )}
                 </Box>
+                 <Box sx={{ mb: 2 }}>
+                     <EntityAutocomplete
+                       entityType="user"
+                        onSelect={(user) => {
+                          setNewTeamSelectedUser(user);
+                        }}
+                        onValueChange={(_val) => {}}
+                       inputName="no-autofill-team-member"
+                        placeholder={t('searchUserPlaceholder')}
+                        showAllOnFocus={true}
+                        allowCreate={canCreateNewTeamMember}
+                        showSecondaryText={true}
+                       roleLabel={t('role')}
+                       allUsers={allUsers}
+                       createEndpoint="/users/create-placeholder"
+                       createPayload={{ role: 'user', entityType: t('project'), entityName: currentProject.projectname || currentProject.name || '', roleLabel: newTeamRole === 'other' ? newTeamCustomRole : getRoleLabelForDisplay(newTeamRole, currentProject.projectDomain || currentProject.project_domain) }}
+                       createEmailHelperText={t('project_team_phone_format_hint')}
+                       normalizeIranianPhoneOnCreate
+                       label={t('name')}
+                       variant="outlined"
+                     />
+                  </Box>
               </Box>
             </DialogContent>
             <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>

@@ -1,0 +1,3 @@
+ALTER TABLE legal_users
+  ADD COLUMN IF NOT EXISTS masking VARCHAR(20) NOT NULL DEFAULT 'private';
+

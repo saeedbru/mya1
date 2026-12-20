@@ -1605,15 +1605,15 @@ const result = await this.db.query(
         if (row) {
           title = row.title || '';
           coverImageUrl = row.cover_image_url || null;
-          mediaUrls = Array.isArray(row.image_album) ? row.image_album : [];
+          mediaUrls = Array.isArray(row.image_album) ? row.image_album : (typeof row.image_album === 'string' ? (() => { try { return JSON.parse(row.image_album); } catch { return []; } })() : []);
         }
       } else if (entityType === 'activity') {
-        const result = await this.db.query('SELECT title, cover_image_url, image_album FROM activities WHERE id = $1 AND deleted_at IS NULL', [entityId]);
+        const result = await this.db.query("SELECT title, cover_image_url, metadata->'image_album' as image_album FROM activities WHERE id = $1 AND deleted_at IS NULL", [entityId]);
         const row = result.rows[0];
         if (row) {
           title = row.title || '';
           coverImageUrl = row.cover_image_url || null;
-          mediaUrls = Array.isArray(row.image_album) ? row.image_album : [];
+          mediaUrls = Array.isArray(row.image_album) ? row.image_album : (typeof row.image_album === 'string' ? (() => { try { return JSON.parse(row.image_album); } catch { return []; } })() : []);
         }
       } else if (entityType === 'resource') {
         const result = await this.db.query('SELECT title, cover_image_url, image_album FROM resources WHERE id = $1 AND deleted_at IS NULL', [entityId]);
@@ -1621,7 +1621,18 @@ const result = await this.db.query(
         if (row) {
           title = row.title || '';
           coverImageUrl = row.cover_image_url || null;
-          mediaUrls = Array.isArray(row.image_album) ? row.image_album : [];
+          mediaUrls = Array.isArray(row.image_album) ? row.image_album : (typeof row.image_album === 'string' ? (() => { try { return JSON.parse(row.image_album); } catch { return []; } })() : []);
+        }
+      }
+
+      const column = entityType === 'project' ? 'project_id' : entityType === 'activity' ? 'activity_id' : 'resource_id';
+      const mediaResult = await this.db.query(
+        `SELECT file_url FROM media_files WHERE ${column} = $1 AND deleted_at IS NULL`,
+        [entityId]
+      );
+      for (const row of mediaResult.rows) {
+        if (typeof row.file_url === 'string' && row.file_url && !mediaUrls.includes(row.file_url)) {
+          mediaUrls.push(row.file_url);
         }
       }
 

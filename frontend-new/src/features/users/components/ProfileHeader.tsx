@@ -87,7 +87,7 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({
 
   return (
     <Box sx={{ position: 'relative', mb: { xs: 6, sm: 8 } }}>
-      {isOwnProfile && (
+      {(isOwnProfile || isAdmin) && (
         <AvatarUpload open={avatarDialogOpen} onClose={onAvatarDialogClose} />
       )}
 
@@ -123,7 +123,7 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({
                 <img
                   src={absoluteCoverUrl}
                   alt="Cover"
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', cursor: isOwnProfile ? 'pointer' : 'default' }}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', cursor: isOwnProfile || isAdmin ? 'pointer' : 'default' }}
                 />
                 <Box
                   sx={{
@@ -170,7 +170,7 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({
           }}
         >
           <Box sx={{ position: 'relative' }}>
-            {isOwnProfile ? (
+            {isOwnProfile || isAdmin ? (
               <Avatar
                 onClick={onAvatarDialogOpen}
                 src={profile?.avatar ? `${import.meta.env.VITE_API_BASE_URL || ''}${profile.avatar}` : undefined}

@@ -21,10 +21,15 @@ import {
   Avatar,
   Chip,
   InputLabel,
+  Menu,
 } from '@mui/material';
 import {
   AddRounded as AddRoundedIcon,
   DeleteRounded as DeleteRoundedIcon,
+  MoreVert as MoreVertIcon,
+  Public as PublicIcon,
+  Lock as LockIcon,
+  Block as RejectedIcon,
 } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import _UserAvatar from '../../../components/common/UserAvatar';
@@ -35,6 +40,7 @@ import { legalEntityRoles } from '../../../constants/legalEntityRoles';
 import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog';
 import { normalizeAvatarUrl } from '@/utils/api';
 import StandardDialog from '../../../components/common/StandardDialog';
+import EntityAutocomplete, { EntityItem } from '../../../components/common/EntityAutocomplete';
 
 export interface LegalEntityTeamMember {
   id: string;
@@ -47,6 +53,7 @@ export interface LegalEntityTeamMember {
   email?: string;
   avatarUrl?: string;
   status?: string;
+  masking: 'public' | 'private' | 'rejected';
   createdAt: string;
   updatedAt: string;
 }
@@ -54,9 +61,10 @@ export interface LegalEntityTeamMember {
 interface LegalEntityTeamTabProps {
   userId: string;
   canEdit?: boolean;
+  organizationName?: string;
 }
 
-const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit }) => {
+const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit, organizationName }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [team, setTeam] = useState<LegalEntityTeamMember[]>([]);
@@ -66,10 +74,15 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [saving, setSaving] = useState(false);
   const [newMemberEmail, setNewMemberEmail] = useState('');
+  const [newMemberUserId, setNewMemberUserId] = useState('');
+  const [newMemberName, setNewMemberName] = useState('');
+  const [allUsers, setAllUsers] = useState<EntityItem[]>([]);
+  const [maskingAnchorEl, setMaskingAnchorEl] = useState<null | HTMLElement>(null);
+  const [maskingTarget, setMaskingTarget] = useState<LegalEntityTeamMember | null>(null);
   const [newMemberRole, setNewMemberRole] = useState('');
   const [newMemberCustomRole, setNewMemberCustomRole] = useState('');
   const canAddMember = Boolean(
-    newMemberEmail.trim() &&
+    (newMemberUserId || newMemberEmail.trim()) &&
     newMemberRole &&
     (newMemberRole !== 'other' || newMemberCustomRole.trim()),
   );
@@ -99,6 +112,7 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
         email: m.email,
         avatarUrl: m.avatarUrl,
         status: m.status,
+        masking: m.masking || 'private',
         createdAt: m.createdAt,
         updatedAt: m.updatedAt,
       }));
@@ -114,6 +128,7 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
     if (userId) {
       loadTeam();
     }
+    userService.getAllUsers().then((users) => setAllUsers(Array.isArray(users) ? users : [])).catch(() => setAllUsers([]));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
 
@@ -126,8 +141,8 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
       setError(t('legal_custom_role') || 'Please enter a custom role');
       return;
     }
-    if (!newMemberEmail.trim()) {
-      setError(t('legal_enter_user_email') || 'Please enter user email');
+    if (!newMemberUserId && !newMemberEmail.trim()) {
+      setError(t('legal_enter_user_email') || 'Please select or enter a user');
       return;
     }
 
@@ -136,13 +151,18 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
     try {
       const finalRole = newMemberRole === 'other' ? newMemberCustomRole.trim() : newMemberRole;
       const data: any = {
-        email: newMemberEmail.trim(),
+        targetUserId: newMemberUserId || undefined,
+        email: newMemberUserId ? undefined : newMemberEmail.trim(),
+        name: newMemberName || undefined,
         role: finalRole,
+        masking: 'private',
       };
       const member = await userService.addLegalEntityTeamMember(userId, data);
       setTeam((prev) => [...prev, member]);
       setShowAddDialog(false);
       setNewMemberEmail('');
+      setNewMemberUserId('');
+      setNewMemberName('');
       setNewMemberRole('');
       setNewMemberCustomRole('');
       setSuccess(t('legal_team_member_added') || 'Member added successfully');
@@ -212,6 +232,24 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
     setEditingRoleValue('');
     setEditingRoleCustomValue('');
     editingOtherRef.current = false;
+  };
+
+  const handleUpdateMasking = async (member: LegalEntityTeamMember, masking: 'public' | 'private' | 'rejected') => {
+    if (!isOwner || member.isPrimary) return;
+    setSaving(true);
+    setError('');
+    try {
+      const updated = await userService.updateLegalEntityTeamMember(userId, member.id, { masking });
+      setTeam((prev) => prev.map((item) => (item.id === member.id ? { ...item, ...updated } : item)));
+      setSuccess(t('legal_team_member_updated') || 'Member updated successfully');
+      setTimeout(() => setSuccess(''), 3000);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to update masking');
+    } finally {
+      setSaving(false);
+      setMaskingAnchorEl(null);
+      setMaskingTarget(null);
+    }
   };
 
   const handleDeleteClick = (member: LegalEntityTeamMember) => {
@@ -288,6 +326,7 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
                 <TableCell>#</TableCell>
                 <TableCell>{t('profile_team_members') || 'Team Members'}</TableCell>
                 <TableCell>{t('role') || 'Role'}</TableCell>
+                <TableCell>{t('masking') || 'Masking'}</TableCell>
                 {isOwner && <TableCell align="right">{t('actions_label') || 'Actions'}</TableCell>}
               </TableRow>
             </TableHead>
@@ -412,8 +451,35 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
                       </Typography>
                     )}
                   </TableCell>
+                  <TableCell>
+                    {(() => {
+                      const masking = member.masking || 'private';
+                      const MaskingIcon = masking === 'public' ? PublicIcon : masking === 'rejected' ? RejectedIcon : LockIcon;
+                      const maskingColor = masking === 'public' ? 'success' : masking === 'rejected' ? 'error' : 'info';
+                      return (
+                        <Chip
+                          icon={<MaskingIcon fontSize="small" />}
+                          label={t(`inbox_${masking}`) || masking}
+                          color={maskingColor as 'success' | 'error' | 'info'}
+                          size="small"
+                          variant="outlined"
+                        />
+                      );
+                    })()}
+                  </TableCell>
                   {isOwner && (
                     <TableCell align="right">
+                      {!member.isPrimary && (
+                        <IconButton
+                          size="small"
+                          onClick={(event) => {
+                            setMaskingTarget(member);
+                            setMaskingAnchorEl(event.currentTarget);
+                          }}
+                        >
+                          <MoreVertIcon fontSize="small" />
+                        </IconButton>
+                      )}
                       <IconButton
                         size="small"
                         color="error"
@@ -430,6 +496,32 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
           </Table>
         </TableContainer>
       )}
+
+      <Menu
+        anchorEl={maskingAnchorEl}
+        open={Boolean(maskingAnchorEl)}
+        onClose={() => {
+          setMaskingAnchorEl(null);
+          setMaskingTarget(null);
+        }}
+      >
+        {maskingTarget && (
+          <>
+            <MenuItem onClick={() => handleUpdateMasking(maskingTarget, 'public')}>
+              <PublicIcon sx={{ mr: 1 }} fontSize="small" color="success" />
+              {t('inbox_public') || 'Public'}
+            </MenuItem>
+            <MenuItem onClick={() => handleUpdateMasking(maskingTarget, 'private')}>
+              <LockIcon sx={{ mr: 1 }} fontSize="small" color="info" />
+              {t('inbox_private') || 'Private'}
+            </MenuItem>
+            <MenuItem onClick={() => handleUpdateMasking(maskingTarget, 'rejected')}>
+              <RejectedIcon sx={{ mr: 1 }} fontSize="small" color="error" />
+              {t('inbox_rejected') || 'Rejected'}
+            </MenuItem>
+          </>
+        )}
+      </Menu>
 
       <StandardDialog
         open={showAddDialog}
@@ -448,14 +540,30 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
         }
       >
         <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <TextField
-            size="small"
-            label={t('legal_enter_user_email') || 'User Email'}
-            fullWidth
-            InputLabelProps={{ shrink: true }}
-            value={newMemberEmail}
-            onChange={(e) => setNewMemberEmail(e.target.value)}
+          <EntityAutocomplete
+            entityType="user"
+            onSelect={(entity) => {
+              if (!entity) return;
+              setNewMemberUserId(entity.id);
+              setNewMemberEmail(entity.email || '');
+              setNewMemberName(getUserDisplayName(entity, ''));
+            }}
+            onValueChange={(value) => {
+              if (!value) {
+                setNewMemberUserId('');
+                setNewMemberName('');
+              }
+            }}
+            label={t('name') || 'Name'}
             placeholder={t('searchUserPlaceholder') || 'ManageSearchRounded user by name or email'}
+            showAllOnFocus
+            allowCreate
+            allUsers={allUsers}
+            fetchEndpoint="/users/public"
+            createEndpoint="/users/create-placeholder"
+            createPayload={{ role: 'user', entityType: t('legal_entity'), entityName: organizationName || '', roleLabel: newMemberRole === 'other' ? newMemberCustomRole : newMemberRole }}
+            createEmailHelperText={t('project_team_phone_format_hint')}
+            normalizeIranianPhoneOnCreate
           />
           <FormControl fullWidth>
             <InputLabel shrink>{t('legal_select_role') || 'Select Role'}</InputLabel>

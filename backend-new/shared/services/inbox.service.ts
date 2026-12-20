@@ -100,6 +100,36 @@ const SMS_TYPE_TO_FIELD: Record<string, string> = {
   comment: 'comments',
 };
 
+const EMAIL_TYPE_TO_FIELD: Record<string, string> = {
+  project: 'projectUpdates',
+  projectAssignment: 'projectUpdates',
+  resource: 'projectUpdates',
+  activity: 'activityReminders',
+  teamAssignment: 'activityReminders',
+  activityProjectLink: 'activityReminders',
+};
+
+const IN_APP_TYPE_TO_FIELD: Record<string, string> = {
+  project: 'projectUpdates',
+  projectAssignment: 'projectUpdates',
+  resource: 'projectUpdates',
+  activity: 'activityReminders',
+  teamAssignment: 'activityReminders',
+  activityProjectLink: 'activityReminders',
+};
+
+export async function isInAppEnabledForUser(userId: string, type: string): Promise<boolean> {
+  const settings = await getUserSettingsValue(userId);
+  const field = IN_APP_TYPE_TO_FIELD[type] || 'systemAlerts';
+  return settings?.notifications?.inApp?.[field] !== false;
+}
+
+export async function isEmailEnabledForUser(userId: string, type: string): Promise<boolean> {
+  const settings = await getUserSettingsValue(userId);
+  const field = EMAIL_TYPE_TO_FIELD[type] || 'systemAlerts';
+  return settings?.notifications?.email?.[field] !== false;
+}
+
 export async function isSmsEnabledForUser(userId: string, type: string): Promise<boolean> {
   const settings = await getUserSettingsValue(userId);
   const field = SMS_TYPE_TO_FIELD[type] || 'systemAlerts';
@@ -141,6 +171,7 @@ class InboxService {
     locale: Locale = 'en'
   ): Promise<void> {
     try {
+      if (toUserId && fromUserId && toUserId === fromUserId) return;
       const fromUser = fromUserName || fromEmail || fromUserId || i18nService.t('system', locale);
       const title = resourceTitle || i18nService.t('untitled', locale);
       const roleMsg = translateRoleLabel(role, locale);
@@ -157,23 +188,25 @@ class InboxService {
       });
       
       const recipientLocale = await getRecipientLocale(toUserId, locale);
-      await this.db.query(
-        `INSERT INTO inbox (type, item_id, role, to_user_id, to_email, from_user_id, from_email, message, message_fa, template_key, template_params, locale)
-         VALUES ('resource', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-        [
-          resourceId,
-          role,
-          toUserId,
-          toEmail,
-          fromUserId,
-          fromEmail,
-          message,
-          messageFa,
-          'notification.user_assigned_resource',
-          JSON.stringify({ userName: fromUser, resourceName: title, role }),
-          recipientLocale
-        ]
-      );
+      if (await isInAppEnabledForUser(toUserId, 'resource')) {
+        await this.db.query(
+          `INSERT INTO inbox (type, item_id, role, to_user_id, to_email, from_user_id, from_email, message, message_fa, template_key, template_params, locale)
+           VALUES ('resource', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+          [
+            resourceId,
+            role,
+            toUserId,
+            toEmail,
+            fromUserId,
+            fromEmail,
+            message,
+            messageFa,
+            'notification.user_assigned_resource',
+            JSON.stringify({ userName: fromUser, resourceName: title, role }),
+            recipientLocale
+          ]
+        );
+      }
       
       this.dispatchPush({ toUserId, type: 'resource', message, messageFa, locale: recipientLocale });
 
@@ -290,6 +323,7 @@ class InboxService {
     locale: Locale = 'en'
   ): Promise<void> {
     try {
+      if (toUserId && fromUserId && toUserId === fromUserId) return;
       const fromUser = fromUserName || fromEmail || fromUserId || i18nService.t('system', locale);
       const title = entityTitle || i18nService.t('untitled', locale);
       const translationKey = entityType === 'teamAssignment' 
@@ -311,24 +345,26 @@ class InboxService {
       
       const recipientLocale = await getRecipientLocale(toUserId, locale);
       const templateParams = { userName: fromUser, [paramName]: title, role };
-      await this.db.query(
-        `INSERT INTO inbox (type, item_id, role, to_user_id, to_email, from_user_id, from_email, message, message_fa, template_key, template_params, locale)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-        [
-          entityType,
-          entityId,
-          role,
-          toUserId,
-          toEmail,
-          fromUserId,
-          fromEmail,
-          message,
-          messageFa,
-          translationKey,
-          JSON.stringify(templateParams),
-          recipientLocale
-        ]
-      );
+      if (await isInAppEnabledForUser(toUserId, entityType)) {
+        await this.db.query(
+          `INSERT INTO inbox (type, item_id, role, to_user_id, to_email, from_user_id, from_email, message, message_fa, template_key, template_params, locale)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+          [
+            entityType,
+            entityId,
+            role,
+            toUserId,
+            toEmail,
+            fromUserId,
+            fromEmail,
+            message,
+            messageFa,
+            translationKey,
+            JSON.stringify(templateParams),
+            recipientLocale
+          ]
+        );
+      }
       
       this.dispatchPush({ toUserId, type: entityType, message, messageFa, locale: recipientLocale });
 

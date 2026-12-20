@@ -68,6 +68,7 @@ export const services: Service[] = [
 ### Route Configuration
 
 Routes are defined in `src/config/routes.config.ts`:
+Each route uses its service's timeout by default; set an optional route-level `timeout` in milliseconds when an endpoint needs a different limit. `POST /auth/register` uses a 30-second timeout because it waits for verification-code delivery.
 
 ```typescript
 export const routes: Route[] = [

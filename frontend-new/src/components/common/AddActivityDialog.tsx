@@ -59,6 +59,8 @@ const AddActivityDialog: React.FC<AddActivityDialogProps> = ({
   const [milestonesLoading] = useState(false);
   const { t } = useTranslation();
   const { isRTL } = useRTL();
+  const initialMilestoneId = defaultMilestoneId
+    || (defaultMilestoneIndex !== undefined ? milestones[defaultMilestoneIndex]?.id : undefined);
 
   useEffect(() => {
     if (open) {
@@ -70,11 +72,10 @@ const AddActivityDialog: React.FC<AddActivityDialogProps> = ({
       setStartDate('');
       setEndDate('');
       setLocalMilestones([]);
-      const initialId = defaultMilestoneId || (defaultMilestoneIndex !== undefined && milestones[defaultMilestoneIndex]?.id ? milestones[defaultMilestoneIndex].id : undefined);
-      setMilestoneId(initialId);
+      setMilestoneId(initialMilestoneId);
       setMilestoneIndex(defaultMilestoneIndex);
     }
-  }, [open, lockedProjectId, defaultMilestoneId, defaultMilestoneIndex, milestones]);
+  }, [open, lockedProjectId, defaultMilestoneId, defaultMilestoneIndex, initialMilestoneId]);
 
   const handleSubmit = async () => {
     if (!title.trim()) return;
@@ -227,6 +228,8 @@ const AddActivityDialog: React.FC<AddActivityDialogProps> = ({
             allUsers={allUsers}
             createEndpoint="/users/create-placeholder"
             createPayload={{ role: 'user', entityType: t('activity'), entityName: title }}
+            createEmailHelperText={t('project_team_phone_format_hint')}
+            normalizeIranianPhoneOnCreate
           />
         </Box>
 

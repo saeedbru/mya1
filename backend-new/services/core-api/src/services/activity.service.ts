@@ -371,7 +371,20 @@ class ActivityService {
 
     const normalizedDescription = description && typeof description === 'object' ? description : (description ? { Objectives: String(description) } : {});
     
-    const initialAssignments: ActivityAssignment[] = Array.isArray(assignments) ? [...assignments] : [];
+    const initialAssignments: ActivityAssignment[] = (Array.isArray(assignments) ? assignments : []).map((assignment) => {
+      const targetUserId = String(assignment.targetUserId || assignment.assignment?.targetUserId || '');
+      if (!targetUserId) return assignment;
+      return {
+        ...assignment,
+        assignment: {
+          ...assignment.assignment,
+          targetUserId: assignment.assignment?.targetUserId || assignment.targetUserId,
+          masking: normalizeMaskingState(
+            assignment.assignment?.masking || assignment.masking || (targetUserId === creatorId ? 'public' : 'private')
+          ),
+        },
+      };
+    });
     
     // Auto-add creator as coordinator if no coordinator specified
     const hasCoordinator = initialAssignments.some((a) => String(a.role || '').toLowerCase() === 'coordinator');
@@ -462,6 +475,11 @@ class ActivityService {
     );
 
     const activity = result.rows[0];
+
+    await this.smartPostService.upsertEntityPost({
+      type: 'entity_created',
+      entityData: await this.getById(activity.id) || activity
+    });
 
     // Update project schedule if activity is linked to a project
     if (activity.project_id) {
@@ -663,6 +681,13 @@ class ActivityService {
 
     // Per new SmartPost requirements, general activity updates don't create posts
     // Only entity_created, cover_changed, and media_changed create posts
+    if (updatedActivity) {
+      const syncedActivity = await this.getById(id);
+      if (syncedActivity) {
+        await this.smartPostService.syncExistingEntityPosts('activity', id, syncedActivity)
+          .catch((error) => console.error('Failed to sync activity post data:', error));
+      }
+    }
     
     return updatedActivity;
   }
@@ -978,10 +1003,10 @@ class ActivityService {
 
     const updatedActivity = await this.getById(activityId);
     if (updatedActivity) {
-      this.smartPostService.upsertEntityPost({
+      await this.smartPostService.upsertEntityPost({
         type: 'media_changed',
         entityData: updatedActivity
-      }).catch(() => {});
+      });
     }
 
     return updatedAlbum;
@@ -1028,10 +1053,10 @@ class ActivityService {
 
     const updatedActivity = await this.getById(activityId);
     if (updatedActivity) {
-      this.smartPostService.upsertEntityPost({
+      await this.smartPostService.upsertEntityPost({
         type: 'media_changed',
         entityData: updatedActivity
-      }).catch(() => {});
+      });
     }
 
     return updatedAlbum;
@@ -1049,10 +1074,10 @@ class ActivityService {
 
     const activity = await this.getById(activityId);
     if (activity) {
-      this.smartPostService.upsertEntityPost({
+      await this.smartPostService.upsertEntityPost({
         type: 'cover_changed',
         entityData: activity
-      }).catch(() => {});
+      });
     }
 
     return activity;
@@ -1135,10 +1160,10 @@ class ActivityService {
 
     const activity = await this.getById(activityId);
     if (activity) {
-      this.smartPostService.upsertEntityPost({
+      await this.smartPostService.upsertEntityPost({
         type: 'cover_changed',
         entityData: activity
-      }).catch(() => {});
+      });
     }
 
     return activity;
@@ -1202,10 +1227,10 @@ class ActivityService {
 
     const updatedActivity = await this.getById(activityId);
     if (updatedActivity) {
-      this.smartPostService.upsertEntityPost({
+      await this.smartPostService.upsertEntityPost({
         type: 'cover_changed',
         entityData: updatedActivity
-      }).catch(() => {});
+      });
     }
 
     return result.rows[0]?.cover_image_url;
@@ -1221,7 +1246,7 @@ class ActivityService {
           path.basename(fileInfo.path),
           fileInfo.mimeType,
           fileInfo.size,
-          'image',
+          fileInfo.mimeType.startsWith('video/') ? 'video' : 'image',
           'local',
           fileInfo.path,
           mediaUrl,
@@ -1232,6 +1257,14 @@ class ActivityService {
       );
     } catch (err) {
       console.error('Failed to insert activity media record:', err);
+    }
+
+    const activity = await this.getById(activityId);
+    if (activity) {
+      await this.smartPostService.upsertEntityPost({
+        type: 'media_changed',
+        entityData: activity
+      });
     }
   }
 
@@ -1829,7 +1862,7 @@ class ActivityService {
     return result.rows[0]?.acl || acl;
   }
 
-  async updateAssignment(activityId: string, assignment: ActivityAssignment) {
+  async updateAssignment(activityId: string, assignment: Partial<ActivityAssignment> & { targetUserId?: string }) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
@@ -1914,7 +1947,7 @@ class ActivityService {
     };
   }
 
-  async transferActivityCoordinator(activityId: string, newCoordinatorId: string, currentCoordinatorId: string) {
+  async transferActivityCoordinator(activityId: string, newCoordinatorId: string, currentCoordinatorId: string, assignedByUserId?: string) {
     const activity = await this.getById(activityId);
     if (!activity) {
       throw new Error('Activity not found');
@@ -1936,6 +1969,13 @@ class ActivityService {
         return {
           ...a,
           targetUserId: newCoordinatorId,
+          assignment: {
+            ...a.assignment,
+            targetUserId: newCoordinatorId,
+            masking: String(newCoordinatorId) === String(currentCoordinatorId)
+              ? a.assignment?.masking || 'public'
+              : String(newCoordinatorId) === String(assignedByUserId || '') ? 'public' : 'private',
+          },
           updatedAt: new Date().toISOString(),
         };
       }

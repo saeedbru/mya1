@@ -8,12 +8,10 @@ import { ActivityAssignment } from '../types/activity.types';
 import permissionService from '@shared/services/permission.service';
 import assignmentService from '@shared/services/assignment.service';
 import { getRequestLocale } from '@shared/middleware/locale.middleware';
-import { sendEmail } from '../services/email.service';
-import { isSmsEnabledForUser, getRecipientLocale } from '@shared/services/inbox.service';
-import { sendSms } from '@shared/services/sms.service';
+import inboxService from '@shared/services/inbox.service';
 import { getUserDisplayName } from '@shared/services/masking.service';
 import { i18nService } from '@shared/i18n/i18n.service';
-import { translateRoleLabel } from '@shared/services/inbox-template.service';
+import { sendAssignmentNotifications } from '../services/assignment-notification.service';
 
 class ResourceController {
   private resourceService: ResourceService;
@@ -113,6 +111,39 @@ class ResourceController {
 
       const data: CreateResourceData = req.body;
       const resource = await this.resourceService.create(data, userId, userEmail, locale);
+      const provider = (resource.users || []).find((member) => String(member.role || '').toLowerCase() === 'provider');
+      const providerUserId = provider?.userId || provider?.id;
+      if (providerUserId && String(providerUserId) !== String(userId)) {
+        try {
+          await inboxService.createResourceAssignmentNotification(
+            resource.id,
+            resource.title,
+            String(providerUserId),
+            provider.email || '',
+            userId,
+            userEmail,
+            getUserDisplayName(req.user, userEmail),
+            provider.role || provider.displayRole || 'provider',
+            locale
+          );
+        } catch (inboxError) {
+          console.error('Failed to create resource provider inbox notification:', inboxError);
+        }
+        try {
+          await sendAssignmentNotifications({
+            entityType: 'resource',
+            entityId: resource.id,
+            entityName: resource.title,
+            targetUserId: String(providerUserId),
+            assignedByUserId: userId,
+            assignedByEmail: userEmail,
+            role: provider.role || provider.displayRole || 'provider',
+            locale,
+          });
+        } catch (notificationError) {
+          console.error('Failed to send resource provider assignment notification:', notificationError);
+        }
+      }
 
       res.status(201).json(resource);
     } catch (error) {
@@ -662,6 +693,7 @@ class ResourceController {
         console.error('Failed to insert media into media_files:', err);
       }
 
+      await this.resourceService.syncPostMedia(id);
       res.json({ file_url: mediaUrl });
     } catch (error) {
       next(error);
@@ -761,48 +793,23 @@ class ResourceController {
       }
 
       const currentUserId = userId || '';
-      const defaultMasking = String(targetUserId || '') === String(currentUserId) ? 'private' : 'private';
+      const defaultMasking = String(targetUserId || '') === String(currentUserId) ? 'public' : 'private';
       const users = await this.resourceService.addResourceUser(id, targetUserId, role, userEmailBody, name, userId, defaultMasking, locale, category, displayRole);
       const addedUser = Array.isArray(users) ? users.find((u) => String(u.userId || '') === String(targetUserId || '')) : null;
 
-      // Send SMS to assigned user
       try {
-        if (targetUserId) {
-          const userResult = await this.db.query('SELECT phone FROM users WHERE id = $1', [targetUserId]);
-          const phone = userResult.rows[0]?.phone;
-          if (phone && (await isSmsEnabledForUser(targetUserId, 'resource'))) {
-            const appUrl = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'https://a1platform.com').replace(/\/$/, '');
-            const recipientLocale = await getRecipientLocale(targetUserId, locale);
-            const smsText = i18nService.t('notification.assignment_sms', recipientLocale, {
-              entityType: i18nService.t('resource', recipientLocale),
-              entityName: existingResource.title || i18nService.t('untitled', recipientLocale),
-              role: translateRoleLabel(displayRole, recipientLocale),
-              url: `${appUrl}/resources/${id}`,
-            });
-            try {
-              await sendSms(phone, smsText, { templateKey: 'resource_assignment_sms', locale: recipientLocale });
-              console.log(`[sms/shared] Sent to ${phone}`);
-            } catch (sendError) {
-              console.error('[sms] Failed to send SMS:', sendError);
-            }
-          }
-        }
-      } catch (smsError) {
-        console.error('[sms] Failed to send SMS:', smsError);
-      }
-
-      // Send email
-      try {
-        const emailResult = await this.db.query('SELECT email FROM users WHERE id = $1', [targetUserId]);
-        const email = emailResult.rows[0]?.email;
-        if (email) {
-          const recipientLocale = await getRecipientLocale(targetUserId, locale);
-          const emailSubject = recipientLocale === 'fa' ? 'شما به منبع اضافه شدید' : 'You were added to resource';
-          const emailHtml = recipientLocale === 'fa' ? `<p>شما به منبع <b>${existingResource.title || 'بدون عنوان'}</b> اضافه شدید.</p>` : `<p>You were added to resource <b>${existingResource.title || 'untitled'}</b>.</p>`;
-          await sendEmail(email, emailSubject, emailHtml, recipientLocale).catch(console.error);
-        }
-      } catch (emailError) {
-        console.error('[email] Failed to send email:', emailError);
+        await sendAssignmentNotifications({
+          entityType: 'resource',
+          entityId: id,
+          entityName: existingResource.title || i18nService.t('untitled', locale),
+          targetUserId,
+          assignedByUserId: userId || '',
+          assignedByEmail: userEmail,
+          role: displayRole,
+          locale,
+        });
+      } catch (notificationError) {
+        console.error('Failed to send resource assignment notifications:', notificationError);
       }
 
       if (addedUser) {
@@ -1474,15 +1481,54 @@ class ResourceController {
         return;
       }
 
+      const currentMember = currentUsers[memberIndex];
+      const currentUserId = user?.userId || '';
+      const roleChanged = String(currentMember.role || '').trim().toLowerCase() !== String(role).trim().toLowerCase();
       const updatedUsers = [...currentUsers];
       updatedUsers[memberIndex] = {
-        ...updatedUsers[memberIndex],
+        ...currentMember,
         role,
+        ...(roleChanged && String(currentMember.userId || '') !== String(currentUserId)
+          ? { assignment: { ...currentMember.assignment, masking: 'private' } }
+          : {}),
         ...(name ? { username: name } : {}),
         ...(email ? { email } : {}),
       };
 
       const updated = await this.resourceService.update(id, { users: updatedUsers });
+      if (roleChanged && currentMember.userId && currentUserId && String(currentMember.userId) !== String(currentUserId)) {
+        const locale = getRequestLocale(req);
+        const actorEmail = req.user?.email || '';
+        try {
+          await inboxService.createResourceAssignmentNotification(
+            id,
+            existingResource.title,
+            currentMember.userId,
+            currentMember.email || '',
+            currentUserId,
+            actorEmail,
+            getUserDisplayName(user, actorEmail),
+            role,
+            locale
+          );
+        } catch (inboxError) {
+          console.error('Failed to create resource role-change inbox entry:', inboxError);
+        }
+        try {
+          await sendAssignmentNotifications({
+            entityType: 'resource',
+            entityId: id,
+            entityName: existingResource.title,
+            targetUserId: currentMember.userId,
+            assignedByUserId: currentUserId,
+            assignedByEmail: actorEmail,
+            role,
+            locale,
+          });
+        } catch (notificationError) {
+          console.error('Failed to send resource role-change notifications:', notificationError);
+        }
+      }
       res.json({ data: updated?.users?.[memberIndex] || updatedUsers[memberIndex] });
     } catch (error) {
       next(error);
@@ -1615,7 +1661,48 @@ class ResourceController {
         return;
       }
 
-      const updatedResource = await this.resourceService.transferResourceProvider(id, newProviderId, currentProvider.userId as string);
+      const currentUserId = req.user?.userId || '';
+      const actorEmail = req.user?.email || '';
+      const locale = getRequestLocale(req);
+      const updatedResource = await this.resourceService.transferResourceProvider(
+        id,
+        newProviderId,
+        currentProvider.userId as string,
+        currentUserId
+      );
+      if (currentUserId
+        && String(newProviderId) !== String(currentUserId)
+        && String(newProviderId) !== String(currentProvider.userId || '')) {
+        try {
+          await inboxService.createResourceAssignmentNotification(
+            id,
+            existingResource.title,
+            newProviderId,
+            '',
+            currentUserId,
+            actorEmail,
+            getUserDisplayName(user, actorEmail),
+            'provider',
+            locale
+          );
+        } catch (inboxError) {
+          console.error('Failed to create resource provider transfer inbox entry:', inboxError);
+        }
+        try {
+          await sendAssignmentNotifications({
+            entityType: 'resource',
+            entityId: id,
+            entityName: existingResource.title,
+            targetUserId: newProviderId,
+            assignedByUserId: currentUserId,
+            assignedByEmail: actorEmail,
+            role: 'provider',
+            locale,
+          });
+        } catch (notificationError) {
+          console.error('Failed to send resource provider transfer notifications:', notificationError);
+        }
+      }
       res.json(updatedResource);
     } catch (error) {
       console.error('transferProvider error:', error);

@@ -149,93 +149,44 @@ const InboxPage: React.FC = () => {
       project: '/projects',
       projectAssignment: '/projects',
       activity: '/activities',
+      teamAssignment: '/activities',
       activityProjectLink: '/activities',
       resource: '/resources',
       post: '/posts',
     };
-
-    const userMatch = text.match(/"([^"]+)"/);
-    const entityQuotes = text.match(/"([^"]+)"/g) || [];
-
-    if (userMatch && msg.from_user_id && entityQuotes.length >= 3) {
-      const userName = userMatch[0];
-      const beforeUser = text.substring(0, userMatch.index ?? 0);
-      const afterUser = text.substring((userMatch.index ?? 0) + userName.length);
-
-      const userLink = (
-        <Typography
-          key="user-link"
-          component="span"
-          sx={{ textDecoration: 'underline', cursor: 'pointer', color: 'primary.main' }}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (!isRead(msg)) void handleMarkAsRead(msg);
-            navigate(`/users/${msg.from_user_id}`);
-          }}
-        >
-          {userName}
-        </Typography>
-      );
-
-      const entityName = entityQuotes[entityQuotes.length - 1];
-      if (msg.item_id) {
-        const base = routeMap[msg.type];
-        const href = base ? `${base}/${msg.item_id}` : null;
-        const entityIndex = afterUser.lastIndexOf(entityName);
-        const beforeEntity = afterUser.substring(0, entityIndex);
-        const afterEntity = afterUser.substring(entityIndex + entityName.length);
-
-        const entityLink = href ? (
-          <Typography
-            key="entity-link"
-            component="span"
-            sx={{ textDecoration: 'underline', cursor: 'pointer', color: 'primary.main' }}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (!isRead(msg)) void handleMarkAsRead(msg);
-              navigate(`${href}?tab=team`);
-            }}
-          >
-            {entityName}
-          </Typography>
-        ) : (
-          entityName
-        );
-
-        return (
-          <>
-            {beforeUser}
-            {userLink}
-            {beforeEntity}
-            {entityLink}
-            {afterEntity}
-          </>
-        );
-      }
-
-      return (
-        <>
-          {beforeUser}
-          {userLink}
-          {afterUser}
-        </>
-      );
-    }
-
-    const entityName = entityQuotes.length > 0 ? entityQuotes[entityQuotes.length - 1] : null;
-    if (!entityName || !msg.item_id) {
-      return text;
-    }
-
-    const entityIndex = text.lastIndexOf(entityName);
+    const entityParamByType: Record<string, string> = {
+      project: 'projectName',
+      projectAssignment: 'projectName',
+      activity: 'activityName',
+      teamAssignment: 'activityName',
+      activityProjectLink: 'activityName',
+      resource: 'resourceName',
+      post: 'postName',
+    };
     const base = routeMap[msg.type];
-    const href = base ? `${base}/${msg.item_id}` : null;
-    if (!href) {
+    const paramName = entityParamByType[msg.type];
+    const templateParams = typeof msg.template_params === 'string'
+      ? (() => {
+          try {
+            return JSON.parse(msg.template_params);
+          } catch {
+            return {};
+          }
+        })()
+      : msg.template_params;
+    const entityName = paramName && typeof templateParams?.[paramName] === 'string'
+      ? templateParams[paramName]
+      : msg.content_name;
+    if (!entityName || !msg.item_id || !base) {
       return text;
     }
 
+    const entityIndex = text.lastIndexOf(String(entityName));
+    if (entityIndex < 0) {
+      return text;
+    }
     const before = text.substring(0, entityIndex);
-    const after = text.substring(entityIndex + entityName.length);
+    const after = text.substring(entityIndex + String(entityName).length);
     return (
       <>
         {before}
@@ -245,7 +196,7 @@ const InboxPage: React.FC = () => {
           onClick={(e) => {
             e.stopPropagation();
             if (!isRead(msg)) void handleMarkAsRead(msg);
-            navigate(`${href}?tab=team`);
+            navigate(`${base}/${msg.item_id}?tab=team`);
           }}
         >
           {entityName}

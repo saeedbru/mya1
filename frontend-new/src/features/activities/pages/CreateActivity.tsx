@@ -202,23 +202,6 @@ function CreateActivity() {
       const created = await response.json();
       const newId = created?.activity?.id || created?.id;
 
-      if (coordinatorEmail) {
-        try {
-          await apiFetch(`${getAPIBaseURL()}/inbox`, {
-            method: 'POST',
-            body: JSON.stringify({
-              toEmail: coordinatorEmail,
-              type: 'activity',
-              itemId: newId,
-              role: 'coordinator',
-              message: t('coordinatorAssignedActivityMessage'),
-            }),
-          });
-        } catch (inboxError) {
-          console.error('Failed to send inbox notification:', inboxError);
-        }
-      }
-
       if (activityData.projectID && selectedMilestoneId) {
         try {
           const projectRes = await apiFetch(`/api/v1/projects/${activityData.projectID}`);
@@ -351,6 +334,8 @@ function CreateActivity() {
                   allUsers={allUsers}
                   createEndpoint="/users/create-placeholder"
                   createPayload={{ role: 'user', entityType: t('activity'), entityName: title }}
+                  createEmailHelperText={t('project_team_phone_format_hint')}
+                  normalizeIranianPhoneOnCreate
                 />
               </Grid>
 

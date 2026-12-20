@@ -74,6 +74,14 @@ const PrivacyPolicy: React.FC = () => {
               </ListItem>
               <ListItem sx={{ px: 0, py: { xs: 1, sm: 1.5 } }}>
                 <ListItemText
+                  primary={t('privacy_admin_access') || 'Administrative access'}
+                  secondary={t('privacy_admin_access_desc') || 'Authorized admins can view and edit user profiles, including private profiles, for account management.'}
+                  primaryTypographyProps={{ variant: 'body2', sx: { fontWeight: 600 } }}
+                  secondaryTypographyProps={{ variant: 'body2', color: 'text.secondary' }}
+                />
+              </ListItem>
+              <ListItem sx={{ px: 0, py: { xs: 1, sm: 1.5 } }}>
+                <ListItemText
                   primary={t('privacy_usage_data') || 'Usage data'}
                   secondary={t('privacy_usage_data_desc') || 'How you interact with our platform'}
                   primaryTypographyProps={{ variant: 'body2', sx: { fontWeight: 600 } }}

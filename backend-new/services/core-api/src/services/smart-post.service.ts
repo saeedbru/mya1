@@ -76,12 +76,6 @@ export default class SmartPostService {
     try {
       const { type, entityData, changeDetails: _changeDetails } = event;
 
-      const primaryRole = await this.getPrimaryRole(entityData);
-      if (!primaryRole) {
-        console.warn(`No primary role found for entity ${entityData?.id}`);
-        return null;
-      }
-
       const entityType = this.getEntityTypeFromEntity(entityData);
       const entityId = entityData?.id;
 
@@ -90,7 +84,16 @@ export default class SmartPostService {
         return null;
       }
 
+      if (entityType === 'project' || entityType === 'activity' || entityType === 'resource') {
+        await this.syncExistingEntityPosts(entityType, entityId, entityData);
+      }
+
       const existingPost = await this.findExistingPost(entityType, entityId);
+      const primaryRole = await this.getPrimaryRole(entityData);
+      if (!primaryRole) {
+        console.warn(`No primary role found for entity ${entityData?.id}`);
+        return null;
+      }
 
       if (type === 'entity_created') {
         if (existingPost) {
@@ -135,7 +138,7 @@ export default class SmartPostService {
     const mediaUrls = await this.resolveMediaUrls(entityData, context);
     const coverImageUrl = entityData.cover_image_url || null;
 
-    const entityDataForPost = this.buildEntityData(entityData, context);
+    const entityDataForPost = this.buildEntityData(entityData, context, mediaUrls);
 
     const postData = {
       user_id: author.id,
@@ -238,7 +241,7 @@ export default class SmartPostService {
     const content = this.generateContent(triggerType, entityData, context);
     const mediaUrls = await this.resolveMediaUrls(entityData, context);
     const coverImageUrl = entityData.cover_image_url || null;
-    const entityDataForPost = this.buildEntityData(entityData, context);
+    const entityDataForPost = this.buildEntityData(entityData, context, mediaUrls);
 
     const result = await this.db.query(
       `UPDATE posts SET 
@@ -265,6 +268,40 @@ export default class SmartPostService {
     }
 
     return updatedPost;
+  }
+
+  async syncExistingEntityPosts(entityType: 'project' | 'activity' | 'resource', entityId: string, entityData: EntityData): Promise<void> {
+    const context = await this.resolveEntityContext(entityData);
+    const mediaUrls = await this.resolveMediaUrls(entityData, context);
+    const coverImageUrl = entityData.cover_image_url || null;
+    const entityDataForPost = this.buildEntityData(entityData, context, mediaUrls);
+
+    await this.db.query(
+      `UPDATE posts SET
+         media_urls = $1::jsonb,
+         cover_image_url = $2,
+         entity_data = $3::jsonb,
+         project_id = $4,
+         project_name = $5,
+         activity_id = $6,
+         activity_name = $7,
+         visibility = $8,
+         privacy_level = $8,
+         updated_at = NOW()
+       WHERE entity_type = $9 AND entity_id = $10 AND deleted_at IS NULL`,
+      [
+        JSON.stringify(mediaUrls),
+        coverImageUrl,
+        JSON.stringify(entityDataForPost),
+        context.project?.id || entityData.project_id || null,
+        context.projectName || null,
+        context.activity?.id || entityData.activity_id || null,
+        context.activityName || null,
+        entityData.visibility || 'public',
+        entityType,
+        entityId,
+      ]
+    );
   }
 
   async approvePost(postId: string, approverId: string) {
@@ -403,8 +440,8 @@ export default class SmartPostService {
 
   private getEntityTypeFromEntity(entityData: EntityData): string {
     if (entityData.projectname !== undefined) return 'project';
+    if (entityData.servicename !== undefined || entityData.type === 'resource' || 'users' in entityData || 'provider' in entityData) return 'resource';
     if (entityData.title !== undefined && entityData.project_id !== undefined) return 'activity';
-    if (entityData.servicename !== undefined || entityData.type === 'resource') return 'resource';
     return '';
   }
 
@@ -413,13 +450,8 @@ export default class SmartPostService {
     return `${entityType}_created`;
   }
 
-  private buildEntityData(entityData: EntityData, _context: object) {
+  private buildEntityData(entityData: EntityData, _context: object, mediaUrls: string[]) {
     const coverImageUrl = entityData.cover_image_url || null;
-    const mediaUrls = Array.isArray(entityData.image_album)
-      ? entityData.image_album
-      : Array.isArray(entityData.media_urls)
-        ? entityData.media_urls
-        : [];
 
     return {
       title: entityData.projectname || entityData.title || entityData.name || entityData.servicename || '',
@@ -467,6 +499,16 @@ export default class SmartPostService {
   }
 
   private async resolveMediaUrls(entityData: EntityData, context: { project?: { id?: string | null } | null; activity?: { id?: string | null } | null }): Promise<string[]> {
+    const entityMedia = [...(Array.isArray(entityData.image_album) ? entityData.image_album : []), ...(Array.isArray(entityData.media_urls) ? entityData.media_urls : [])]
+      .map((item) => {
+        if (typeof item === 'string') return item;
+        if (item && typeof item === 'object') {
+          const mediaItem = item as { url?: string; file_url?: string; src?: string };
+          return mediaItem.url || mediaItem.file_url || mediaItem.src || '';
+        }
+        return '';
+      })
+      .filter((url): url is string => !!url);
     try {
       const entityType = this.getEntityTypeFromEntity(entityData);
       let column: string | null = null;
@@ -483,14 +525,14 @@ export default class SmartPostService {
         id = entityData?.id || null;
       }
 
-      if (!column || !id) return [];
+      if (!column || !id) return [...new Set(entityMedia)];
 
       const result = await this.db.query(
         `SELECT file_url, file_path, storage_type FROM media_files WHERE ${column} = $1 AND deleted_at IS NULL`,
         [id]
       );
 
-      return result.rows
+      const mediaFileUrls = result.rows
         .filter((row) => {
           if (!row.file_url) return false;
           if (row.storage_type === 'local' && row.file_path) {
@@ -503,9 +545,10 @@ export default class SmartPostService {
           return true;
         })
         .map((row) => row.file_url);
+      return [...new Set([...entityMedia, ...mediaFileUrls])];
     } catch (error) {
       console.error('Error resolving media URLs:', error);
-      return [];
+      return [...new Set(entityMedia)];
     }
   }
 

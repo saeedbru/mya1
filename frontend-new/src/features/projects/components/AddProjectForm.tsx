@@ -64,6 +64,8 @@ const ProjectOwnerField: React.FC<{ onOwnerReady: (user: any) => void; allUsers:
         allUsers={allUsers}
         createEndpoint="/users/create-placeholder"
         createPayload={{ role: 'user', entityType: t('project'), entityName: projectName || '' }}
+        createEmailHelperText={t('project_team_phone_format_hint')}
+        normalizeIranianPhoneOnCreate
       />
     </Grid>
   );

@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { tokens } from '../../styles/tokens';
 
 interface Endpoint {
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   path: string;
   description: string;
   params: string;
@@ -79,8 +79,8 @@ const APIReference: React.FC = () => {
     {
       method: 'POST',
       path: '/api/v1/activities',
-      description: 'Create activity',
-      params: 'title, description, type, priority, projectId',
+      description: 'Send activity details to the assigned coordinator by email and, when enabled, SMS.',
+      params: 'title, description, type, priority, projectId, coordinator_id',
       response: '{"id": "...", "title": "...", ...}',
       category: 'activities',
     },
@@ -124,9 +124,25 @@ const APIReference: React.FC = () => {
       response: '{"id": "...", "email": "...", ...}',
       category: 'users',
     },
+    {
+      method: 'PATCH',
+      path: '/api/v1/admin/users/:id',
+      description: 'Update user account details (admin only)',
+      params: 'id (path), name, email, phone, role, status',
+      response: '{"id": "...", "email": "...", ...}',
+      category: 'users',
+    },
+    {
+      method: 'PATCH',
+      path: '/api/v1/admin/users/:id/profile',
+      description: 'Update any user profile (admin only)',
+      params: 'id (path), profile fields',
+      response: '{"id": "...", "email": "...", ...}',
+      category: 'users',
+    },
   ];
 
-  const getMethodColor = (method: string): 'success' | 'primary' | 'warning' | 'error' | 'default' => {
+  const getMethodColor = (method: string): 'success' | 'primary' | 'warning' | 'info' | 'error' | 'default' => {
     switch (method) {
       case 'GET':
         return 'success';
@@ -134,6 +150,8 @@ const APIReference: React.FC = () => {
         return 'primary';
       case 'PUT':
         return 'warning';
+      case 'PATCH':
+        return 'info';
       case 'DELETE':
         return 'error';
       default:

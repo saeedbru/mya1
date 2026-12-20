@@ -116,6 +116,7 @@ export const routes: Route[] = [
     targetService: 'auth-service',
     targetPath: '/auth/register',
     authenticated: false,
+    timeout: 30000,
     rateLimit: {
       windowMs: 60000,
       maxRequests: 5
@@ -281,6 +282,13 @@ export const routes: Route[] = [
     authenticated: true
   },
   {
+    path: '/api/v1/admin/users/:id/profile',
+    method: 'PATCH',
+    targetService: 'auth-service',
+    targetPath: '/auth/admin/users/:id/profile',
+    authenticated: true
+  },
+  {
     path: '/api/v1/admin/users/:id/role',
     method: 'PATCH',
     targetService: 'auth-service',
@@ -298,7 +306,7 @@ export const routes: Route[] = [
     path: '/api/v1/admin/users/:id',
     method: 'PATCH',
     targetService: 'auth-service',
-    targetPath: '/auth/users/:id',
+    targetPath: '/auth/admin/users/:id',
     authenticated: true
   },
   {

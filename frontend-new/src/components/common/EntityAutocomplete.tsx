@@ -102,6 +102,8 @@ export interface EntityAutocompleteProps<T extends EntityItem = EntityItem> {
   roleLabel?: string;
   /** Helper text for the email/mobile field in the user creation dialog */
   createEmailHelperText?: string;
+  /** Normalize Iranian mobile numbers when creating a user */
+  normalizeIranianPhoneOnCreate?: boolean;
   /** Custom class name for root */
   className?: string;
   /** Custom style for root */
@@ -230,6 +232,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
   showSecondaryText = true,
   roleLabel = '',
   createEmailHelperText,
+  normalizeIranianPhoneOnCreate = false,
   className,
   style,
   allUsers,
@@ -252,6 +255,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [createName, setCreateName] = useState(initialValue);
   const [createEmail, setCreateEmail] = useState('');
+  const [selectedValue, setSelectedValue] = useState<string | null>(null);
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -434,6 +438,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
   const selectItem = (item: T) => {
     const display = resolveDisplay(item, displayField, entityType);
     setValue(display);
+    setSelectedValue(display);
     onValueChange?.(display);
     onSelect(item);
     setOpen(false);
@@ -495,7 +500,14 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
         const exists = prev.some((it) => String((it as any)[valueField] ?? it.id) === String((created as any)[valueField] ?? created.id));
         return exists ? prev : [...prev, created];
       });
-      selectItem(created);
+      const createdUser = entityType === 'user'
+        ? {
+            ...created,
+            name: created.name || created.displayName || created.display_name || createName.trim(),
+            username: created.username || createName.trim(),
+          }
+        : created;
+      selectItem(createdUser);
     } catch (e) {
       setErrors({ general: e instanceof Error ? e.message : `??? ?? ????? ${entityType}` });
     } finally {
@@ -510,7 +522,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
     if (showAllOnFocus && open && !value.trim()) {
       list = items.slice(0, maxVisibleItems * 2);
     }
-    const showCreateOption = allowCreate && value.trim() && list.length === 0 &&
+    const showCreateOption = allowCreate && value.trim() && selectedValue !== value.trim() && list.length === 0 &&
       !isUserSearchPending && !activeUserSearchError;
     if (list.length === 0 && !showCreateOption) return null;
     const visibleCount = showCreateOption ? 1 : Math.min(list.length, maxVisibleItems);
@@ -611,7 +623,17 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
   const renderCreateDialog = () => {
 const isEmail = (val: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val.trim());
 const isPhone = (val: string) => /^[+]?[\d\s\-()]{7,15}$/.test(val.trim());
-const isIranPhone = (val: string) => /^(\+98|0098|98|0)?9\d{9}$/.test(val.trim().replace(/[\s\-()]/g, ''));
+const getIranNationalNumber = (val: string) => {
+  const digits = val.trim().replace(/\D/g, '');
+  if (digits.startsWith('0098')) return digits.slice(4);
+  if (digits.startsWith('98')) return digits.slice(2);
+  return digits.startsWith('0') ? digits.slice(1) : digits;
+};
+const isIranPhone = (val: string) => /^9\d{9}$/.test(getIranNationalNumber(val));
+const normalizeIranPhone = (val: string) => {
+  const nationalNumber = getIranNationalNumber(val);
+  return /^9\d{9}$/.test(nationalNumber) ? `+98${nationalNumber}` : val.trim();
+};
 const getEmailOrMobileError = (value: string) => {
   const val = value.trim();
   if (!val) return t('emailOrMobileRequired') || 'Email or mobile is required';
@@ -657,7 +679,21 @@ const getEmailOrMobileError = (value: string) => {
             <Button onClick={() => setShowCreateDialog(false)} disabled={saving}>
               {t('cancel') || '???'}
             </Button>
-            <Button onClick={submit} variant="contained" disabled={saving} startIcon={saving ? <CircularProgress size={16} /> : <CheckCircle />}>
+            <Button
+              onClick={submit}
+              variant="contained"
+              disabled={
+                saving ||
+                !createName.trim() ||
+                (entityType === 'user' &&
+                  normalizeIranianPhoneOnCreate &&
+                  !(
+                    isEmail(createEmail) ||
+                    (isIranPhone(createEmail) && normalizeIranPhone(createEmail) === createEmail.trim())
+                  ))
+              }
+              startIcon={saving ? <CircularProgress size={16} /> : <CheckCircle />}
+            >
               {saving ? (t('creating') || '?? ??? ?????...') : (t('createAndAdd') || '????? ? ??????')}
             </Button>
           </>
@@ -683,7 +719,13 @@ const getEmailOrMobileError = (value: string) => {
               onChange={(e) => { setCreateEmail(e.target.value); if (localErrors.email) setLocalErrors((p) => { const n = { ...p }; delete n.email; return n; }); }}
               onBlur={() => {
                 if (createEmail.trim()) {
-                  const error = getEmailOrMobileError(createEmail);
+                  const normalizedValue = normalizeIranianPhoneOnCreate && isIranPhone(createEmail)
+                    ? normalizeIranPhone(createEmail)
+                    : createEmail;
+                  if (normalizedValue !== createEmail) {
+                    setCreateEmail(normalizedValue);
+                  }
+                  const error = getEmailOrMobileError(normalizedValue);
                   setLocalErrors((current) => {
                     if (error) return { ...current, email: error };
                     const remainingErrors = { ...current };
@@ -694,6 +736,11 @@ const getEmailOrMobileError = (value: string) => {
               }}
               error={!!localErrors.email}
               helperText={localErrors.email || createEmailHelperText || (t('emailOrMobileHelperText') || '????? ?? ????? ?????? ?? ???? ????')}
+              inputProps={
+                normalizeIranianPhoneOnCreate
+                  ? { dir: 'ltr', style: { direction: 'ltr', textAlign: 'left' } }
+                  : undefined
+              }
               fullWidth
             />
           )}
@@ -735,6 +782,7 @@ const getEmailOrMobileError = (value: string) => {
         value={value}
         onChange={(e) => {
           const v = e.target.value;
+          setSelectedValue(null);
           setValue(v);
           onValueChange?.(v);
           setActiveIdx(0);

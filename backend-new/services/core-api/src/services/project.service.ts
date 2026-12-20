@@ -9,12 +9,10 @@ import SmartPostService from './smart-post.service';
 import { normalizeMaskingState, MaskingState, getUserDisplayName } from '@shared/services/masking.service';
 import { i18nService, Locale } from '@shared/i18n/i18n.service';
 import permissionService from '@shared/services/permission.service';
-import { getRecipientLocale, isSmsEnabledForUser } from '@shared/services/inbox.service';
-import { translateRoleLabel } from '@shared/services/inbox-template.service';
+import inboxService from '@shared/services/inbox.service';
 import planService from './plan.service';
 import { AppError } from '@shared/middleware/error.middleware';
-import { sendEmail } from './email.service';
-import { sendSms } from '@shared/services/sms.service';
+import { sendAssignmentNotifications } from './assignment-notification.service';
 
 type ProjectRecord = Record<string, unknown> & {
   documents?: unknown;
@@ -467,6 +465,20 @@ class ProjectService {
       }
     }
 
+    const teamWithPrivateAssignments = dedupedTeam.map((member) => {
+      const targetUserId = String(member.userId || member.id || '');
+      return {
+        ...member,
+        assignment: {
+          ...member.assignment,
+          targetUserId: member.assignment?.targetUserId || member.userId || member.id,
+          masking: normalizeMaskingState(
+            member.assignment?.masking || (targetUserId && targetUserId !== creatorId ? 'private' : 'public')
+          ),
+        },
+      };
+    });
+
     console.log('ProjectService.create deduped team', {
       teamLength: dedupedTeam.length,
       team: dedupedTeam,
@@ -526,7 +538,7 @@ class ProjectService {
         coverImageValue,
         JSON.stringify(normalizedAcl),
         JSON.stringify(normalizedSchedule),
-        JSON.stringify(dedupedTeam)
+        JSON.stringify(teamWithPrivateAssignments)
       ]
     );
 
@@ -539,6 +551,11 @@ class ProjectService {
     });
 
     await planService.incrementUsage(creatorId, 'project');
+
+    await this.smartPostService.upsertEntityPost({
+      type: 'entity_created',
+      entityData: project
+    });
 
     return project;
   }
@@ -776,12 +793,14 @@ class ProjectService {
     const _removedMediaUrls = data.__removedMediaUrls;
 
     if (normalizedProject) {
+      await this.smartPostService.syncExistingEntityPosts('project', id, normalizedProject)
+        .catch((error) => console.error('Failed to sync project post data:', error));
       if (mediaChangeType) {
         // Create a smart post for the media change (add/remove/change)
-        this.smartPostService.upsertEntityPost({
+        await this.smartPostService.upsertEntityPost({
           type: 'media_changed',
           entityData: normalizedProject
-        }).catch(() => {});
+        });
       }
       // Other changes don't trigger posts
     }
@@ -916,7 +935,9 @@ class ProjectService {
         displayRole: teamMember.displayRole || teamMember.role,
         category: (teamMember.category || 'team') as 'team',
         assignment: {
-          masking: normalizeMaskingState(teamMember.assignment?.masking || (teamMember.userId && assignedByUserId && teamMember.userId !== assignedByUserId ? 'public' : 'public')),
+          masking: normalizeMaskingState(teamMember.assignment?.masking || (
+            String(teamMember.userId || teamMember.id || '') !== String(assignedByUserId || '') ? 'private' : 'public'
+          )),
           targetUserId: (teamMember.assignment?.targetUserId || teamMember.userId) as string,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
@@ -954,7 +975,7 @@ class ProjectService {
       }
 
       if (teamMember.userId) {
-        const defaultMasking = (teamMember.userId && assignedByUserId && teamMember.userId !== assignedByUserId) ? 'public' : 'public';
+        const defaultMasking = String(teamMember.userId) === String(assignedByUserId || '') ? 'public' : 'private';
         await this.db.query(
           `INSERT INTO entity_assignments (entity_type, entity_id, role, category, user_id, masking, assigned_by_user_id, assigned_by_name, status)
            VALUES ('project', $1, $2, $3, $4, $5, $6, $7, 'pending')
@@ -971,62 +992,40 @@ class ProjectService {
           ]
         );
 
-        const fromUserName = await this.getUserDisplayName(assignedByUserId, locale) || assignedByName || i18nService.t('system', locale);
-        const roleMsg = translateRoleLabel(teamMember.role, locale);
-        const roleMsgFa = translateRoleLabel(teamMember.role, 'fa');
-        const assignedUserEmail = await this.getUserEmail(teamMember.userId, locale);
-        const message = i18nService.t('notification.user_assigned_project', locale, {
-          userName: fromUserName,
-          projectName: project.projectname,
-          role: roleMsg
-        });
-        const messageFa = i18nService.t('notification.user_assigned_project', 'fa', {
-          userName: fromUserName,
-          projectName: project.projectname,
-          role: roleMsgFa
-        });
-const recipientLocale = await getRecipientLocale(teamMember.userId, locale);
-await this.db.query(
-          `INSERT INTO inbox (type, item_id, role, to_user_id, to_email, from_user_id, from_email, masking, message, message_fa, template_key, template_params, locale)
-           VALUES ('projectAssignment', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-          [
-             projectId,
-             teamMember.role,
-             teamMember.userId,
-             assignedUserEmail,
-             assignedByUserId,
-             fromUserName,
-             'private',
-             message,
-             messageFa,
-             'notification.user_assigned_project',
-             JSON.stringify({ userName: fromUserName, projectName: project.projectname, role: teamMember.role }),
-             recipientLocale
-           ]
-         );
-
-const assignedPhone = await this.getUserPhone(teamMember.userId);
-        if (assignedPhone && (assignedPhone.startsWith('+98') || assignedPhone.startsWith('98')) && (await isSmsEnabledForUser(teamMember.userId, 'project'))) {
+        if (!existingMemberWithSameUserAndRole) {
+          const fromUserName = await this.getUserDisplayName(assignedByUserId, locale) || assignedByName || i18nService.t('system', locale);
+          const assignedUserEmail = await this.getUserEmail(teamMember.userId, locale);
           try {
-            const appUrl = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'https://a1platform.com').replace(/\/$/, '');
-    const smsText = i18nService.t('notification.assignment_sms', recipientLocale, {
-      entityType: i18nService.t('project', recipientLocale),
-      entityName: project.projectname,
-      role: translateRoleLabel(teamMember.role, recipientLocale),
-      url: `${appUrl}/projects/${projectId}`,
-    });
-            await sendSms(assignedPhone, smsText, { templateKey: 'project_assignment_sms', locale: recipientLocale });
-            console.log(`[sms/shared] Sent to ${assignedPhone}`);
-          } catch (smsError) {
-            console.error('[sms] Failed to send SMS:', smsError);
+            await inboxService.createAssignmentNotification(
+              'project',
+              projectId,
+              project.projectname,
+              teamMember.userId,
+              assignedUserEmail || '',
+              assignedByUserId || '',
+              assignedByName || '',
+              fromUserName,
+              teamMember.role,
+              locale
+            );
+          } catch (inboxError) {
+            console.error('Failed to create project assignment inbox entry:', inboxError);
           }
-        }
-        // Send email
-        const assignedEmail = await this.getUserEmail(teamMember.userId, locale);
-        if (assignedEmail) {
-          const emailSubject = i18nService.t('notification.user_assigned_project', recipientLocale, { userName: fromUserName, projectName: project.projectname, role: translateRoleLabel(teamMember.role, recipientLocale) });
-          const emailHtml = `<p>${emailSubject}</p>`;
-          await sendEmail(assignedEmail, emailSubject, emailHtml, recipientLocale).catch(console.error);
+
+          try {
+            await sendAssignmentNotifications({
+              entityType: 'project',
+              entityId: projectId,
+              entityName: project.projectname,
+              targetUserId: teamMember.userId,
+              assignedByUserId: assignedByUserId || '',
+              assignedByEmail: assignedByName,
+              role: teamMember.role,
+              locale,
+            });
+          } catch (notificationError) {
+            console.error('Failed to send project assignment notifications:', notificationError);
+          }
         }
       }
 
@@ -1459,10 +1458,10 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
 
     const project = await this.getById(projectId);
     if (project) {
-      this.smartPostService.upsertEntityPost({
+      await this.smartPostService.upsertEntityPost({
         type: 'media_changed',
         entityData: project
-      }).catch(() => {});
+      });
     }
 
     return result.rows[0]?.image_album || [];
@@ -1652,28 +1651,37 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     );
 
     try {
-      const newOwnerName = await this.getUserDisplayName(newOwnerUserId, locale);
       const fromUserName = await this.getUserDisplayName(currentOwnerUserId, locale);
-      const roleMsg = i18nService.t(ownerRole, locale);
-      const roleMsgFa = i18nService.t(ownerRole, 'fa');
-      const message = i18nService.t('notification.user_assigned_project', locale, {
-        userName: fromUserName,
-        projectName: project.projectname,
-        role: roleMsg
-      });
-      const messageFa = i18nService.t('notification.user_assigned_project', 'fa', {
-        userName: fromUserName,
-        projectName: project.projectname,
-        role: roleMsgFa
-      });
-
-      await this.db.query(
-        `INSERT INTO inbox (type, item_id, role, to_user_id, to_email, from_user_id, from_email, masking, message, message_fa, template_key, template_params, locale)
-         VALUES ('projectAssignment', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-        [projectId, ownerRole, newOwnerUserId, null, currentOwnerUserId, newOwnerName, 'private', message, messageFa, 'notification.user_assigned_project', JSON.stringify({ userName: fromUserName, projectName: project.projectname, role: ownerRole }), await getRecipientLocale(newOwnerUserId, locale)]
+      const newOwnerEmail = await this.getUserEmail(newOwnerUserId, locale);
+      await inboxService.createAssignmentNotification(
+        'project',
+        projectId,
+        project.projectname,
+        newOwnerUserId,
+        newOwnerEmail || '',
+        currentOwnerUserId,
+        await this.getUserEmail(currentOwnerUserId, locale) || '',
+        fromUserName,
+        ownerRole,
+        locale
       );
     } catch (inboxError) {
       console.error('Failed to create transfer ownership inbox entry:', inboxError);
+    }
+
+    try {
+      await sendAssignmentNotifications({
+        entityType: 'project',
+        entityId: projectId,
+        entityName: project.projectname,
+        targetUserId: newOwnerUserId,
+        assignedByUserId: currentOwnerUserId,
+        assignedByEmail: await this.getUserEmail(currentOwnerUserId, locale) || undefined,
+        role: ownerRole,
+        locale,
+      });
+    } catch (notificationError) {
+      console.error('Failed to send project ownership transfer notifications:', notificationError);
     }
 
     return this.getById(projectId);
@@ -1695,6 +1703,8 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     const existingMember = existingTeam[memberIndex];
     const ownerRole = String('Project Owner').toLowerCase();
     const newRole = String(data?.role || existingMember.role || '').toLowerCase();
+    const roleChanged = String(existingMember.displayRole || existingMember.role || '').trim().toLowerCase()
+      !== String(data.displayRole || data.role || existingMember.displayRole || existingMember.role || '').trim().toLowerCase();
 
     if (String(existingMember.role || '').toLowerCase() === ownerRole && newRole !== ownerRole) {
       throw new AppError('cannot_remove_owner_role', 403, 'cannot_remove_owner_role');
@@ -1710,6 +1720,11 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
       assignment: {
         ...existingMember.assignment,
         ...(data.assignment || {}),
+        ...(roleChanged
+          && String(existingMember.userId || existingMember.id || '') !== String(assignedByUserId || '')
+          && !data.assignment?.masking
+          ? { masking: 'private' as const }
+          : {}),
         updatedAt: new Date().toISOString()
       },
       updatedAt: new Date().toISOString()
@@ -1724,63 +1739,40 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     );
 
     const targetUserId = existingMember.userId || existingMember.id;
-    if (targetUserId) {
+    if (targetUserId && roleChanged) {
       const fromUserName = await this.getUserDisplayName(assignedByUserId, locale) || assignedByName || i18nService.t('system', locale);
-      const roleLabel = data.role || existingMember.role || '';
-      const roleMsg = translateRoleLabel(roleLabel, locale);
-      const roleMsgFa = translateRoleLabel(roleLabel, 'fa');
-      const message = i18nService.t('notification.user_assigned_project', locale, {
-        userName: fromUserName,
-        projectName: project.projectname,
-        role: roleMsg,
-      });
-      const messageFa = i18nService.t('notification.user_assigned_project', 'fa', {
-        userName: fromUserName,
-        projectName: project.projectname,
-        role: roleMsgFa,
-      });
-      const recipientLocale = await getRecipientLocale(targetUserId, locale);
+      const roleLabel = data.displayRole || data.role || existingMember.displayRole || existingMember.role || '';
       const assignedUserEmail = await this.getUserEmail(targetUserId, locale);
-      await this.db.query(
-        `INSERT INTO inbox (type, item_id, role, to_user_id, to_email, from_user_id, from_email, masking, message, message_fa, template_key, template_params, locale)
-         VALUES ('projectAssignment', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-        [
+      try {
+        await inboxService.createAssignmentNotification(
+          'project',
           projectId,
-          roleLabel,
+          project.projectname,
           targetUserId,
-          assignedUserEmail,
-          assignedByUserId,
+          assignedUserEmail || '',
+          assignedByUserId || '',
+          assignedByName || '',
           fromUserName,
-          'private',
-          message,
-          messageFa,
-          'notification.user_assigned_project',
-          JSON.stringify({ userName: fromUserName, projectName: project.projectname, role: roleLabel }),
-          recipientLocale
-        ]
-      );
-
-      const assignedPhone = await this.getUserPhone(targetUserId);
-      if (assignedPhone && (assignedPhone.startsWith('+98') || assignedPhone.startsWith('98')) && (await isSmsEnabledForUser(targetUserId, 'project'))) {
-        try {
-          const appUrl = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'https://a1platform.com').replace(/\/$/, '');
-          const smsText = i18nService.t('notification.assignment_sms', recipientLocale, {
-            entityType: i18nService.t('project', recipientLocale),
-            entityName: project.projectname,
-            role: translateRoleLabel(roleLabel, recipientLocale),
-            url: `${appUrl}/projects/${projectId}`,
-          });
-          await sendSms(assignedPhone, smsText, { templateKey: 'project_assignment_sms', locale: recipientLocale });
-          console.log(`[sms/shared] Sent to ${assignedPhone}`);
-        } catch (smsError) {
-          console.error('[sms] Failed to send SMS:', smsError);
-        }
+          roleLabel,
+          locale
+        );
+      } catch (inboxError) {
+        console.error('Failed to create project role-change inbox entry:', inboxError);
       }
-      const assignedEmail = await this.getUserEmail(targetUserId, locale);
-      if (assignedEmail) {
-        const emailSubject = i18nService.t('notification.user_assigned_project', recipientLocale, { userName: fromUserName, projectName: project.projectname, role: translateRoleLabel(roleLabel, recipientLocale) });
-        const emailHtml = `<p>${emailSubject}</p>`;
-        await sendEmail(assignedEmail, emailSubject, emailHtml, recipientLocale).catch(console.error);
+
+      try {
+        await sendAssignmentNotifications({
+          entityType: 'project',
+          entityId: projectId,
+          entityName: project.projectname,
+          targetUserId,
+          assignedByUserId: assignedByUserId || '',
+          assignedByEmail: assignedByName,
+          role: roleLabel,
+          locale,
+        });
+      } catch (notificationError) {
+        console.error('Failed to send project role-change notifications:', notificationError);
       }
     }
 
@@ -1866,10 +1858,10 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
 
     const project = await this.getById(projectId);
     if (project) {
-      this.smartPostService.upsertEntityPost({
+      await this.smartPostService.upsertEntityPost({
         type: 'media_changed',
         entityData: project
-      }).catch(() => {});
+      });
     }
 
     return result.rows[0]?.image_album || [];
@@ -1917,10 +1909,10 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     }
 
     const updatedProject = this.normalizeProjectRecord(result.rows[0]);
-    this.smartPostService.upsertEntityPost({
+    await this.smartPostService.upsertEntityPost({
       type: 'cover_changed',
       entityData: updatedProject
-    }).catch(() => {});
+    });
 
     return updatedProject;
   }
@@ -1991,10 +1983,10 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
     }
 
     const updatedProject = this.normalizeProjectRecord(result.rows[0]);
-    this.smartPostService.upsertEntityPost({
+    await this.smartPostService.upsertEntityPost({
       type: 'cover_changed',
       entityData: updatedProject
-    }).catch(() => {});
+    });
 
     return updatedProject;
   }
@@ -2048,10 +2040,10 @@ private async getUserPhone(userId: string | undefined | null): Promise<string | 
 
     const updatedProject = await this.getById(projectId);
     if (updatedProject) {
-      this.smartPostService.upsertEntityPost({
+      await this.smartPostService.upsertEntityPost({
         type: 'cover_changed',
         entityData: updatedProject
-      }).catch(() => {});
+      });
     }
 
     return result.rows[0]?.cover_image_url;

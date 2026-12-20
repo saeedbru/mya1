@@ -66,6 +66,8 @@ The service will be available at `http://localhost:3001`
 - `POST /auth/logout` - Logout current session
 - `POST /auth/refresh` - Refresh access token
 - `GET /auth/me` - Get current user info
+- `PATCH /auth/admin/users/:id` - Update a user's account details (admin only)
+- `PATCH /auth/admin/users/:id/profile` - Update a user's profile fields (admin only)
 
 ### MFA
 

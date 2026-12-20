@@ -43,6 +43,8 @@ router.patch('/profile', authMiddleware.authenticate(), authController.updatePro
 router.put('/profile', authMiddleware.authenticate(), authController.updateProfile.bind(authController));
 router.post('/change-password', authMiddleware.authenticate(), authController.changePassword.bind(authController));
 router.get('/admin/users', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.getAdminUsers.bind(authController));
+router.patch('/admin/users/:id', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.updateUser.bind(authController));
+router.patch('/admin/users/:id/profile', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.updateProfile.bind(authController));
 router.get('/users', authMiddleware.authenticate(), authController.getUsers.bind(authController));
 router.get('/users/public', authMiddleware.optionalAuthenticate(), authController.getPublicUsers.bind(authController));
 router.get('/users/search', authMiddleware.optionalAuthenticate(), authController.searchUsers.bind(authController));

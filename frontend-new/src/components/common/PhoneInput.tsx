@@ -3,6 +3,7 @@ import { Box, FormControl, InputLabel, Select, MenuItem } from '@mui/material';
 
 import { useTranslation } from 'react-i18next';
 import SampleTextField from '@/components/common/SampleTextField';
+import PhoneDisplay from '@/components/common/PhoneDisplay';
 import { useRTL } from '@/contexts/RTLContext';
 
 const COUNTRY_CODES = [
@@ -50,6 +51,7 @@ export interface PhoneInputProps {
   error?: string;
   helperText?: string;
   fullWidth?: boolean;
+  maxDigits?: number;
 }
 
 const PhoneInput: React.FC<PhoneInputProps> = ({
@@ -61,6 +63,7 @@ const PhoneInput: React.FC<PhoneInputProps> = ({
   error,
   helperText,
   fullWidth = false,
+  maxDigits = 10,
 }) => {
   const { t } = useTranslation();
   const { direction } = useRTL();
@@ -91,7 +94,7 @@ const PhoneInput: React.FC<PhoneInputProps> = ({
         >
           {COUNTRY_CODES.map((c) => (
             <MenuItem key={c} value={c.split(' ')[0]}>
-              {c}
+              <PhoneDisplay phone={c} variant="inherit" />
             </MenuItem>
           ))}
         </Select>
@@ -106,7 +109,7 @@ const PhoneInput: React.FC<PhoneInputProps> = ({
         size="small"
         value={value}
         onChange={(e: any) => {
-          const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+          const digits = e.target.value.replace(/\D/g, '').slice(0, maxDigits);
           onChange?.(digits);
         }}
         error={!!error}

@@ -78,7 +78,7 @@ class ProxyEngine {
       // Execute with circuit breaker
       const proxyResponse = await circuitBreaker.execute(
         service.name,
-        () => this.executeProxy(finalUrl, proxyRequest, service.timeout),
+        () => this.executeProxy(finalUrl, proxyRequest, route.timeout ?? service.timeout),
         async () => this.getFallbackResponse(service.name, startTime)
       );
 

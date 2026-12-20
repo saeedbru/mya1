@@ -166,6 +166,7 @@ class AuthController {
 
       const { hash, salt } = passwordService.hashPassword(password || Math.random().toString(36).slice(-10));
       const code = generateNumericCode(6);
+      const initialCodeHash = hashCode(code, email || phone || undefined);
       const emailCode = email ? code : null;
       const smsCode = phone?.startsWith('+98') ? code : null;
       const locale = resolveNewUserLocale(body.locale, phone, email, body.detectedLocale);
@@ -186,8 +187,8 @@ class AuthController {
         );
       } else {
         await db.query(
-          'INSERT INTO pending_registrations (email, phone, username, password_hash, password_salt, name, type, locale, otp_expires_at, otp_last_sent_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULL)',
-          [email, phone, username, hash, salt, name, type, locale, ttlFromNow(10)]
+          'INSERT INTO pending_registrations (email, phone, username, password_hash, password_salt, name, type, locale, otp_code_hash, otp_expires_at, otp_last_sent_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULL)',
+          [email, phone, username, hash, salt, name, type, locale, initialCodeHash, ttlFromNow(10)]
         );
       }
 
@@ -1164,7 +1165,17 @@ class AuthController {
 
   async updateProfile(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user?.userId;
+      const currentUserId = req.user?.userId;
+      if (!currentUserId) {
+        res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
+        return;
+      }
+      const userId = req.params.id || currentUserId;
+      const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
+      if (userId !== currentUserId && !isAdmin) {
+        res.status(403).json({ error: 'FORBIDDEN', message: 'You can only update your own profile' });
+        return;
+      }
       const updates: string[] = [];
       const params: any[] = [];
       let idx = 1;
@@ -1427,16 +1438,19 @@ class AuthController {
   async getUserById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
-      const viewerId = (req as any).user?.userId || null;
+      const viewerId = req.user?.userId || null;
+      const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
       const user = await this.fetchUserById(id);
       if (!user) {
         res.status(404).json({ error: 'USER_NOT_FOUND', message: 'User not found' });
         return;
       }
-      const visibilityResult = await this.userVisibilityService.canViewUser(viewerId, user);
-      if (!visibilityResult.canView) {
-        res.status(404).json({ error: 'USER_NOT_FOUND', message: 'User not found' });
-        return;
+      if (!isAdmin) {
+        const visibilityResult = await this.userVisibilityService.canViewUser(viewerId, user);
+        if (!visibilityResult.canView) {
+          res.status(404).json({ error: 'USER_NOT_FOUND', message: 'User not found' });
+          return;
+        }
       }
       res.json(user);
     } catch (error) {
@@ -1447,6 +1461,20 @@ class AuthController {
   async updateUser(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
+      const currentUserId = req.user?.userId;
+      const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
+      if (!currentUserId) {
+        res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
+        return;
+      }
+      if (currentUserId !== id && !isAdmin) {
+        res.status(403).json({ error: 'FORBIDDEN', message: 'You can only update your own profile' });
+        return;
+      }
+      if (!isAdmin && ('role' in req.body || 'status' in req.body)) {
+        res.status(403).json({ error: 'FORBIDDEN', message: 'Only admins can update user role or status' });
+        return;
+      }
       const updates: string[] = [];
       const params: any[] = [];
       let idx = 1;
@@ -1543,6 +1571,12 @@ class AuthController {
         return;
       }
 
+      const actor = (req as any).user;
+      const actorResult = await db.query(
+        'SELECT display_name, name, username, email FROM users WHERE id = $1',
+        [actor?.userId]
+      );
+
       // Create placeholder user without password
       const oneTimePassword = Math.random().toString(36).slice(-8);
        const { hash, salt } = passwordService.hashPassword(oneTimePassword);
@@ -1567,7 +1601,6 @@ normalizedPhone,
       );
 
 const user = result.rows[0];
-       const actor = (req as any).user;
        const locale = user.locale === 'en' ? 'en' : 'fa';
        const isFa = locale === 'fa';
        const loginUrl = `${process.env.FRONTEND_URL || ''}/login`;
@@ -1589,8 +1622,8 @@ const user = result.rows[0];
        const entityTypeEn = entityTypeKey ? i18nService.t(entityTypeKey, 'en') : rawEntityType || 'entity';
        const entityNameText = cleanLabel(entityName);
        const recipientName = cleanLabel(user.name) || normalizedUsername || baseUsername;
+       const actorName = getUserDisplayName(actorResult.rows[0] || actor, isFa ? 'ادمین' : 'Admin');
          if (normalizedPhone && (normalizedPhone.startsWith('+98') || normalizedPhone.startsWith('98'))) {
-           const actorName = getUserDisplayName(actor, isFa ? 'ادمین' : 'Admin');
            const smsText = i18nService.t('notification.placeholder_assignment', locale, {
              recipientName,
              actorName,
@@ -1604,7 +1637,6 @@ const user = result.rows[0];
            void sendSms(normalizedPhone, smsText, { templateKey: 'admin_placeholder_assignment_sms', locale }).catch(console.error);
          }
        if (normalizedEmail) {
-          const actorName = getUserDisplayName(actor, isFa ? 'ادمین' : 'Admin');
          const subject = isFa ? 'اختصاص نقش' : 'Role assignment';
           const html = isFa
             ? `<p>کاربر گرامی <b>${escLabel(recipientName)}</b>، شما توسط <b>${escLabel(actorName)}</b> به‌عنوان «${escLabel(roleFa)}» در ${escLabel(entityTypeFa)} «${escLabel(entityNameText)}» اختصاص داده شدید. نام کاربری: <b>${escLabel(normalizedUsername || baseUsername)}</b> | رمز یک‌بارمصرف: <b>${oneTimePassword}</b> (در اولین ورود باید تغییر دهید). لینک ورود: <a href="${loginUrl}">${loginUrl}</a></p>`

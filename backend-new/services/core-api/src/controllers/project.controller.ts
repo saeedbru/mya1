@@ -9,6 +9,8 @@ import assignmentService from '@shared/services/assignment.service';
 import permissionService from '@shared/services/permission.service';
 import { getRequestLocale } from '@shared/middleware/locale.middleware';
 import { i18nService } from '@shared/i18n/i18n.service';
+import inboxService from '@shared/services/inbox.service';
+import { sendAssignmentNotifications } from '../services/assignment-notification.service';
 
 class ProjectController {
   private projectService: ProjectService;
@@ -165,6 +167,42 @@ class ProjectController {
 
       const locale = getRequestLocale(req);
       const project = await this.projectService.create(normalized, userId, locale);
+      const owner = (project.team || []).find((member) =>
+        ['project owner', 'owner'].includes(String(member.role || member.displayRole || '').trim().toLowerCase())
+      );
+      const ownerUserId = owner?.userId || owner?.id;
+      if (ownerUserId && String(ownerUserId) !== String(userId)) {
+        try {
+          await inboxService.createAssignmentNotification(
+            'project',
+            project.id,
+            project.projectname,
+            String(ownerUserId),
+            owner?.user?.email || '',
+            userId,
+            req.user?.email || '',
+            req.user?.email || null,
+            owner.role || owner.displayRole || 'Project Owner',
+            locale
+          );
+        } catch (inboxError) {
+          console.error('Failed to create project owner inbox notification:', inboxError);
+        }
+        try {
+          await sendAssignmentNotifications({
+            entityType: 'project',
+            entityId: project.id,
+            entityName: project.projectname,
+            targetUserId: String(ownerUserId),
+            assignedByUserId: userId,
+            assignedByEmail: req.user?.email,
+            role: owner.role || owner.displayRole || 'Project Owner',
+            locale,
+          });
+        } catch (notificationError) {
+          console.error('Failed to send project owner assignment notification:', notificationError);
+        }
+      }
       
       res.status(201).json(project);
     } catch (error) {

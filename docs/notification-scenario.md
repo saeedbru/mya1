@@ -3,9 +3,9 @@
 ## 1. انتیتی‌ها و رویدادهای اعلان (Inbox types)
 | انتیتی | Inbox type | رویداد | پیام i18n key | کانال‌های فعلی |
 |---|---|---|---|---|
-| Project | project / projectAssignment | تخصیص کاربر به پروژه، تغییر نقش، حذف | notification.user_assigned_project | Inbox + Email + SMS |
-| Activity | activity / activityProjectLink / teamAssignment | تخصیص کاربر به فعالیت، اضافه به تیم فعالیت | notification.user_assigned_activity, notification.user_assigned_to_team | Inbox + Email + SMS |
-| Resource | resource | تخصیص کاربر به منبع | notification.user_assigned_resource | Inbox + Email |
+| Project | project / projectAssignment | تخصیص نقش، تغییر نقش، اساین مالک هنگام ساخت یا انتقال | notification.user_assigned_project | Inbox + Email/SMS بر اساس ترجیحات گیرنده |
+| Activity | activity / activityProjectLink / teamAssignment | تخصیص نقش، تغییر نقش، اساین هماهنگ‌کننده هنگام ساخت یا انتقال | notification.user_assigned_activity, notification.user_assigned_to_team | Inbox + Email/SMS بر اساس ترجیحات گیرنده |
+| Resource | resource | تخصیص نقش، تغییر نقش، اساین ارائه‌دهنده هنگام ساخت یا انتقال | notification.user_assigned_resource | Inbox + Email/SMS بر اساس ترجیحات گیرنده |
 | User/Social | follow | دنبال‌کردن کاربر | notification.follow_notification | Inbox |
 | Conversation | conversation / dm | اضافه به مکالمه، پیام مستقیم | notification.user_added_to_conversation | Inbox |
 | Role | role_assignment | تخصیص نقش سیستمی | — | Inbox |
@@ -27,6 +27,10 @@
 - email: on/off per category
 - sms: ترجیح کاربر برای پیام‌های سیستمی اعمال می‌شود؛ OTP ثبت‌نام پیش از ساخت حساب مستثنا است.
 - push: ارسال فعال است و ترجیح پوش کاربر اعمال می‌شود.
+- هنگام تخصیص یا تغییر نقش، ایمیل و پیامک مستقل از هم و بر اساس تنظیم همان دستهٔ گیرنده ارسال می‌شوند؛ نبود اطلاعات تماس یا غیرفعال‌بودن کانال، فقط همان کانال را متوقف می‌کند.
+- اعلان تخصیص و تغییر نقش در اینباکس بر اساس ترجیح in-app همان دسته ثبت می‌شود؛ پوش مستقل از in-app و بر اساس ترجیح push ارسال می‌شود. لینک نام انتیتی در اینباکس به صفحه همان پروژه، فعالیت یا ریسورس می‌رود.
+- اگر نقش برای خود کاربر اساین شود، ایمیل و پیامک ارسال نمی‌شوند. نقش‌های اساین‌شده به کاربر دیگر به‌صورت پیش‌فرض masking خصوصی دارند؛ مقدار صریح masking حفظ می‌شود.
+- ساخت انتیتی فقط برای نقش اصلیِ کاربر دیگری اعلان می‌فرستد: Project Owner، Activity Coordinator یا Resource Provider.
 
 ## 4. موارد باقی‌مانده
 1. برای follow و conversation، ارسال Email/SMS در حال حاضر فعال نیست.

@@ -223,6 +223,13 @@ class ResourceService {
     return await this.enrichWithInteractions(resource);
   }
 
+  async syncPostMedia(resourceId: string): Promise<void> {
+    const resource = await this.getById(resourceId);
+    if (resource) {
+      await this.smartPostService.syncExistingEntityPosts('resource', resourceId, resource);
+    }
+  }
+
   async create(data: CreateResourceData, creatorId: string, creatorEmail: string, _locale: Locale = 'en'): Promise<Resource> {
     void _locale;
     const {
@@ -254,7 +261,7 @@ class ResourceService {
 
     // Auto-add creator as provider if no provider specified
     const hasProvider = normalizedUsers.some((u) => String(u.role || '').toLowerCase() === 'provider');
-    if (!hasProvider && creatorId) {
+    if (!hasProvider && !provider && creatorId) {
       normalizedUsers = [
         ...normalizedUsers,
         {
@@ -293,7 +300,7 @@ class ResourceService {
               displayRole: 'provider',
               addedAt: new Date().toISOString(),
               assignment: {
-                masking: 'public',
+                masking: String(providerUser.id) === String(creatorId) ? 'public' : 'private',
                 updatedAt: new Date().toISOString()
               }
             }
@@ -325,6 +332,18 @@ class ResourceService {
         }
       ];
     }
+
+    normalizedUsers = normalizedUsers.map((member) => {
+      const targetUserId = String(member.userId || member.id || '');
+      return {
+        ...member,
+        assignment: {
+          ...member.assignment,
+          targetUserId: member.assignment?.targetUserId || member.userId || member.id,
+          masking: member.assignment?.masking || member.masking || (targetUserId === creatorId ? 'public' : 'private'),
+        },
+      };
+    });
 
     const metadata: Record<string, unknown> = isDeliverable ? { isDeliverable: true } : {};
 
@@ -375,6 +394,11 @@ class ResourceService {
     );
 
     const resource = this.normalizeResourceRecord(result.rows[0]);
+
+    await this.smartPostService.upsertEntityPost({
+      type: 'entity_created',
+      entityData: resource
+    });
 
     return await this.enrichWithInteractions(resource);
   }
@@ -550,11 +574,14 @@ class ResourceService {
     if (!result.rows[0]) return null;
     const normalizedResource = this.normalizeResourceRecord(result.rows[0]);
 
+    await this.smartPostService.syncExistingEntityPosts('resource', id, normalizedResource)
+      .catch((error) => console.error('Failed to sync resource post data:', error));
+
     if (statusChangedToForSale && normalizedResource) {
-      this.smartPostService.upsertEntityPost({
+      await this.smartPostService.upsertEntityPost({
         type: 'resource_for_sale',
         entityData: normalizedResource
-      }).catch(() => {});
+      });
     }
 
     return normalizedResource;
@@ -920,10 +947,10 @@ class ResourceService {
 
     const resource = await this.getById(resourceId);
     if (resource) {
-      this.smartPostService.upsertEntityPost({
+      await this.smartPostService.upsertEntityPost({
         type: 'media_changed',
         entityData: resource
-      }).catch(() => {});
+      });
     }
 
     return result.rows[0]?.image_album || [];
@@ -973,10 +1000,10 @@ class ResourceService {
 
     const resource = await this.getById(resourceId);
     if (resource) {
-      this.smartPostService.upsertEntityPost({
+      await this.smartPostService.upsertEntityPost({
         type: 'media_changed',
         entityData: resource
-      }).catch(() => {});
+      });
     }
 
     return result.rows[0]?.image_album || [];
@@ -1112,10 +1139,10 @@ class ResourceService {
 
       const resource = await this.getById(resourceId);
       if (resource) {
-        this.smartPostService.upsertEntityPost({
+        await this.smartPostService.upsertEntityPost({
           type: 'cover_changed',
           entityData: resource
-        }).catch(() => {});
+        });
       }
 
       return result.rows[0]?.cover_image_url || fileUrl;
@@ -1178,10 +1205,10 @@ class ResourceService {
 
       const updatedResource = await this.getById(resourceId);
       if (updatedResource) {
-        this.smartPostService.upsertEntityPost({
+        await this.smartPostService.upsertEntityPost({
           type: 'cover_changed',
           entityData: updatedResource
-        }).catch(() => {});
+        });
       }
 
       return result.rows[0]?.cover_image_url;
@@ -1319,7 +1346,7 @@ class ResourceService {
     }
   }
 
-  async transferResourceProvider(resourceId: string, newProviderId: string, currentProviderId: string) {
+  async transferResourceProvider(resourceId: string, newProviderId: string, currentProviderId: string, assignedByUserId?: string) {
     const result = await this.db.query(
       'SELECT * FROM resources WHERE id = $1 AND deleted_at IS NULL',
       [resourceId]
@@ -1346,6 +1373,13 @@ class ResourceService {
         return {
           ...u,
           userId: newProviderId,
+          assignment: {
+            ...u.assignment,
+            targetUserId: newProviderId,
+            masking: String(newProviderId) === String(currentProviderId)
+              ? u.assignment?.masking || 'public'
+              : String(newProviderId) === String(assignedByUserId || '') ? 'public' : 'private',
+          },
           updatedAt: new Date().toISOString(),
         };
       }

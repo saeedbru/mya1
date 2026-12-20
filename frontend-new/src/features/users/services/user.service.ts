@@ -16,8 +16,9 @@ class UserService {
     }
   }
 
-  async updateProfile(data: any): Promise<any> {
-    const response = await apiClient.patch('/auth/profile', data);
+  async updateProfile(data: any, userId?: string): Promise<any> {
+    const url = userId ? `/api/v1/admin/users/${userId}/profile` : '/auth/profile';
+    const response = await apiClient.patch(url, data);
     return response.data;
   }
 
@@ -182,12 +183,13 @@ class UserService {
     email?: string;
     role?: string;
     name?: string;
+    masking?: 'public' | 'private' | 'rejected';
   }): Promise<any> {
     const response = await apiClient.post(`/users/${userId}/team`, data);
     return response.data;
   }
 
-  async updateLegalEntityTeamMember(userId: string, memberId: string, data: { role?: string }): Promise<any> {
+  async updateLegalEntityTeamMember(userId: string, memberId: string, data: { role?: string; masking?: 'public' | 'private' | 'rejected' }): Promise<any> {
     const response = await apiClient.patch(`/users/${userId}/team/${memberId}`, data);
     return response.data;
   }

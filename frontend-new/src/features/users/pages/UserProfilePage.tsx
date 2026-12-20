@@ -202,6 +202,7 @@ const UserProfilePage: React.FC = () => {
 
   const isOwnProfile = Boolean(!id || (!authLoading && currentUser?.id && id === currentUser.id));
   const isAdmin = String(currentUser?.role || '').toLowerCase() === 'admin';
+  const canEditProfile = isOwnProfile || isAdmin;
 
   const prevAvatarRef = React.useRef<string | undefined>(currentUser?.avatar);
   const prevAvatarThumbRef = React.useRef<string | undefined>(currentUser?.avatarThumb);
@@ -611,6 +612,13 @@ const UserProfilePage: React.FC = () => {
     }
   };
 
+  const saveProfile = (data: UpdateProfileData) => {
+    if (!isOwnProfile && !profile?.id) {
+      throw new Error('User profile ID is required');
+    }
+    return userService.updateProfile(data, isOwnProfile ? undefined : profile?.id);
+  };
+
   const onSubmit = async (data: UpdateProfileData, _tab: string) => {
     setError('');
     setSuccess(false);
@@ -630,7 +638,7 @@ const UserProfilePage: React.FC = () => {
       delete payload.links;
       delete payload.socialLinks;
       SOCIAL_FIELDS.forEach((key) => delete (payload as any)[key]);
-      const updated = await userService.updateProfile(payload);
+      const updated = await saveProfile(payload);
       setProfile(updated);
       setSuccess(true);
       setEditingTab(null);
@@ -1328,7 +1336,7 @@ const UserProfilePage: React.FC = () => {
   }, [profile, experiences, cvFormat, settings]);
 
   const renderPersonalInfoTab = () => {
-    const isEditing = isOwnProfile && editingTab === 'personal';
+    const isEditing = canEditProfile && editingTab === 'personal';
     const isLoadingThis = isLoading && editingTab === 'personal';
     const privacy = profile?.privacy || {
       showEmail: true,
@@ -1978,7 +1986,7 @@ const UserProfilePage: React.FC = () => {
 
     return (
       <Box>
-        {isOwnProfile && (
+        {canEditProfile && (
           <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
               <Button
                 variant="contained"
@@ -2255,7 +2263,7 @@ const UserProfilePage: React.FC = () => {
               icon: <PublicIcon />,
             })),
           ];
-          if (viewLinks.length === 0 && !isOwnProfile) return null;
+          if (viewLinks.length === 0 && !canEditProfile) return null;
           return (
             <Paper sx={{ mb: 2, borderTop: 3, borderTopColor: 'purple.main', p: { xs: 2, sm: 3 } }}>
               <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
@@ -2294,7 +2302,7 @@ const UserProfilePage: React.FC = () => {
   };
 
   const _renderLinksTab = () => {
-    const isEditing = isOwnProfile && editingTab === 'links';
+    const isEditing = canEditProfile && editingTab === 'links';
     const isLoadingThis = isLoading && editingTab === 'links';
 
     const famousFields = [
@@ -2468,7 +2476,7 @@ const UserProfilePage: React.FC = () => {
       );
     }
 
-    if (viewLinks.length === 0 && !isOwnProfile) {
+    if (viewLinks.length === 0 && !canEditProfile) {
       return (
         <Typography variant="body2" color="text.secondary">
           {t('project_detail_no_social_links') || 'No social links provided'}
@@ -2478,7 +2486,7 @@ const UserProfilePage: React.FC = () => {
 
     return (
       <Box>
-        {isOwnProfile && (
+        {canEditProfile && (
           <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
             <Button variant="contained" onClick={() => { reset(getPersonalInfoFormValues()); setEditingTab('personal'); }} size="small">
               {t('profile_edit_profile') || 'EditRounded Profile'}
@@ -2515,7 +2523,7 @@ const UserProfilePage: React.FC = () => {
   };
 
   const _renderLocationTab = () => {
-    const isEditing = isOwnProfile && editingTab === 'location';
+    const isEditing = canEditProfile && editingTab === 'location';
     const isLoadingThis = isLoading && editingTab === 'location';
     const privacy = profile?.privacy || {
       showEmail: true,
@@ -2598,7 +2606,7 @@ const UserProfilePage: React.FC = () => {
     if (!hasLocation) {
 return (
       <Box>
-{isOwnProfile && (
+{canEditProfile && (
             <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
               <Button variant="contained" onClick={() => { reset(getPersonalInfoFormValues()); setEditingTab('personal'); }} size="small">
                 {t('profile_edit_profile') || 'EditRounded Profile'}
@@ -2614,7 +2622,7 @@ return (
 
     return (
       <Box>
-        {isOwnProfile && (
+        {canEditProfile && (
           <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
             <Button variant="contained" onClick={() => { reset(getPersonalInfoFormValues()); setEditingTab('personal'); }} size="small">
               {t('profile_edit_profile') || 'EditRounded Profile'}
@@ -2669,7 +2677,7 @@ return (
   };
 
   const renderExperienceTab = () => {
-    const isAboutEditing = isOwnProfile && editingTab === 'experience-about';
+    const isAboutEditing = canEditProfile && editingTab === 'experience-about';
     const aboutLoading = isLoading && editingTab === 'experience-about';
 
     if (loadingContent) {
@@ -2680,7 +2688,7 @@ return (
       );
     }
 
-    if (experiences.length === 0 && !isAboutEditing && !(profile?.bio || profile?.bio)) {
+    if (experiences.length === 0 && !isAboutEditing && !(profile?.bio || profile?.bio) && !isAdmin) {
       return (
         <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
           {t('no_experience') || 'No experience yet'}
@@ -2690,6 +2698,19 @@ return (
 
     return (
       <Box>
+        {isAdmin && !profile?.bio && !isAboutEditing && (
+          <Button
+            variant="outlined"
+            size="small"
+            sx={{ mb: 2 }}
+            onClick={() => {
+              reset(getPersonalInfoFormValues());
+              setEditingTab('experience-about');
+            }}
+          >
+            {t('profile_about') || 'Edit About'}
+          </Button>
+        )}
         {isAboutEditing ? (
           <Box component="form" onSubmit={handleSubmit((data) => onSubmit(data, 'experience-about'))}>
             <Paper sx={{ mb: 3, p: { xs: 2, sm: 3 } }}>
@@ -2728,7 +2749,7 @@ return (
               <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 1 }}>
                 {t('profile_about') || 'About'}
               </Typography>
-                {isOwnProfile ? (
+                {canEditProfile ? (
                   <Box component="form" onSubmit={handleSubmit((data) => onSubmit(data, 'experience-about'))}>
                     <TextField
                       size="small"
@@ -2865,7 +2886,7 @@ return (
                           onCancel={cancelEditExperience}
                           t={stableT}
                           inputRef={experienceInputRef}
-                          isOwnProfile={isOwnProfile}
+                          isOwnProfile={canEditProfile}
                         />
                       </Box>
                     )}
@@ -2916,7 +2937,7 @@ return (
                               onCancel={cancelEditExperience}
                               t={stableT}
                               inputRef={experienceInputRef}
-                              isOwnProfile={isOwnProfile}
+                              isOwnProfile={canEditProfile}
                             />
                         );
                       })}
@@ -2963,7 +2984,7 @@ return (
                       onCancel={cancelEditExperience}
                       t={stableT}
                       inputRef={experienceInputRef}
-                      isOwnProfile={isOwnProfile}
+                      isOwnProfile={canEditProfile}
                     />
                   </Box>
                 );
@@ -3303,6 +3324,7 @@ return (
       <LegalEntityTeamTab
         userId={profile.id}
         canEdit={isOwner}
+        organizationName={profile.companyName || profile.name || profile.displayName || ''}
       />
     );
   };
@@ -3398,7 +3420,7 @@ return (
   };
 
   const handleSaveEducation = async () => {
-    if (!isOwnProfile || !profile?.id) return;
+    if (!canEditProfile || !profile?.id) return;
     setSavingEducation(true);
     try {
       let fileUrl = educationFileUrl;
@@ -3484,7 +3506,7 @@ return (
         }
       }
 
-      const updated = await userService.updateProfile({
+      const updated = await saveProfile({
         education,
         courses,
         certifications,
@@ -3503,14 +3525,14 @@ return (
   };
 
   const handleDeleteEducation = async () => {
-    if (!educationDeleteItem || !profile?.id) return;
+    if (!canEditProfile || !educationDeleteItem || !profile?.id) return;
     setSavingEducation(true);
     try {
       const education = Array.isArray(profile.education) ? profile.education.filter((e: any) => e.id !== educationDeleteItem.id) : [];
       const courses = Array.isArray(profile.courses) ? profile.courses.filter((c: any) => c.id !== educationDeleteItem.id) : [];
       const certifications = Array.isArray(profile.certifications) ? profile.certifications.filter((c: any) => c.id !== educationDeleteItem.id) : [];
 
-      const updated = await userService.updateProfile({
+      const updated = await saveProfile({
         education,
         courses,
         certifications,
@@ -3529,11 +3551,11 @@ return (
   };
 
   const handleEducationVisibilityChange = async (item: any, newVisibility: string) => {
-    if (!profile?.id) return;
+    if (!canEditProfile || !profile?.id) return;
     setSavingEducation(true);
     try {
       const updateArray = (arr: any[]) => arr.map((entry: any) => entry.id === item.id ? { ...entry, visibility: newVisibility } : entry);
-      const updated = await userService.updateProfile({
+      const updated = await saveProfile({
         education: updateArray(profile.education || []),
         courses: updateArray(profile.courses || []),
         certifications: updateArray(profile.certifications || []),
@@ -3611,7 +3633,7 @@ return (
         <TableCell>
           <Chip label={t(`visibility_${item.visibility}`) || t('visibility_private')} size="small" color={item.visibility === 'public' ? 'success' : item.visibility === 'hidden' ? 'error' : item.visibility === 'restricted' ? 'warning' : 'default'} />
         </TableCell>
-        {isOwnProfile && (
+        {canEditProfile && (
           <TableCell align="right">
             <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
               {item.fileUrl && (
@@ -3688,7 +3710,7 @@ return (
               )}
               <TableCell>{t('education_description') || 'DescriptionRounded'}</TableCell>
               <TableCell>{t('visibility') || 'VisibilityRounded'}</TableCell>
-              {isOwnProfile && <TableCell align="right">{t('documents_table_actions') || 'Actions'}</TableCell>}
+              {canEditProfile && <TableCell align="right">{t('documents_table_actions') || 'Actions'}</TableCell>}
             </TableRow>
           </TableHead>
           <TableBody>
@@ -3722,7 +3744,7 @@ return (
             <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
               {t('education') || 'Education'}
             </Typography>
-            {isOwnProfile && (
+            {canEditProfile && (
               <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => openAddEducation('education')} size="small">
                 {t('profile_add_education') || 'AddRounded Education'}
               </Button>
@@ -3736,7 +3758,7 @@ return (
             <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
               {t('courses') || 'Courses'}
             </Typography>
-            {isOwnProfile && (
+            {canEditProfile && (
               <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => openAddEducation('course')} size="small">
                 {t('profile_add_course') || 'AddRounded Course'}
               </Button>
@@ -3750,7 +3772,7 @@ return (
             <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
               {t('certifications') || 'Certifications'}
             </Typography>
-            {isOwnProfile && (
+            {canEditProfile && (
               <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => openAddEducation('certification')} size="small">
                 {t('profile_add_certification') || 'AddRounded Certification'}
               </Button>
@@ -3776,7 +3798,7 @@ return (
           </Alert>
         )}
 
-        {isOwnProfile && (
+        {canEditProfile && (
           <Box sx={{ mb: { xs: 2, sm: 3 } }}>
             <CoverUploadDialog
               open={coverDialogOpen}

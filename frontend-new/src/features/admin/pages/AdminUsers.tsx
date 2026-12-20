@@ -201,6 +201,9 @@ const AdminUsers: React.FC = () => {
         phoneNumber = match[2].replace(/\D/g, '');
       }
     }
+    if (countryCode === '+98' && phoneNumber.startsWith('0')) {
+      phoneNumber = phoneNumber.slice(1);
+    }
     
     setEditCountryCode(countryCode);
     setEditPhone(phoneNumber);
@@ -585,10 +588,28 @@ const AdminUsers: React.FC = () => {
               countryCode={editCountryCode}
               onCountryCodeChange={setEditCountryCode}
               value={editPhone}
-              onChange={setEditPhone}
+              onChange={(value) => {
+                const digits = value.replace(/\D/g, '');
+                const phoneNumber = editCountryCode === '+98' && digits.startsWith('0')
+                  ? digits.slice(1)
+                  : digits;
+                setEditPhone(phoneNumber.slice(0, 10));
+              }}
               label={t('admin_users_phone') || t('auth_phone_number') || 'تلفن'}
               fullWidth
+              maxDigits={11}
             />
+            {editPhone && (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <Typography variant="caption" color="text.secondary">
+                  {t('admin_users_phone_confirmation')}:
+                </Typography>
+                <PhoneDisplay
+                  phone={`${editCountryCode}${editPhone}`}
+                  variant="caption"
+                />
+              </Box>
+            )}
             <TextField
               select
               fullWidth

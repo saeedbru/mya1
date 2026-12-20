@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { getDatabase } from '@shared/database/connection';
 import { getRedis } from '@shared/database/redis.connection';
-import inboxService from '@shared/services/inbox.service';
+import inboxService, { getRecipientLocale, isEmailEnabledForUser, isSmsEnabledForUser } from '@shared/services/inbox.service';
 import maskingService, { getUserDisplayName } from '@shared/services/masking.service';
 import networkService from '../services/network.service';
 import { i18nService } from '@shared/i18n/i18n.service';
@@ -9,6 +9,8 @@ import { getRequestLocale } from '@shared/middleware/locale.middleware';
 import path from 'path';
 import fs from 'fs';
 import fsPromises from 'fs/promises';
+import { sendEmail } from '../services/email.service';
+import { sendSms } from '@shared/services/sms.service';
 
 class UserController {
   private db = getDatabase();
@@ -1007,7 +1009,7 @@ class UserController {
       }
 
       const teamResult = await this.db.query(
-        `SELECT lu.id, lu.user_id, lu.organization_id, lu.role, lu.is_primary, lu.created_at, lu.updated_at,
+        `SELECT lu.id, lu.user_id, lu.organization_id, lu.role, lu.is_primary, lu.masking, lu.created_at, lu.updated_at,
                 u.name, u.display_name, u.username, u.email, u.avatar_url, u.status
          FROM legal_users lu
          LEFT JOIN users u ON u.id = lu.user_id
@@ -1022,6 +1024,7 @@ class UserController {
         organizationId: row.organization_id,
         role: row.role,
         isPrimary: row.is_primary,
+        masking: row.masking || 'private',
         name: getUserDisplayName({ ...row, id: row.user_id }, 'Unknown'),
         username: row.username,
         email: row.email,
@@ -1042,7 +1045,7 @@ class UserController {
       const { id } = req.params;
       const currentUserId = req.user?.userId;
       const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
-      const { userId: targetUserId, role, name, email } = req.body;
+      const { userId: targetUserId, role, name, email, masking } = req.body;
 
       if (!currentUserId) {
         res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
@@ -1128,20 +1131,64 @@ class UserController {
       }
 
       const finalRole = role || 'representative';
+      const finalMasking = ['public', 'private', 'rejected'].includes(masking) ? masking : 'private';
       const memberResult = await this.db.query(
-        `INSERT INTO legal_users (user_id, organization_id, role, is_primary)
-         VALUES ($1, $2, $3, $4)
-         RETURNING id, user_id, organization_id, role, is_primary, created_at, updated_at`,
-        [resolvedUserId, legalEntity.organization_id, finalRole, false]
+        `INSERT INTO legal_users (user_id, organization_id, role, is_primary, masking)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, user_id, organization_id, role, is_primary, masking, created_at, updated_at`,
+        [resolvedUserId, legalEntity.organization_id, finalRole, false, finalMasking]
       );
 
       const member = memberResult.rows[0];
       const userInfo = await this.db.query(
-        'SELECT name, display_name, username, email, avatar_url, status FROM users WHERE id = $1',
+        'SELECT name, display_name, username, email, phone, avatar_url, status FROM users WHERE id = $1',
         [resolvedUserId]
       );
 
       const userRow = userInfo.rows[0] || {};
+
+      try {
+        const actorResult = await this.db.query(
+          'SELECT name, display_name, username, email FROM users WHERE id = $1',
+          [currentUserId]
+        );
+        const actorName = getUserDisplayName(actorResult.rows[0] || { id: currentUserId }, 'Admin');
+        const locale = await getRecipientLocale(resolvedUserId, 'fa');
+        const roleName = String(finalRole || 'representative');
+        const title = locale === 'fa' ? 'عضویت در تیم سازمانی' : 'Legal entity team assignment';
+        const message = locale === 'fa'
+          ? `${actorName} شما را با نقش ${roleName} به تیم سازمانی «${legalEntity.name || legalEntity.username || ''}» اضافه کرد`
+          : `${actorName} added you to the legal entity team as ${roleName}`;
+
+        await inboxService.sendInboxNotification(
+          resolvedUserId,
+          'teamAssignment',
+          title,
+          message,
+          message,
+          currentUserId,
+          String(id),
+          finalRole,
+          { key: 'legal_entity_team_assignment', params: { role: roleName } }
+        );
+
+        if (userRow.email && await isEmailEnabledForUser(resolvedUserId, 'teamAssignment')) {
+          await sendEmail({
+            to: userRow.email,
+            subject: title,
+            text: message,
+            html: `<p>${message}</p>`,
+            locale,
+            templateKey: 'legal_entity_team_assignment',
+          });
+        }
+
+        if (userRow.phone && await isSmsEnabledForUser(resolvedUserId, 'teamAssignment')) {
+          await sendSms(userRow.phone, message, { locale, templateKey: 'legal_entity_team_assignment_sms' });
+        }
+      } catch (notificationError) {
+        console.error('Failed to send legal entity team assignment notifications:', notificationError);
+      }
 
       res.status(201).json({
         id: member.id,
@@ -1149,6 +1196,7 @@ class UserController {
         organizationId: member.organization_id,
         role: member.role,
         isPrimary: member.is_primary,
+        masking: member.masking || 'private',
         name: resolvedName || getUserDisplayName(userRow, 'Unknown'),
         username: userRow.username,
         email: userRow.email,
@@ -1167,15 +1215,15 @@ class UserController {
       const { id, memberId } = req.params;
       const currentUserId = req.user?.userId;
       const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
-      const { role } = req.body;
+      const { role, masking } = req.body;
 
       if (!currentUserId) {
         res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
         return;
       }
 
-      if (!role) {
-        res.status(400).json({ error: 'ROLE_REQUIRED', message: 'Role is required' });
+      if (!role && !masking) {
+        res.status(400).json({ error: 'UPDATE_REQUIRED', message: 'Role or masking is required' });
         return;
       }
 
@@ -1197,7 +1245,7 @@ class UserController {
       }
 
       const memberResult = await this.db.query(
-        'SELECT id, user_id, role, is_primary FROM legal_users WHERE id = $1 AND organization_id = $2',
+        'SELECT id, user_id, role, masking, is_primary FROM legal_users WHERE id = $1 AND organization_id = $2',
         [memberId, legalEntity.organization_id]
       );
 
@@ -1225,9 +1273,11 @@ class UserController {
         }
       }
 
+      const finalRole = role || member.role;
+      const finalMasking = masking && ['public', 'private', 'rejected'].includes(masking) ? masking : (member.masking || 'private');
       const updatedResult = await this.db.query(
-        'UPDATE legal_users SET role = $1, updated_at = NOW() WHERE id = $2 RETURNING id, user_id, organization_id, role, is_primary, created_at, updated_at',
-        [role, memberId]
+        'UPDATE legal_users SET role = $1, masking = $2, updated_at = NOW() WHERE id = $3 RETURNING id, user_id, organization_id, role, is_primary, masking, created_at, updated_at',
+        [finalRole, finalMasking, memberId]
       );
 
       const updated = updatedResult.rows[0];
@@ -1244,6 +1294,7 @@ class UserController {
         organizationId: updated.organization_id,
         role: updated.role,
         isPrimary: updated.is_primary,
+        masking: updated.masking || 'private',
         name: getUserDisplayName(userRow, 'Unknown'),
         username: userRow.username,
         email: userRow.email,
