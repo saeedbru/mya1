@@ -79,6 +79,7 @@ const AvatarUpload: React.FC<AvatarUploadProps> = ({ open, onClose }) => {
       open={open}
       onClose={handleClose}
       size="sm"
+      fullScreenOnMobile
       title={t('avatar_upload_button') || 'Upload Avatar'}
       actions={
         <>

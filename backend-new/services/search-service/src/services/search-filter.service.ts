@@ -84,13 +84,13 @@ function contentAcl(table: string, uidUuid: string, uidText: string, columns: Se
   if (uidUuid) {
     parts.push(`creator_id = ${uidUuid}::uuid`);
     if (table === 'projects' && columns.has('team')) {
-      parts.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(team) = 'array' THEN team ELSE '[]'::jsonb END) elem WHERE elem->>'id' = ${uidText} OR elem->>'userId' = ${uidText} OR elem->>'user_id' = ${uidText})`);
+      parts.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(team) = 'array' THEN team ELSE '[]'::jsonb END) elem WHERE (elem->>'id' = ${uidText} OR elem->>'userId' = ${uidText} OR elem->>'user_id' = ${uidText}) AND COALESCE(elem->'assignment'->>'masking', elem->>'masking', 'private') NOT IN ('rejected', 'hidden'))`);
     }
     if ((table === 'activities' || table === 'resources') && columns.has('acl')) {
       parts.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(acl->'view') = 'array' THEN acl->'view' ELSE '[]'::jsonb END) elem WHERE elem->>'id' = ${uidText} OR elem->>'userId' = ${uidText} OR elem->>'user_id' = ${uidText} OR elem#>>'{}' = ${uidText})`);
     }
     if (table === 'resources' && columns.has('users')) {
-      parts.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(users) = 'array' THEN users ELSE '[]'::jsonb END) elem WHERE elem->>'id' = ${uidText} OR elem->>'userId' = ${uidText} OR elem->>'user_id' = ${uidText} OR elem#>>'{}' = ${uidText})`);
+      parts.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(users) = 'array' THEN users ELSE '[]'::jsonb END) elem WHERE (elem->>'id' = ${uidText} OR elem->>'userId' = ${uidText} OR elem->>'user_id' = ${uidText} OR elem#>>'{}' = ${uidText}) AND COALESCE(elem->'assignment'->>'masking', elem->>'masking', 'private') NOT IN ('rejected', 'hidden'))`);
     }
     if (table === 'activities' || table === 'resources') {
       parts.push(`project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL AND (visibility = 'public' OR creator_id = ${uidUuid}::uuid))`);

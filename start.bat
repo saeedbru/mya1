@@ -1,6 +1,9 @@
 @echo off
 setlocal enabledelayedexpansion
 
+if not defined SKIP_MIGRATE set "SKIP_MIGRATE=0"
+if /I "%~1"=="--no-migrate" set "SKIP_MIGRATE=1"
+
 echo ========================================
 echo   A1 Platform Startup Script
 echo ========================================
@@ -51,6 +54,22 @@ if %DOCKER_AVAILABLE% equ 1 (
 ) else (
     echo [WARN] Docker is not available. Skipping database startup.
     echo Make sure PostgreSQL ^>= 15 and Redis ^>= 7 are running manually.
+)
+
+echo.
+if /I "!SKIP_MIGRATE!"=="1" (
+    echo [WARN] Skipping database migrations ^(SKIP_MIGRATE=1 / --no-migrate^).
+) else (
+    echo [INFO] Running pending database migrations...
+    cd /d D:\Mya1\backend-new
+    call npm run db:migrate
+    if !errorlevel! neq 0 (
+        echo [ERROR] Database migrations failed. Fix migrations before starting services.
+        echo         You can skip with: start.bat --no-migrate  ^(or set SKIP_MIGRATE=1^)
+        pause
+        exit /b 1
+    )
+    echo [OK] Database migrations completed.
 )
 
 echo.

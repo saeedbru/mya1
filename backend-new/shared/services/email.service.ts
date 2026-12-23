@@ -1,6 +1,6 @@
 import nodemailer from 'nodemailer';
 import { getDatabase } from '../database/connection';
-import { buildBrandedEmailHtml, buildBrandedEmailText, detectEmailLocale, type EmailLocale } from './email-template.service';
+import { buildBrandedEmailHtml, buildBrandedEmailText, detectEmailLocale, getEmailAppUrl, type EmailLocale } from './email-template.service';
 import { i18nService } from '../i18n/i18n.service';
 import { renderInboxTemplateFields } from './inbox-template.service';
 
@@ -171,9 +171,12 @@ export async function sendEmail(arg1: SendEmailOptions | string, subject?: strin
     if (logoResult.rows.length > 0) {
       const raw = logoResult.rows[0].value;
       logoUrl = typeof raw === 'string' ? raw : String(raw);
+      if (logoUrl && logoUrl.startsWith('/')) {
+        logoUrl = `${getEmailAppUrl()}${logoUrl}`;
+      }
     }
   } catch {
-    // ignore; fallback to default logo.svg
+    // ignore; fallback to default logo
   }
 
   const linkedHtml = htmlStr ? buildBrandedEmailHtml(htmlStr, resolvedLocale, logoUrl) : undefined;

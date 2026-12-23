@@ -1,5 +1,6 @@
 ﻿import React from 'react';
 import { Box, FormHelperText, TextField } from '@mui/material';
+import type { SxProps, Theme } from '@mui/material/styles';
 import DatePicker from 'react-multi-date-picker';
 import DateObject from 'react-date-object';
 import persian from 'react-date-object/calendars/persian';
@@ -20,7 +21,7 @@ export interface DateInputL10nProps {
   disabled?: boolean;
   error?: boolean;
   helperText?: string;
-  sx?: any;
+  sx?: SxProps<Theme>;
 }
 
 const DateInputL10n: React.FC<DateInputL10nProps> = ({
@@ -57,14 +58,15 @@ const DateInputL10n: React.FC<DateInputL10nProps> = ({
 
   const pickerValue = createPickerValue();
 
-  const handlePickerChange = (val: any) => {
+  const handlePickerChange = (val: DateObject | DateObject[] | null) => {
     try {
+      const single = Array.isArray(val) ? val[0] ?? null : val;
       let formatted = '';
       if (isFa) {
-        const g = val?.convert(gregorian)?.setLocale(gregorian_en);
+        const g = single?.convert(gregorian)?.setLocale(gregorian_en);
         formatted = g?.format('YYYY-MM-DD') || '';
       } else {
-        const g = val?.setLocale(gregorian_en);
+        const g = single?.setLocale(gregorian_en);
         formatted = g?.format('YYYY-MM-DD') || '';
       }
       handleChange(formatted);

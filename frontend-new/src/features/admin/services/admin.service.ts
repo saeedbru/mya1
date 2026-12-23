@@ -64,6 +64,28 @@ export interface LoginLogsResponse {
   };
 }
 
+export interface AuditLog {
+  id: string;
+  actor_user_id?: string | null;
+  actor_email?: string | null;
+  actor_name?: string | null;
+  action: string;
+  target_type: string;
+  target_id?: string | null;
+  metadata?: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface AuditLogsResponse {
+  data: AuditLog[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
 export interface GuestSession {
   id: string;
   session_id: string;
@@ -275,7 +297,7 @@ class AdminService {
     return response.data;
   }
 
-  async getLoginLogs(params: { page?: number; limit?: number; search?: string; status?: string; startDate?: string; endDate?: string }): Promise<LoginLogsResponse> {
+  async getLoginLogs(params: { page?: number; limit?: number; search?: string; status?: string; startDate?: string; endDate?: string; sortBy?: string; sortOrder?: 'asc' | 'desc' }): Promise<LoginLogsResponse> {
     const queryParams = new URLSearchParams();
     if (params.page) queryParams.append('page', params.page.toString());
     if (params.limit) queryParams.append('limit', params.limit.toString());
@@ -283,8 +305,29 @@ class AdminService {
     if (params.status) queryParams.append('status', params.status);
     if (params.startDate) queryParams.append('startDate', params.startDate);
     if (params.endDate) queryParams.append('endDate', params.endDate);
+    if (params.sortBy) queryParams.append('sortBy', params.sortBy);
+    if (params.sortOrder) queryParams.append('sortOrder', params.sortOrder);
 
     const response = await apiClient.get(`/api/v1/admin/login-logs?${queryParams.toString()}`);
+    return response.data;
+  }
+
+  async revokeLoginLogSession(sessionId: string): Promise<any> {
+    const response = await apiClient.post(`/api/v1/admin/login-logs/${sessionId}/revoke`);
+    return response.data;
+  }
+
+  async getAuditLogs(params: { page?: number; limit?: number; search?: string; action?: string; targetType?: string; startDate?: string; endDate?: string }): Promise<AuditLogsResponse> {
+    const queryParams = new URLSearchParams();
+    if (params.page) queryParams.append('page', params.page.toString());
+    if (params.limit) queryParams.append('limit', params.limit.toString());
+    if (params.search) queryParams.append('search', params.search);
+    if (params.action) queryParams.append('action', params.action);
+    if (params.targetType) queryParams.append('targetType', params.targetType);
+    if (params.startDate) queryParams.append('startDate', params.startDate);
+    if (params.endDate) queryParams.append('endDate', params.endDate);
+
+    const response = await apiClient.get(`/api/v1/admin/audit-logs?${queryParams.toString()}`);
     return response.data;
   }
 

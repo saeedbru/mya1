@@ -136,7 +136,7 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false, onU
     { to: '/resources', label: t('layout_resources'), icon: <Inventory2RoundedIcon fontSize="small" /> },
   ];
   const collabItems: { to: string; label: string; icon: React.ReactNode }[] = [
-    { to: '/marketplace', label: t('marketplace_title') || 'مارکت‌پلیس', icon: <StorefrontRoundedIcon fontSize="small" /> },
+    { to: '/marketplace', label: t('marketplace_title') || 'بازارگاه', icon: <StorefrontRoundedIcon fontSize="small" /> },
     { to: '/feed', label: t('feed_title'), icon: <DynamicFeedRoundedIcon fontSize="small" /> },
   ];
 

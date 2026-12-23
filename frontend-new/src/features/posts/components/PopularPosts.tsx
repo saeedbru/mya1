@@ -15,6 +15,7 @@ import {
   FavoriteBorder as FavoriteBorderIcon,
   Comment as CommentIcon,
   Share as ShareIcon,
+  PlayArrow as PlayArrowIcon,
 } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -26,7 +27,66 @@ import { formatNumber } from '@/utils/number';
 import { useUserStore } from '../../../features/users/store/user.store';
 import renderContentWithMentions, { type EntityLink } from '../../../utils/contentLinks';
 import { useAllUsers } from '../../../utils/userLinks';
-import { getPostMedia, getPostCoverImage } from '../utils/postMedia';
+import { getPostMedia, getPostCoverImage, isVideoUrl } from '../utils/postMedia';
+
+const PopularPostMedia: React.FC<{ post: any }> = ({ post }) => {
+  const postMedia = getPostMedia(post);
+  const coverUrl = getPostCoverImage(post);
+  const hasMediaStrip = postMedia.length > 0;
+  const showCoverAlone = !!coverUrl && (!hasMediaStrip || postMedia[0] !== coverUrl);
+  const [selectedMediaUrl, setSelectedMediaUrl] = useState<string>('');
+
+  if (!showCoverAlone && !hasMediaStrip) return null;
+
+  const activeUrl = selectedMediaUrl && postMedia.includes(selectedMediaUrl) ? selectedMediaUrl : (postMedia[0] || coverUrl);
+
+  return (
+    <Box>
+      {showCoverAlone && (
+        <CardMedia component="img" height="270" image={coverUrl} alt={post.entityData?.title || 'Post media'} />
+      )}
+      {hasMediaStrip && (
+        <>
+          {isVideoUrl(activeUrl) ? (
+            <video src={activeUrl} controls style={{ width: '100%', height: 270, objectFit: 'cover', display: 'block' }} />
+          ) : (
+            <CardMedia component="img" height="270" image={activeUrl} alt={post.entityData?.title || 'Post media'} />
+          )}
+          {postMedia.length > 1 && (
+            <Box sx={{ display: 'flex', gap: 0.75, overflowX: 'auto', px: 1, py: 1 }}>
+              {postMedia.map((url: string, idx: number) => {
+                const active = activeUrl === url;
+                if (isVideoUrl(url)) {
+                  return (
+                    <Box
+                      key={`popular-video-${idx}`}
+                      sx={{ position: 'relative', width: 56, minWidth: 56, height: 56, borderRadius: 1, overflow: 'hidden', bgcolor: 'grey.200', flexShrink: 0, cursor: 'pointer', border: '2px solid', borderColor: active ? 'primary.main' : 'divider' }}
+                      onClick={() => setSelectedMediaUrl(url)}
+                    >
+                      <video src={url} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      <Box sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: 'rgba(0,0,0,0.25)', color: 'white', pointerEvents: 'none' }}>
+                        <PlayArrowIcon sx={{ fontSize: 18 }} />
+                      </Box>
+                    </Box>
+                  );
+                }
+                return (
+                  <Box
+                    key={`popular-image-${idx}`}
+                    sx={{ width: 56, minWidth: 56, height: 56, borderRadius: 1, overflow: 'hidden', bgcolor: 'grey.200', flexShrink: 0, cursor: 'pointer', border: '2px solid', borderColor: active ? 'primary.main' : 'divider' }}
+                    onClick={() => setSelectedMediaUrl(url)}
+                  >
+                    <img src={url} alt={`post-media-${idx}`} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} loading="lazy" />
+                  </Box>
+                );
+              })}
+            </Box>
+          )}
+        </>
+      )}
+    </Box>
+  );
+};
 
 const PopularPosts: React.FC = () => {
   const { t } = useTranslation();
@@ -112,24 +172,7 @@ const PopularPosts: React.FC = () => {
         {posts.map((post, index) => (
           <Grid item xs={12} sm={6} md={4} key={post.id}>
             <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-              {(post.entityData?.cover_image_url || (post.entityData?.media_urls && post.entityData.media_urls.length > 0) || getPostMedia(post).length > 0) && (
-                <Box sx={{ position: 'relative' }}>
-                  {getPostMedia(post).filter((url: string) => /\.(mp4|webm|mov|avi|mkv|m4v|ogg)(\?.*)?$/i.test(url)).length > 0 ? (
-                    <video
-                      src={getPostMedia(post).find((url: string) => /\.(mp4|webm|mov|avi|mkv|m4v|ogg)(\?.*)?$/i.test(url))}
-                      controls
-                      style={{ width: '100%', height: 270, objectFit: 'cover', display: 'block' }}
-                    />
-                  ) : (
-                    <CardMedia
-                      component="img"
-                      height="270"
-                      image={getPostCoverImage(post)}
-                      alt={post.entityData?.title || 'Post media'}
-                    />
-                  )}
-                </Box>
-              )}
+              <PopularPostMedia post={post} />
               
               <CardContent sx={{ flexGrow: 1 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>

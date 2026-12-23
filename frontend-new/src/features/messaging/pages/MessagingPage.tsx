@@ -18,6 +18,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { messagingService } from '../services/messaging.service';
 import resourceService from '@/features/resources/services/resource.service';
 import EntityAutocomplete from '../../../components/common/EntityAutocomplete';
+import { getStoredUser } from '../../projects/utils/authStorage';
 import { tokens } from '../../../styles/tokens';
 
 const MessagingPage: React.FC = () => {
@@ -266,6 +267,7 @@ const MessagingPage: React.FC = () => {
                 placeholder={t('messaging_select_user') || 'Select a user to message'}
                 showAllOnFocus={true}
                 allUsers={allUsers}
+                excludeIds={(() => { const me = getStoredUser() as any; const id = String(me?.id || me?.userId || ''); return id ? [id] : []; })()}
                 allowCreate={true}
                 createEndpoint="/users/create-placeholder"
                 createPayload={{ role: 'user', entityType: t('conversation') }}

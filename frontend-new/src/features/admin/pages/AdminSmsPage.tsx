@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Box,
   Container,
@@ -17,6 +17,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TableSortLabel,
   Chip,
   Tooltip,
 } from '@mui/material';
@@ -46,6 +47,32 @@ const AdminSmsPage: React.FC = () => {
   const [logsLoading, setLogsLoading] = useState(false);
   const [logsError, setLogsError] = useState('');
   const [copiedLogId, setCopiedLogId] = useState<number | null>(null);
+  const [orderBy, setOrderBy] = useState<string>('created_at');
+  const [orderDirection, setOrderDirection] = useState<'asc' | 'desc'>('desc');
+  const handleRequestSort = (property: string) => {
+    const isAsc = orderBy === property && orderDirection === 'asc';
+    setOrderDirection(isAsc ? 'desc' : 'asc');
+    setOrderBy(property);
+  };
+  const sortedLogs = useMemo(() => {
+    const getValue = (l: AdminSmsLog): string | number => {
+      switch (orderBy) {
+        case 'recipient': return (l.recipient || '').toLowerCase();
+        case 'from_number': return (l.from_number || '').toLowerCase();
+        case 'message': return (l.message || '').toLowerCase();
+        case 'created_at': return l.created_at || '';
+        case 'status': return (l.status || '').toLowerCase();
+        default: return '';
+      }
+    };
+    return [...logs].sort((a, b) => {
+      const av = getValue(a);
+      const bv = getValue(b);
+      if (av < bv) return orderDirection === 'asc' ? -1 : 1;
+      if (av > bv) return orderDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [logs, orderBy, orderDirection]);
 
   const loadSmsLogs = async () => {
     setLogsLoading(true);
@@ -281,7 +308,6 @@ const AdminSmsPage: React.FC = () => {
                   helperText={text.length > 0 ? `${formatNumber(text.length)} ${t('sms_characters') || 'کاراکتر'}` : ''}
                 />
               </Grid>
-
               <Grid item xs={12}>
                 <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2, flexDirection: { xs: 'column-reverse', sm: 'row' } }}>
                   <Button
@@ -306,16 +332,16 @@ const AdminSmsPage: React.FC = () => {
             {logsError && <Alert severity="error" sx={{ mb: 2 }}>{logsError}</Alert>}
             {logsLoading ? <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}><CircularProgress size={26} /></Box> : (
               <TableContainer sx={{ overflowX: 'auto' }}>
-                <Table size="small">
+                <Table size="small" sx={{ minWidth: 700 }}>
                   <TableHead><TableRow>
-                    <TableCell>{t('sms_recipient') || 'گیرنده'}</TableCell>
-                    <TableCell>{t('sms_from_number') || ' فرستنده'}</TableCell>
-                    <TableCell>{t('sms_message') || 'پیام'}</TableCell>
-                    <TableCell>{t('sms_sent_at') || 'زمان ارسال'}</TableCell>
-                    <TableCell>{t('status') || 'وضعیت'}</TableCell>
+                    <TableCell><TableSortLabel active={orderBy === 'recipient'} direction={orderBy === 'recipient' ? orderDirection : 'asc'} onClick={() => handleRequestSort('recipient')}>{t('sms_recipient') || 'گیرنده'}</TableSortLabel></TableCell>
+                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}><TableSortLabel active={orderBy === 'from_number'} direction={orderBy === 'from_number' ? orderDirection : 'asc'} onClick={() => handleRequestSort('from_number')}>{t('sms_from_number') || 'فرستنده'}</TableSortLabel></TableCell>
+                    <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}><TableSortLabel active={orderBy === 'message'} direction={orderBy === 'message' ? orderDirection : 'asc'} onClick={() => handleRequestSort('message')}>{t('sms_message') || 'پیام'}</TableSortLabel></TableCell>
+                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}><TableSortLabel active={orderBy === 'created_at'} direction={orderBy === 'created_at' ? orderDirection : 'asc'} onClick={() => handleRequestSort('created_at')}>{t('sms_sent_at') || 'زمان ارسال'}</TableSortLabel></TableCell>
+                    <TableCell><TableSortLabel active={orderBy === 'status'} direction={orderBy === 'status' ? orderDirection : 'asc'} onClick={() => handleRequestSort('status')}>{t('status') || 'وضعیت'}</TableSortLabel></TableCell>
                   </TableRow></TableHead>
                   <TableBody>
-                    {logs.length ? logs.map(log => (
+                    {sortedLogs.length ? sortedLogs.map(log => (
                       <TableRow key={log.id} hover>
                         <TableCell sx={{ whiteSpace: 'nowrap' }}><PhoneDisplay phone={log.recipient} variant="body2" /></TableCell>
                         <TableCell sx={{ whiteSpace: 'nowrap' }}><PhoneDisplay phone={log.from_number || undefined} variant="body2" /></TableCell>

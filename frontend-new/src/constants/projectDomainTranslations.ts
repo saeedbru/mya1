@@ -85,6 +85,8 @@ export const projectDomainTranslations: Record<string, DomainTranslations> = {
       projectNameMin: "نام باید حداقل ۳ کاراکتر باشد",
       projectNameMax: "نام نباید بیشتر از ۱۰۰ کاراکتر باشد",
       projectNameRequired: "نام الزامی است",
+      other: "سایر",
+      customDomain: "نام حوزه دلخواه",
     },
   },
   en: {
@@ -165,6 +167,8 @@ export const projectDomainTranslations: Record<string, DomainTranslations> = {
       projectNameMin: "Name must be at least 3 characters",
       projectNameMax: "Name must not exceed 100 characters",
       projectNameRequired: "Name is required",
+      other: "Other",
+      customDomain: "Custom domain name",
     },
   },
 };
@@ -187,7 +191,7 @@ export function getTranslatedGroupLabel(groupKey: string, lang?: string): string
   if (useLang === 'fa') {
     if (faGroups[groupKey]) return faGroups[groupKey];
     if (enGroups[groupKey] && faGroups[groupKey]) return faGroups[groupKey];
-    const isFaValue = Object.values(faGroups).includes(groupKey as any);
+    const isFaValue = Object.values(faGroups).includes(groupKey);
     if (isFaValue) return groupKey;
     return groupKey;
   }

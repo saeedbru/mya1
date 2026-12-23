@@ -234,6 +234,11 @@ class ProjectService {
     return response.data?.data || response.data;
   }
 
+  async updateTeamMember(projectId: string, memberId: string, data: { role?: string; displayRole?: string; roleStartDate?: string | null; roleEndDate?: string | null; description?: string | null }): Promise<any> {
+    const response = await apiClient.patch(`${BASE}/${projectId}/team/${encodeURIComponent(memberId)}`, data);
+    return response.data?.data || response.data;
+  }
+
   async inviteMember(projectId: string, email: string, role: string): Promise<any> {
     const response = await apiClient.post(`${BASE}/${projectId}/invite`, { email, role });
     return response.data;
@@ -455,7 +460,6 @@ class ProjectService {
       return result;
     })();
 
-    console.log('toJsonBody documents', body.documents);
     return body;
   }
 

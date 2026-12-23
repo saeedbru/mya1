@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+﻿import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Box,
   Container,
@@ -44,13 +44,16 @@ import {
 } from '../../../constants/projectDomainTranslations';
 import { projectDomains } from '../../../constants/projectDomains';
 import { getUserDisplayName } from '../../../utils/userDisplayName';
+import authService from '../../auth/services/auth.service';
 import { getDomainRoles, getRoleLabelForDisplay } from '../../../constants/projectDomainRoles';
 import { isForbiddenRole } from '@a1/role-rules';
 import { getStoredAuthToken, getStoredUser } from '../utils/authStorage';
+import type { StoredUser } from '../utils/authStorage';
 import { getProjectDisplayName } from '../utils/projectName';
 import { apiFetch } from '../../../utils/api';
 import EntityAutocomplete from '../../../components/common/EntityAutocomplete';
 import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog';
+import StandardDialog from '../../../components/common/StandardDialog';
 import { DetailEditActions, DetailFieldLabel } from '../../../components/common/detailEditForm';
 import { detailEditCancelButtonSx, detailEditCoverBoxSx, detailEditFieldSx, detailEditGridSx, detailEditSaveButtonSx, detailEditTextareaSx, detailEditTriggerButtonSx } from '../../../components/common/detailEditStyles';
 import ProjectDetailHeader from './projectDetail/ProjectDetailHeader';
@@ -63,14 +66,15 @@ const ProjectDetail: React.FC = () => {
   const location = useLocation();
   const { currentProject, setCurrentProject, addTeamMember } = useProjectStore();
   const [tabValue, setTabValue] = useState<number>(() => {
+    const tab = searchParams.get('tab');
+    if (tab === 'team') return 2;
+    if (tab === 'documents') return 3;
+    if (tab === 'media') return 4;
     const stored = sessionStorage.getItem('project-detail-tab');
     if (stored !== null) {
       const parsed = parseInt(stored, 10);
       if (!isNaN(parsed)) return parsed;
     }
-    const tab = searchParams.get('tab');
-    if (tab === 'team') return 2;
-    if (tab === 'media') return 4;
     return 0;
   });
   const [pendingOpenAddMember, setPendingOpenAddMember] = useState(false);
@@ -97,6 +101,7 @@ const ProjectDetail: React.FC = () => {
   const [showComments, setShowComments] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectDomain, setNewProjectDomain] = useState('');
+  const [newProjectCustomDomain, setNewProjectCustomDomain] = useState('');
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState('');
   const [coverRemoved, setCoverRemoved] = useState(false);
@@ -143,11 +148,15 @@ const ProjectDetail: React.FC = () => {
   const [showAddTeamMember, setShowAddTeamMember] = useState(false);
   const [newTeamRole, setNewTeamRole] = useState('');
   const [newTeamSelectedUser, setNewTeamSelectedUser] = useState<UserProfile | null>(null);
+  const [newTeamRoleStartDate, setNewTeamRoleStartDate] = useState('');
+  const [newTeamRoleEndDate, setNewTeamRoleEndDate] = useState('');
+  const [newTeamDescription, setNewTeamDescription] = useState('');
   const [savingTeam, setSavingTeam] = useState(false);
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
+  const [uploaderNames, setUploaderNames] = useState<Record<string, string>>({});
   const currentUser = getStoredUser();
-  const currentUserId = currentUser?.id || '';
-  const isAdmin = String(currentUser?.role || '').toLowerCase() === 'admin';
+  const currentUserId = String(currentUser?.id || currentUser?.userId || '');
+  const isAdmin = ['admin'].includes(String(currentUser?.role || '').toLowerCase()) || String((currentUser as (StoredUser & { type?: string }) | null)?.type || '').toLowerCase() === 'admin';
   const teamMembers = useMemo(() => {
     if (!Array.isArray(currentProject?.team)) return [];
     return currentProject.team.filter((m: ProjectTeamMember) => String(m.role || '').toLowerCase() !== 'creator');
@@ -200,7 +209,6 @@ const ProjectDetail: React.FC = () => {
   const [documentDescription, setDocumentDescription] = useState('');
   const [documentFile, setDocumentFile] = useState<File | null>(null);
   const [documentFileName, setDocumentFileName] = useState('');
-  const [, setDocumentFileUrl] = useState('');
   const [documentVisibility, setDocumentVisibility] = useState('public');
   const [savingDocument, setSavingDocument] = useState(false);
   const [editingDocumentId, setEditingDocumentId] = useState<string | null>(null);
@@ -217,6 +225,11 @@ const ProjectDetail: React.FC = () => {
               : Array.isArray(payload?.data)
                 ? payload.data
                 : [];
+            const me = getStoredUser();
+            const meId = String((me as any)?.id || (me as any)?.userId || '');
+            if (meId && !users.some((u: any) => String(u?.id || '') === meId)) {
+              users.unshift(me as any);
+            }
             setAllUsers(users);
           }
         } catch (error) {
@@ -247,6 +260,41 @@ const ProjectDetail: React.FC = () => {
         setPendingOpenAddMember(false);
       }
     }, [pendingOpenAddMember, isLoading, tabValue]);
+  const canEditProject = (() => {
+    try {
+      const token = getStoredAuthToken();
+      if (!token || !currentProject) return false;
+      const userRaw = getStoredUser();
+      if (!userRaw) return false;
+      const user = userRaw;
+      const role = String(user?.role || '').toLowerCase();
+      const type = String((user as StoredUser & { type?: string })?.type || '').toLowerCase();
+      if (role === 'admin' || type === 'admin') return true;
+      const meId = String(user.id || user.userId || '');
+      const team = Array.isArray(currentProject.team) ? currentProject.team : [];
+      const hasPrivilegedTeamRole = team.some((m: ProjectTeamMember) => {
+        if (!meId) return false;
+        const masking = String((m.assignment as { masking?: string } | undefined)?.masking || 'private').toLowerCase();
+        const memberRole = String(m.role || '').toLowerCase();
+        return String(m.userId || '') === meId
+          && (memberRole === 'project owner' || memberRole === 'editor')
+          && masking !== 'rejected';
+      });
+      if (hasPrivilegedTeamRole) return true;
+      const acl = currentProject.acl || {};
+      const editArr = Array.isArray(acl.edit) ? acl.edit : [];
+      const meEmail = String(user.email || '').toLowerCase();
+      return !!meEmail && editArr.some((e: string) => String(e).toLowerCase() === meEmail);
+    } catch (_) {
+      return false;
+    }
+  })();
+    useEffect(() => {
+      const currentUserAnyId = currentUser?.id || currentUser?.userId;
+      if (showAddTeamMember && !canEditProject && currentUserAnyId) {
+        setNewTeamSelectedUser((prev: any) => prev || (currentUser as any));
+      }
+    }, [showAddTeamMember, canEditProject, currentUser]);
    const loadProject = useCallback(async (projectId: string) => {
      setIsLoading(true);
      try {
@@ -646,8 +694,9 @@ useEffect(() => {
         updateBody.projectname = normalizedName;
       }
       const currentDomain = currentProject.projectDomain || currentProject.project_domain || '';
-      if (newProjectDomain !== currentDomain) {
-        updateBody.projectDomain = newProjectDomain;
+      const resolvedDomain = newProjectDomain === '__other__' ? newProjectCustomDomain.trim() : newProjectDomain;
+      if (resolvedDomain !== currentDomain) {
+        updateBody.projectDomain = resolvedDomain;
       }
       if (coverFile) {
         const fd = new FormData();
@@ -678,6 +727,7 @@ useEffect(() => {
       setCoverPreview('');
       setNewProjectName('');
       setNewProjectDomain('');
+      setNewProjectCustomDomain('');
       setShowEditProjectDialog(false);
     } catch (err: unknown) {
       const error = err as Record<string, unknown> | undefined;
@@ -689,9 +739,15 @@ useEffect(() => {
   const handleOpenProjectEdit = useCallback(() => {
     if (!currentProject) return;
     setNewProjectName(getProjectDisplayName(currentProject));
-    setNewProjectDomain(
-      currentProject.projectDomain || currentProject.project_domain || ''
-    );
+    const domainValue = (currentProject.projectDomain || currentProject.project_domain || '') as string;
+    const known = projectDomains.some((g) => g.options.some((opt) => opt.value === domainValue));
+    if (domainValue && !known) {
+      setNewProjectDomain('__other__');
+      setNewProjectCustomDomain(domainValue);
+    } else {
+      setNewProjectDomain(domainValue);
+      setNewProjectCustomDomain('');
+    }
     setOriginalCoverUrl(currentProject.coverimage || '');
     setCoverRemoved(false);
     setDescriptionDraft((currentProject.description as Project['description']) || {});
@@ -702,6 +758,7 @@ useEffect(() => {
     setShowEditProjectDialog(false);
     setNewProjectName('');
     setNewProjectDomain('');
+    setNewProjectCustomDomain('');
     setCoverRemoved(false);
     setCoverFile(null);
     setCoverPreview('');
@@ -917,7 +974,9 @@ useEffect(() => {
     !newTeamCustomRoleForbidden;
   // Handle adding team member
   const handleAddTeamMember = async () => {
-    if (!id || !canEditProject) return;
+    if (!id) return;
+    const selectedUserId = String(newTeamSelectedUser?.id || (newTeamSelectedUser as unknown as { userId?: string } | null)?.userId || '');
+    if (!canEditProject && selectedUserId !== String(currentUserId || '')) return;
     const roleSel = newTeamRole.trim();
     const finalRole = roleSel === 'other' ? newTeamCustomRole.trim() : roleMap[roleSel] || roleSel;
     if (!newTeamSelectedUser) {
@@ -938,7 +997,7 @@ useEffect(() => {
     }
     const nameForApi =
       newTeamSelectedUser.username || newTeamSelectedUser.email || newTeamSelectedUser.name || '';
-    await addTeamMemberToProject(nameForApi, finalRole, newTeamSelectedUser.id);
+    await addTeamMemberToProject(nameForApi, finalRole, selectedUserId || undefined);
   };
   // AddRounded team member to project
     const addTeamMemberToProject = async (nameForApi: string, finalRole: string, userId?: string) => {
@@ -953,6 +1012,9 @@ useEffect(() => {
             newTeamRole.trim() === 'other' ? newTeamCustomRole.trim() : newTeamRole.trim(),
             currentProject?.projectDomain || currentProject?.project_domain
           ),
+          roleStartDate: newTeamRoleStartDate || null,
+          roleEndDate: newTeamRoleEndDate || null,
+          description: newTeamDescription.trim() || null,
         };
         if (userId) {
           body.userId = userId;
@@ -985,6 +1047,8 @@ useEffect(() => {
           setError(t('cannotRemoveOwnerRole'));
         else if (code === 'cannot_assign_owner_role')
           setError(t('cannotAssignOwnerRole'));
+        else if (code === 'ROLE_NOT_ALLOWED')
+          setError(t('roleNotAllowed'));
         else if (resp.status === 401)
           setError(t('unauthorized'));
         else if (resp.status === 403)
@@ -1011,6 +1075,9 @@ useEffect(() => {
       }
       setNewTeamRole('');
       setNewTeamSelectedUser(null);
+      setNewTeamRoleStartDate('');
+      setNewTeamRoleEndDate('');
+      setNewTeamDescription('');
       setShowAddTeamMember(false);
       if (id) {
         navigate(`/projects/${id}?tab=team`, { replace: true });
@@ -1179,12 +1246,10 @@ useEffect(() => {
     }
   };
   const handleEditDocument = (doc: ProjectDocument) => {
-
     if (!canEditProject || !doc?.id) return;
     setEditingDocumentId(doc.id);
     setDocumentTitle(doc.name || doc.title || '');
     setDocumentDescription(doc.description || '');
-    setDocumentFileUrl(doc.url || doc.file || '');
     setDocumentFileName(doc.fileName || doc.name || '');
     setDocumentFile(null);
     setDocumentVisibility(doc.visibility || 'public');
@@ -1193,15 +1258,9 @@ useEffect(() => {
   const handleDocumentVisibilityChange = async (doc: ProjectDocument, newVisibility: string) => {
     if (!id || !canEditProject) return;
     try {
-      const existingDocs = Array.isArray(currentProject?.documents)
-        ? currentProject.documents
-        : [];
-      const updatedDocs = existingDocs.map((d: ProjectDocument) =>
-        d.id === doc.id || d.file === doc.url ? { ...d, visibility: newVisibility } : d
-      );
-      const resp = await apiFetch(`/api/v1/projects/${id}`, {
+      const resp = await apiFetch(`/api/v1/documents/${encodeURIComponent(String(doc.id))}`, {
         method: 'PUT',
-        body: JSON.stringify({ documents: updatedDocs }),
+        body: JSON.stringify({ visibility: newVisibility }),
       });
       if (!resp.ok) {
         const text = await resp.text().catch(() => '');
@@ -1229,18 +1288,9 @@ useEffect(() => {
       setError('');
       let resp: Response;
       if (editingDocumentId) {
-        const existingDocs = Array.isArray(currentProject?.documents)
-          ? currentProject.documents
-          : [];
-        const existingDocument = existingDocs.find((d: ProjectDocument) => d.id === editingDocumentId || d.file === editingDocumentId);
-        const updatedDocs = existingDocs.map((d: ProjectDocument) =>
-          d === existingDocument
-            ? { ...d, title, description: documentDescription, visibility: documentVisibility }
-            : d
-        );
-        resp = await apiFetch(`/api/v1/projects/${id}`, {
+        resp = await apiFetch(`/api/v1/documents/${encodeURIComponent(editingDocumentId)}`, {
           method: 'PUT',
-          body: JSON.stringify({ documents: updatedDocs }),
+          body: JSON.stringify({ title, description: documentDescription, visibility: documentVisibility }),
         });
       } else {
         const formData = new FormData();
@@ -1280,8 +1330,7 @@ useEffect(() => {
       setDocumentDescription('');
       setDocumentFile(null);
       setDocumentFileName('');
-      setDocumentFileUrl('');
-      setDocumentVisibility('public');
+            setDocumentVisibility('public');
     } catch (err: unknown) {
       const error = err as Record<string, unknown> | undefined;
       setError((error?.message as string | undefined) || 'Failed to add document');
@@ -1383,33 +1432,6 @@ useEffect(() => {
       setSavingEditTeam(false);
     }
   };
-  const canEditProject = (() => {
-    try {
-      const token = getStoredAuthToken();
-      if (!token || !currentProject) return false;
-      const userRaw = getStoredUser();
-      if (!userRaw) return false;
-      const user = userRaw;
-      const role = (user?.role || '').toString().trim().toLowerCase();
-      if (role === 'admin') return true;
-      const meId = String(user.id || '');
-      const isOwner = Array.isArray(currentProject.team)
-        ? currentProject.team.some(
-            (m: ProjectTeamMember) =>
-              m &&
-              String(m.role || '').toLowerCase() === 'project owner' &&
-              String(m.userId || '') === meId
-          )
-        : false;
-      if (isOwner) return true;
-      const acl = currentProject.acl || {};
-      const editArr = Array.isArray(acl.edit) ? acl.edit : [];
-      const meEmail = String(user.email || '').toLowerCase();
-      return !!meEmail && editArr.some((e: string) => String(e).toLowerCase() === meEmail);
-    } catch (_) {
-      return false;
-    }
-  })();
   useEffect(() => {
     if (autoEditProjectRef.current) return;
     const isEditRoute = location.pathname.endsWith('/edit');
@@ -1418,6 +1440,44 @@ useEffect(() => {
       handleOpenProjectEdit();
     }
   }, [location.pathname, currentProject, canEditProject, showEditProjectDialog, handleOpenProjectEdit]);
+  useEffect(() => {
+    const resolveUploaders = async () => {
+      const docs = currentProject?.documents;
+      let list: ProjectDocument[] = [];
+      if (Array.isArray(docs)) {
+        list = docs;
+      } else if (typeof docs === 'string') {
+        try {
+          const parsed = JSON.parse(docs);
+          list = Array.isArray(parsed) ? parsed : [];
+        } catch {
+          list = [];
+        }
+      }
+      const ids = Array.from(new Set(
+        list
+          .map((d) => d.uploadedBy || d.uploaded_by)
+          .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+          .map((v) => v.trim())
+      ));
+      const missing = ids.filter((id) => !userLookup.get(id) && !uploaderNames[id]);
+      if (missing.length === 0) return;
+      const entries: Record<string, string> = {};
+      await Promise.all(missing.map(async (id) => {
+        try {
+          const u = await authService.getUserById(id);
+          entries[id] = getUserDisplayName(u, id);
+        } catch {
+          // keep unresolved; fallback remains the raw value
+        }
+      }));
+      if (Object.keys(entries).length > 0) {
+        setUploaderNames((prev) => ({ ...prev, ...entries }));
+      }
+    };
+    void resolveUploaders();
+  }, [currentProject?.documents, userLookup, uploaderNames]);
+
   const normalizedDocuments = useMemo(() => {
     const docs = currentProject?.documents;
     let list: ProjectDocument[] = [];
@@ -1444,6 +1504,7 @@ useEffect(() => {
       if (match) {
         return getUserDisplayName(match, str);
       }
+      if (uploaderNames[str]) return uploaderNames[str];
       return str;
     };
     const mapped = list.map((d: ProjectDocument) => {
@@ -1469,7 +1530,7 @@ useEffect(() => {
       return true;
     });
     return unique;
-  }, [currentProject?.documents, userLookup, allUsers]);
+  }, [currentProject?.documents, userLookup, allUsers, uploaderNames]);
   if (isLoading) {
     return (
       <Container maxWidth="lg" sx={{ px: { xs: 1, sm: 2, md: 3 } }}>
@@ -1527,6 +1588,7 @@ useEffect(() => {
             id={id}
             activities={activities}
             loadingActivities={loadingActivities}
+            loadingProject={isLoading}
             teamMembers={teamMembers}
             allUsers={allUsers}
             userLookup={userLookup}
@@ -1757,8 +1819,7 @@ useEffect(() => {
                   setDocumentDescription('');
                   setDocumentFile(null);
                   setDocumentFileName('');
-                  setDocumentFileUrl('');
-                  setDocumentVisibility('public');
+                                    setDocumentVisibility('public');
                 }}
                 disabled={savingDocument}
               >
@@ -1770,116 +1831,79 @@ useEffect(() => {
             </DialogActions>
           </Dialog>
           {/* AddRounded Team Member Dialog */}
-          <Dialog
+          <StandardDialog
             open={showAddTeamMember}
-            onClose={() => {
-              setError('');
-              setShowAddTeamMember(false);
-            }}
-            maxWidth="sm"
-            fullWidth
+            onClose={() => { setError(''); setShowAddTeamMember(false); setNewTeamRoleStartDate(''); setNewTeamRoleEndDate(''); setNewTeamDescription(''); }}
+            size="sm"
+            fullScreenOnMobile
+            title={t('project_detail_add_team_member')}
+            actions={
+              <>
+                <Button onClick={() => { setError(''); setShowAddTeamMember(false); setNewTeamRoleStartDate(''); setNewTeamRoleEndDate(''); setNewTeamDescription(''); }} disabled={savingTeam} sx={detailEditCancelButtonSx}>{t('cancel')}</Button>
+                <Button onClick={handleAddTeamMember} variant="contained" sx={detailEditSaveButtonSx} disabled={savingTeam || !newTeamSelectedUser || !newTeamRole.trim() || (newTeamRole.trim() === 'other' && !newTeamCustomRole.trim()) || newTeamCustomRoleForbidden}>{savingTeam ? t('addingEllipsis') : t('add')}</Button>
+              </>
+            }
           >
-            <DialogTitle>{t('project_detail_add_team_member')}</DialogTitle>
-            <DialogContent>
-              <Box sx={{ pt: 2 }}>
-                 {error && (
-                   <Alert severity="error" sx={{ mb: 2 }}>
-                     {error}
-                   </Alert>
-                 )}
-                <Box sx={{ mb: 2 }}>
-                  <FormControl fullWidth size="small" sx={detailEditFieldSx}>
-                    <InputLabel shrink>{t('role')}</InputLabel>
-                    <Select
-                      value={newTeamRole}
-                      label={t('role')}
-                      onChange={(e) => {
-                        setNewTeamRole(e.target.value);
-                        if (e.target.value !== 'other') {
-                          setNewTeamCustomRole('');
-                        }
-                      }}
-                    >
-                      {getDomainRoles(currentProject.projectDomain || currentProject.project_domain)
-                        .filter((role) => !isForbiddenRole(role.value, 'project'))
-                        .map((role) => (
-                          <MenuItem key={role.value} value={role.value}>
-                            {t(role.labelKey) || role.labelEn}
-                          </MenuItem>
-                        ))}
-                      <MenuItem value="other">{t('other')}</MenuItem>
-                    </Select>
-                  </FormControl>
-                  {newTeamRole === 'other' && (
-                    <TextField
-                      margin="dense"
-                      label={t('customRole')}
-                      fullWidth
-                      size="small"
-                      value={newTeamCustomRole}
-                      onChange={(e) => setNewTeamCustomRole(e.target.value)}
-                      placeholder={t('customRolePlaceholder')}
-                      sx={detailEditFieldSx}
-                      InputLabelProps={{ shrink: true }}
-                    />
-                  )}
-                  {newTeamRole === 'other' && newTeamCustomRoleForbidden && (
-                    <Typography color="error" variant="caption" display="block" sx={{ mt: 0.5 }}>
-                      {t('roleNotAllowed')}
-                    </Typography>
-                  )}
-                </Box>
-                 <Box sx={{ mb: 2 }}>
-                     <EntityAutocomplete
-                       entityType="user"
-                        onSelect={(user) => {
-                          setNewTeamSelectedUser(user);
-                        }}
-                        onValueChange={(_val) => {}}
-                       inputName="no-autofill-team-member"
-                        placeholder={t('searchUserPlaceholder')}
-                        showAllOnFocus={true}
-                        allowCreate={canCreateNewTeamMember}
-                        showSecondaryText={true}
-                       roleLabel={t('role')}
-                       allUsers={allUsers}
-                       createEndpoint="/users/create-placeholder"
-                       createPayload={{ role: 'user', entityType: t('project'), entityName: currentProject.projectname || currentProject.name || '', roleLabel: newTeamRole === 'other' ? newTeamCustomRole : getRoleLabelForDisplay(newTeamRole, currentProject.projectDomain || currentProject.project_domain) }}
-                       createEmailHelperText={t('project_team_phone_format_hint')}
-                       normalizeIranianPhoneOnCreate
-                       label={t('name')}
-                       variant="outlined"
-                     />
-                  </Box>
+            <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              {error && (<Alert severity="error">{error}</Alert>)}
+              {canEditProject ? (
+                <EntityAutocomplete
+                  entityType="user"
+                  onSelect={(user) => { setNewTeamSelectedUser(user); }}
+                  onValueChange={(_val) => {}}
+                  inputName="no-autofill-team-member"
+                  placeholder={t('searchUserPlaceholder')}
+                  showAllOnFocus={true}
+                  allowCreate={canCreateNewTeamMember}
+                  showSecondaryText={true}
+                  roleLabel={t('role')}
+                  allUsers={allUsers}
+                  createEndpoint="/users/create-placeholder"
+                  createPayload={{ role: 'user', entityType: t('project'), entityName: currentProject.projectname || currentProject.name || '', roleLabel: newTeamRole === 'other' ? newTeamCustomRole : getRoleLabelForDisplay(newTeamRole, currentProject.projectDomain || currentProject.project_domain) }}
+                  createEmailHelperText={t('project_team_phone_format_hint')}
+                  normalizeIranianPhoneOnCreate
+                  label={t('name')}
+                  variant="outlined"
+                />
+              ) : (
+                <TextField
+                  size="small"
+                  label={t('name')}
+                  fullWidth
+                  value={(currentUser as any)?.name || (currentUser as any)?.username || (currentUser as any)?.email || currentUserId}
+                  disabled
+                  InputLabelProps={{ shrink: true }}
+                  sx={detailEditFieldSx}
+                />
+              )}
+              <FormControl fullWidth size="small" sx={detailEditFieldSx}>
+                <InputLabel shrink>{t('role')}</InputLabel>
+                <Select
+                  value={newTeamRole}
+                  label={t('role')}
+                  onChange={(e) => { setNewTeamRole(e.target.value); if (e.target.value !== 'other') { setNewTeamCustomRole(''); } }}
+                >
+                  {getDomainRoles(currentProject.projectDomain || currentProject.project_domain)
+                    .filter((role) => !isForbiddenRole(role.value, 'project'))
+                    .map((role) => (
+                      <MenuItem key={role.value} value={role.value}>{t(role.labelKey) || role.labelEn}</MenuItem>
+                    ))}
+                  <MenuItem value="other">{t('other')}</MenuItem>
+                </Select>
+              </FormControl>
+              {newTeamRole === 'other' && (
+                <TextField margin="dense" label={t('customRole')} fullWidth size="small" value={newTeamCustomRole} onChange={(e) => setNewTeamCustomRole(e.target.value)} placeholder={t('customRolePlaceholder')} sx={detailEditFieldSx} InputLabelProps={{ shrink: true }} />
+              )}
+              {newTeamRole === 'other' && newTeamCustomRoleForbidden && (
+                <Typography color="error" variant="caption" display="block" sx={{ mt: 0.5 }}>{t('roleNotAllowed')}</Typography>
+              )}
+              <Box sx={{ display: 'flex', gap: 2, flexDirection: { xs: 'column', sm: 'row' } }}>
+                <TextField margin="dense" type="date" label={t('role_start_date') || 'Role start date'} fullWidth size="small" value={newTeamRoleStartDate} onChange={(e) => setNewTeamRoleStartDate(e.target.value)} sx={detailEditFieldSx} InputLabelProps={{ shrink: true }} />
+                <TextField margin="dense" type="date" label={t('role_end_date') || 'Role end date'} fullWidth size="small" value={newTeamRoleEndDate} onChange={(e) => setNewTeamRoleEndDate(e.target.value)} sx={detailEditFieldSx} InputLabelProps={{ shrink: true }} />
               </Box>
-            </DialogContent>
-            <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
-              <Button
-                onClick={() => {
-                  setError('');
-                  setShowAddTeamMember(false);
-                }}
-                disabled={savingTeam}
-                sx={detailEditCancelButtonSx}
-              >
-                {t('cancel')}
-              </Button>
-              <Button
-                onClick={handleAddTeamMember}
-                variant="contained"
-                sx={detailEditSaveButtonSx}
-                disabled={
-                  savingTeam ||
-                  !newTeamSelectedUser ||
-                  !newTeamRole.trim() ||
-                  (newTeamRole.trim() === 'other' && !newTeamCustomRole.trim()) ||
-                  newTeamCustomRoleForbidden
-                }
-              >
-                {savingTeam ? t('addingEllipsis') : t('add')}
-              </Button>
-            </DialogActions>
-          </Dialog>
+              <TextField margin="dense" label={t('achievements_description') || 'Achievements / Description'} fullWidth multiline minRows={3} size="small" value={newTeamDescription} onChange={(e) => setNewTeamDescription(e.target.value)} placeholder={t('achievements_description_placeholder') || ''} sx={detailEditFieldSx} InputLabelProps={{ shrink: true }} />
+            </Box>
+          </StandardDialog>
           {/* EditRounded Team Member Dialog */}
           <Dialog
             open={showEditTeamMember}
@@ -2015,27 +2039,41 @@ useEffect(() => {
                   disabled={savingProject}
                   sx={detailEditFieldSx}
                 />
-                <FormControl fullWidth size="small" sx={detailEditFieldSx}>
-                  <InputLabel id="edit-project-domain-label">
-                    {tUI('projectDomain')}
-                  </InputLabel>
-                  <Select
-                    labelId="edit-project-domain-label"
-                    value={newProjectDomain}
-                    label={tUI('projectDomain')}
-                    onChange={(e) => setNewProjectDomain(e.target.value)}
-                    disabled={savingProject}
-                  >
-                    <MenuItem value="">{tUI('selectDomain')}</MenuItem>
-                    {projectDomains.map((group) =>
-                      group.options.map((opt) => (
-                        <MenuItem key={opt.value} value={opt.value}>
-                          {getTranslatedDomainLabel(opt.value, getCurrentLanguage())}
-                        </MenuItem>
-                      ))
-                    )}
-                  </Select>
-                </FormControl>
+                <Box sx={{ minWidth: 0 }}>
+                  <FormControl fullWidth size="small" sx={detailEditFieldSx}>
+                    <InputLabel id="edit-project-domain-label">
+                      {tUI('projectDomain')}
+                    </InputLabel>
+                    <Select
+                      labelId="edit-project-domain-label"
+                      value={newProjectDomain}
+                      label={tUI('projectDomain')}
+                      onChange={(e) => setNewProjectDomain(e.target.value)}
+                      disabled={savingProject}
+                    >
+                      <MenuItem value="">{tUI('selectDomain')}</MenuItem>
+                      {projectDomains.map((group) =>
+                        group.options.map((opt) => (
+                          <MenuItem key={opt.value} value={opt.value}>
+                            {getTranslatedDomainLabel(opt.value, getCurrentLanguage())}
+                          </MenuItem>
+                        ))
+                      )}
+                      <MenuItem value="__other__">{tUI('other')}</MenuItem>
+                    </Select>
+                  </FormControl>
+                  {newProjectDomain === '__other__' && (
+                    <TextField
+                      fullWidth
+                      size="small"
+                      sx={{ mt: 1 }}
+                      label={tUI('customDomain')}
+                      value={newProjectCustomDomain}
+                      onChange={(e) => setNewProjectCustomDomain(e.target.value)}
+                      disabled={savingProject}
+                    />
+                  )}
+                </Box>
               </Box>
               <Box sx={detailEditGridSx}>
                 {[
@@ -2045,10 +2083,12 @@ useEffect(() => {
                   { key: 'SuccessCriteria', label: t('successCriteria') },
                   { key: 'RisksAssumptions', label: t('risksAssumptions') },
                   { key: 'OtherInformation', label: t('otherInformation') },
-                ].map((section) => (
+                ].map((section) => {
+                  const sectionValue = descriptionDraft?.[section.key] || '';
+                  const preview = (sectionValue.split(/\r?\n/).find((line) => line.trim().length > 0) || '').trim();
+                  return (
                   <Accordion
                     key={section.key}
-                    defaultExpanded
                     disableGutters
                     elevation={0}
                     sx={{
@@ -2063,8 +2103,16 @@ useEffect(() => {
                       expandIcon={<ExpandMoreIcon />}
                       aria-controls={`${section.key}-edit-content`}
                       id={`${section.key}-edit-header`}
+                      sx={{ '& .MuiAccordionSummary-content': { minWidth: 0, my: 1.25 }, '&.Mui-expanded .desc-preview': { display: 'none' } }}
                     >
-                      <DetailFieldLabel sx={{ mb: 0 }}>{section.label}</DetailFieldLabel>
+                      <Box sx={{ minWidth: 0, width: '100%', pr: 1 }}>
+                        <DetailFieldLabel sx={{ mb: 0 }}>{section.label}</DetailFieldLabel>
+                        {preview && (
+                          <Typography className="desc-preview" variant="body2" color="text.secondary" noWrap sx={{ mt: 0.5, display: 'block' }}>
+                            {preview}
+                          </Typography>
+                        )}
+                      </Box>
                     </AccordionSummary>
                     <AccordionDetails id={`${section.key}-edit-content`}>
                       <TextField
@@ -2087,7 +2135,8 @@ useEffect(() => {
                       />
                     </AccordionDetails>
                   </Accordion>
-                ))}
+                  );
+                })}
               </Box>
             </DialogContent>
             <DialogActions>
@@ -2196,6 +2245,7 @@ useEffect(() => {
   );
 };
 export default ProjectDetail;
+
 
 
 

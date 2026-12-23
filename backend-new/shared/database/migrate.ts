@@ -16,6 +16,16 @@ interface Migration {
   applied_at: Date | null;
 }
 
+function readTextFile(filePath: string): string {
+  const content = fs.readFileSync(filePath, 'utf8');
+  // Guard: strip UTF-8 BOM so SQL/JSON markers are parsed consistently.
+  if (content.charCodeAt(0) === 0xfeff) {
+    console.warn(`Warning: stripped UTF-8 BOM from ${path.basename(filePath)}`);
+    return content.slice(1);
+  }
+  return content;
+}
+
 class MigrationRunner {
   private db: Pool;
   private migrationsPath: string;
@@ -43,6 +53,37 @@ class MigrationRunner {
     return result.rows;
   }
 
+  private loadRenames(files: string[]): Record<string, string[]> {
+    const map: Record<string, string[]> = {};
+    const renamesPath = path.join(this.migrationsPath, 'renames.json');
+    if (fs.existsSync(renamesPath)) {
+      try {
+        const raw = JSON.parse(readTextFile(renamesPath)) as Record<string, string | string[]>;
+        for (const [newName, old] of Object.entries(raw)) {
+          const oldNames = Array.isArray(old) ? old : [old];
+          map[newName] = [...(map[newName] || []), ...oldNames.filter((v): v is string => typeof v === 'string' && v.length > 0)];
+        }
+      } catch {
+        console.warn(`Warning: could not parse ${renamesPath}; ignoring migration renames map`);
+      }
+    }
+
+    // Also support in-file marker: -- @renamed-from: <filename>
+    for (const file of files) {
+      try {
+        const head = readTextFile(path.join(this.migrationsPath, file)).slice(0, 500);
+        const match = head.match(/^--\s*@renamed-from:\s*(.+)$/m);
+        if (match?.[1]?.trim()) {
+          const oldName = match[1].trim();
+          map[file] = [...(map[file] || []), oldName];
+        }
+      } catch {
+        // ignore unreadable migration file; normal pending/apply flow will surface it
+      }
+    }
+    return map;
+  }
+
   async getPendingMigrations(): Promise<string[]> {
     const applied = await this.getAppliedMigrations();
     const appliedNames = new Set(applied.map(m => m.filename));
@@ -51,12 +92,21 @@ class MigrationRunner {
       .filter(file => file.endsWith('.sql'))
       .sort();
 
-    return files.filter(file => !appliedNames.has(file));
+    const renames = this.loadRenames(files);
+    return files.filter(file => {
+      if (appliedNames.has(file)) return false;
+      const oldNames = renames[file] || [];
+      if (oldNames.some(old => appliedNames.has(old))) {
+        console.log(`Skipping renamed migration already applied as: ${oldNames.find(old => appliedNames.has(old))} -> ${file}`);
+        return false;
+      }
+      return true;
+    });
   }
 
   async runMigration(filename: string): Promise<void> {
     const filePath = path.join(this.migrationsPath, filename);
-    const sql = fs.readFileSync(filePath, 'utf8');
+    const sql = readTextFile(filePath);
 
     console.log(`Running migration: ${filename}`);
 

@@ -3,6 +3,7 @@ import { getDatabase } from '@shared/database/connection';
 import { getRedis } from '@shared/database/redis.connection';
 import inboxService, { getRecipientLocale, isEmailEnabledForUser, isSmsEnabledForUser } from '@shared/services/inbox.service';
 import maskingService, { getUserDisplayName } from '@shared/services/masking.service';
+import { translateRoleLabel } from '@shared/services/inbox-template.service';
 import networkService from '../services/network.service';
 import { i18nService } from '@shared/i18n/i18n.service';
 import { getRequestLocale } from '@shared/middleware/locale.middleware';
@@ -804,7 +805,7 @@ class UserController {
   async getPublicUsers(_req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const result = await this.db.query(
-        `SELECT id, email, username, name, avatar_url, cover_image_url, bio, type, role, status, created_at, updated_at
+        `SELECT id, email, username, name, display_name, avatar_url, cover_image_url, bio, type, role, status, created_at, updated_at
          FROM users
          WHERE status = 'active' AND deleted_at IS NULL
          ORDER BY created_at DESC`,
@@ -876,10 +877,10 @@ class UserController {
       const searchTerm = `%${q}%`;
 
       const result = await this.db.query(
-        `SELECT id, email, username, name, avatar_url, cover_image_url, bio, type, role, status, created_at, updated_at
+        `SELECT id, email, username, name, display_name, avatar_url, cover_image_url, bio, type, role, status, created_at, updated_at
          FROM users
          WHERE status = 'active' AND deleted_at IS NULL
-           AND (name ILIKE $1 OR email ILIKE $1 OR username ILIKE $1)
+           AND (name ILIKE $1 OR email ILIKE $1 OR username ILIKE $1 OR display_name ILIKE $1)
          ORDER BY created_at DESC
          LIMIT 50`,
         [searchTerm]
@@ -975,6 +976,96 @@ class UserController {
     }
   }
 
+  private async ensureLegalEntityOrganization(
+    user: { id: string; type: string; organization_id?: string | null; name?: string | null; email?: string | null; phone?: string | null; username?: string | null },
+    res: Response
+  ): Promise<string | null> {
+    if (user.type !== 'legal') {
+      res.status(400).json({ error: 'NOT_LEGAL_ENTITY', message: 'This user is not a legal entity' });
+      return null;
+    }
+
+    if (user.organization_id) {
+      const orgResult = await this.db.query(
+        'SELECT id FROM organizations WHERE id = $1 AND deleted_at IS NULL',
+        [user.organization_id]
+      );
+      if (orgResult.rows.length === 0) {
+        res.status(404).json({ error: 'ORGANIZATION_NOT_FOUND', message: 'Organization not found' });
+        return null;
+      }
+      return user.organization_id;
+    }
+
+    const client = await this.db.connect();
+    try {
+      await client.query('BEGIN');
+      const lockedUser = await client.query(
+        `SELECT id, type, organization_id, name, email, phone, username
+         FROM users
+         WHERE id = $1 AND deleted_at IS NULL
+         FOR UPDATE`,
+        [user.id]
+      );
+      const current = lockedUser.rows[0];
+      if (!current) {
+        await client.query('ROLLBACK');
+        res.status(404).json({ error: 'USER_NOT_FOUND', message: 'User not found' });
+        return null;
+      }
+      if (current.type !== 'legal') {
+        await client.query('ROLLBACK');
+        res.status(400).json({ error: 'NOT_LEGAL_ENTITY', message: 'This user is not a legal entity' });
+        return null;
+      }
+      if (current.organization_id) {
+        const existingOrg = await client.query(
+          'SELECT id FROM organizations WHERE id = $1 AND deleted_at IS NULL',
+          [current.organization_id]
+        );
+        await client.query('COMMIT');
+        if (existingOrg.rows.length === 0) {
+          res.status(404).json({ error: 'ORGANIZATION_NOT_FOUND', message: 'Organization not found' });
+          return null;
+        }
+        return current.organization_id;
+      }
+
+      const orgName = current.name || current.username || current.email || 'Organization';
+      const organizationResult = await client.query(
+        `INSERT INTO organizations (name, legal_name, email, phone, type)
+         VALUES ($1, $1, $2, $3, 'company')
+         RETURNING id`,
+        [orgName, current.email || null, current.phone || null]
+      );
+      const organizationId = organizationResult.rows[0].id as string;
+
+      await client.query(
+        'UPDATE users SET organization_id = $1, is_legal_representative = COALESCE(is_legal_representative, true) WHERE id = $2',
+        [organizationId, current.id]
+      );
+
+      const existingMember = await client.query(
+        'SELECT id FROM legal_users WHERE organization_id = $1 AND user_id = $2',
+        [organizationId, current.id]
+      );
+      if (existingMember.rows.length === 0) {
+        await client.query(
+          "INSERT INTO legal_users (user_id, organization_id, role, is_primary) VALUES ($1, $2, 'representative', true)",
+          [current.id, organizationId]
+        );
+      }
+
+      await client.query('COMMIT');
+      return organizationId;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async getLegalEntityTeam(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
@@ -993,46 +1084,95 @@ class UserController {
 
       const legalEntity = userResult.rows[0];
 
-      if (legalEntity.type !== 'legal' || !legalEntity.organization_id) {
-        res.status(400).json({ error: 'NOT_LEGAL_ENTITY', message: 'This user is not a legal entity' });
+      const organizationId = await this.ensureLegalEntityOrganization(legalEntity, res);
+      if (!organizationId) {
         return;
       }
 
-      const orgResult = await this.db.query(
-        'SELECT id FROM organizations WHERE id = $1 AND deleted_at IS NULL',
-        [legalEntity.organization_id]
+      const teamQueryAll = () => this.db.query(
+        `SELECT lu.id, lu.user_id, lu.organization_id, lu.role, lu.is_primary, lu.masking, lu.role_start_date, lu.role_end_date, lu.description, lu.created_at, lu.updated_at,
+                u.name, u.display_name, u.username, u.email, u.avatar_url, u.status
+         FROM legal_users lu
+         LEFT JOIN users u ON u.id = lu.user_id
+         WHERE lu.organization_id = $1 AND u.deleted_at IS NULL
+         ORDER BY lu.is_primary DESC, lu.created_at ASC`,
+        [organizationId]
       );
-
-      if (orgResult.rows.length === 0) {
-        res.status(404).json({ error: 'ORGANIZATION_NOT_FOUND', message: 'Organization not found' });
-        return;
-      }
-
-      const teamResult = await this.db.query(
+      const teamQueryWithMasking = () => this.db.query(
         `SELECT lu.id, lu.user_id, lu.organization_id, lu.role, lu.is_primary, lu.masking, lu.created_at, lu.updated_at,
                 u.name, u.display_name, u.username, u.email, u.avatar_url, u.status
          FROM legal_users lu
          LEFT JOIN users u ON u.id = lu.user_id
          WHERE lu.organization_id = $1 AND u.deleted_at IS NULL
          ORDER BY lu.is_primary DESC, lu.created_at ASC`,
-        [legalEntity.organization_id]
+        [organizationId]
+      );
+      const teamQueryBase = () => this.db.query(
+        `SELECT lu.id, lu.user_id, lu.organization_id, lu.role, lu.is_primary, lu.created_at, lu.updated_at,
+                u.name, u.display_name, u.username, u.email, u.avatar_url, u.status
+         FROM legal_users lu
+         LEFT JOIN users u ON u.id = lu.user_id
+         WHERE lu.organization_id = $1 AND u.deleted_at IS NULL
+         ORDER BY lu.is_primary DESC, lu.created_at ASC`,
+        [organizationId]
       );
 
-      const team = teamResult.rows.map((row) => ({
-        id: row.id,
-        userId: row.user_id,
-        organizationId: row.organization_id,
-        role: row.role,
-        isPrimary: row.is_primary,
-        masking: row.masking || 'private',
-        name: getUserDisplayName({ ...row, id: row.user_id }, 'Unknown'),
-        username: row.username,
-        email: row.email,
-        avatarUrl: row.avatar_url,
-        status: row.status,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-      }));
+      let teamResult;
+      try {
+        teamResult = await teamQueryAll();
+      } catch (queryError: any) {
+        // Backward-compatible fallback when optional columns are missing (migrations 089/099 not applied).
+        if (queryError?.code !== '42703') throw queryError;
+        try {
+          teamResult = await teamQueryWithMasking();
+        } catch (maskingQueryError: any) {
+          if (maskingQueryError?.code !== '42703') throw maskingQueryError;
+          teamResult = await teamQueryBase();
+        }
+      }
+
+      const viewerId = req.user?.userId || null;
+      const viewerRole = String(req.user?.role || '').toLowerCase();
+      const isAdmin = viewerRole === 'admin';
+      const isOwner = viewerId ? String(legalEntity.id) === String(viewerId) : false;
+      let isPrimaryRepresentative = false;
+      if (viewerId && !isOwner && !isAdmin) {
+        const primaryResult = await this.db.query(
+          'SELECT id FROM legal_users WHERE organization_id = $1 AND user_id = $2 AND is_primary = true',
+          [organizationId, viewerId]
+        );
+        isPrimaryRepresentative = primaryResult.rows.length > 0;
+      }
+      const isManager = isAdmin || isOwner || isPrimaryRepresentative;
+
+      const team = teamResult.rows
+        .filter((row) => {
+          const masking = String(row.masking || 'private').toLowerCase();
+          const isSelf = viewerId ? String(row.user_id) === String(viewerId) : false;
+          if (isAdmin || isOwner) return true;
+          if (masking === 'public') return true;
+          if (masking === 'private') return isManager || isSelf;
+          if (masking === 'rejected') return isSelf || isManager;
+          return false;
+        })
+        .map((row) => ({
+          id: row.id,
+          userId: row.user_id,
+          organizationId: row.organization_id,
+          role: row.role,
+          isPrimary: row.is_primary,
+          masking: row.masking || 'private',
+          roleStartDate: row.role_start_date,
+          roleEndDate: row.role_end_date,
+          description: row.description || '',
+          name: getUserDisplayName({ ...row, id: row.user_id }, 'Unknown'),
+          username: row.username,
+          email: row.email,
+          avatarUrl: row.avatar_url,
+          status: row.status,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+        }));
 
       res.json({ data: team });
     } catch (error) {
@@ -1045,7 +1185,8 @@ class UserController {
       const { id } = req.params;
       const currentUserId = req.user?.userId;
       const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
-      const { userId: targetUserId, role, name, email, masking } = req.body;
+      const { userId: bodyUserId, targetUserId: bodyTargetUserId, role, name, email, masking, roleStartDate, roleEndDate, description } = req.body;
+      const targetUserId = bodyUserId || bodyTargetUserId;
 
       if (!currentUserId) {
         res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
@@ -1071,26 +1212,17 @@ class UserController {
 
       const legalEntity = userResult.rows[0];
 
-      if (legalEntity.type !== 'legal' || !legalEntity.organization_id) {
-        res.status(400).json({ error: 'NOT_LEGAL_ENTITY', message: 'This user is not a legal entity' });
-        return;
-      }
-
-      const orgResult = await this.db.query(
-        'SELECT id FROM organizations WHERE id = $1 AND deleted_at IS NULL',
-        [legalEntity.organization_id]
-      );
-
-      if (orgResult.rows.length === 0) {
-        res.status(404).json({ error: 'ORGANIZATION_NOT_FOUND', message: 'Organization not found' });
+      const organizationId = await this.ensureLegalEntityOrganization(legalEntity, res);
+      if (!organizationId) {
         return;
       }
 
       const isOwner = isAdmin || String(legalEntity.id) === String(currentUserId);
-      if (!isOwner) {
+      const isSelfAssign = String(targetUserId || '') === String(currentUserId);
+      if (!isOwner && !isSelfAssign) {
         const primaryResult = await this.db.query(
           'SELECT id FROM legal_users WHERE organization_id = $1 AND user_id = $2 AND is_primary = true',
-          [legalEntity.organization_id, currentUserId]
+          [organizationId, currentUserId]
         );
         if (primaryResult.rows.length === 0) {
           res.status(403).json({ error: 'FORBIDDEN', message: 'Only the legal entity owner or primary representative can manage team members' });
@@ -1120,24 +1252,53 @@ class UserController {
         return;
       }
 
+      const finalRole = role || 'representative';
       const existingMember = await this.db.query(
-        'SELECT id FROM legal_users WHERE organization_id = $1 AND user_id = $2',
-        [legalEntity.organization_id, resolvedUserId]
+        'SELECT id FROM legal_users WHERE organization_id = $1 AND user_id = $2 AND role = $3',
+        [organizationId, resolvedUserId, finalRole]
       );
 
       if (existingMember.rows.length > 0) {
-        res.status(409).json({ error: 'ALREADY_MEMBER', message: 'User is already a member of this organization' });
+        res.status(409).json({ error: 'ALREADY_MEMBER', message: 'User already has this role in this organization' });
         return;
       }
-
-      const finalRole = role || 'representative';
       const finalMasking = ['public', 'private', 'rejected'].includes(masking) ? masking : 'private';
-      const memberResult = await this.db.query(
+      const finalRoleStartDate = roleStartDate ? String(roleStartDate).slice(0, 10) : null;
+      const finalRoleEndDate = roleEndDate ? String(roleEndDate).slice(0, 10) : null;
+      const finalDescription = typeof description === 'string' ? description.trim() : (description ?? null);
+
+      const insertWithAll = () => this.db.query(
+        `INSERT INTO legal_users (user_id, organization_id, role, is_primary, masking, role_start_date, role_end_date, description)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id, user_id, organization_id, role, is_primary, masking, role_start_date, role_end_date, description, created_at, updated_at`,
+        [resolvedUserId, organizationId, finalRole, false, finalMasking, finalRoleStartDate, finalRoleEndDate, finalDescription]
+      );
+      const insertWithMaskingOnly = () => this.db.query(
         `INSERT INTO legal_users (user_id, organization_id, role, is_primary, masking)
          VALUES ($1, $2, $3, $4, $5)
          RETURNING id, user_id, organization_id, role, is_primary, masking, created_at, updated_at`,
-        [resolvedUserId, legalEntity.organization_id, finalRole, false, finalMasking]
+        [resolvedUserId, organizationId, finalRole, false, finalMasking]
       );
+      const insertBase = () => this.db.query(
+        `INSERT INTO legal_users (user_id, organization_id, role, is_primary)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id, user_id, organization_id, role, is_primary, created_at, updated_at`,
+        [resolvedUserId, organizationId, finalRole, false]
+      );
+
+      let memberResult;
+      try {
+        memberResult = await insertWithAll();
+      } catch (insertError: any) {
+        // Backward-compatible fallback when optional columns are missing (migrations 089/099 not applied).
+        if (insertError?.code !== '42703') throw insertError;
+        try {
+          memberResult = await insertWithMaskingOnly();
+        } catch (maskingInsertError: any) {
+          if (maskingInsertError?.code !== '42703') throw maskingInsertError;
+          memberResult = await insertBase();
+        }
+      }
 
       const member = memberResult.rows[0];
       const userInfo = await this.db.query(
@@ -1155,10 +1316,11 @@ class UserController {
         const actorName = getUserDisplayName(actorResult.rows[0] || { id: currentUserId }, 'Admin');
         const locale = await getRecipientLocale(resolvedUserId, 'fa');
         const roleName = String(finalRole || 'representative');
+        const roleLabel = translateRoleLabel(roleName, locale);
         const title = locale === 'fa' ? 'عضویت در تیم سازمانی' : 'Legal entity team assignment';
         const message = locale === 'fa'
-          ? `${actorName} شما را با نقش ${roleName} به تیم سازمانی «${legalEntity.name || legalEntity.username || ''}» اضافه کرد`
-          : `${actorName} added you to the legal entity team as ${roleName}`;
+          ? `${actorName} شما را با نقش ${roleLabel} به تیم سازمانی «${legalEntity.name || legalEntity.username || ''}» اضافه کرد`
+          : `${actorName} added you to the legal entity team as ${roleLabel}`;
 
         await inboxService.sendInboxNotification(
           resolvedUserId,
@@ -1169,7 +1331,14 @@ class UserController {
           currentUserId,
           String(id),
           finalRole,
-          { key: 'legal_entity_team_assignment', params: { role: roleName } }
+          {
+            key: 'notification.legal_entity_team_assignment',
+            params: {
+              actorName,
+              role: roleName,
+              organizationName: legalEntity.name || legalEntity.username || '',
+            },
+          }
         );
 
         if (userRow.email && await isEmailEnabledForUser(resolvedUserId, 'teamAssignment')) {
@@ -1197,6 +1366,9 @@ class UserController {
         role: member.role,
         isPrimary: member.is_primary,
         masking: member.masking || 'private',
+        roleStartDate: member.role_start_date,
+        roleEndDate: member.role_end_date,
+        description: member.description || '',
         name: resolvedName || getUserDisplayName(userRow, 'Unknown'),
         username: userRow.username,
         email: userRow.email,
@@ -1215,15 +1387,18 @@ class UserController {
       const { id, memberId } = req.params;
       const currentUserId = req.user?.userId;
       const isAdmin = String(req.user?.role || '').toLowerCase() === 'admin';
-      const { role, masking } = req.body;
+      const { role, masking, roleStartDate, roleEndDate, description } = req.body;
 
       if (!currentUserId) {
         res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
         return;
       }
 
-      if (!role && !masking) {
-        res.status(400).json({ error: 'UPDATE_REQUIRED', message: 'Role or masking is required' });
+      const hasRoleStartDate = Object.prototype.hasOwnProperty.call(req.body || {}, 'roleStartDate');
+      const hasRoleEndDate = Object.prototype.hasOwnProperty.call(req.body || {}, 'roleEndDate');
+      const hasDescription = Object.prototype.hasOwnProperty.call(req.body || {}, 'description');
+      if (!role && !masking && !hasRoleStartDate && !hasRoleEndDate && !hasDescription) {
+        res.status(400).json({ error: 'UPDATE_REQUIRED', message: 'Role, masking, dates or description is required' });
         return;
       }
 
@@ -1239,15 +1414,36 @@ class UserController {
 
       const legalEntity = userResult.rows[0];
 
-      if (legalEntity.type !== 'legal' || !legalEntity.organization_id) {
-        res.status(400).json({ error: 'NOT_LEGAL_ENTITY', message: 'This user is not a legal entity' });
+      const organizationId = await this.ensureLegalEntityOrganization(legalEntity, res);
+      if (!organizationId) {
         return;
       }
 
-      const memberResult = await this.db.query(
-        'SELECT id, user_id, role, masking, is_primary FROM legal_users WHERE id = $1 AND organization_id = $2',
-        [memberId, legalEntity.organization_id]
+      const selectMemberAll = () => this.db.query(
+        'SELECT id, user_id, role, masking, is_primary, role_start_date, role_end_date, description FROM legal_users WHERE id = $1 AND organization_id = $2',
+        [memberId, organizationId]
       );
+      const selectMemberWithMasking = () => this.db.query(
+        'SELECT id, user_id, role, masking, is_primary FROM legal_users WHERE id = $1 AND organization_id = $2',
+        [memberId, organizationId]
+      );
+      const selectMemberBase = () => this.db.query(
+        'SELECT id, user_id, role, is_primary FROM legal_users WHERE id = $1 AND organization_id = $2',
+        [memberId, organizationId]
+      );
+
+      let memberResult;
+      try {
+        memberResult = await selectMemberAll();
+      } catch (selectError: any) {
+        if (selectError?.code !== '42703') throw selectError;
+        try {
+          memberResult = await selectMemberWithMasking();
+        } catch (maskingSelectError: any) {
+          if (maskingSelectError?.code !== '42703') throw maskingSelectError;
+          memberResult = await selectMemberBase();
+        }
+      }
 
       if (memberResult.rows.length === 0) {
         res.status(404).json({ error: 'MEMBER_NOT_FOUND', message: 'Team member not found' });
@@ -1256,29 +1452,81 @@ class UserController {
 
       const member = memberResult.rows[0];
 
-      if (String(member.user_id) === String(legalEntity.id)) {
+      if (String(member.user_id) === String(legalEntity.id) && member.is_primary) {
         res.status(403).json({ error: 'FORBIDDEN', message: 'Cannot change the role of the legal entity itself' });
         return;
       }
 
       const isOwner = isAdmin || String(legalEntity.id) === String(currentUserId);
+      let isPrimaryRepresentative = false;
       if (!isOwner) {
         const primaryResult = await this.db.query(
           'SELECT id FROM legal_users WHERE organization_id = $1 AND user_id = $2 AND is_primary = true',
-          [legalEntity.organization_id, currentUserId]
+          [organizationId, currentUserId]
         );
-        if (primaryResult.rows.length === 0) {
-          res.status(403).json({ error: 'FORBIDDEN', message: 'Only the legal entity owner or primary representative can manage team members' });
-          return;
-        }
+        isPrimaryRepresentative = primaryResult.rows.length > 0;
+      }
+      const isManager = isOwner || isPrimaryRepresentative;
+      const isSelf = String(member.user_id) === String(currentUserId);
+      const normalizedMasking = masking ? String(masking).toLowerCase() : '';
+      const isSelfMaskingOnly = isSelf
+        && !role
+        && !hasRoleStartDate
+        && !hasRoleEndDate
+        && !hasDescription
+        && ['public', 'private'].includes(normalizedMasking);
+      const isSelfDetailsOnly = isSelf && !role && !masking && (hasRoleStartDate || hasRoleEndDate || hasDescription);
+      if (!isManager && !isSelfDetailsOnly && !isSelfMaskingOnly) {
+        res.status(403).json({ error: 'FORBIDDEN', message: 'Only the legal entity owner or primary representative can manage team members' });
+        return;
+      }
+      if (masking && !isManager && !(isSelfMaskingOnly && ['public', 'private'].includes(normalizedMasking))) {
+        res.status(403).json({ error: 'FORBIDDEN', message: 'Only the legal entity owner or primary representative can change this masking' });
+        return;
       }
 
       const finalRole = role || member.role;
+      if (role && role !== member.role) {
+        const duplicateRole = await this.db.query(
+          'SELECT id FROM legal_users WHERE organization_id = $1 AND user_id = $2 AND role = $3 AND id <> $4',
+          [organizationId, member.user_id, finalRole, memberId]
+        );
+        if (duplicateRole.rows.length > 0) {
+          res.status(409).json({ error: 'ALREADY_MEMBER', message: 'User already has this role in this organization' });
+          return;
+        }
+      }
       const finalMasking = masking && ['public', 'private', 'rejected'].includes(masking) ? masking : (member.masking || 'private');
-      const updatedResult = await this.db.query(
+      const finalRoleStartDate = hasRoleStartDate ? (roleStartDate ? String(roleStartDate).slice(0, 10) : null) : (member.role_start_date ?? null);
+      const finalRoleEndDate = hasRoleEndDate ? (roleEndDate ? String(roleEndDate).slice(0, 10) : null) : (member.role_end_date ?? null);
+      const finalDescription = hasDescription ? (typeof description === 'string' ? description.trim() : (description ?? null)) : (member.description ?? null);
+
+      const updateWithAll = () => this.db.query(
+        'UPDATE legal_users SET role = $1, masking = $2, role_start_date = $3, role_end_date = $4, description = $5, updated_at = NOW() WHERE id = $6 RETURNING id, user_id, organization_id, role, is_primary, masking, role_start_date, role_end_date, description, created_at, updated_at',
+        [finalRole, finalMasking, finalRoleStartDate, finalRoleEndDate, finalDescription, memberId]
+      );
+      const updateWithMaskingOnly = () => this.db.query(
         'UPDATE legal_users SET role = $1, masking = $2, updated_at = NOW() WHERE id = $3 RETURNING id, user_id, organization_id, role, is_primary, masking, created_at, updated_at',
         [finalRole, finalMasking, memberId]
       );
+      const updateBase = () => this.db.query(
+        'UPDATE legal_users SET role = $1, updated_at = NOW() WHERE id = $2 RETURNING id, user_id, organization_id, role, is_primary, created_at, updated_at',
+        [finalRole, memberId]
+      );
+
+      let updatedResult;
+      try {
+        updatedResult = await updateWithAll();
+      } catch (updateError: any) {
+        // Backward-compatible fallback when optional columns are missing (migrations 089/099 not applied).
+        if (updateError?.code !== '42703') throw updateError;
+        try {
+          updatedResult = await updateWithMaskingOnly();
+        } catch (maskingUpdateError: any) {
+          if (maskingUpdateError?.code !== '42703') throw maskingUpdateError;
+          updatedResult = await updateBase();
+        }
+      }
 
       const updated = updatedResult.rows[0];
       const userInfo = await this.db.query(
@@ -1295,6 +1543,9 @@ class UserController {
         role: updated.role,
         isPrimary: updated.is_primary,
         masking: updated.masking || 'private',
+        roleStartDate: updated.role_start_date,
+        roleEndDate: updated.role_end_date,
+        description: updated.description || '',
         name: getUserDisplayName(userRow, 'Unknown'),
         username: userRow.username,
         email: userRow.email,
@@ -1303,6 +1554,56 @@ class UserController {
         createdAt: updated.created_at,
         updatedAt: updated.updated_at,
       });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getUserLegalTeamMemberships(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const viewerId = req.user?.userId || null;
+      const viewerRole = String(req.user?.role || '').toLowerCase();
+      const isAdmin = viewerRole === 'admin';
+      const isSelf = viewerId ? String(viewerId) === String(id) : false;
+
+      const result = await this.db.query(
+        `SELECT lu.id, lu.user_id, lu.organization_id, lu.role, lu.is_primary, lu.masking, lu.role_start_date, lu.role_end_date, lu.description,
+                lu.created_at, lu.updated_at,
+                o.name AS organization_name, o.legal_name AS organization_legal_name,
+                u.name AS org_user_name, u.username AS org_username, u.display_name AS org_display_name
+         FROM legal_users lu
+         JOIN organizations o ON o.id = lu.organization_id
+         LEFT JOIN users u ON u.id = lu.user_id
+         WHERE lu.user_id = $1
+         ORDER BY lu.role_start_date DESC NULLS LAST, lu.created_at DESC`,
+        [id]
+      );
+
+      const data = result.rows
+        .filter((row) => {
+          const masking = String(row.masking || 'private').toLowerCase();
+          if (isAdmin || isSelf) return true;
+          if (masking === 'public') return true;
+          // private/rejected: hidden from public profile viewers
+          return false;
+        })
+        .map((row) => ({
+          id: row.id,
+          userId: row.user_id,
+          organizationId: row.organization_id,
+          role: row.role,
+          isPrimary: row.is_primary,
+          masking: row.masking || 'private',
+          roleStartDate: row.role_start_date,
+          roleEndDate: row.role_end_date,
+          description: row.description || '',
+          organizationName: row.organization_legal_name || row.organization_name || '',
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+        }));
+
+      res.json({ data });
     } catch (error) {
       next(error);
     }
@@ -1331,14 +1632,14 @@ class UserController {
 
       const legalEntity = userResult.rows[0];
 
-      if (legalEntity.type !== 'legal' || !legalEntity.organization_id) {
-        res.status(400).json({ error: 'NOT_LEGAL_ENTITY', message: 'This user is not a legal entity' });
+      const organizationId = await this.ensureLegalEntityOrganization(legalEntity, res);
+      if (!organizationId) {
         return;
       }
 
       const memberResult = await this.db.query(
         'SELECT id, user_id, is_primary FROM legal_users WHERE id = $1 AND organization_id = $2',
-        [memberId, legalEntity.organization_id]
+        [memberId, organizationId]
       );
 
       if (memberResult.rows.length === 0) {
@@ -1348,7 +1649,7 @@ class UserController {
 
       const member = memberResult.rows[0];
 
-      if (String(member.user_id) === String(legalEntity.id)) {
+      if (String(member.user_id) === String(legalEntity.id) && member.is_primary) {
         res.status(403).json({ error: 'FORBIDDEN', message: 'Cannot remove the legal entity itself' });
         return;
       }
@@ -1362,7 +1663,7 @@ class UserController {
       if (!isOwner) {
         const primaryResult = await this.db.query(
           'SELECT id FROM legal_users WHERE organization_id = $1 AND user_id = $2 AND is_primary = true',
-          [legalEntity.organization_id, currentUserId]
+          [organizationId, currentUserId]
         );
         if (primaryResult.rows.length === 0) {
           res.status(403).json({ error: 'FORBIDDEN', message: 'Only the legal entity owner or primary representative can manage team members' });
@@ -1372,7 +1673,7 @@ class UserController {
 
       await this.db.query(
         'DELETE FROM legal_users WHERE id = $1 AND organization_id = $2',
-        [memberId, legalEntity.organization_id]
+        [memberId, organizationId]
       );
 
       res.json({ success: true, message: 'Team member removed successfully' });

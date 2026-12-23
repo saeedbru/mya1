@@ -62,6 +62,8 @@ router.patch('/users/:id/role', authMiddleware.authenticate(), authMiddleware.re
 router.post('/users/:id/password', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.resetUserPassword.bind(authController));
 router.post('/users', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.createUser.bind(authController));
 router.get('/admin/login-logs', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.getLoginLogs.bind(authController));
+router.post('/admin/login-logs/:sessionId/revoke', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.revokeLoginLogSession.bind(authController));
+router.get('/admin/audit-logs', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.getAuditLogs.bind(authController));
 router.get('/admin/guest-sessions', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.getGuestSessions.bind(authController));
 router.post('/admin/sms/send', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.adminSendSms.bind(authController));
 router.get('/admin/sms/logs', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), authController.getAdminSmsLogs.bind(authController));

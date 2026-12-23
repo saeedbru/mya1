@@ -1,12 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import StandardDialog from '../../../components/common/StandardDialog';
-import { Box, Typography, Card, Chip, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper, IconButton, Button, MenuItem, Select, FormControl, InputLabel, Tabs, Tab, Alert, CircularProgress, Menu, Divider } from '@mui/material';
+import { Box, Typography, Card, Chip, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TableSortLabel, Paper, IconButton, Button, MenuItem, Select, FormControl, InputLabel, Tabs, Tab, Alert, CircularProgress, Menu, Divider } from '@mui/material';
 import { MoreVert as MoreVertIcon, AddRounded as AddRoundedIcon, DeleteRounded as DeleteRoundedIcon, EditRounded as EditRoundedIcon, Public as PublicIcon, Lock as LockIcon, Block as RejectedIcon, Save as SaveIcon, CloseRounded as CloseRoundedIcon, Check as CheckIcon } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import EntityAutocomplete, { EntityItem } from '../../../components/common/EntityAutocomplete';
 import sharedAssignmentService from '../services/assignment.service';
 import { getUserDisplayName } from '../../../utils/userDisplayName';
 import { formatNumber } from '@/utils/number';
+import { getActivityRoleLabel, getRoleLabelForDisplay } from '../../../constants/projectDomainRoles';
 
 export interface ContentAssignment {
   id: string;
@@ -55,14 +56,31 @@ const ROLE_OPTIONS: Record<string, string[]> = {
 };
 
 const ROLE_LABEL_KEYS: Record<string, string> = {
-  'Project Owner': 'team_role_owner',
-  'Manager': 'team_role_manager',
-  'Coordinator': 'team_role_coordinator',
-  'Architect': 'team_role_architect',
-  'Contractor': 'team_role_contractor',
-  'Client': 'team_role_client',
-  'Contributor': 'team_role_contributor',
-  'Viewer': 'team_role_viewer',
+  'project owner': 'team_role_owner',
+  'manager': 'team_role_manager',
+  'coordinator': 'team_role_coordinator',
+  'architect': 'team_role_architect',
+  'contractor': 'team_role_contractor',
+  'client': 'team_role_client',
+  'contributor': 'team_role_contributor',
+  'viewer': 'team_role_viewer',
+};
+
+const resolveRoleLabel = (
+  role: string,
+  contentType: 'project' | 'activity' | 'resource',
+  t: (key: string) => string,
+): string => {
+  const raw = String(role || '').trim();
+  if (!raw) return raw;
+  const mappedKey = ROLE_LABEL_KEYS[raw.toLowerCase()];
+  const keyToTranslate = mappedKey || raw;
+  const translated = t(keyToTranslate);
+  if (translated && translated !== keyToTranslate) return translated;
+  const readable = raw.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  const fromOptions = contentType === 'activity' ? getActivityRoleLabel(raw) : getRoleLabelForDisplay(raw);
+  if (fromOptions && fromOptions !== readable && fromOptions !== raw) return fromOptions;
+  return raw;
 };
 
 const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
@@ -103,6 +121,37 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
 
   // Members state
   const [localAssignments, setLocalAssignments] = useState<ContentAssignment[]>(assignments || []);
+  const [membersOrderBy, setMembersOrderBy] = useState<string>('displayName');
+  const [membersOrderDirection, setMembersOrderDirection] = useState<'asc' | 'desc'>('asc');
+  const handleMembersSort = (property: string) => {
+    const isAsc = membersOrderBy === property && membersOrderDirection === 'asc';
+    setMembersOrderDirection(isAsc ? 'desc' : 'asc');
+    setMembersOrderBy(property);
+  };
+  const sortedAssignments = useMemo(() => {
+    const getValue = (a: ContentAssignment): string => {
+      switch (membersOrderBy) {
+        case 'displayName': return (a.displayName || '').toLowerCase();
+        case 'role': return resolveRoleLabel(a.role || '', contentType, t).toLowerCase();
+        case 'masking': return (a.masking || '').toLowerCase();
+        default: return '';
+      }
+    };
+    return [...localAssignments].sort((a, b) => {
+      const av = getValue(a);
+      const bv = getValue(b);
+      if (av < bv) return membersOrderDirection === 'asc' ? -1 : 1;
+      if (av > bv) return membersOrderDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [localAssignments, membersOrderBy, membersOrderDirection, t, contentType]);
+  const [aclOrderBy, setAclOrderBy] = useState<string>('entry');
+  const [aclOrderDirection, setAclOrderDirection] = useState<'asc' | 'desc'>('asc');
+  const handleAclSort = (property: string) => {
+    const isAsc = aclOrderBy === property && aclOrderDirection === 'asc';
+    setAclOrderDirection(isAsc ? 'desc' : 'asc');
+    setAclOrderBy(property);
+  };
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [newAssigneeEmail, setNewAssigneeEmail] = useState('');
   const [newAssigneeUserId, setNewAssigneeUserId] = useState('');
@@ -311,6 +360,39 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
     });
   };
 
+  const resolveAclEntryName = (entry: string): string => {
+    if (!entry) return entry;
+    const matchUser = (allUsers || []).find(
+      (u) => u.id === entry || u.email === entry || u.username === entry
+    );
+    if (matchUser) return getUserDisplayName(matchUser, entry);
+    const matchAssignment = (localAssignments || []).find(
+      (a) => a.userId === entry || a.targetUserId === entry || a.targetEmail === entry
+    );
+    if (matchAssignment?.displayName) return matchAssignment.displayName;
+    return entry;
+  };
+
+  const sortedAclEntries = useMemo(() => {
+    const entries = getAclEntries();
+    const getValue = (r: { entry: string; view: boolean; edit: boolean; delete: boolean }): string | number => {
+      switch (aclOrderBy) {
+        case 'entry': return resolveAclEntryName(r.entry).toLowerCase();
+        case 'view': return r.view ? 1 : 0;
+        case 'edit': return r.edit ? 1 : 0;
+        case 'delete': return r.delete ? 1 : 0;
+        default: return '';
+      }
+    };
+    return [...entries].sort((a, b) => {
+      const av = getValue(a);
+      const bv = getValue(b);
+      if (av < bv) return aclOrderDirection === 'asc' ? -1 : 1;
+      if (av > bv) return aclOrderDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [localAcl, aclOrderBy, aclOrderDirection, allUsers, localAssignments]);
+
   const aclTabIndex = showMembersTab ? 1 : 0;
 
   return (
@@ -451,29 +533,39 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
               <Table size="small">
                 <TableHead>
                   <TableRow>
-                    <TableCell>#</TableCell>
-                    <TableCell>{t('name') || 'Name'}</TableCell>
-                    <TableCell>{t('role') || 'Role'}</TableCell>
-                    <TableCell>{t('masking') || 'Masking'}</TableCell>
+                    <TableCell>
+                      <TableSortLabel active={membersOrderBy === 'displayName'} direction={membersOrderBy === 'displayName' ? membersOrderDirection : 'asc'} onClick={() => handleMembersSort('displayName')}>
+                        {t('name') || 'Name'}
+                      </TableSortLabel>
+                    </TableCell>
+                    <TableCell>
+                      <TableSortLabel active={membersOrderBy === 'role'} direction={membersOrderBy === 'role' ? membersOrderDirection : 'asc'} onClick={() => handleMembersSort('role')}>
+                        {t('role') || 'Role'}
+                      </TableSortLabel>
+                    </TableCell>
+                    <TableCell>
+                      <TableSortLabel active={membersOrderBy === 'masking'} direction={membersOrderBy === 'masking' ? membersOrderDirection : 'asc'} onClick={() => handleMembersSort('masking')}>
+                        {t('masking') || 'Masking'}
+                      </TableSortLabel>
+                    </TableCell>
                     {canEdit && <TableCell align="right">{t('actions_label') || 'Actions'}</TableCell>}
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {localAssignments.map((item, idx) => {
+                  {sortedAssignments.map((item, idx) => {
                     const MaskingIcon = maskingIconMap[item.masking] || LockIcon;
                     const maskingColor = maskingColorMap[item.masking] || 'default';
                     return (
                       <TableRow key={item.id || idx} hover>
-                        <TableCell>{idx + 1}</TableCell>
                         <TableCell>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                             {item.displayName}
                             {item.isCreator && (
-                              <Chip label={t(ROLE_LABEL_KEYS[item.role] || item.role) || item.role} size="small" color="primary" variant="outlined" />
+                              <Chip label={resolveRoleLabel(item.role || '', contentType, t)} size="small" color="primary" variant="outlined" />
                             )}
                           </Box>
                         </TableCell>
-                        <TableCell>{t(ROLE_LABEL_KEYS[item.role] || item.role) || item.role}</TableCell>
+                        <TableCell>{resolveRoleLabel(item.role || '', contentType, t)}</TableCell>
                         <TableCell>
                           <Chip icon={<MaskingIcon fontSize="small" />} label={getMaskingLabel(item.masking)} color={maskingColor as any} size="small" variant="outlined" />
                         </TableCell>
@@ -531,6 +623,7 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
               open={showAddDialog}
               onClose={() => setShowAddDialog(false)}
               size="sm"
+              fullScreenOnMobile
               title={t('add_member') || 'AddRounded Member'}
               actions={
                 <>
@@ -552,13 +645,13 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
                   allUsers={allUsers}
                   fetchEndpoint="/users/public"
                   createEndpoint={userCreateEndpoint}
-                  createPayload={{ ...userCreatePayload, entityType: t(contentType), entityName: contentName, roleLabel: newAssigneeRole ? (t(ROLE_LABEL_KEYS[newAssigneeRole] || newAssigneeRole) || newAssigneeRole) : '' }}
+                  createPayload={{ ...userCreatePayload, entityType: t(contentType), entityName: contentName, roleLabel: newAssigneeRole ? resolveRoleLabel(newAssigneeRole, contentType, t) : '' }}
                 />
                 <FormControl fullWidth size="small">
                   <InputLabel shrink>{t('select_role') || 'Select Role'}</InputLabel>
                   <Select value={newAssigneeRole} label={t('select_role') || 'Select Role'} onChange={(e) => setNewAssigneeRole(e.target.value)}>
                     {(ROLE_OPTIONS[contentType] || []).map((role) => {
-                      const label = t(ROLE_LABEL_KEYS[role] || role) || role;
+                      const label = resolveRoleLabel(role, contentType, t);
                       return (
                         <MenuItem key={role} value={role}>{label}</MenuItem>
                       );
@@ -598,28 +691,42 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
                 <Table size="small">
                   <TableHead>
                     <TableRow>
-                      <TableCell>#</TableCell>
-                      <TableCell>{t('name') || 'Entry'}</TableCell>
-                      <TableCell align="center">{t('acl_view_access') || 'View Access'}</TableCell>
-                      <TableCell align="center">{t('acl_edit_access') || 'EditRounded Access'}</TableCell>
-                      <TableCell align="center">{t('acl_delete_access') || 'DeleteRounded Access'}</TableCell>
+                      <TableCell>
+                        <TableSortLabel active={aclOrderBy === 'entry'} direction={aclOrderBy === 'entry' ? aclOrderDirection : 'asc'} onClick={() => handleAclSort('entry')}>
+                          {t('name') || 'Entry'}
+                        </TableSortLabel>
+                      </TableCell>
+                      <TableCell align="center">
+                        <TableSortLabel active={aclOrderBy === 'view'} direction={aclOrderBy === 'view' ? aclOrderDirection : 'asc'} onClick={() => handleAclSort('view')}>
+                          {t('acl_view_access') || 'View Access'}
+                        </TableSortLabel>
+                      </TableCell>
+                      <TableCell align="center">
+                        <TableSortLabel active={aclOrderBy === 'edit'} direction={aclOrderBy === 'edit' ? aclOrderDirection : 'asc'} onClick={() => handleAclSort('edit')}>
+                          {t('acl_edit_access') || 'EditRounded Access'}
+                        </TableSortLabel>
+                      </TableCell>
+                      <TableCell align="center">
+                        <TableSortLabel active={aclOrderBy === 'delete'} direction={aclOrderBy === 'delete' ? aclOrderDirection : 'asc'} onClick={() => handleAclSort('delete')}>
+                          {t('acl_delete_access') || 'DeleteRounded Access'}
+                        </TableSortLabel>
+                      </TableCell>
                       {canEdit && <TableCell align="right">{t('actions_label') || 'Actions'}</TableCell>}
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {getAclEntries().length === 0 ? (
+                    {sortedAclEntries.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={canEdit ? 6 : 5} align="center">
+                        <TableCell colSpan={canEdit ? 5 : 4} align="center">
                           <Typography variant="body2" color="text.secondary" sx={{ py: 1.5 }}>
                             {t('empty') || 'Empty'}
                           </Typography>
                         </TableCell>
                       </TableRow>
                     ) : (
-                      getAclEntries().map((row, idx) => (
+                      sortedAclEntries.map((row, idx) => (
                         <TableRow key={row.entry + idx} hover>
-                          <TableCell>{idx + 1}</TableCell>
-                          <TableCell>{row.entry}</TableCell>
+                          <TableCell>{resolveAclEntryName(row.entry)}</TableCell>
                           <TableCell align="center">
                             <IconButton
                               size="small"

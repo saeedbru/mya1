@@ -17,7 +17,9 @@ import {
   TextField,
   Switch,
   FormControlLabel,
+  useMediaQuery,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import {
   DeleteRounded,
   Inventory2Rounded,
@@ -67,6 +69,8 @@ interface SlideshowManagerProps {
 
 const SlideshowManager: React.FC<SlideshowManagerProps> = ({ open, onClose, onUpdate }) => {
   const { t } = useTranslation();
+  const theme = useTheme();
+  const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
   const [slides, setSlides] = useState<Slide[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -287,7 +291,7 @@ const SlideshowManager: React.FC<SlideshowManagerProps> = ({ open, onClose, onUp
 
   return (
     <>
-      <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
+      <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth fullScreen={fullScreen}>
       <DialogTitle>
           <Box display="flex" justifyContent="space-between" alignItems="center">
             <Typography variant="h6">{t('slideshow_management', 'Slideshow Management')}</Typography>
@@ -306,7 +310,7 @@ const SlideshowManager: React.FC<SlideshowManagerProps> = ({ open, onClose, onUp
           <Typography variant="subtitle1" gutterBottom fontWeight="bold">
             {t('slideshow_upload_new', 'Upload New Slide')}
           </Typography>
-          <Box display="flex" gap={2} alignItems="center">
+          <Box display="flex" gap={2} alignItems="center" flexWrap="wrap">
             <Button
               variant="outlined"
               component="label"

@@ -60,6 +60,18 @@ const ProjectList: React.FC<ProjectListProps> = ({ myContentOnly = false }) => {
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterDomain, setFilterDomain] = useState<string>('');
+
+  const knownDomainValues = new Set(projectDomains.flatMap((g) => g.options.map((o) => o.value)));
+  const customDomainOptions = Array.from(
+    new Set(
+      projects
+        .map((p) => String(p.projectDomain || p.project_domain || '').trim())
+        .filter((v) => v && !knownDomainValues.has(v))
+    )
+  );
+  if (filterDomain && !knownDomainValues.has(filterDomain) && !customDomainOptions.includes(filterDomain)) {
+    customDomainOptions.push(filterDomain);
+  }
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid');
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
@@ -355,13 +367,18 @@ const ProjectList: React.FC<ProjectListProps> = ({ myContentOnly = false }) => {
                 onChange={(e) => setFilterDomain(e.target.value)}
               >
                 <MenuItem value="">{tUI('selectDomain')}</MenuItem>
-                 {projectDomains.map((group) =>
+                {projectDomains.map((group) =>
                   group.options.map((opt) => (
                     <MenuItem key={opt.value} value={opt.value}>
                       {getTranslatedDomainLabel(opt.value, getCurrentLanguage())}
                     </MenuItem>
                   ))
                 )}
+                {customDomainOptions.map((domain) => (
+                  <MenuItem key={domain} value={domain}>
+                    {domain}
+                  </MenuItem>
+                ))}
               </Select>
             </FormControl>
             <Box sx={{ display: 'flex', gap: 1, width: { xs: '100%', sm: 'auto' } }}>
@@ -747,6 +764,7 @@ const ProjectList: React.FC<ProjectListProps> = ({ myContentOnly = false }) => {
           open={open}
           onClose={handleClose}
           size="sm"
+          fullScreenOnMobile
           title={t('projects_create_new_project_dialog')}
         >
           {error && (

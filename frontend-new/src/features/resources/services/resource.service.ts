@@ -90,9 +90,7 @@ class ResourceService {
 
   async updateStatus(resourceId: string, status: string): Promise<Resource> {
     const url = `/api/v1/resources/${resourceId}/status`;
-    console.log('Resource updateStatus request:', { url, status });
     const response = await apiClient.patch(url, { status });
-    console.log('Resource updateStatus response:', response.data);
     return response.data;
   }
 
@@ -242,7 +240,7 @@ class ResourceService {
     return response.data;
   }
 
-  async updateTeamMember(resourceId: string, userId: string, data: { role?: string; name?: string; email?: string }): Promise<Resource> {
+  async updateTeamMember(resourceId: string, userId: string, data: { role?: string; name?: string; email?: string; roleStartDate?: string | null; roleEndDate?: string | null; description?: string | null }): Promise<Resource> {
     const response = await apiClient.patch(`${BASE}/${resourceId}/team/${encodeURIComponent(userId)}`, data);
     return response.data;
   }
@@ -364,9 +362,7 @@ class ResourceService {
 
   async transferProvider(resourceId: string, newProviderId: string): Promise<Resource> {
     const url = `${BASE}/${resourceId}/transfer-provider`;
-    console.log('[transferProvider] URL:', url, 'body:', { newProviderId });
     const response = await apiClient.post(url, { newProviderId });
-    console.log('[transferProvider] response:', response.status, response.data);
     return response.data;
   }
 
@@ -437,6 +433,11 @@ class ResourceService {
   async getMarketplaceListings(filters?: ResourceFilters): Promise<Resource[]> {
     const response = await apiClient.get('/api/v1/marketplace/listings', { params: filters });
     return Array.isArray(response.data) ? response.data : response.data?.data || [];
+  }
+
+  async setMarketplaceFeatured(resourceId: string, isFeatured: boolean): Promise<Resource> {
+    const response = await apiClient.patch(`/api/v1/marketplace/listings/${resourceId}/featured`, { isFeatured });
+    return response.data?.data || response.data;
   }
 
   async getMyTransactions(filters?: ResourceTransactionFilters): Promise<ResourceTransaction[]> {

@@ -79,6 +79,7 @@ const CoverUploadDialog: React.FC<CoverUploadDialogProps> = ({
       open={open}
       onClose={handleClose}
       size="sm"
+      fullScreenOnMobile
       title={currentCoverUrl ? (t('change_cover_image') || 'Change Cover CloudUploadRounded') : (t('upload_cover_image') || 'Upload Cover CloudUploadRounded')}
       actions={
         <>

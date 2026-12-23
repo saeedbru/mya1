@@ -1,3 +1,4 @@
+import { normalizeTeamMemberDetails } from '../utils/team-member.utils';
 import { Pool } from 'pg';
 import path from 'path';
 import fs from 'fs/promises';
@@ -210,6 +211,30 @@ class ResourceService {
     return enrichedResources;
   }
 
+  private mergeDocumentLists(
+    jsonbDocs: Record<string, unknown>[],
+    tableDocs: Record<string, unknown>[]
+  ): Record<string, unknown>[] {
+    const getFileUrl = (doc: Record<string, unknown>): string =>
+      String(doc?.file_url || doc?.file || doc?.url || '');
+
+    const merged: Record<string, unknown>[] = [...jsonbDocs];
+    for (const doc of tableDocs) {
+      const id = String(doc?.id || '');
+      const fileUrl = getFileUrl(doc);
+      const index = merged.findIndex((existing) =>
+        (id && String(existing?.id || '') === id) ||
+        (fileUrl && getFileUrl(existing) === fileUrl)
+      );
+      if (index >= 0) {
+        merged[index] = { ...merged[index], ...doc };
+      } else {
+        merged.push(doc);
+      }
+    }
+    return merged;
+  }
+
   async getById(id: string): Promise<Resource | null> {
     const result = await this.db.query(
       'SELECT * FROM resources WHERE id = $1 AND deleted_at IS NULL',
@@ -218,6 +243,19 @@ class ResourceService {
 
     if (!result.rows[0]) return null;
     const resource = this.normalizeResourceRecord(result.rows[0]);
+
+    try {
+      const tableDocs = await this.db.query(
+        'SELECT * FROM documents WHERE resource_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC',
+        [id]
+      );
+      if (tableDocs.rows.length > 0) {
+        const jsonbDocs = Array.isArray(resource.documents) ? resource.documents : [];
+        resource.documents = this.mergeDocumentLists(jsonbDocs, tableDocs.rows);
+      }
+    } catch {
+      /* ignore document merge errors */
+    }
 
     // Enrich with interactions
     return await this.enrichWithInteractions(resource);
@@ -259,6 +297,21 @@ class ResourceService {
     const normalizedImages = Array.isArray(images) ? images : [];
     let normalizedUsers = Array.isArray(users) ? users : [];
 
+    let creatorUser: Record<string, unknown> | null = null;
+    if (creatorId) {
+      try {
+        const creatorResult = await this.db.query(
+          'SELECT id, name, display_name, username, email FROM users WHERE id = $1 AND deleted_at IS NULL',
+          [creatorId]
+        );
+        creatorUser = (creatorResult.rows[0] as Record<string, unknown>) || null;
+      } catch {
+        creatorUser = null;
+      }
+    }
+    const creatorDisplayName = creatorUser ? getUserDisplayName(creatorUser, creatorEmail) : creatorEmail;
+    const creatorUsername = String(creatorUser?.username || creatorUser?.email || creatorEmail);
+
     // Auto-add creator as provider if no provider specified
     const hasProvider = normalizedUsers.some((u) => String(u.role || '').toLowerCase() === 'provider');
     if (!hasProvider && !provider && creatorId) {
@@ -268,8 +321,8 @@ class ResourceService {
           id: crypto.randomUUID(),
           userId: creatorId,
           role: 'provider',
-          name: creatorEmail,
-          username: creatorEmail,
+          name: creatorDisplayName,
+          username: creatorUsername,
           email: creatorEmail,
           category: 'team',
           displayRole: 'provider',
@@ -319,8 +372,8 @@ class ResourceService {
           id: crypto.randomUUID(),
           userId: creatorId,
           role: 'provider',
-          name: creatorEmail,
-          username: creatorEmail,
+          name: creatorDisplayName,
+          username: creatorUsername,
           email: creatorEmail,
           category: 'team',
           displayRole: 'provider',
@@ -448,17 +501,20 @@ class ResourceService {
       params.push(data.provider || null);
       paramIndex++;
     }
+    let mediaChanged = false;
     if ('image_album' in data) {
       const newAlbum = data.image_album || [];
       const currentResourceResult = await this.db.query(
         'SELECT image_album FROM resources WHERE id = $1 AND deleted_at IS NULL',
         [id]
       );
-      const currentAlbum = Array.isArray(currentResourceResult.rows[0]?.image_album)
-        ? currentResourceResult.rows[0].image_album
-        : [];
+      const toUrl = (v: unknown): string => (typeof v === 'string' ? v : (v && typeof v === 'object' ? String((v as { url?: string }).url || '') : ''));
+      const currentAlbum = (Array.isArray(currentResourceResult.rows[0]?.image_album) ? currentResourceResult.rows[0].image_album : []).map(toUrl).filter(Boolean) as string[];
+      const newAlbumArr = (Array.isArray(newAlbum) ? newAlbum : []).map(toUrl).filter(Boolean) as string[];
 
-      const removedUrls = currentAlbum.filter((url: string) => !newAlbum.includes(url));
+      const removedUrls = currentAlbum.filter((url) => !newAlbumArr.includes(url));
+      const addedUrls = newAlbumArr.filter((url) => !currentAlbum.includes(url));
+      mediaChanged = removedUrls.length > 0 || addedUrls.length > 0;
 
       if (removedUrls.length > 0) {
         for (const url of removedUrls) {
@@ -514,6 +570,7 @@ class ResourceService {
       paramIndex++;
     }
 
+    let coverChanged = false;
     if ('cover_image_url' in data) {
       const newCover = data.cover_image_url || null;
       const existingCoverResult = await this.db.query(
@@ -521,6 +578,7 @@ class ResourceService {
         [id]
       );
       const existingCover = existingCoverResult.rows[0]?.cover_image_url || null;
+      coverChanged = existingCover !== newCover;
       if (existingCover && existingCover !== newCover) {
         try {
           const mediaResult = await this.db.query(
@@ -576,6 +634,20 @@ class ResourceService {
 
     await this.smartPostService.syncExistingEntityPosts('resource', id, normalizedResource)
       .catch((error) => console.error('Failed to sync resource post data:', error));
+
+    if (coverChanged && normalizedResource) {
+      await this.smartPostService.upsertEntityPost({
+        type: 'cover_changed',
+        entityData: normalizedResource
+      }).catch((error) => console.error('Failed to upsert resource cover post:', error));
+    }
+
+    if (mediaChanged && normalizedResource) {
+      await this.smartPostService.upsertEntityPost({
+        type: 'media_changed',
+        entityData: normalizedResource
+      }).catch((error) => console.error('Failed to upsert resource media post:', error));
+    }
 
     if (statusChangedToForSale && normalizedResource) {
       await this.smartPostService.upsertEntityPost({
@@ -750,10 +822,10 @@ class ResourceService {
 
     try {
       await this.db.query(
-        `INSERT INTO documents (file_url, title, visibility, viewers, uploaded_by, project_id, activity_id, resource_id, file_name, mime_type, file_size, description, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
-         ON CONFLICT DO NOTHING`,
-        [fileUrl, title, visibility, [], document?.uploadedBy || null, null, null, resourceId, fileName, mimeType, fileSize, description]
+        `INSERT INTO documents (id, file_url, title, visibility, viewers, uploaded_by, project_id, activity_id, resource_id, file_name, mime_type, file_size, description, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())
+         ON CONFLICT (id) DO NOTHING`,
+        [docId, fileUrl, title, visibility, [], document?.uploadedBy || null, null, null, resourceId, fileName, mimeType, fileSize, description]
       );
     } catch (err) {
       console.error('Failed to insert document into documents table:', err);
@@ -840,8 +912,12 @@ class ResourceService {
     }
 
     const result = await this.db.query(
-      `UPDATE resources SET documents = (SELECT jsonb_agg(d) FROM jsonb_array_elements(COALESCE(documents, $1::jsonb)) d WHERE COALESCE(d->>'id', d->>'file', d::text) <> $2), updated_at = NOW() WHERE id = $3 AND deleted_at IS NULL RETURNING documents`,
-      ['[]', docId, resourceId]
+      `UPDATE resources SET documents = (SELECT jsonb_agg(d) FROM jsonb_array_elements(COALESCE(documents, $1::jsonb)) d
+        WHERE COALESCE(d->>'id', d->>'file', d::text) <> $2
+          AND ($4::text IS NULL OR COALESCE(d->>'file', d->>'file_url', d->>'url', '') <> $4)
+          AND ($4::text IS NULL OR COALESCE(d->>'id', '') <> $4)),
+        updated_at = NOW() WHERE id = $3 AND deleted_at IS NULL RETURNING documents`,
+      ['[]', docId, resourceId, fileUrl]
     );
     return result.rows[0]?.documents || [];
   }
@@ -1055,6 +1131,14 @@ class ResourceService {
         [JSON.stringify(updatedImages), resourceId]
       );
 
+      const updatedResource = await this.getById(resourceId);
+      if (updatedResource && newImages.length > 0) {
+        await this.smartPostService.upsertEntityPost({
+          type: 'media_changed',
+          entityData: updatedResource
+        }).catch((error) => console.error('Failed to upsert resource media post:', error));
+      }
+
       return result.rows[0]?.images || updatedImages;
     } catch (error) {
       console.error('Failed to upload images to resource:', error);
@@ -1226,7 +1310,7 @@ class ResourceService {
     return result.rows[0]?.users || [];
   }
 
-  async addResourceUser(resourceId: string, userId: string, role: string, userEmail: string, userName: string, fromUserId: string | null = null, defaultMasking: string = 'private', locale: Locale = 'en', category?: string, displayRole?: string) {
+  async addResourceUser(resourceId: string, userId: string, role: string, userEmail: string, userName: string, fromUserId: string | null = null, defaultMasking: string = 'private', locale: Locale = 'en', category?: string, displayRole?: string, roleStartDate?: string | null, roleEndDate?: string | null, description?: string | null) {
     try {
       const result = await this.db.query(
         'SELECT * FROM resources WHERE id = $1 AND deleted_at IS NULL',
@@ -1240,12 +1324,11 @@ class ResourceService {
       const resource = result.rows[0];
       const currentUsers: ResourceUser[] = this.normalizeResourceRecord(resource).users || [];
 
-      const existingUser = currentUsers.find((u) => u.userId === userId);
-      if (existingUser) {
-        throw new Error('User already exists in resource');
-      }
-
       const normalizedRole = String(role || '').toLowerCase();
+      const existingUserSameRole = currentUsers.find((u) => u.userId === userId && String(u.role || '').toLowerCase() === normalizedRole);
+      if (existingUserSameRole) {
+        throw new Error('User already has this role in resource');
+      }
 
       if (normalizedRole === 'provider') {
         const existingProvider = currentUsers.find((u) => String(u.role || '').toLowerCase() === 'provider');
@@ -1263,6 +1346,7 @@ class ResourceService {
         email: userEmail,
         category: category || 'team',
         displayRole: displayRole || role,
+        ...normalizeTeamMemberDetails({ roleStartDate, roleEndDate, description }),
         addedAt: new Date().toISOString(),
         assignment: {
           masking: normalizeMaskingState(defaultMasking),
@@ -1762,28 +1846,26 @@ class ResourceService {
       [resourceId]
     );
 
-    if (tableResult.rows.length > 0) {
-      return tableResult.rows.map((row) => ({
-        id: row.id,
-        title: row.title,
-        file: row.file_url,
-        file_url: row.file_url,
-        url: row.file_url,
-        name: row.file_name,
-        mimeType: row.mime_type,
-        mime_type: row.mime_type,
-        fileSize: row.file_size,
-        file_size: row.file_size,
-        description: row.description,
-        visibility: row.visibility,
-        viewers: row.viewers || [],
-        uploaded_by: row.uploaded_by,
-        createdAt: row.created_at,
-        created_at: row.created_at,
-        updatedAt: row.updated_at,
-        updated_at: row.updated_at
-      }));
-    }
+    const tableDocs = tableResult.rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      file: row.file_url,
+      file_url: row.file_url,
+      url: row.file_url,
+      name: row.file_name,
+      mimeType: row.mime_type,
+      mime_type: row.mime_type,
+      fileSize: row.file_size,
+      file_size: row.file_size,
+      description: row.description,
+      visibility: row.visibility,
+      viewers: row.viewers || [],
+      uploaded_by: row.uploaded_by,
+      createdAt: row.created_at,
+      created_at: row.created_at,
+      updatedAt: row.updated_at,
+      updated_at: row.updated_at
+    }));
 
     const result = await this.db.query(
       'SELECT documents FROM resources WHERE id = $1 AND deleted_at IS NULL',
@@ -1791,11 +1873,12 @@ class ResourceService {
     );
 
     if (!result.rows[0]) {
-      return [];
+      return tableDocs;
     }
 
     const resource = this.normalizeResourceRecord(result.rows[0]);
-    return resource.documents || [];
+    const jsonbDocs = Array.isArray(resource.documents) ? resource.documents : [];
+    return this.mergeDocumentLists(jsonbDocs, tableDocs);
   }
 
   async getACL(resourceId: string) {
@@ -2588,6 +2671,18 @@ class ResourceService {
 
     if (!result.rows[0]) return null;
     return result.rows[0];
+  }
+
+  async setMarketplaceFeatured(resourceId: string, isFeatured: boolean): Promise<Resource | null> {
+    const result = await this.db.query(
+      `UPDATE resources
+       SET is_featured = $2, updated_at = NOW()
+       WHERE id = $1 AND deleted_at IS NULL
+       RETURNING *`,
+      [resourceId, isFeatured]
+    );
+    if (!result.rows[0]) return null;
+    return this.normalizeResourceRecord(result.rows[0]);
   }
 
   async getMarketplaceListings(filters: { type?: string; search?: string; status?: string; page?: number; limit?: number } = {}) {

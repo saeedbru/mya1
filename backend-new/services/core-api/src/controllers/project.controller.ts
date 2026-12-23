@@ -930,7 +930,28 @@ class ProjectController {
         return;
       }
 
-      const normalizedRole = String(body.role || member.role || '').toLowerCase();
+      const viewer = permissionService.getUserFromRequest(req);
+      const canEdit = permissionService.canEditProject(viewer, project);
+      const isSelf = String(member.userId || member.id || '') === String(userId || '');
+      const hasRoleStartDate = Object.prototype.hasOwnProperty.call(body, 'roleStartDate');
+      const hasRoleEndDate = Object.prototype.hasOwnProperty.call(body, 'roleEndDate');
+      const hasDescription = Object.prototype.hasOwnProperty.call(body, 'description');
+      const isSelfDetailsOnly = isSelf && !body.role && !body.displayRole && !body.assignment && !body.masking && (hasRoleStartDate || hasRoleEndDate || hasDescription);
+      if (!canEdit && !isSelfDetailsOnly) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to update this team member'
+        });
+        return;
+      }
+
+      const updatePayload = canEdit ? body : {
+        ...(hasDescription ? { description: body.description } : {}),
+        ...(hasRoleStartDate ? { roleStartDate: body.roleStartDate } : {}),
+        ...(hasRoleEndDate ? { roleEndDate: body.roleEndDate } : {}),
+      };
+
+      const normalizedRole = String(updatePayload.role || member.role || '').toLowerCase();
       const ownerRole = String('Project Owner').toLowerCase();
 
       if (String(member.role || '').toLowerCase() === ownerRole && normalizedRole !== ownerRole) {
@@ -950,8 +971,8 @@ class ProjectController {
       }
 
       if (isForbiddenRoleChange(
-        body.role as string | undefined,
-        body.displayRole as string | undefined,
+        updatePayload.role as string | undefined,
+        updatePayload.displayRole as string | undefined,
         member.role,
         'project',
         member.displayRole
@@ -963,7 +984,7 @@ class ProjectController {
         return;
       }
 
-      const updatedMember = await this.projectService.updateTeamMember(id, memberId, body, userId, userEmail, locale);
+      const updatedMember = await this.projectService.updateTeamMember(id, memberId, updatePayload, userId, userEmail, locale);
 
       if (!updatedMember) {
         res.status(404).json({
@@ -1028,6 +1049,7 @@ class ProjectController {
 
       const isSelf = String(member.userId || '') === String(user?.userId || '');
       const canChangeMasking = isAdmin || isOwner || canEdit || isSelf;
+      const isManager = isAdmin || isOwner || canEdit;
 
       if (!canChangeMasking) {
         res.status(403).json({
@@ -1041,6 +1063,14 @@ class ProjectController {
         res.status(400).json({
           error: 'VALIDATION_ERROR',
           message: 'Valid masking value is required (public, private, rejected)'
+        });
+        return;
+      }
+
+      if (!isManager && isSelf && masking === 'rejected') {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'Only project managers can set rejected masking'
         });
         return;
       }

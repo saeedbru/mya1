@@ -61,6 +61,7 @@ const DocumentUpload: React.FC<DocumentUploadProps> = ({
       open={open}
       onClose={handleClose}
       size="sm"
+      fullScreenOnMobile
       title={t('uploadDocuments') || 'Upload Document'}
       actions={
         <>

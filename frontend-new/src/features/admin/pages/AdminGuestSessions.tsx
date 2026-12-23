@@ -28,6 +28,11 @@ import {
   Select,
   SelectChangeEvent,
   Tooltip,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Divider,
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
@@ -70,6 +75,7 @@ const AdminGuestSessions: React.FC = () => {
   const [endDate, setEndDate] = useState('');
   const [order, setOrder] = useState<Order>({ key: 'first_visit', direction: 'desc' });
   const [, setSortLoading] = useState(false);
+  const [selectedSession, setSelectedSession] = useState<GuestSession | null>(null);
 
   const statusOptions = [
     { value: '', label: t('all_statuses') || 'همه وضعیت‌ها' },
@@ -186,6 +192,20 @@ const AdminGuestSessions: React.FC = () => {
     loadSessions();
   };
 
+  const handleViewDetails = (session: GuestSession) => {
+    setSelectedSession(session);
+  };
+
+  const handleCloseDetails = () => {
+    setSelectedSession(null);
+  };
+
+  const handleViewSession = (session: GuestSession) => {
+    const rawPath = session.current_page || session.landing_page || '/';
+    const path = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
+    window.open(path, '_blank', 'noopener,noreferrer');
+  };
+
   const handleExport = async () => {
     try {
       setSuccess(t('admin_guest_sessions_export_implemented') || 'صنعت صادر‌سازی در حال پیاده‌سازی است');
@@ -231,7 +251,7 @@ const AdminGuestSessions: React.FC = () => {
               sx={{ flexGrow: 1, minWidth: { xs: '100%', sm: 250 } }}
               inputProps={{ autoComplete: 'off' }}
             />
-            <FormControl size="small" sx={{ minWidth: 150 }}>
+            <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 170 } }}>
               <Select value={statusFilter} onChange={handleStatusChange}               label={tl('admin_guest_sessions_status', 'وضعیت')} displayEmpty>
                 {statusOptions.map((option) => (
                   <MenuItem key={option.value} value={option.value}>
@@ -244,18 +264,18 @@ const AdminGuestSessions: React.FC = () => {
               label={t('admin_guest_sessions_start_date') || 'تاریخ شروع'}
               value={startDate}
               onChange={handleStartDateChange}
-              sx={{ minWidth: 150 }}
+              sx={{ minWidth: { xs: '100%', sm: 170 } }}
             />
             <DateInputL10n
               label={t('admin_guest_sessions_end_date') || 'تاریخ پایان'}
               value={endDate}
               onChange={handleEndDateChange}
-              sx={{ minWidth: 150 }}
+              sx={{ minWidth: { xs: '100%', sm: 170 } }}
             />
-            <Button variant="outlined" startIcon={<RefreshIcon fontSize="small" />} onClick={handleRefresh} disabled={loading} sx={{ ml: 'auto' }}>
+            <Button variant="outlined" startIcon={<RefreshIcon fontSize="small" />} onClick={handleRefresh} disabled={loading} sx={{ ml: { xs: 0, sm: 'auto' }, width: { xs: '100%', sm: 'auto' } }}>
               {t('refresh') || 'بازخوانی'}
             </Button>
-            <Button variant="outlined" startIcon={<DownloadIcon fontSize="small" />} onClick={handleExport} sx={{ ml: 1 }}>
+            <Button variant="outlined" startIcon={<DownloadIcon fontSize="small" />} onClick={handleExport} sx={{ ml: { xs: 0, sm: 1 }, width: { xs: '100%', sm: 'auto' } }}>
               {t('export') || 'صادرسازی'}
             </Button>
           </Box>
@@ -263,7 +283,7 @@ const AdminGuestSessions: React.FC = () => {
 
         <Paper>
           <TableContainer sx={{ overflowX: 'auto' }}>
-            <Table size="small">
+            <Table size="small" sx={{ minWidth: { xs: 620, md: 980 } }}>
               <TableHead>
                 <TableRow>
                   <TableCell>
@@ -356,7 +376,7 @@ const AdminGuestSessions: React.FC = () => {
                       {t('admin_guest_sessions_landing_page') || 'صفحه ورود'}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell align="right">
+                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                     {t('admin_guest_sessions_actions') || 'عملیات'}
                   </TableCell>
                 </TableRow>
@@ -458,15 +478,15 @@ const AdminGuestSessions: React.FC = () => {
                             {session.landing_page || '/'}
                           </Typography>
                         </TableCell>
-                        <TableCell align="right">
+                        <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                           <Tooltip title={t('view_details') || 'مشاهده جزئیات'}>
-                            <IconButton size="small" color="primary" aria-label="View Details">
+                            <IconButton size="small" color="primary" aria-label="View Details" onClick={() => handleViewDetails(session)}>
                               <VisibilityRoundedIcon fontSize="small" />
                             </IconButton>
                           </Tooltip>
                           {session.status === 'active' && (
                              <Tooltip title={t('view_session') || 'مشاهده نشست'}>
-                              <IconButton size="small" color="secondary" aria-label="View Session">
+                              <IconButton size="small" color="secondary" aria-label="View Session" onClick={() => handleViewSession(session)}>
                                 <GlobeIcon fontSize="small" />
                               </IconButton>
                             </Tooltip>
@@ -494,6 +514,64 @@ const AdminGuestSessions: React.FC = () => {
             }}
           />
         </Paper>
+
+        <Dialog open={Boolean(selectedSession)} onClose={handleCloseDetails} fullWidth maxWidth="sm">
+          <DialogTitle>{t('view_details') || 'View Details'}</DialogTitle>
+          <DialogContent dividers>
+            {selectedSession && (
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '180px 1fr' }, rowGap: 1.5, columnGap: 2 }}>
+                <Typography variant="body2" color="text.secondary">{t('admin_guest_sessions_session_id') || 'Session ID'}</Typography>
+                <Typography variant="body2" sx={{ wordBreak: 'break-all' }}>{selectedSession.session_id || '-'}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_guest_sessions_ip') || 'IP'}</Typography>
+                <Typography variant="body2">{selectedSession.ip_address || '-'}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_guest_sessions_device') || 'Device'}</Typography>
+                <Typography variant="body2">{getDeviceInfo(selectedSession.user_agent)}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_guest_sessions_browser') || 'Browser'}</Typography>
+                <Typography variant="body2">{getBrowserInfo(selectedSession.user_agent)}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_guest_sessions_status') || 'Status'}</Typography>
+                <Box>
+                  <Chip label={tl(`admin_guest_sessions_status_${selectedSession.status}`, selectedSession.status)} color={getStatusColor(selectedSession.status)} size="small" />
+                </Box>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_guest_sessions_page_views') || 'Page Views'}</Typography>
+                <Typography variant="body2">{selectedSession.page_views}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_guest_sessions_first_visit') || 'First Visit'}</Typography>
+                <Typography variant="body2">{selectedSession.first_visit ? formatDateTime(selectedSession.first_visit, settings?.dateFormat) : '-'}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_guest_sessions_last_activity') || 'Last Activity'}</Typography>
+                <Typography variant="body2">{selectedSession.last_activity ? formatDateTime(selectedSession.last_activity, settings?.dateFormat) : '-'}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_guest_sessions_landing_page') || 'Landing Page'}</Typography>
+                <Typography variant="body2" sx={{ wordBreak: 'break-word' }}>{selectedSession.landing_page || '-'}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_guest_sessions_current_page') || 'Current Page'}</Typography>
+                <Typography variant="body2" sx={{ wordBreak: 'break-word' }}>{selectedSession.current_page || '-'}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_guest_sessions_referrer') || 'Referrer'}</Typography>
+                <Typography variant="body2" sx={{ wordBreak: 'break-word' }}>{selectedSession.referrer || '-'}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_guest_sessions_country') || 'Country'}</Typography>
+                <Typography variant="body2">{[selectedSession.city, selectedSession.country_code].filter(Boolean).join(', ') || '-'}</Typography>
+
+                <Divider sx={{ gridColumn: '1 / -1' }} />
+
+                <Typography variant="body2" color="text.secondary">ID</Typography>
+                <Typography variant="body2" sx={{ wordBreak: 'break-all' }}>{selectedSession.id}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_login_logs_user_agent') || 'User agent'}</Typography>
+                <Typography variant="body2" sx={{ wordBreak: 'break-word' }}>{selectedSession.user_agent || '-'}</Typography>
+              </Box>
+            )}
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleCloseDetails}>{t('close') || 'Close'}</Button>
+          </DialogActions>
+        </Dialog>
       </Box>
     </Container>
   );

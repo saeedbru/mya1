@@ -22,7 +22,7 @@ async function canPublishPost(entity: Entity): Promise<boolean> {
 | **Resource Status → For Sale** | `update` | آپدیت پست موجود با `last_known_type: 'resource_for_sale'` |
 
 ### ۱.۳ رویدادهای **غیرمجاز** (بدون پست)
-- آپدیت توضیحات، وضعیت، تاریخ‌ها، تیم، برنامه زمانی، تسک‌ها، نقاط عطف
+- آپدیت توضیحات، وضعیت، تاریخ‌ها، تیم، برنامه زمانی، وظیفه‌ها، نقاط عطف
 - افزودن/حذف عضو تیم
 - افزودن/حذف سند
 - تغییر ACL، Assignment، Metadata

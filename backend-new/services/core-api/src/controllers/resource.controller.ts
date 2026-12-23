@@ -747,8 +747,10 @@ class ResourceController {
         return;
       }
 
+      const targetUserId = body.userId || body.targetUserId;
       const user = permissionService.getUserFromRequest(req);
-      if (!permissionService.canManageResourceUsers(user, existingResource)) {
+      const isSelfAssign = Boolean(userId) && String(targetUserId || '') === String(userId || '');
+      if (!isSelfAssign && !permissionService.canManageResourceUsers(user, existingResource)) {
         res.status(403).json({
           error: 'FORBIDDEN',
           message: 'You do not have permission to manage users for this resource'
@@ -763,13 +765,14 @@ class ResourceController {
         });
         return;
       }
-
-      const targetUserId = body.userId || body.targetUserId;
       const role = body.role;
       const name = body.name || body.userName || '';
       const userEmailBody = body.userEmail || body.targetEmail || userEmail || '';
       const category = body.category || 'team';
       const displayRole = body.displayRole || role;
+      const roleStartDate = body.roleStartDate ? String(body.roleStartDate).slice(0, 10) : null;
+      const roleEndDate = body.roleEndDate ? String(body.roleEndDate).slice(0, 10) : null;
+      const description = typeof body.description === 'string' ? body.description.trim() : (body.description ?? null);
 
       if (!targetUserId || !role) {
         res.status(400).json({
@@ -794,7 +797,7 @@ class ResourceController {
 
       const currentUserId = userId || '';
       const defaultMasking = String(targetUserId || '') === String(currentUserId) ? 'public' : 'private';
-      const users = await this.resourceService.addResourceUser(id, targetUserId, role, userEmailBody, name, userId, defaultMasking, locale, category, displayRole);
+      const users = await this.resourceService.addResourceUser(id, targetUserId, role, userEmailBody, name, userId, defaultMasking, locale, category, displayRole, roleStartDate, roleEndDate, description);
       const addedUser = Array.isArray(users) ? users.find((u) => String(u.userId || '') === String(targetUserId || '')) : null;
 
       try {
@@ -1435,12 +1438,15 @@ class ResourceController {
   async updateTeamMember(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id, memberId } = req.params;
-      const { role, name, email } = req.body;
+      const { role, name, email, roleStartDate, roleEndDate, description } = req.body;
+      const hasRoleStartDate = Object.prototype.hasOwnProperty.call(req.body || {}, 'roleStartDate');
+      const hasRoleEndDate = Object.prototype.hasOwnProperty.call(req.body || {}, 'roleEndDate');
+      const hasDescription = Object.prototype.hasOwnProperty.call(req.body || {}, 'description');
 
-      if (!role) {
+      if (!role && !hasRoleStartDate && !hasRoleEndDate && !hasDescription && !name && !email) {
         res.status(400).json({
           error: 'VALIDATION_ERROR',
-          message: 'Role is required'
+          message: 'Role or details are required'
         });
         return;
       }
@@ -1455,13 +1461,7 @@ class ResourceController {
       }
 
       const user = permissionService.getUserFromRequest(req);
-      if (!permissionService.canManageResourceUsers(user, existingResource)) {
-        res.status(403).json({
-          error: 'FORBIDDEN',
-          message: 'You do not have permission to manage users for this resource'
-        });
-        return;
-      }
+      const canManage = permissionService.canManageResourceUsers(user, existingResource);
 
       const currentUsers = existingResource.users || [];
       const memberIndex = currentUsers.findIndex((u) => String(u.userId) === String(memberId));
@@ -1473,7 +1473,17 @@ class ResourceController {
         return;
       }
 
-      if (isForbiddenRoleChange(role, undefined, currentUsers[memberIndex].role, 'resource')) {
+      const isSelf = String(currentUsers[memberIndex].userId || '') === String(user?.userId || '');
+      const isSelfDetailsOnly = isSelf && !role && !name && !email && (hasRoleStartDate || hasRoleEndDate || hasDescription);
+      if (!canManage && !isSelfDetailsOnly) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to manage users for this resource'
+        });
+        return;
+      }
+
+      if (role && isForbiddenRoleChange(role, undefined, currentUsers[memberIndex].role, 'resource')) {
         res.status(403).json({
           error: 'ROLE_NOT_ALLOWED',
           message: 'This role is not allowed for this entity'
@@ -1483,11 +1493,15 @@ class ResourceController {
 
       const currentMember = currentUsers[memberIndex];
       const currentUserId = user?.userId || '';
-      const roleChanged = String(currentMember.role || '').trim().toLowerCase() !== String(role).trim().toLowerCase();
+      const nextRole = role ?? currentMember.role;
+      const roleChanged = !!role && String(currentMember.role || '').trim().toLowerCase() !== String(role).trim().toLowerCase();
       const updatedUsers = [...currentUsers];
       updatedUsers[memberIndex] = {
         ...currentMember,
-        role,
+        role: nextRole,
+        ...(hasRoleStartDate ? { roleStartDate: roleStartDate ? String(roleStartDate).slice(0, 10) : null } : {}),
+        ...(hasRoleEndDate ? { roleEndDate: roleEndDate ? String(roleEndDate).slice(0, 10) : null } : {}),
+        ...(hasDescription ? { description: typeof description === 'string' ? description.trim() : (description ?? '') } : {}),
         ...(roleChanged && String(currentMember.userId || '') !== String(currentUserId)
           ? { assignment: { ...currentMember.assignment, masking: 'private' } }
           : {}),
@@ -1575,11 +1589,20 @@ class ResourceController {
       const isAdmin = String(user?.role || '').toLowerCase() === 'admin';
       const isSelf = String(member.userId || '') === String(currentUserId);
       const canManage = permissionService.canManageResourceUsers(user, existingResource);
+      const isManager = isAdmin || canManage;
 
       if (!isAdmin && !canManage && !isSelf) {
         res.status(403).json({
           error: 'FORBIDDEN',
           message: 'You do not have permission to update this member masking'
+        });
+        return;
+      }
+
+      if (!isManager && isSelf && String(masking).toLowerCase() === 'rejected') {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'Only resource managers can set rejected masking'
         });
         return;
       }
@@ -1975,6 +1998,21 @@ class ResourceController {
         res.status(403).json({ error: 'FORBIDDEN', message: (error as Error).message });
         return;
       }
+      next(error);
+    }
+  }
+
+  async setMarketplaceFeatured(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const isFeatured = Boolean((req.body as any)?.isFeatured ?? (req.body as any)?.is_featured);
+      const resource = await this.resourceService.setMarketplaceFeatured(id, isFeatured);
+      if (!resource) {
+        res.status(404).json({ error: 'RESOURCE_NOT_FOUND', message: 'Resource not found' });
+        return;
+      }
+      res.json({ data: resource });
+    } catch (error) {
       next(error);
     }
   }

@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React, { useMemo, useState } from 'react';
 import {
   Alert,
   alpha,
@@ -25,6 +25,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TableSortLabel,
   Tabs,
   TextField,
   Typography,
@@ -37,11 +38,7 @@ import {
   EditRounded as EditRoundedIcon,
   DeleteRounded as DeleteRoundedIcon,
   AddRounded as AddRoundedIcon,
-  Public as PublicIcon,
-  Lock as LockIcon,
-  Block as RejectedIcon,
   Schedule as PendingIcon,
-  Link as LinkIcon,
   LocalOffer as MarketplaceIcon,
   WorkspacesRounded as WorkspacesRoundedIcon,
   DateRange as DateRangeIcon,
@@ -50,6 +47,7 @@ import {
   AccessTimeRounded as AccessTimeRoundedIcon,
   ArrowForwardRounded as ArrowForwardRoundedIcon,
   BookmarkBorder as BookmarkBorderIcon,
+  ChatBubbleOutlineRounded as ChatIcon,
 } from '@mui/icons-material';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -65,13 +63,24 @@ import ScheduleEditor from '../ScheduleEditor';
 import ContentAccessTab from '../../../shared/components/ContentAccessTab';
 import MapAddressPicker from '../../../../components/common/MapAddressPicker';
 import { toDisplayDate } from '../../../../utils/date';
+import UserAvatar from '../../../../components/common/UserAvatar';
+import ExpandableText from '../../../../components/common/ExpandableText';
 import { formatNumber } from '../../../../utils/number';
 import { getUserDisplayName } from '../../../../utils/userDisplayName';
 import { useUserStore } from '../../../users/store/user.store';
 import AddActivityDialog from '../../../../components/common/AddActivityDialog';
+import TeamMemberDetailsDialog from '../../../shared/components/TeamMemberDetailsDialog';
+import TeamMaskingValue from '../../../shared/components/TeamMaskingValue';
+import TeamMemberIdentity from '../../../shared/components/TeamMemberIdentity';
+import TeamMemberRoleEditor from '../../../shared/components/TeamMemberRoleEditor';
+import { TeamMemberDescriptionRow } from '../../../shared/components/TeamMemberDescriptionRow';
+import { TeamMemberMobileCard } from '../../../shared/components/TeamMemberMobileCard';
+import { TeamMemberTableShell } from '../../../shared/components/TeamMemberTableShell';
+import DirectChatDialog from '../../../messaging/components/DirectChatDialog';
 import { getDomainRoles, getRoleLabelForDisplay } from '../../../../constants/projectDomainRoles';
 import { isForbiddenRole } from '@a1/role-rules';
 import { useRTL } from '../../../../contexts/RTLContext';
+import { getTeamMemberMasking } from '../../../shared/utils/teamMember';
 import {
   detailEditActionsSx,
   detailEditCancelButtonSx,
@@ -104,15 +113,6 @@ export interface ProjectDocument {
   visibility?: string;
 }
 
-const maskingIconMap: Record<string, React.ElementType> = {
-    public: PublicIcon,
-    private: LockIcon,
-    rejected: RejectedIcon,
-  };
-  const maskingColorMap: Record<
-    string,
-    'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'
-  > = { public: 'success', private: 'info', rejected: 'error' };
   const roleColorMap: Record<
     string,
     'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'
@@ -404,8 +404,8 @@ const PmpOverview: React.FC<{ schedule?: ProjectSchedule | null; activities: Act
           <Typography sx={valueSx}>
             {durationDays !== null ? t('pmp_days', { count: durationDays }) : '-'}
           </Typography>
-          <Typography variant="caption" color="text.secondary" noWrap>
-            {fmtDate(plannedStart)} — {fmtDate(plannedFinish)}
+          <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+            {fmtDate(plannedStart)} â€” {fmtDate(plannedFinish)}
           </Typography>
         </PmpKpiCard>
 
@@ -425,7 +425,7 @@ const PmpOverview: React.FC<{ schedule?: ProjectSchedule | null; activities: Act
               '& .MuiLinearProgress-bar': { borderRadius: 4 },
             }}
           />
-          <Typography variant="caption" color="text.secondary" noWrap>
+          <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
             {elapsedDays !== null && remainingDays !== null
               ? t('pmp_days_elapsed_remaining', { elapsed: elapsedDays, remaining: remainingDays })
               : '-'}
@@ -559,6 +559,7 @@ interface ProjectDetailTabsProps {
   id: string | undefined;
   activities: Activity[];
   loadingActivities: boolean;
+  loadingProject: boolean;
   teamMembers: ProjectTeamMember[];
   allUsers: UserProfile[];
   userLookup: Map<string, UserProfile>;
@@ -657,6 +658,7 @@ const ProjectDetailTabs: React.FC<ProjectDetailTabsProps> = ({
   id,
   activities,
   loadingActivities,
+  loadingProject,
   teamMembers,
   allUsers,
   userLookup,
@@ -731,26 +733,158 @@ const ProjectDetailTabs: React.FC<ProjectDetailTabsProps> = ({
   handleLinkCreate,
   handleLinkDelete,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isFa = String(i18n.language || 'en').toLowerCase().startsWith('fa');
   const navigate = useNavigate();
   const theme = useTheme();
   const isXs = useMediaQuery(theme.breakpoints.down('sm'));
+  const [chatTarget, setChatTarget] = useState<{ userId: string; name?: string; avatar?: string } | null>(null);
 
   const getMemberDisplayName = (member: ProjectTeamMember): string => {
     if (!member) return '';
     if (member.user) {
-      return getUserDisplayName(member.user, '');
+      return getUserDisplayName(member.user, member.name || member.userId || '');
     }
-    if (member.name) return member.name;
     const userId = String(member.userId || '');
     if (userId) {
       const user = userLookup.get(userId);
       if (user) {
-        return getUserDisplayName(user, userId);
+        return getUserDisplayName(user, member.name || userId);
       }
     }
+    if (member.name) return member.name;
     return member.userId || '';
   };
+
+  const getMemberAvatarUser = (member: ProjectTeamMember) => {
+    const lookup = member.userId ? userLookup.get(String(member.userId)) : undefined;
+    const src = member.user as any;
+    const fb = lookup as any;
+    return {
+      id: member.userId,
+      name: getMemberDisplayName(member),
+      username: src?.username ?? fb?.username,
+      email: src?.email ?? fb?.email,
+      avatar: src?.avatar ?? src?.avatarUrl ?? src?.avatar_url ?? fb?.avatar ?? fb?.avatarUrl ?? fb?.avatar_url,
+      avatarThumb: src?.avatarThumb ?? src?.avatar_thumb ?? src?.avatarThumbUrl ?? fb?.avatarThumb ?? fb?.avatar_thumb ?? fb?.avatarThumbUrl,
+    };
+  };
+
+  const [teamOrderBy, setTeamOrderBy] = useState<string>('name');
+  const [teamOrderDirection, setTeamOrderDirection] = useState<'asc' | 'desc'>('asc');
+  const [editTeamDetailsTarget, setEditTeamDetailsTarget] = useState<ProjectTeamMember | null>(null);
+  const [editTeamRoleStartDate, setEditTeamRoleStartDate] = useState('');
+  const [editTeamRoleEndDate, setEditTeamRoleEndDate] = useState('');
+  const [editTeamDescription, setEditTeamDescription] = useState('');
+  const [savingTeamDetails, setSavingTeamDetails] = useState(false);
+  const handleTeamSort = (property: string) => {
+    const isAsc = teamOrderBy === property && teamOrderDirection === 'asc';
+    setTeamOrderDirection(isAsc ? 'desc' : 'asc');
+    setTeamOrderBy(property);
+  };
+  const sortedTeamMembers = useMemo(() => {
+    const getValue = (m: ProjectTeamMember): string => {
+      switch (teamOrderBy) {
+        case 'name': return getMemberDisplayName(m).toLowerCase();
+        case 'role': return String(m.role || m.displayRole || '').toLowerCase();
+        case 'roleStartDate': return String(m.roleStartDate || '');
+        case 'roleEndDate': return String(m.roleEndDate || '');
+        case 'description': return String(m.description || '').toLowerCase();
+        case 'masking': return getTeamMemberMasking(m);
+        default: return '';
+      }
+    };
+    return [...(teamMembers || [])].sort((a, b) => {
+      const av = getValue(a);
+      const bv = getValue(b);
+      if (av < bv) return teamOrderDirection === 'asc' ? -1 : 1;
+      if (av > bv) return teamOrderDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [teamMembers, teamOrderBy, teamOrderDirection]);
+  const showTeamActionsCol = canEditProject || sortedTeamMembers.some((m) => m.userId && String(m.userId) !== String(currentUserId || ''));
+
+  const canEditOwnTeamDetails = (member: ProjectTeamMember) =>
+    String(member.userId || member.id || '') === String(currentUserId || '');
+
+  const handleOpenTeamDetailsEdit = (member: ProjectTeamMember) => {
+    if (!canEditProject && !canEditOwnTeamDetails(member)) return;
+    setEditTeamDetailsTarget(member);
+    setEditTeamRoleStartDate(member.roleStartDate ? String(member.roleStartDate).slice(0, 10) : '');
+    setEditTeamRoleEndDate(member.roleEndDate ? String(member.roleEndDate).slice(0, 10) : '');
+    setEditTeamDescription(member.description || '');
+  };
+
+  const handleSaveTeamDetails = async () => {
+    if (!editTeamDetailsTarget?.id || !currentProject?.id) return;
+    setSavingTeamDetails(true);
+    try {
+      await projectService.updateTeamMember(currentProject.id, editTeamDetailsTarget.id, {
+        roleStartDate: editTeamRoleStartDate || null,
+        roleEndDate: editTeamRoleEndDate || null,
+        description: editTeamDescription.trim() || null,
+      } as any);
+      const refreshed = await projectService.getProject(currentProject.id);
+      setCurrentProject(refreshed);
+      setEditTeamDetailsTarget(null);
+    } catch (err) {
+      console.error('Failed to update team member details:', err);
+    } finally {
+      setSavingTeamDetails(false);
+    }
+  };
+
+  const [deliverablesOrderBy, setDeliverablesOrderBy] = useState<string>('title');
+  const [deliverablesOrderDirection, setDeliverablesOrderDirection] = useState<'asc' | 'desc'>('asc');
+  const handleDeliverablesSort = (property: string) => {
+    const isAsc = deliverablesOrderBy === property && deliverablesOrderDirection === 'asc';
+    setDeliverablesOrderDirection(isAsc ? 'desc' : 'asc');
+    setDeliverablesOrderBy(property);
+  };
+  const sortedProjectDeliverables = useMemo(() => {
+    const getValue = (r: Resource): string => {
+      switch (deliverablesOrderBy) {
+        case 'title': return String(r.title || '').toLowerCase();
+        case 'type': return String((r as any).type || '').toLowerCase();
+        case 'visibility': return String((r as any).visibility || '').toLowerCase();
+        case 'status': return String((r as any).status || r.listing_status || '').toLowerCase();
+        default: return '';
+      }
+    };
+    return [...(projectDeliverables || [])].sort((a: Resource, b: Resource) => {
+      const av = getValue(a);
+      const bv = getValue(b);
+      if (av < bv) return deliverablesOrderDirection === 'asc' ? -1 : 1;
+      if (av > bv) return deliverablesOrderDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [projectDeliverables, deliverablesOrderBy, deliverablesOrderDirection]);
+
+  const [inputResourcesOrderBy, setInputResourcesOrderBy] = useState<string>('title');
+  const [inputResourcesOrderDirection, setInputResourcesOrderDirection] = useState<'asc' | 'desc'>('asc');
+  const handleInputResourcesSort = (property: string) => {
+    const isAsc = inputResourcesOrderBy === property && inputResourcesOrderDirection === 'asc';
+    setInputResourcesOrderDirection(isAsc ? 'desc' : 'asc');
+    setInputResourcesOrderBy(property);
+  };
+  const sortedProjectInputResources = useMemo(() => {
+    const getValue = (r: Resource): string => {
+      switch (inputResourcesOrderBy) {
+        case 'title': return String(r.title || '').toLowerCase();
+        case 'type': return String((r as any).type || '').toLowerCase();
+        case 'visibility': return String((r as any).visibility || '').toLowerCase();
+        case 'status': return String((r as any).status || r.listing_status || '').toLowerCase();
+        default: return '';
+      }
+    };
+    return [...(projectInputResources || [])].sort((a: Resource, b: Resource) => {
+      const av = getValue(a);
+      const bv = getValue(b);
+      if (av < bv) return inputResourcesOrderDirection === 'asc' ? -1 : 1;
+      if (av > bv) return inputResourcesOrderDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [projectInputResources, inputResourcesOrderBy, inputResourcesOrderDirection]);
 
   const getCoordinatorDisplayName = (activity: Activity | Record<string, unknown>): string => {
     if (!activity) return '';
@@ -768,11 +902,38 @@ const ProjectDetailTabs: React.FC<ProjectDetailTabsProps> = ({
     return '';
   };
 
+  const [activitiesOrderBy, setActivitiesOrderBy] = useState<string>('name');
+  const [activitiesOrderDirection, setActivitiesOrderDirection] = useState<'asc' | 'desc'>('asc');
+  const handleActivitiesSort = (property: string) => {
+    const isAsc = activitiesOrderBy === property && activitiesOrderDirection === 'asc';
+    setActivitiesOrderDirection(isAsc ? 'desc' : 'asc');
+    setActivitiesOrderBy(property);
+  };
+  const sortedActivities = useMemo(() => {
+    const list = Array.isArray(activities) ? activities : [];
+    const getValue = (a: Activity): string => {
+      switch (activitiesOrderBy) {
+        case 'name': return String((a as any).name || a.title || '').toLowerCase();
+        case 'start': return String((a as any).schedule?.plannedStartDate || (a as any).start_date || (a as any).planned_start_date || '');
+        case 'end': return String((a as any).schedule?.plannedFinishDate || (a as any).finish_date || (a as any).planned_finish_date || '');
+        case 'coordinator': return getCoordinatorDisplayName(a as any).toLowerCase();
+        default: return '';
+      }
+    };
+    return [...list].sort((a, b) => {
+      const av = getValue(a);
+      const bv = getValue(b);
+      if (av < bv) return activitiesOrderDirection === 'asc' ? -1 : 1;
+      if (av > bv) return activitiesOrderDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [activities, activitiesOrderBy, activitiesOrderDirection]);
+
   const getImplementationMilestoneId = (): string => {
     const milestones = Array.isArray(currentProject?.schedule?.milestones)
       ? currentProject.schedule.milestones
       : [];
-    const implementationNames = ['Implementation', 'اجرا'];
+    const implementationNames = ['Implementation', 'Ø§Ø¬Ø±Ø§'];
     const milestone = milestones.find((m: Record<string, unknown>) =>
       implementationNames.includes(String(m?.name || m?.title || ''))
     );
@@ -1181,24 +1342,21 @@ sx={{
                   count: teamMembers.length,
                   })}
                 </Typography>
-                {canEditProject && (
+                {(canEditProject || Boolean(currentUserId)) && (
                   <Button
                     size="small"
                     variant="outlined"
                     startIcon={<AddRoundedIcon />}
                     onClick={() => setShowAddTeamMember(true)}
                   >
-                    {t('project_detail_add_member')}
+                    {canEditProject ? t('project_detail_add_member') : (t('legal_assign_role_to_self') || 'Assign role to myself')}
                   </Button>
                 )}
               </Box>
-              {teamMembers.length > 0 ? isXs ? (
+              {sortedTeamMembers.length > 0 ? isXs ? (
                   <Grid container spacing={2}>
-                    {teamMembers.map((member: ProjectTeamMember, idx: number) => {
-                      const masking = (member.assignment?.masking || 'private') as
-                        | 'public' | 'private' | 'rejected';
-                      const MaskingIcon = maskingIconMap[masking] || LockIcon;
-                      const maskingColor = maskingColorMap[masking] || 'default';
+                    {sortedTeamMembers.map((member: ProjectTeamMember, idx: number) => {
+                      const masking = getTeamMemberMasking(member);
                       const canChangeMasking =
                         String(member.role || '').toLowerCase() === 'project owner'
                           ? ((currentUser?.role || '').toString().trim().toLowerCase() === 'admin' ||
@@ -1211,97 +1369,56 @@ sx={{
                       );
                       return (
                         <Grid item xs={12} key={member.id || idx}>
-                          <Card sx={{ mb: 2 }}>
-                            <CardContent>
-                              <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 1 }}>
-                                <Typography variant="caption" color="text.secondary" fontWeight={600}>
-                                  {idx + 1}
-                                </Typography>
-                                {member.userId ? (
-                                  <Link
-                                    to={`/users/${member.userId}`}
-                                    style={{
-                                      textDecoration: 'none',
-                                      color: 'inherit',
-                                      cursor: 'pointer',
-                                    }}
-                                  >
-                                    <Typography variant="body2" fontWeight={600} sx={{ mb: 0, color: 'inherit' }}>
-                                      {getMemberDisplayName(member)}
-                                    </Typography>
-                                  </Link>
-                                ) : (
-                                  <Typography variant="body2" fontWeight={600} sx={{ mb: 0 }}>
-                                    {getMemberDisplayName(member)}
-                                  </Typography>
-                                )}
-                              </Box>
+                          <TeamMemberMobileCard
+                            variant="elevation"
+                            cardSx={{ mb: 2 }}
+                            bodySx={{ mt: 0, gap: 0, display: 'block' }}
+                            identity={(
+                              <TeamMemberIdentity
+                                user={getMemberAvatarUser(member)}
+                                name={getMemberDisplayName(member)}
+                                to={member.userId ? `/users/${member.userId}` : undefined}
+                                avatarSize={36}
+                                nameVariant="body2"
+                                nameFontWeight={600}
+                                direction={isFa ? 'ltr' : undefined}
+                                textAlign={isFa ? 'right' : undefined}
+                              />
+                            )}
+                          >
                               {editingRoleMemberId === member.id ? (
-                                <FormControl size="small" variant="standard" sx={{ minWidth: { xs: 130, sm: 150 } }}>
-                                  {editingRoleValue !== 'other' ? (
-                                    <Select
-                                      value={editingRoleValue}
-                                      onChange={(e) => {
-                                        const val = e.target.value;
-                                        setEditingRoleValue(val);
-                                        if (val !== 'other') {
-                                          handleSaveRole(member, val);
-                                        } else {
-                                          editingOtherRef.current = true;
-                                        }
-                                      }}
-                                      onClose={() => {
-                                        if (!editingOtherRef.current) {
-                                          handleCancelRole();
-                                        }
-                                      }}
-                                      autoFocus
-                                      displayEmpty
-                                      inputProps={{ 'aria-label': t('role') }}
-                                    >
-                                      {getDomainRoles(currentProject.projectDomain || currentProject.project_domain)
-                                        .filter((role) => role.value.toLowerCase() !== 'owner' && !isForbiddenRole(role.value, 'project'))
-                                        .map((role) => (
-                                          <MenuItem key={role.value} value={role.value}>
-                                            {t(role.labelKey) || role.labelEn}
-                                          </MenuItem>
-                                        ))}
-                                      <MenuItem value="other">{t('other')}</MenuItem>
-                                    </Select>
-                                  ) : (
-                                    <TextField
-                                      value={editingRoleCustomValue}
-                                      onChange={(e) => setEditingRoleCustomValue(e.target.value)}
-                                      onKeyDown={(e) => {
-                                        if (e.key === 'Enter') {
-                                          const customRole = editingRoleCustomValue.trim();
-                                          if (customRole) {
-                                            handleSaveRole(member, customRole);
-                                          } else {
-                                            handleCancelRole();
-                                          }
-                                        }
-                                      }}
-                                      onBlur={() => {
-                                        if (editingRoleCustomValue.trim()) {
-                                          handleSaveRole(member, editingRoleCustomValue.trim());
-                                        } else {
-                                          handleCancelRole();
-                                        }
-                                      }}
-                                      autoFocus
-                                      label={t('customRole')}
-                                      placeholder={t('customRolePlaceholder')}
-                                      size="small"
-                                      fullWidth
-                                      sx={detailEditFieldSx}
-                                      InputLabelProps={{ shrink: true }}
-                                    />
-                                  )}
-                                </FormControl>
+                                <TeamMemberRoleEditor
+                                  value={editingRoleValue}
+                                  customValue={editingRoleCustomValue}
+                                  options={getDomainRoles(currentProject.projectDomain || currentProject.project_domain)
+                                    .filter((role) => role.value.toLowerCase() !== 'owner' && !isForbiddenRole(role.value, 'project'))
+                                    .map((role) => ({ value: role.value, label: t(role.labelKey) || role.labelEn }))}
+                                  onChange={setEditingRoleValue}
+                                  onCustomChange={setEditingRoleCustomValue}
+                                  onCommit={(val) => handleSaveRole(member, val)}
+                                  onCancel={handleCancelRole}
+                                  onOtherSelected={() => { editingOtherRef.current = true; }}
+                                  allowCloseCancel={() => !editingOtherRef.current}
+                                  minWidth={{ xs: 130, sm: 150 }}
+                                  formControlVariant="standard"
+                                  customLabel={t('customRole')}
+                                  placeholder={t('customRolePlaceholder')}
+                                  textFieldFullWidth
+                                />
                               ) : (
                                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 1 }}>
                                   <Chip label={roleLabel} size="small" color={roleColorMap[String(member.role || member.displayRole || '').toLowerCase()]} />
+                                  {member.userId && String(member.userId) !== String(currentUserId || '') && (
+                                    <IconButton
+                                      size="small"
+                                      color="primary"
+                                      onClick={(e) => { e.stopPropagation(); setChatTarget({ userId: String(member.userId), name: getMemberDisplayName(member), avatar: (member as any).avatar || (member as any).avatarUrl }); }}
+                                      aria-label={t('message_button') || 'Message'}
+                                      title={t('message_button') || 'Message'}
+                                    >
+                                      <ChatIcon fontSize="small" />
+                                    </IconButton>
+                                  )}
                                   {canEditProject && (
                                     <IconButton
                                       size="small"
@@ -1333,58 +1450,77 @@ sx={{
                                   )}
                                 </Box>
                               )}
-                              {canChangeMasking ? (
-                                <FormControl size="small" variant="standard" sx={{ mt: 1, minWidth: 140 }}>
-                                  <Select
-                                    value={masking}
-                                    onChange={(e) =>
-                                      handleUpdateTeamMemberMasking(member, e.target.value)
-                                    }
-                                    displayEmpty
-                                    inputProps={{ 'aria-label': 'Without label' }}
-                                  >
-                                    <MenuItem value="public">{t('masking_public')}</MenuItem>
-                                    <MenuItem value="private">{t('masking_private')}</MenuItem>
-                                    <MenuItem value="rejected">{t('masking_rejected')}</MenuItem>
-                                  </Select>
-                                </FormControl>
-                              ) : (
-                                <Chip
-                                  icon={<MaskingIcon />}
-                                  label={t(`masking_${masking}`) || masking}
-                                  color={maskingColor}
-                                  size="small"
-                                  variant="outlined"
-                                  sx={{ mt: 1 }}
-                                />
+                              <TeamMaskingValue
+                                masking={masking}
+                                canChange={canChangeMasking}
+                                onChange={(value) => handleUpdateTeamMemberMasking(member, value)}
+                                allowedValues={(canEditProject || (currentUser?.role || '').toString().trim().toLowerCase() === 'admin') ? ['public', 'private', 'rejected'] : ['public', 'private']}
+                                minWidth={140}
+                                controlVariant="standard"
+                                controlSx={{ mt: 1 }}
+                                chipVariant="outlined"
+                                chipSx={{ mt: 1 }}
+                              />
+                              {(member.roleStartDate || member.roleEndDate) && (
+                                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                                  {(member.roleStartDate ? String(member.roleStartDate).slice(0,10) : '-') + ' - ' + (member.roleEndDate ? String(member.roleEndDate).slice(0,10) : '-')}
+                                </Typography>
                               )}
-                            </CardContent>
-                          </Card>
+                              {member.description?.trim() ? (
+                                <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', mt: 0.5, minWidth: 0 }}>
+                                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500, whiteSpace: 'nowrap', flexShrink: 0, lineHeight: 1.6 }}>
+                                    {t('achievements_description') || 'Achievements / Description'}:
+                                  </Typography>
+                                  <Box sx={{ minWidth: 0, flex: 1 }}>
+                                    <ExpandableText text={member.description} variant="body2" />
+                                  </Box>
+                                </Box>
+                              ) : null}
+                          </TeamMemberMobileCard>
                         </Grid>
                       );
                     })}
                   </Grid>
                 ) : (
-                  <TableContainer sx={{ overflowX: 'auto' }}>
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>#</TableCell>
-                        <TableCell>{t('project_detail_team_members_column')}</TableCell>
-                        <TableCell>{t('role')}</TableCell>
-                        <TableCell>{t('masking_status')}</TableCell>
-                        {canEditProject && (
+                  <TeamMemberTableShell
+                    containerComponent="div"
+                    containerVariant="elevation"
+                    head={(
+                      <>
+                        <TableCell>
+                          <TableSortLabel active={teamOrderBy === 'name'} direction={teamOrderBy === 'name' ? teamOrderDirection : 'asc'} onClick={() => handleTeamSort('name')}>
+                            {t('project_detail_team_members_column')}
+                          </TableSortLabel>
+                        </TableCell>
+                        <TableCell>
+                          <TableSortLabel active={teamOrderBy === 'role'} direction={teamOrderBy === 'role' ? teamOrderDirection : 'asc'} onClick={() => handleTeamSort('role')}>
+                            {t('role')}
+                          </TableSortLabel>
+                        </TableCell>
+                        <TableCell>
+                          <TableSortLabel active={teamOrderBy === 'roleStartDate'} direction={teamOrderBy === 'roleStartDate' ? teamOrderDirection : 'asc'} onClick={() => handleTeamSort('roleStartDate')}>
+                            {t('role_start_date') || 'Start'}
+                          </TableSortLabel>
+                        </TableCell>
+                        <TableCell>
+                          <TableSortLabel active={teamOrderBy === 'roleEndDate'} direction={teamOrderBy === 'roleEndDate' ? teamOrderDirection : 'asc'} onClick={() => handleTeamSort('roleEndDate')}>
+                            {t('role_end_date') || 'End'}
+                          </TableSortLabel>
+                        </TableCell>
+                        <TableCell>
+                          <TableSortLabel active={teamOrderBy === 'masking'} direction={teamOrderBy === 'masking' ? teamOrderDirection : 'asc'} onClick={() => handleTeamSort('masking')}>
+                            {t('masking_status')}
+                          </TableSortLabel>
+                        </TableCell>
+                        {showTeamActionsCol && (
                           <TableCell align="right">{t('actions_label')}</TableCell>
                         )}
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {teamMembers.map(
+                      </>
+                    )}
+                  >
+                      {sortedTeamMembers.map(
                         (member: ProjectTeamMember, idx: number) => {
-                           const masking = (member.assignment?.masking || 'private') as
-                              'public' | 'private' | 'rejected';
-                          const MaskingIcon = maskingIconMap[masking] || LockIcon;
-                          const maskingColor = maskingColorMap[masking] || 'default';
+                          const masking = getTeamMemberMasking(member);
                             const canChangeMasking =
                              String(member.role || '').toLowerCase() === 'project owner'
                                ? ((currentUser?.role || '').toString().trim().toLowerCase() === 'admin' ||
@@ -1392,91 +1528,42 @@ sx={{
                                   String(member.userId || '') === currentUserId)
                                : (canEditProject || String(member.userId || '') === currentUserId);
                           return (
-                            <TableRow key={member.id || idx}>
-                              <TableCell>{idx + 1}</TableCell>
-                              <TableCell>
-                                {member.userId ? (
-                                  <Link
-                                    to={`/users/${member.userId}`}
-                                    style={{
-                                      textDecoration: 'none',
-                                      color: 'inherit',
-                                      cursor: 'pointer',
-                                    }}
-                                  >
-                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                      <LinkIcon fontSize="small" color="primary" />
-                                      {getMemberDisplayName(member)}
-                                    </Box>
-                                  </Link>
-                                ) : (
-                                  getMemberDisplayName(member)
-                                )}
+                            <React.Fragment key={member.id || idx}>
+                              <TableRow sx={member.description?.trim() ? { '& > td': { borderBottom: 0 } } : undefined}>
+                              <TableCell sx={isFa ? { textAlign: 'right' } : undefined}>
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                  <TeamMemberIdentity
+                                    user={getMemberAvatarUser(member)}
+                                    name={getMemberDisplayName(member)}
+                                    onClick={member.userId ? () => navigate(`/users/${member.userId}`) : undefined}
+                                    avatarSize={32}
+                                    nameVariant="body2"
+                                    nameFontWeight={500}
+                                    direction={isFa ? 'ltr' : undefined}
+                                    textAlign={isFa ? 'right' : undefined}
+                                  />
+                                </Box>
                               </TableCell>
                                <TableCell>
                                  {editingRoleMemberId === member.id ? (
-                                   <FormControl size="small" variant="standard" sx={{ minWidth: { xs: 130, sm: 150 } }}>
-                                     {editingRoleValue !== 'other' ? (
-                                       <Select
-                                         value={editingRoleValue}
-                                          onChange={(e) => {
-                                             const val = e.target.value;
-                                             setEditingRoleValue(val);
-                                             if (val !== 'other') {
-                                               handleSaveRole(member, val);
-                                             } else {
-                                               editingOtherRef.current = true;
-                                             }
-                                          }}
-                                          onClose={() => {
-                                            if (!editingOtherRef.current) {
-                                              handleCancelRole();
-                                            }
-                                          }}
-                                         autoFocus
-                                         displayEmpty
-                                         inputProps={{ 'aria-label': t('role') }}
-                     >
-                       {getDomainRoles(currentProject.projectDomain || currentProject.project_domain)
-                         .filter((role) => role.value.toLowerCase() !== 'owner' && !isForbiddenRole(role.value, 'project'))
-                         .map((role) => (
-                           <MenuItem key={role.value} value={role.value}>
-                             {t(role.labelKey) || role.labelEn}
-                           </MenuItem>
-                         ))}
-                       <MenuItem value="other">{t('other')}</MenuItem>
-                     </Select>
-                                     ) : (
-                                        <TextField
-                                          value={editingRoleCustomValue}
-                                          onChange={(e) => setEditingRoleCustomValue(e.target.value)}
-                                          onKeyDown={(e) => {
-                                            if (e.key === 'Enter') {
-                                              const customRole = editingRoleCustomValue.trim();
-                                              if (customRole) {
-                                                handleSaveRole(member, customRole);
-                                              } else {
-                                                handleCancelRole();
-                                              }
-                                            }
-                                          }}
-                                          onBlur={() => {
-                                            if (editingRoleCustomValue.trim()) {
-                                              handleSaveRole(member, editingRoleCustomValue.trim());
-                                            } else {
-                                              handleCancelRole();
-                                            }
-                                          }}
-                                          autoFocus
-                                          label={t('customRole')}
-                                          placeholder={t('customRolePlaceholder')}
-                                          size="small"
-                                          fullWidth
-                                          sx={detailEditFieldSx}
-                                          InputLabelProps={{ shrink: true }}
-                                        />
-                                     )}
-                                   </FormControl>
+                                   <TeamMemberRoleEditor
+                                     value={editingRoleValue}
+                                     customValue={editingRoleCustomValue}
+                                     options={getDomainRoles(currentProject.projectDomain || currentProject.project_domain)
+                                       .filter((role) => role.value.toLowerCase() !== 'owner' && !isForbiddenRole(role.value, 'project'))
+                                       .map((role) => ({ value: role.value, label: t(role.labelKey) || role.labelEn }))}
+                                     onChange={setEditingRoleValue}
+                                     onCustomChange={setEditingRoleCustomValue}
+                                     onCommit={(val) => handleSaveRole(member, val)}
+                                     onCancel={handleCancelRole}
+                                     onOtherSelected={() => { editingOtherRef.current = true; }}
+                                     allowCloseCancel={() => !editingOtherRef.current}
+                                     minWidth={{ xs: 130, sm: 150 }}
+                                     formControlVariant="standard"
+                                     customLabel={t('customRole')}
+                                     placeholder={t('customRolePlaceholder')}
+                                     textFieldFullWidth
+                                   />
                                   ) : (
                                     <Typography
                                       variant="body2"
@@ -1496,66 +1583,91 @@ sx={{
                                     </Typography>
                                   )}
                               </TableCell>
+                              <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                                <Typography variant="body2">{member.roleStartDate ? String(member.roleStartDate).slice(0, 10) : '-'}</Typography>
+                              </TableCell>
+                              <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                                <Typography variant="body2">{member.roleEndDate ? String(member.roleEndDate).slice(0, 10) : '-'}</Typography>
+                              </TableCell>
                               <TableCell>
-                                {canChangeMasking ? (
-                                  <FormControl size="small" variant="standard">
-                                    <Select
-                                      value={masking}
-                                      onChange={(e) =>
-                                        handleUpdateTeamMemberMasking(member, e.target.value)
-                                      }
-                                      displayEmpty
-                                      inputProps={{ 'aria-label': 'Without label' }}
-                                    >
-                                      <MenuItem value="public">{t('masking_public')}</MenuItem>
-                                      <MenuItem value="private">{t('masking_private')}</MenuItem>
-                                      <MenuItem value="rejected">{t('masking_rejected')}</MenuItem>
-                                    </Select>
-                                  </FormControl>
-                                ) : (
-                                  <Chip
-                                    icon={<MaskingIcon />}
-                                    label={t(`masking_${masking}`) || masking}
-                                    color={maskingColor}
-                                    size="small"
-                                    variant="outlined"
-                                  />
-                              )}
+                                <TeamMaskingValue
+                                  masking={masking}
+                                  canChange={canChangeMasking}
+                                  onChange={(value) => handleUpdateTeamMemberMasking(member, value)}
+                                  allowedValues={(canEditProject || (currentUser?.role || '').toString().trim().toLowerCase() === 'admin') ? ['public', 'private', 'rejected'] : ['public', 'private']}
+                                  controlVariant="standard"
+                                  chipVariant="outlined"
+                                />
 </TableCell>
-                               {canEditProject && (
+                               {showTeamActionsCol && (
                                  <TableCell align="right">
-                                   {String(member.role || '').toLowerCase() === 'project owner' && (String(currentUserId || '') === String(member.userId || '') || isAdmin) && (
+                                   {member.userId && String(member.userId) !== String(currentUserId || '') && (
                                      <IconButton
                                        size="small"
-                                       color="warning"
-                                       onClick={() => setShowTransferDialog(true)}
-                                       title={t('transfer_ownership')}
+                                       color="primary"
+                                       onClick={(e) => { e.stopPropagation(); setChatTarget({ userId: String(member.userId), name: getMemberDisplayName(member), avatar: (member as any).avatar || (member as any).avatarUrl }); }}
+                                       aria-label={t('message_button') || 'Message'}
+                                       title={t('message_button') || 'Message'}
                                      >
-                                       <WorkspacesRoundedIcon fontSize="small" />
+                                       <ChatIcon fontSize="small" />
                                      </IconButton>
                                    )}
-                                    <IconButton
-                                      size="small"
-                                      color="error"
-                                       onClick={() => handleDeleteTeamMember(member.id || member.userId)}
-                                      aria-label={t('delete')}
-                                    >
-                                      <DeleteRoundedIcon fontSize="small" />
-                                    </IconButton>
+                                   {canEditProject && (
+                                     <>
+                                       {String(member.role || '').toLowerCase() === 'project owner' && (String(currentUserId || '') === String(member.userId || '') || isAdmin) && (
+                                         <IconButton
+                                           size="small"
+                                           color="warning"
+                                           onClick={() => setShowTransferDialog(true)}
+                                           title={t('transfer_ownership')}
+                                         >
+                                           <WorkspacesRoundedIcon fontSize="small" />
+                                         </IconButton>
+                                       )}
+                                       <IconButton
+                                         size="small"
+                                         onClick={() => handleOpenTeamDetailsEdit(member)}
+                                         aria-label={t('edit') || 'Edit'}
+                                       >
+                                         <EditRoundedIcon fontSize="small" />
+                                       </IconButton>
+                                       <IconButton
+                                         size="small"
+                                         color="error"
+                                         onClick={() => handleDeleteTeamMember(member.id || member.userId)}
+                                         aria-label={t('delete')}
+                                       >
+                                         <DeleteRoundedIcon fontSize="small" />
+                                       </IconButton>
+                                     </>
+                                   )}
                                  </TableCell>
                                )}
                             </TableRow>
+                            <TeamMemberDescriptionRow description={member.description} colSpan={5 + (showTeamActionsCol ? 1 : 0)} />
+                          </React.Fragment>
                           );
                         }
                       )}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
+                  </TeamMemberTableShell>
               ) : (
                 <Typography variant="body2" color="text.secondary">
                   {t('project_detail_no_team_members')}
                 </Typography>
               )}
+
+              <TeamMemberDetailsDialog
+                open={Boolean(editTeamDetailsTarget)}
+                onClose={() => setEditTeamDetailsTarget(null)}
+                onSave={handleSaveTeamDetails}
+                saving={savingTeamDetails}
+                startDate={editTeamRoleStartDate}
+                endDate={editTeamRoleEndDate}
+                description={editTeamDescription}
+                onStartDateChange={setEditTeamRoleStartDate}
+                onEndDateChange={setEditTeamRoleEndDate}
+                onDescriptionChange={setEditTeamDescription}
+              />
             </TabPanel>
 {canEditProject && (
                   <TabPanel value={tabValue} index={7} loading={false}>
@@ -1575,7 +1687,7 @@ sx={{
                           targetUserId: member.userId,
                           targetEmail: member.user?.email || member.email || '',
                           role: member.displayRole || member.role,
-                          masking: member.assignment?.masking || 'private',
+                          masking: getTeamMemberMasking(member),
                           displayName: getUserDisplayName(member.user, '') || member.name || 'Unknown',
                           isCreator: String(member.role || '').toLowerCase() === 'project owner',
                           status: (member.assignment?.status as string | undefined) || 'pending',
@@ -1688,7 +1800,7 @@ sx={{
                                 </FormControl>
                               ) : (
                                 <Typography variant="caption" color="text.secondary">
-                                  {resource.visibility || '—'}
+                                  {resource.visibility || 'â€”'}
                                 </Typography>
                               )}
                             </Box>
@@ -1712,7 +1824,7 @@ sx={{
                                 </FormControl>
                               ) : (
                                 <Typography variant="caption" color="text.secondary">
-                                  {resource.status || '—'}
+                                  {resource.status || 'â€”'}
                                 </Typography>
                               )}
                             </Box>
@@ -1757,15 +1869,31 @@ sx={{
                    <Table size="small">
                      <TableHead>
                        <TableRow sx={{ bgcolor: 'action.hover' }}>
-                         <TableCell sx={{ fontWeight: 700 }}>{t('resources_title')}</TableCell>
-                         <TableCell sx={{ fontWeight: 700, minWidth: 120 }}>{t('resources_type')}</TableCell>
-                          <TableCell sx={{ fontWeight: 700, minWidth: 100 }}>{t('visibility_header')}</TableCell>
-                          <TableCell sx={{ fontWeight: 700, minWidth: 100 }}>{t('status_header')}</TableCell>
+                         <TableCell sx={{ fontWeight: 700 }}>
+                           <TableSortLabel active={deliverablesOrderBy === 'title'} direction={deliverablesOrderBy === 'title' ? deliverablesOrderDirection : 'asc'} onClick={() => handleDeliverablesSort('title')}>
+                             {t('resources_title')}
+                           </TableSortLabel>
+                         </TableCell>
+                         <TableCell sx={{ fontWeight: 700, minWidth: 120 }}>
+                           <TableSortLabel active={deliverablesOrderBy === 'type'} direction={deliverablesOrderBy === 'type' ? deliverablesOrderDirection : 'asc'} onClick={() => handleDeliverablesSort('type')}>
+                             {t('resources_type')}
+                           </TableSortLabel>
+                         </TableCell>
+                          <TableCell sx={{ fontWeight: 700, minWidth: 100 }}>
+                           <TableSortLabel active={deliverablesOrderBy === 'visibility'} direction={deliverablesOrderBy === 'visibility' ? deliverablesOrderDirection : 'asc'} onClick={() => handleDeliverablesSort('visibility')}>
+                             {t('visibility_header')}
+                           </TableSortLabel>
+                          </TableCell>
+                          <TableCell sx={{ fontWeight: 700, minWidth: 100 }}>
+                           <TableSortLabel active={deliverablesOrderBy === 'status'} direction={deliverablesOrderBy === 'status' ? deliverablesOrderDirection : 'asc'} onClick={() => handleDeliverablesSort('status')}>
+                             {t('status_header')}
+                           </TableSortLabel>
+                          </TableCell>
                           <TableCell sx={{ fontWeight: 700, minWidth: 100 }} align="right">{t('action_header')}</TableCell>
                        </TableRow>
                      </TableHead>
                     <TableBody>
-                      {projectDeliverables.map((resource: Resource) => (
+                      {sortedProjectDeliverables.map((resource: Resource) => (
                         <TableRow key={resource.id} hover>
                           <TableCell>
                             <Link
@@ -1808,7 +1936,7 @@ sx={{
                               </FormControl>
                             ) : (
                               <Typography variant="caption" color="text.secondary">
-                                {t(`visibility_${resource.visibility}`) || '—'}
+                                {t(`visibility_${resource.visibility}`) || 'â€”'}
                               </Typography>
                             )}
                           </TableCell>
@@ -1829,7 +1957,7 @@ sx={{
                               </FormControl>
                             ) : (
                                 <Typography variant="caption" color="text.secondary">
-                                  {t(`status_${resource.status}`) || '—'}
+                                  {t(`status_${resource.status}`) || 'â€”'}
                                 </Typography>
                             )}
                           </TableCell>
@@ -1917,7 +2045,7 @@ sx={{
                   </Box>
                 ) : Array.isArray(projectInputResources) && projectInputResources.length > 0 ? isXs ? (
                   <Grid container spacing={2}>
-                    {projectInputResources.map((resource: Resource) => (
+                    {sortedProjectInputResources.map((resource: Resource) => (
                       <Grid item xs={12} key={resource.id}>
                         <Card sx={{ mb: 2 }}>
                           <CardContent>
@@ -1962,7 +2090,7 @@ sx={{
                                 </FormControl>
                               ) : (
                                 <Typography variant="caption" color="text.secondary">
-                                  {resource.visibility || '—'}
+                                  {resource.visibility || 'â€”'}
                                 </Typography>
                               )}
                             </Box>
@@ -1986,7 +2114,7 @@ sx={{
                                 </FormControl>
                               ) : (
                                 <Typography variant="caption" color="text.secondary">
-                                  {resource.status || '—'}
+                                  {resource.status || 'â€”'}
                                 </Typography>
                               )}
                             </Box>
@@ -2020,15 +2148,31 @@ sx={{
                     <Table size="small">
                       <TableHead>
                         <TableRow sx={{ bgcolor: 'action.hover' }}>
-                          <TableCell sx={{ fontWeight: 700 }}>{t('resources_title')}</TableCell>
-                          <TableCell sx={{ fontWeight: 700, minWidth: 120 }}>{t('resources_type')}</TableCell>
-                          <TableCell sx={{ fontWeight: 700, minWidth: 100 }}>{t('visibility_header')}</TableCell>
-                          <TableCell sx={{ fontWeight: 700, minWidth: 100 }}>{t('status_header')}</TableCell>
+                          <TableCell sx={{ fontWeight: 700 }}>
+                            <TableSortLabel active={inputResourcesOrderBy === 'title'} direction={inputResourcesOrderBy === 'title' ? inputResourcesOrderDirection : 'asc'} onClick={() => handleInputResourcesSort('title')}>
+                              {t('resources_title')}
+                            </TableSortLabel>
+                          </TableCell>
+                          <TableCell sx={{ fontWeight: 700, minWidth: 120 }}>
+                            <TableSortLabel active={inputResourcesOrderBy === 'type'} direction={inputResourcesOrderBy === 'type' ? inputResourcesOrderDirection : 'asc'} onClick={() => handleInputResourcesSort('type')}>
+                              {t('resources_type')}
+                            </TableSortLabel>
+                          </TableCell>
+                          <TableCell sx={{ fontWeight: 700, minWidth: 100 }}>
+                            <TableSortLabel active={inputResourcesOrderBy === 'visibility'} direction={inputResourcesOrderBy === 'visibility' ? inputResourcesOrderDirection : 'asc'} onClick={() => handleInputResourcesSort('visibility')}>
+                              {t('visibility_header')}
+                            </TableSortLabel>
+                          </TableCell>
+                          <TableCell sx={{ fontWeight: 700, minWidth: 100 }}>
+                            <TableSortLabel active={inputResourcesOrderBy === 'status'} direction={inputResourcesOrderBy === 'status' ? inputResourcesOrderDirection : 'asc'} onClick={() => handleInputResourcesSort('status')}>
+                              {t('status_header')}
+                            </TableSortLabel>
+                          </TableCell>
                           <TableCell sx={{ fontWeight: 700, minWidth: 100 }} align="right">{t('action_header')}</TableCell>
                         </TableRow>
                       </TableHead>
                       <TableBody>
-                        {projectInputResources.map((resource: Resource) => (
+                        {sortedProjectInputResources.map((resource: Resource) => (
                           <TableRow key={resource.id} hover>
                             <TableCell>
                               <Link
@@ -2071,7 +2215,7 @@ sx={{
                                 </FormControl>
                               ) : (
                                 <Typography variant="caption" color="text.secondary">
-                                  {resource.visibility || '—'}
+                                  {resource.visibility || 'â€”'}
                                 </Typography>
                               )}
                             </TableCell>
@@ -2092,7 +2236,7 @@ sx={{
                                 </FormControl>
                               ) : (
                                 <Typography variant="caption" color="text.secondary">
-                                  {resource.status || '—'}
+                                  {resource.status || 'â€”'}
                                 </Typography>
                               )}
                             </TableCell>
@@ -2159,6 +2303,7 @@ sx={{
               </Box>
               <DocumentsTable
                 documents={normalizedDocuments}
+                loading={loadingProject}
                 showActions={!!canEditProject}
                 canEdit={!!canEditProject}
                 onEdit={handleEditDocument}
@@ -2177,6 +2322,7 @@ sx={{
                     document.body.removeChild(a);
                   }
                 }}
+                emptyMessage={t('no_documents_yet')}
               />
               </TabPanel>
               <TabPanel value={tabValue} index={1} loading={loadingActivities}>
@@ -2224,7 +2370,7 @@ sx={{
                               ? currentProject.schedule.milestones.length
                               : 0,
                           })}
-                          {' · '}
+                          {' Â· '}
                           {t('pmp_activities_count', { count: activities.length })}
                         </Typography>
                         {baselineMessage && (
@@ -2448,7 +2594,7 @@ sx={{
                                     activity.planned_start_date ||
                                     '',
                                   useUserStore.getState().settings?.dateFormat
-                                ) || '—'}
+                                ) || 'â€”'}
                               </Typography>
                             </Box>
                             <Box sx={{ mb: 1 }}>
@@ -2462,7 +2608,7 @@ sx={{
                                     activity.planned_finish_date ||
                                     '',
                                   useUserStore.getState().settings?.dateFormat
-                                ) || '—'}
+                                ) || 'â€”'}
                               </Typography>
                             </Box>
                             <Box sx={{ mb: 1 }}>
@@ -2495,15 +2641,31 @@ sx={{
                     <TableHead>
                       <TableRow>
                         <TableCell>#</TableCell>
-                        <TableCell>{t('project_detail_activity_name')}</TableCell>
-                        <TableCell>{t('project_detail_activity_start')}</TableCell>
-                        <TableCell>{t('project_detail_activity_end')}</TableCell>
-                        <TableCell>{t('activity_coordinator')}</TableCell>
+                        <TableCell>
+                          <TableSortLabel active={activitiesOrderBy === 'name'} direction={activitiesOrderBy === 'name' ? activitiesOrderDirection : 'asc'} onClick={() => handleActivitiesSort('name')}>
+                            {t('project_detail_activity_name')}
+                          </TableSortLabel>
+                        </TableCell>
+                        <TableCell>
+                          <TableSortLabel active={activitiesOrderBy === 'start'} direction={activitiesOrderBy === 'start' ? activitiesOrderDirection : 'asc'} onClick={() => handleActivitiesSort('start')}>
+                            {t('project_detail_activity_start')}
+                          </TableSortLabel>
+                        </TableCell>
+                        <TableCell>
+                          <TableSortLabel active={activitiesOrderBy === 'end'} direction={activitiesOrderBy === 'end' ? activitiesOrderDirection : 'asc'} onClick={() => handleActivitiesSort('end')}>
+                            {t('project_detail_activity_end')}
+                          </TableSortLabel>
+                        </TableCell>
+                        <TableCell>
+                          <TableSortLabel active={activitiesOrderBy === 'coordinator'} direction={activitiesOrderBy === 'coordinator' ? activitiesOrderDirection : 'asc'} onClick={() => handleActivitiesSort('coordinator')}>
+                            {t('activity_coordinator')}
+                          </TableSortLabel>
+                        </TableCell>
                         <TableCell>{t('actions')}</TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                       {(Array.isArray(activities) ? activities : []).map(
+                       {sortedActivities.map(
                          (activity: Activity, idx: number) => {
                           return (
                             <TableRow key={activity.id || idx}>
@@ -2525,7 +2687,7 @@ sx={{
                                     activity.planned_start_date ||
                                     '',
                                   useUserStore.getState().settings?.dateFormat
-                                ) || '—'}
+                                ) || 'â€”'}
                               </TableCell>
                               <TableCell>
                                 {toDisplayDate(
@@ -2534,7 +2696,7 @@ sx={{
                                     activity.planned_finish_date ||
                                     '',
                                   useUserStore.getState().settings?.dateFormat
-                                ) || '—'}
+                                ) || 'â€”'}
                               </TableCell>
                               <TableCell> {getCoordinatorDisplayName(activity)} </TableCell>
                               <TableCell>
@@ -2562,6 +2724,13 @@ sx={{
                 </Typography>
               )}
             </TabPanel>
+          <DirectChatDialog
+            open={Boolean(chatTarget)}
+            onClose={() => setChatTarget(null)}
+            targetUserId={chatTarget?.userId || ''}
+            targetUserName={chatTarget?.name}
+            targetAvatar={chatTarget?.avatar}
+          />
           </Card>
   );
 };

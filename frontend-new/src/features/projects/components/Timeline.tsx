@@ -11,6 +11,7 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   alpha,
+  useMediaQuery,
   useTheme,
 } from '@mui/material';
 import {
@@ -88,6 +89,7 @@ type DragMode = 'move' | 'start' | 'end';
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 const LABEL_WIDTH = 208;
+const LABEL_WIDTH_XS = 128;
 const ROW_HEIGHT = 40;
 const MILESTONE_LANE_HEIGHT = 30;
 const AXIS_HEIGHT = 62;
@@ -152,6 +154,9 @@ const Timeline: React.FC<TimelineProps> = ({
   onLinkDelete,
 }) => {
   const theme = useTheme();
+  const isSmDown = useMediaQuery(theme.breakpoints.down('sm'));
+  const isCoarsePointer = useMediaQuery('(pointer: coarse)');
+  const labelWidth = isSmDown ? LABEL_WIDTH_XS : LABEL_WIDTH;
   const { t } = useTranslation();
   const [internalExpanded, setInternalExpanded] = useState(true);
   const [zoom, setZoom] = useState<ZoomMode>('auto');
@@ -220,7 +225,21 @@ const Timeline: React.FC<TimelineProps> = ({
       });
       cursor.setDate(cursor.getDate() + stepDays);
     }
-    return result;
+    // Thin out dense ticks so labels don't overlap (keep first/last).
+    const minGapPct = zoom === 'day' ? 4.5 : zoom === 'week' ? 6 : 8;
+    const thinned: { pct: number; label: string }[] = [];
+    result.forEach((tick, idx) => {
+      if (idx === 0 || idx === result.length - 1) {
+        thinned.push(tick);
+        return;
+      }
+      const prev = thinned[thinned.length - 1];
+      const next = result[result.length - 1];
+      if (tick.pct - prev.pct < minGapPct) return;
+      if (next.pct - tick.pct < minGapPct * 0.6) return;
+      thinned.push(tick);
+    });
+    return thinned;
   }, [bounds, dateFormat, zoom]);
 
   const resolvedItems: ResolvedItem[] = useMemo(() => {
@@ -358,12 +377,13 @@ const Timeline: React.FC<TimelineProps> = ({
   const spanDays = spanMs / DAY_MS;
   const chartMinWidth =
     zoom === 'auto'
-      ? Math.min(1400, Math.max(540, ticks.length * 86))
-      : Math.min(6000, Math.max(540, Math.round(spanDays * (zoom === 'day' ? 30 : zoom === 'week' ? 6 : 1.4))));
+      ? Math.min(1400, Math.max(isSmDown ? 420 : 540, ticks.length * (isSmDown ? 64 : 86)))
+      : Math.min(6000, Math.max(isSmDown ? 420 : 540, Math.round(spanDays * (zoom === 'day' ? (isSmDown ? 24 : 30) : zoom === 'week' ? (isSmDown ? 5 : 6) : 1.4))));
   const headerHeight = MILESTONE_LANE_HEIGHT + AXIS_HEIGHT;
   const totalContentHeight = headerHeight + resolvedItems.length * ROW_HEIGHT;
-  const canDrag = !!onItemDateChange;
-  const canLink = !!onLinkCreate;
+  // On touch/coarse-pointer devices, bar-drag conflicts with horizontal scrolling.
+  const canDrag = !!onItemDateChange && !isCoarsePointer;
+  const canLink = !!onLinkCreate && !isCoarsePointer;
   const anyBaseline = resolvedItems.some((i) => i.baselineStart && i.baselineFinish);
   const anyCritical = criticalInfo.criticalKeys.size > 0;
 
@@ -663,7 +683,7 @@ const Timeline: React.FC<TimelineProps> = ({
           )}
         </Stack>
 
-        <Stack direction="row" alignItems="center" spacing={2} flexWrap="wrap" useFlexGap>
+        <Stack direction="row" alignItems="center" spacing={{ xs: 1, sm: 2 }} flexWrap="wrap" useFlexGap>
           <ToggleButtonGroup
             size="small"
             exclusive
@@ -672,7 +692,7 @@ const Timeline: React.FC<TimelineProps> = ({
               if (v) setZoom(v);
             }}
             aria-label={t('pmp_zoom_auto')}
-            sx={{ '& .MuiToggleButton-root': { height: 26, px: 1, fontSize: '0.68rem', fontWeight: 600 } }}
+            sx={{ '& .MuiToggleButton-root': { height: 26, px: { xs: 0.75, sm: 1 }, fontSize: { xs: '0.62rem', sm: '0.68rem' }, fontWeight: 600, minWidth: 0 } }}
           >
             <ToggleButton value="auto">{t('pmp_zoom_auto')}</ToggleButton>
             <ToggleButton value="day">{t('pmp_zoom_day')}</ToggleButton>
@@ -751,26 +771,29 @@ const Timeline: React.FC<TimelineProps> = ({
       )}
 
       <Collapse in={expanded}>
-        <Box sx={{ overflowX: 'auto' }}>
+        <Box sx={{ overflowX: 'auto', overflowY: 'hidden', WebkitOverflowScrolling: 'touch', overscrollBehaviorX: 'contain' }}>
           <Box
             dir="ltr"
             onMouseLeave={() => onItemHover?.(null)}
-            sx={{ display: 'flex', minWidth: LABEL_WIDTH + chartMinWidth }}
+            sx={{ display: 'flex', minWidth: labelWidth + chartMinWidth }}
           >
             <Box
               sx={{
-                width: LABEL_WIDTH,
+                width: labelWidth,
+                minWidth: labelWidth,
                 flexShrink: 0,
                 position: 'sticky',
                 left: 0,
                 zIndex: 4,
                 bgcolor: 'background.paper',
+                borderInlineEnd: `1px solid ${alpha(theme.palette.divider, 0.5)}`,
               }}
             >
               <Box
                 sx={{
                   height: headerHeight,
                   borderBottom: `1px solid ${theme.palette.divider}`,
+                  borderInlineEnd: `1px solid ${alpha(theme.palette.divider, 0.5)}`,
                 }}
               />
               {resolvedItems.map((item) => (
@@ -782,7 +805,7 @@ const Timeline: React.FC<TimelineProps> = ({
                     display: 'flex',
                     alignItems: 'center',
                     gap: 1,
-                    px: 2,
+                    px: { xs: 1, sm: 2 },
                     borderBottom: `1px solid ${alpha(theme.palette.divider, 0.55)}`,
                     bgcolor:
                       highlightedKey === item.key
@@ -795,7 +818,7 @@ const Timeline: React.FC<TimelineProps> = ({
                     variant="body2"
                     fontWeight={500}
                     noWrap
-                    sx={{ flex: 1, minWidth: 0 }}
+                    sx={{ flex: 1, minWidth: 0, fontSize: { xs: '0.75rem', sm: '0.875rem' } }}
                     title={item.title}
                   >
                     {item.title}
@@ -856,9 +879,16 @@ const Timeline: React.FC<TimelineProps> = ({
               )}
 
               <Box sx={{ position: 'relative', height: MILESTONE_LANE_HEIGHT }}>
-                {resolvedMilestones.map(({ m, i, date }) => {
-                  const pct = pctOf(date!);
-                  const label = m.name || m.title || t('milestone');
+                {(() => {
+                  let lastLabeledPct = -999;
+                  return resolvedMilestones.map(({ m, i, date }) => {
+                    const pct = pctOf(date!);
+                    const label = m.name || m.title || t('milestone');
+                    const showLabel = pct - lastLabeledPct >= (isSmDown ? 18 : 12);
+                    if (showLabel) lastLabeledPct = pct;
+                    return { m, i, date, pct, label, showLabel };
+                  });
+                })().map(({ m, i, date, pct, label, showLabel }) => {
                   return (
                     <Tooltip
                       key={`ms-${m.id || i}`}
@@ -871,15 +901,18 @@ const Timeline: React.FC<TimelineProps> = ({
                           position: 'absolute',
                           left: `${pct}%`,
                           top: '50%',
-                          transform: 'translate(-50%, -50%)',
+                          transform:
+                            pct > 82
+                              ? 'translate(calc(-100% + 10px), -50%)'
+                              : pct < 8
+                                ? 'translate(-6px, -50%)'
+                                : 'translate(-50%, -50%)',
                           display: 'flex',
                           alignItems: 'center',
                           gap: 0.75,
                           zIndex: 2,
                           cursor: 'default',
-                          ...(pct > 82
-                            ? { flexDirection: 'row-reverse', transform: 'translate(calc(-100% + 10px), -50%)' }
-                            : {}),
+                          ...(pct > 82 ? { flexDirection: 'row-reverse' } : {}),
                         }}
                       >
                         <Box
@@ -894,14 +927,16 @@ const Timeline: React.FC<TimelineProps> = ({
                             borderRadius: '2px',
                           }}
                         />
-                        <Typography
-                          variant="caption"
-                          fontWeight={600}
-                          noWrap
-                          sx={{ maxWidth: 160, color: 'text.primary' }}
-                        >
-                          {label}
-                        </Typography>
+                        {showLabel && (
+                          <Typography
+                            variant="caption"
+                            fontWeight={600}
+                            noWrap
+                            sx={{ maxWidth: { xs: 96, sm: 160 }, color: 'text.primary', fontSize: { xs: '0.62rem', sm: '0.75rem' } }}
+                          >
+                            {label}
+                          </Typography>
+                        )}
                       </Box>
                     </Tooltip>
                   );
@@ -922,13 +957,15 @@ const Timeline: React.FC<TimelineProps> = ({
                     label={`${t('date_today') || t('now')}: ${formatDate(now, 'short', dateFormat)}`}
                     sx={{
                       position: 'absolute',
-                      left: `${nowPct}%`,
+                      left: `${Math.min(92, Math.max(8, nowPct))}%`,
                       top: 2,
                       transform: 'translateX(-50%)',
                       zIndex: 2,
                       height: 20,
-                      fontSize: '0.65rem',
+                      fontSize: { xs: '0.6rem', sm: '0.65rem' },
                       fontWeight: 600,
+                      maxWidth: { xs: 140, sm: 'none' },
+                      '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis' },
                     }}
                   />
                 )}
@@ -951,7 +988,7 @@ const Timeline: React.FC<TimelineProps> = ({
                       <Typography
                         variant="caption"
                         color="text.secondary"
-                        sx={{ fontSize: '0.66rem', fontWeight: 600, whiteSpace: 'nowrap', mb: 0.5 }}
+                        sx={{ fontSize: { xs: '0.6rem', sm: '0.66rem' }, fontWeight: 600, whiteSpace: 'nowrap', mb: 0.5, lineHeight: 1.2 }}
                       >
                         {tick.label}
                       </Typography>

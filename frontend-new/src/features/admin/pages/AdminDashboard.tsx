@@ -290,6 +290,14 @@ const AdminDashboard: React.FC = () => {
                 >
                   {t('admin_login_logs') || 'Login Logs'}
                 </Button>
+                <Button
+                  variant="outlined"
+                  onClick={() => navigate('/admin/audit-logs')}
+                  fullWidth
+                  sx={{ textTransform: 'none', mt: 1 }}
+                >
+                  {t('admin_audit_logs_title') || 'Audit Logs'}
+                </Button>
               </CardContent>
             </Card>
           </Grid>

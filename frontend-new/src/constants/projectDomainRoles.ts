@@ -484,9 +484,22 @@ export function getBilingualRoleLabel(role: DomainRoleOption): string {
   return `${en} | ${fa}`;
 }
 
+function matchRoleOption(roles: DomainRoleOption[], roleValue: string): DomainRoleOption | undefined {
+  const needle = roleValue.toLowerCase().trim();
+  if (!needle) return undefined;
+  const needleNorm = needle.replace(/[_\s]+/g, ' ').trim();
+  return (
+    roles.find((r) => r.value.toLowerCase() === needle) ||
+    roles.find((r) => r.labelEn.toLowerCase() === needle) ||
+    roles.find((r) => (r.labelFa || '').toLowerCase() === needle) ||
+    roles.find((r) => r.value.toLowerCase().replace(/[_\s]+/g, ' ') === needleNorm) ||
+    roles.find((r) => r.labelEn.toLowerCase().replace(/[_\s]+/g, ' ') === needleNorm)
+  );
+}
+
 export function getRoleLabelForDisplay(roleValue: string, domain?: string, lang?: string): string {
   const roles = getDomainRoles(domain);
-  const matched = roles.find((r) => r.value.toLowerCase() === roleValue.toLowerCase());
+  const matched = matchRoleOption(roles, roleValue);
   if (matched) {
     return getDomainRoleLabel(matched, lang);
   }
@@ -497,7 +510,6 @@ export function getRoleLabelForDisplay(roleValue: string, domain?: string, lang?
 }
 
 const standardActivityRoleLabels: DomainRoleOption[] = [
-  { value: 'creator', labelKey: 'creator_role', labelEn: 'Creator', labelFa: 'ایجادکننده' },
   { value: 'coordinator', labelKey: 'coordinator_role', labelEn: 'Coordinator', labelFa: 'هماهنگ‌کننده' },
   { value: 'editor', labelKey: 'editor_role', labelEn: 'Editor', labelFa: 'ویراستار' },
   { value: 'member', labelKey: 'member_role', labelEn: 'Member', labelFa: 'عضو' },
@@ -516,7 +528,7 @@ export function getActivityRoleOptions(domain?: string): DomainRoleOption[] {
 
 export function getActivityRoleLabel(roleValue: string, domain?: string, lang?: string): string {
   if (!roleValue) return '—';
-  const matched = getActivityRoleOptions(domain).find((r) => r.value.toLowerCase() === roleValue.toLowerCase());
+  const matched = matchRoleOption(getActivityRoleOptions(domain), roleValue);
   if (matched) {
     return getDomainRoleLabel(matched, lang);
   }
@@ -528,7 +540,7 @@ export function getActivityRoleLabel(roleValue: string, domain?: string, lang?: 
 
 export function getBilingualRoleLabelForDisplay(roleValue: string, domain?: string): string {
   const roles = getDomainRoles(domain);
-  const matched = roles.find((r) => r.value.toLowerCase() === roleValue.toLowerCase());
+  const matched = matchRoleOption(roles, roleValue);
   if (matched) {
     return getBilingualRoleLabel(matched);
   }

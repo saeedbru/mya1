@@ -145,26 +145,6 @@ const InboxPage: React.FC = () => {
     const text = maybeTranslate(fixPersianMojibake(rawText), t, i18n.language);
     if (!text) return text;
 
-    const routeMap: Record<string, string> = {
-      project: '/projects',
-      projectAssignment: '/projects',
-      activity: '/activities',
-      teamAssignment: '/activities',
-      activityProjectLink: '/activities',
-      resource: '/resources',
-      post: '/posts',
-    };
-    const entityParamByType: Record<string, string> = {
-      project: 'projectName',
-      projectAssignment: 'projectName',
-      activity: 'activityName',
-      teamAssignment: 'activityName',
-      activityProjectLink: 'activityName',
-      resource: 'resourceName',
-      post: 'postName',
-    };
-    const base = routeMap[msg.type];
-    const paramName = entityParamByType[msg.type];
     const templateParams = typeof msg.template_params === 'string'
       ? (() => {
           try {
@@ -173,37 +153,131 @@ const InboxPage: React.FC = () => {
             return {};
           }
         })()
-      : msg.template_params;
-    const entityName = paramName && typeof templateParams?.[paramName] === 'string'
-      ? templateParams[paramName]
-      : msg.content_name;
-    if (!entityName || !msg.item_id || !base) {
+      : (msg.template_params || {});
+    const meta = typeof msg.meta === 'string'
+      ? (() => {
+          try {
+            return JSON.parse(msg.meta);
+          } catch {
+            return {};
+          }
+        })()
+      : (msg.meta || {});
+
+    const routeByEntityType: Record<string, string> = {
+      project: '/projects',
+      activity: '/activities',
+      resource: '/resources',
+      post: '/posts',
+    };
+
+    const links: Array<{ name: string; to: string }> = [];
+    const pushLink = (name: unknown, to?: string) => {
+      if (typeof name !== 'string') return;
+      const trimmed = name.trim();
+      if (!trimmed || !to) return;
+      if (!links.some((l) => l.name === trimmed && l.to === to)) {
+        links.push({ name: trimmed, to });
+      }
+    };
+
+    const type = String(msg.type || '');
+    const entityType = String(templateParams?.entityType || meta?.entityType || '').toLowerCase();
+
+    // Main content entity (project/activity/resource/post and assignments)
+    const contentRouteMap: Record<string, string> = {
+      project: '/projects',
+      projectAssignment: '/projects',
+      activity: '/activities',
+      teamAssignment: '/activities',
+      activityProjectLink: '/activities',
+      resource: '/resources',
+      post: '/posts',
+    };
+    const contentParamByType: Record<string, string> = {
+      project: 'projectName',
+      projectAssignment: 'projectName',
+      activity: 'activityName',
+      teamAssignment: 'activityName',
+      activityProjectLink: 'activityName',
+      resource: 'resourceName',
+      post: 'postName',
+    };
+    const contentBase = contentRouteMap[type];
+    const contentParam = contentParamByType[type];
+    const contentName = (contentParam && typeof templateParams?.[contentParam] === 'string')
+      ? templateParams[contentParam]
+      : (typeof templateParams?.entityName === 'string' ? templateParams.entityName : msg.content_name);
+    if (contentBase && msg.item_id && contentName) {
+      pushLink(contentName, `${contentBase}/${msg.item_id}?tab=team`);
+    }
+
+    // Smart-post approval/update notifications reference an underlying entity
+    if (!contentBase && ['post_approval', 'post_approved', 'post_updated', 'post_rejected'].includes(type)) {
+      const base = routeByEntityType[entityType];
+      const entityName = typeof templateParams?.entityName === 'string' ? templateParams.entityName : msg.content_name;
+      if (base && msg.item_id && entityName) {
+        pushLink(entityName, `${base}/${msg.item_id}?tab=team`);
+      }
+    }
+
+    // Follow notifications reference the actor user
+    if (type === 'follow' && msg.from_user_id) {
+      const actorName = typeof templateParams?.userName === 'string' ? templateParams.userName : undefined;
+      pushLink(actorName, `/users/${msg.from_user_id}`);
+    }
+
+    // Conversation assignment references a conversation
+    if (type === 'conversation' && msg.item_id) {
+      const conversationName = typeof templateParams?.conversationName === 'string' ? templateParams.conversationName : msg.content_name;
+      pushLink(conversationName, `/messages/conversations/${msg.item_id}`);
+    }
+
+    // Generic actor name fallback (when message contains actor name and we know sender)
+    if (msg.from_user_id) {
+      const actorName = typeof templateParams?.actorName === 'string'
+        ? templateParams.actorName
+        : (typeof templateParams?.userName === 'string' ? templateParams.userName : undefined);
+      pushLink(actorName, `/users/${msg.from_user_id}`);
+    }
+
+    const applicable = links
+      .map((l) => ({ ...l, index: text.lastIndexOf(l.name) }))
+      .filter((l) => l.index >= 0)
+      .sort((a, b) => a.index - b.index);
+
+    if (applicable.length === 0) {
       return text;
     }
 
-    const entityIndex = text.lastIndexOf(String(entityName));
-    if (entityIndex < 0) {
-      return text;
-    }
-    const before = text.substring(0, entityIndex);
-    const after = text.substring(entityIndex + String(entityName).length);
-    return (
-      <>
-        {before}
+    const parts: React.ReactNode[] = [];
+    let cursor = 0;
+    applicable.forEach((link, idx) => {
+      const start = text.indexOf(link.name, cursor);
+      if (start < 0) return;
+      if (start > cursor) {
+        parts.push(text.substring(cursor, start));
+      }
+      parts.push(
         <Typography
+          key={`${msg.id}-link-${idx}`}
           component="span"
           sx={{ textDecoration: 'underline', cursor: 'pointer', color: 'primary.main' }}
           onClick={(e) => {
             e.stopPropagation();
             if (!isRead(msg)) void handleMarkAsRead(msg);
-            navigate(`${base}/${msg.item_id}?tab=team`);
+            navigate(link.to);
           }}
         >
-          {entityName}
+          {link.name}
         </Typography>
-        {after}
-      </>
-    );
+      );
+      cursor = start + link.name.length;
+    });
+    if (cursor < text.length) {
+      parts.push(text.substring(cursor));
+    }
+    return <>{parts}</>;
   };
 
   const handleItemClick = async (msg: any) => {
@@ -593,6 +667,7 @@ const InboxPage: React.FC = () => {
               inputName="inbox-messaging-user-picker"
               placeholder={t('messaging_select_user') || 'Select a user to message'}
               showAllOnFocus={true}
+              excludeIds={currentUserId ? [currentUserId] : []}
               allowCreate={true}
               createEndpoint="/users/create-placeholder"
               createPayload={{ role: 'user', entityType: t('conversation') }}

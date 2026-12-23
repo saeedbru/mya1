@@ -5,6 +5,8 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 import IconButton from '@mui/material/IconButton';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import { useTheme } from '@mui/material/styles';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import { useRTL } from '../../contexts/RTLContext';
 import { tokens } from '../../styles/tokens';
 
@@ -16,6 +18,7 @@ export interface StandardDialogProps {
   children: React.ReactNode;
   actions?: React.ReactNode;
   loading?: boolean;
+  fullScreenOnMobile?: boolean;
 }
 
 const StandardDialog: React.FC<StandardDialogProps> = ({
@@ -25,22 +28,27 @@ const StandardDialog: React.FC<StandardDialogProps> = ({
   size = 'sm',
   children,
   actions,
+  fullScreenOnMobile = false,
 }) => {
   const { isRTL } = useRTL();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+  const fullScreen = fullScreenOnMobile && isMobile;
   return (
     <Dialog
       open={open}
       onClose={onClose}
       maxWidth={size}
       fullWidth
+      fullScreen={fullScreen}
       PaperProps={{
         sx: {
-          borderRadius: tokens.borderRadius.lg,
+          borderRadius: fullScreen ? 0 : tokens.borderRadius.lg,
           direction: isRTL ? 'rtl' : 'ltr',
           textAlign: isRTL ? 'right' : 'left',
           '& .MuiInputBase-input, & input, & textarea': { textAlign: isRTL ? 'right' : 'left' },
           '& .MuiInputBase-input::placeholder': { textAlign: isRTL ? 'right' : 'left' },
-          m: { xs: 1, sm: 3 },
+          m: fullScreen ? 0 : { xs: 1, sm: 3 },
         },
       }}
     >

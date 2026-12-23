@@ -1,3 +1,4 @@
+import { normalizeTeamMemberDetails } from '../utils/team-member.utils';
 import { Pool } from 'pg';
 import fs from 'fs/promises';
 import path from 'path';
@@ -39,7 +40,7 @@ class ActivityService {
     let usersResult;
     try {
       usersResult = await this.db.query(
-        'SELECT id, name, display_name, username, email FROM users WHERE id = ANY($1::uuid[])',
+        'SELECT id, name, display_name, username, email, avatar_url FROM users WHERE id = ANY($1::uuid[])',
         [uniqueUserIds]
       );
     } catch {
@@ -60,6 +61,9 @@ class ActivityService {
           displayName: user.display_name,
           username: user.username,
           email: user.email,
+          avatar_url: user.avatar_url,
+          avatarUrl: user.avatar_url,
+          avatar: user.avatar_url,
         },
       };
     });
@@ -525,6 +529,7 @@ class ActivityService {
     const metadataValues: Record<string, unknown> = {};
     const metadataKeys = ['projectID', 'start_date', 'finish_date', 'end_date', 'coordinator', 'coordinator_id', 'image_album', 'documents', 'acl', 'assignments', 'schedule'];
 
+    let mediaChanged = false;
     if ('image_album' in data) {
       const newAlbum = data.image_album || [];
       const existingResult = await this.db.query(
@@ -535,13 +540,24 @@ class ActivityService {
         ? existingResult.rows[0].image_album
         : [];
 
+      const getUrl = (item: unknown) => (typeof item === 'string' ? item : (item && typeof item === 'object' ? (item as { url?: string }).url : undefined));
       const removedUrls = currentAlbum.filter((item: string | { url?: string }) => {
         const itemUrl = typeof item === 'string' ? item : item?.url;
         return !newAlbum.some((newItem) => {
-          const newUrl = typeof newItem === 'string' ? newItem : newItem?.url;
+          const newUrl = typeof newItem === 'string' ? newItem : (newItem as { url?: string })?.url;
           return newUrl === itemUrl;
         });
       });
+      const addedUrls = (Array.isArray(newAlbum) ? newAlbum : []).filter((newItem: string | { url?: string }) => {
+        const newUrl = typeof newItem === 'string' ? newItem : (newItem as { url?: string })?.url;
+        return !currentAlbum.some((item: string | { url?: string }) => {
+          const itemUrl = typeof item === 'string' ? item : (item as { url?: string })?.url;
+          return itemUrl === newUrl;
+        });
+      });
+      const currentUrls = currentAlbum.map(getUrl).filter(Boolean);
+      const newUrls = (Array.isArray(newAlbum) ? newAlbum : []).map(getUrl).filter(Boolean);
+      mediaChanged = removedUrls.length > 0 || addedUrls.length > 0 || JSON.stringify(currentUrls) !== JSON.stringify(newUrls);
 
       if (removedUrls.length > 0) {
         for (const item of removedUrls) {
@@ -583,6 +599,7 @@ class ActivityService {
       paramIndex++;
     }
 
+    let coverChanged = false;
     if ('cover_image_url' in data) {
       const newCover = data.cover_image_url || '';
       const existingCoverResult = await this.db.query(
@@ -590,6 +607,7 @@ class ActivityService {
         [id]
       );
       const existingCover = existingCoverResult.rows[0]?.cover_image_url || null;
+      coverChanged = existingCover !== newCover;
       if (existingCover && existingCover !== newCover) {
         try {
           const mediaResult = await this.db.query(
@@ -686,6 +704,18 @@ class ActivityService {
       if (syncedActivity) {
         await this.smartPostService.syncExistingEntityPosts('activity', id, syncedActivity)
           .catch((error) => console.error('Failed to sync activity post data:', error));
+        if (coverChanged) {
+          await this.smartPostService.upsertEntityPost({
+            type: 'cover_changed',
+            entityData: syncedActivity
+          }).catch((error) => console.error('Failed to upsert activity cover post:', error));
+        }
+        if (mediaChanged) {
+          await this.smartPostService.upsertEntityPost({
+            type: 'media_changed',
+            entityData: syncedActivity
+          }).catch((error) => console.error('Failed to upsert activity media post:', error));
+        }
       }
     }
     
@@ -1893,6 +1923,9 @@ class ActivityService {
     name?: string;
     category?: string;
     displayRole?: string;
+    roleStartDate?: string | null;
+    roleEndDate?: string | null;
+    description?: string;
   }) {
     const activity = await this.getById(activityId);
     if (!activity) {
@@ -1910,6 +1943,16 @@ class ActivityService {
       }
     }
 
+    const existingSameRole = currentAssignments.find((a) =>
+      String(a.targetUserId || '') === String(assignmentData.targetUserId || '') &&
+      Boolean(assignmentData.targetUserId) &&
+      String(a.role || '').toLowerCase() === normalizedRole &&
+      String(a.displayRole || a.role || '').toLowerCase() === String(assignmentData.displayRole || assignmentData.role || '').toLowerCase()
+    );
+    if (existingSameRole) {
+      throw new Error('User already has this role in activity');
+    }
+
     const newAssignment = {
       id: uuidv4(),
       role: assignmentData.role,
@@ -1923,6 +1966,7 @@ class ActivityService {
       name: assignmentData.name || assignmentData.targetEmail || '',
       category: assignmentData.category || 'team',
       displayRole: assignmentData.displayRole || assignmentData.role,
+      ...normalizeTeamMemberDetails(assignmentData),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };

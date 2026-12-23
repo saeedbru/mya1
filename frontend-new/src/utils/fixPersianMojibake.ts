@@ -85,16 +85,17 @@ export function fixPersianMojibake(str: string): string {
 /**
  * Recursively fixes mojibake in all string values of an object.
  */
-export function fixObjectMojibake(obj: any): any {
+export function fixObjectMojibake<T>(obj: T): T {
   if (obj === null || obj === undefined) return obj;
-  if (typeof obj === 'string') return fixPersianMojibake(obj);
-  if (Array.isArray(obj)) return obj.map(fixObjectMojibake);
+  if (typeof obj === 'string') return fixPersianMojibake(obj) as T;
+  if (Array.isArray(obj)) return obj.map((item) => fixObjectMojibake(item)) as T;
   if (typeof obj === 'object') {
-    const result: any = {};
-    for (const key of Object.keys(obj)) {
-      result[key] = fixObjectMojibake(obj[key]);
+    const source = obj as Record<string, unknown>;
+    const result: Record<string, unknown> = {};
+    for (const key of Object.keys(source)) {
+      result[key] = fixObjectMojibake(source[key]);
     }
-    return result;
+    return result as T;
   }
   return obj;
 }

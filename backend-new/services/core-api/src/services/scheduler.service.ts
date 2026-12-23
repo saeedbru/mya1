@@ -123,7 +123,7 @@ async function sendDailyDeadlineReminders(): Promise<void> {
       ? `<p>سلام ${user.name || ''}،</p>
          <p>شما فعالیت‌های زیر با مهلت نزدیک دارید:</p>
          <ul>${items}</ul>
-         <p>لطفاً برای مدیریت تسک‌ها به پلتفرم مراجعه کنید.</p>`
+         <p>لطفاً برای مدیریت وظیفه‌ها به پلتفرم مراجعه کنید.</p>`
       : `<p>Hi ${user.name || ''},</p>
          <p>You have the following activities with upcoming deadlines:</p>
          <ul>${items}</ul>
@@ -214,7 +214,7 @@ async function sendWeeklyActivityReports(): Promise<void> {
     const html = isFa
       ? `<p>سلام ${user.name || ''}،</p>
          <p>خلاصه فعالیت‌های شما در هفته گذشته:</p>
-         <p><strong>تسک‌های تکمیل‌شده:</strong> ${completedCount}</p>
+         <p><strong>وظیفه‌های تکمیل‌شده:</strong> ${completedCount}</p>
          <p><strong>فعالیت‌های به‌روزرسانی‌شده:</strong></p>
          <ul>${items || (isFa ? '<li>بدون تغییر</li>' : '<li>No changes</li>')}</ul>
          <p>برای جزئیات بیشتر به پلتفرم مراجعه کنید.</p>`
@@ -231,8 +231,8 @@ async function sendWeeklyActivityReports(): Promise<void> {
       user.user_id,
       'notification',
       subject,
-      isFa ? `گزارش هفتگی: ${completedCount} تسک تکمیل، ${activitiesResult.rows.length} فعالیت به‌روزرسانی` : `Weekly report: ${completedCount} completed, ${activitiesResult.rows.length} updated`,
-      isFa ? `گزارش هفتگی: ${completedCount} تسک تکمیل، ${activitiesResult.rows.length} فعالیت به‌روزرسانی` : `Weekly report: ${completedCount} completed, ${activitiesResult.rows.length} updated`,
+      isFa ? `گزارش هفتگی: ${completedCount} وظیفه تکمیل، ${activitiesResult.rows.length} فعالیت به‌روزرسانی` : `Weekly report: ${completedCount} completed, ${activitiesResult.rows.length} updated`,
+      isFa ? `گزارش هفتگی: ${completedCount} وظیفه تکمیل، ${activitiesResult.rows.length} فعالیت به‌روزرسانی` : `Weekly report: ${completedCount} completed, ${activitiesResult.rows.length} updated`,
       undefined,
       undefined,
       'system',
@@ -290,10 +290,10 @@ async function sendOverdueTaskNotifications(): Promise<void> {
         : `<li><strong>${a.activity_title}</strong> (Project: ${a.project_title}) — Overdue: ${dueDate} (${daysOverdue} days late)</li>`;
     }).join('');
 
-    const subject = isFa ? 'تسک‌های معوقه' : 'Overdue Tasks';
+    const subject = isFa ? 'وظیفه‌های معوقه' : 'Overdue Tasks';
     const html = isFa
       ? `<p>سلام ${user.name || ''}،</p>
-         <p>شما تسک‌های زیر معوقه هستند و نیاز به اقدام فوری دارند:</p>
+         <p>شما وظیفه‌های زیر معوقه هستند و نیاز به اقدام فوری دارند:</p>
          <ul>${items}</ul>
          <p>لطفاً وضعیت آن‌ها را به‌روزرسانی کنید.</p>`
       : `<p>Hi ${user.name || ''},</p>
@@ -307,8 +307,8 @@ async function sendOverdueTaskNotifications(): Promise<void> {
       userId,
       'notification',
       subject,
-      isFa ? `شما ${activities.length} تسک معوقه دارید` : `You have ${activities.length} overdue tasks`,
-      isFa ? `شما ${activities.length} تسک معوقه دارید` : `You have ${activities.length} overdue tasks`,
+      isFa ? `شما ${activities.length} وظیفه معوقه دارید` : `You have ${activities.length} overdue tasks`,
+      isFa ? `شما ${activities.length} وظیفه معوقه دارید` : `You have ${activities.length} overdue tasks`,
       undefined,
       undefined,
       'system',

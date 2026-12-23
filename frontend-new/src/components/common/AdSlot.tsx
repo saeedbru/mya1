@@ -7,11 +7,24 @@ import { apiFetch } from '@/utils/api';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
 
+interface AdItem {
+  id?: string | number;
+  image_url?: string;
+  imageUrl?: string;
+  url?: string;
+  src?: string;
+  filename?: string;
+  link_url?: string;
+  link?: string;
+  start_date?: string;
+  end_date?: string;
+}
+
 interface AdSlotProps {
-  images?: any[];
-  height?: number;
+  images?: AdItem[];
+  height?: number | string | Record<string, number | string>;
   intervalMs?: number;
-  onClick?: (ad: any) => void;
+  onClick?: (ad: AdItem) => void;
   fit?: 'cover' | 'contain';
 }
 
@@ -24,7 +37,7 @@ const AdSlot: React.FC<AdSlotProps> = ({
 }) => {
   const { t } = useTranslation();
   const theme = useTheme();
-  const [list, setList] = useState<any[]>([]);
+  const [list, setList] = useState<AdItem[]>([]);
   const [idx, setIdx] = useState(0);
   const [loading, setLoading] = useState(true);
   const viewTracked = useRef(new Set<string>());
@@ -39,13 +52,13 @@ const AdSlot: React.FC<AdSlotProps> = ({
 
     const fetchAds = async () => {
       try {
-        const response = await apiFetch(`${API_BASE}/ads/active?t=${Date.now()}`);
+        const response = await apiFetch(`${API_BASE}/ads/active?t=${Date.now()}&placement=global`);
         if (!response.ok) throw new Error('Failed to fetch ads');
         const data = await response.json();
         const now = new Date();
 
         const activeAds = Array.isArray(data)
-          ? data.filter((ad: any) => {
+          ? (data as AdItem[]).filter((ad) => {
               if (ad.start_date) {
                 const startDate = new Date(ad.start_date);
                 if (startDate > now) return false;
@@ -80,28 +93,35 @@ const AdSlot: React.FC<AdSlotProps> = ({
     if (!list.length || loading) return;
 
     const currentAd = list[idx];
-    if (currentAd && currentAd.id && !viewTracked.current.has(currentAd.id)) {
-      viewTracked.current.add(currentAd.id);
+    const adId = currentAd?.id != null ? String(currentAd.id) : undefined;
+    if (adId && !viewTracked.current.has(adId)) {
+      viewTracked.current.add(adId);
 
-      apiFetch(`${API_BASE}/ads/${currentAd.id}/views`, {
+      apiFetch(`${API_BASE}/ads/${encodeURIComponent(adId)}/views`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ placement: 'global' }),
       }).catch((err) => console.error('Error tracking view:', err));
     }
   }, [idx, list, loading]);
 
-  const handleClick = async (ad: any) => {
-    if (ad && ad.id) {
+  const handleClick = async (ad: AdItem | undefined) => {
+    if (!ad) return;
+    if (ad.id != null) {
       try {
-        await apiFetch(`${API_BASE}/ads/${ad.id}/clicks`, {
+        await apiFetch(`${API_BASE}/ads/${encodeURIComponent(String(ad.id))}/clicks`, {
           method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ placement: 'global' }),
         });
       } catch (err) {
         console.error('Error tracking click:', err);
       }
     }
 
-    if (ad && (ad.link_url || ad.link)) {
-      window.open(ad.link_url || ad.link, '_blank', 'noopener,noreferrer');
+    const link = ad.link_url || ad.link;
+    if (link) {
+      window.open(link, '_blank', 'noopener,noreferrer');
     }
 
     if (onClick) {
@@ -109,7 +129,6 @@ const AdSlot: React.FC<AdSlotProps> = ({
     }
   };
 
-  const borderColor = isDark ? '#38434c' : theme.palette.divider;
   const imagePlaceholderBg = isDark ? '#1a2328' : theme.palette.background.paper;
   const loadingColor = isDark ? '#9fb3c6' : theme.palette.text.secondary;
 
@@ -136,7 +155,9 @@ const AdSlot: React.FC<AdSlotProps> = ({
     return (
       <Box
         sx={{
+          position: 'relative',
           width: '100%',
+          minHeight: height,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -156,12 +177,28 @@ const AdSlot: React.FC<AdSlotProps> = ({
         <Typography variant="caption" sx={{ opacity: 0.6, fontSize: '0.7rem' }}>
           {t('ad_expired_or_unavailable')}
         </Typography>
+        <Typography
+          sx={{
+            position: 'absolute',
+            bottom: 8,
+            insetInlineEnd: 8,
+            fontSize: '0.65rem',
+            lineHeight: 1.4,
+            color: 'text.secondary',
+            opacity: 0.75,
+            pointerEvents: 'none',
+            maxWidth: '70%',
+            textAlign: 'end',
+          }}
+        >
+          {t('ad_place_your_ad_cta')}
+        </Typography>
       </Box>
     );
   }
 
   const currentAd = list[idx];
-  const resolveImageSrc = (ad: any): string | undefined => {
+  const resolveImageSrc = (ad: AdItem | undefined): string | undefined => {
     const rawImageUrl = ad?.image_url || ad?.imageUrl || ad?.url || ad?.src;
     const rawFilename = ad?.filename;
 
@@ -190,9 +227,7 @@ const AdSlot: React.FC<AdSlotProps> = ({
         width: '100%',
         height,
         cursor: currentAd?.link_url || currentAd?.link ? 'pointer' : 'default',
-        borderRadius: 1,
         overflow: 'hidden',
-        border: `1px solid ${borderColor}`,
       }}
       onClick={() => handleClick(currentAd)}
     >
@@ -228,6 +263,26 @@ const AdSlot: React.FC<AdSlotProps> = ({
           {t('ad_expired_or_unavailable')}
         </Box>
       )}
+      <Typography
+        sx={{
+          position: 'absolute',
+          bottom: 8,
+          insetInlineEnd: 8,
+          fontSize: '0.65rem',
+          lineHeight: 1.4,
+          color: '#fff',
+          bgcolor: 'rgba(0,0,0,0.45)',
+          px: 0.75,
+          py: 0.25,
+          borderRadius: 0.5,
+          pointerEvents: 'none',
+          maxWidth: '70%',
+          textAlign: 'end',
+          zIndex: 1,
+        }}
+      >
+        {t('ad_place_your_ad_cta')}
+      </Typography>
     </Box>
   );
 };

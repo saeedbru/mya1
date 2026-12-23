@@ -1,5 +1,13 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+﻿import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import StandardDialog from '../../../components/common/StandardDialog';
+import TeamMemberDetailsDialog from '../../shared/components/TeamMemberDetailsDialog';
+import TeamMaskingValue from '../../shared/components/TeamMaskingValue';
+import TeamMemberIdentity from '../../shared/components/TeamMemberIdentity';
+import TeamMemberRoleEditor from '../../shared/components/TeamMemberRoleEditor';
+import { TeamMemberDescriptionRow } from '../../shared/components/TeamMemberDescriptionRow';
+import { TeamMemberMobileCard } from '../../shared/components/TeamMemberMobileCard';
+import { TeamMemberTableShell } from '../../shared/components/TeamMemberTableShell';
+import DirectChatDialog from '../../messaging/components/DirectChatDialog';
 import { useParams, Link, useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Box,
@@ -22,21 +30,29 @@ import {
   InputLabel,
   Select,
   Paper,
+  Stack,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
+  TableSortLabel,
+  useMediaQuery,
   Dialog,
   DialogTitle,
   DialogContent,
   DialogActions,
-  Collapse,
   Autocomplete,
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
 } from '@mui/material';
-import { DeleteRounded as DeleteRoundedIcon, CloseRounded as CloseRoundedIcon, AddRounded as AddRoundedIcon, Check as CheckIcon, Lock as LockIcon, Public as PublicIcon, Block as RejectedIcon, Link as LinkIcon, WorkspacesRounded as WorkspacesRoundedIcon, EditRounded as EditRoundedIcon, Favorite as FavoriteIcon, FavoriteBorder as FavoriteBorderIcon, Comment as CommentIcon, LocalOffer as MarketplaceIcon, DynamicFeedRounded as PostIcon } from '@mui/icons-material';
+import { DeleteRounded as DeleteRoundedIcon, CloseRounded as CloseRoundedIcon, AddRounded as AddRoundedIcon, Check as CheckIcon, Link as LinkIcon, WorkspacesRounded as WorkspacesRoundedIcon, EditRounded as EditRoundedIcon, Favorite as FavoriteIcon, FavoriteBorder as FavoriteBorderIcon, Comment as CommentIcon, LocalOffer as MarketplaceIcon, DynamicFeedRounded as PostIcon, ExpandMore as ExpandMoreIcon, ChatBubbleOutlineRounded as DirectChatIcon } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
+import { useTheme } from '@mui/material/styles';
+
+import ExpandableText from '../../../components/common/ExpandableText';
 import activityService from '../services/activity.service';
 import resourceService from '../../resources/services/resource.service';
 import { Activity, ActivityAssignment, ActivitySchedule } from '../types/activity.types';
@@ -53,8 +69,9 @@ import { useUserStore } from '../../../features/users/store/user.store';
 import { useRTL } from '../../../contexts/RTLContext';
 import { getStoredUser } from '../../projects/utils/authStorage';
 import { getUserDisplayName } from '../../../utils/userDisplayName';
+import { getTeamMemberMasking } from '../../shared/utils/teamMember';
 import { getValidToken, getAPIBaseURL, apiFetch } from '../../../utils/api';
-import { formatNumber } from '@/utils/number';
+
 import { getActivityRoleLabel, getActivityRoleOptions, getDomainRoles, getRoleLabelForDisplay, standardActivityRoles } from '../../../constants/projectDomainRoles';
 import { isForbiddenRole } from '@a1/role-rules';
 import AddResourceModal from '../../resources/components/AddResourceModal';
@@ -62,9 +79,11 @@ import EntityComments from '../../../components/common/EntityComments';
 import ViewCount from '../../../components/common/ViewCount';
 import DocumentsTable, { DocumentRow } from '../../../components/common/DocumentsTable';
 import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog';
+import TaskEditDialog from '../../../components/common/TaskEditDialog';
 import ResponsiveCoverImage from '../../../components/common/ResponsiveCoverImage';
 import { DetailEditActions, DetailFieldLabel } from '../../../components/common/detailEditForm';
 import { detailEditCoverBoxSx, detailEditFieldSx, detailEditGridSx, detailEditHeadingSx, detailEditTextareaSx, detailEditTriggerButtonSx } from '../../../components/common/detailEditStyles';
+import DescriptionFieldsAccordion from '../../../components/common/DescriptionFieldsAccordion';
 import CreatePost from '../../../features/posts/components/CreatePost';
 
 interface TabPanelProps {
@@ -83,7 +102,10 @@ function TabPanel(props: TabPanelProps) {
 }
 
 const ActivityDetails: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isFa = String(i18n.language || 'en').toLowerCase().startsWith('fa');
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const { isRTL } = useRTL();
@@ -92,14 +114,15 @@ const ActivityDetails: React.FC = () => {
   const isAdmin = String(user?.role || '').toLowerCase() === 'admin';
   const [activity, setActivity] = useState<Activity | null>(null);
   const [tabValue, setTabValue] = useState<number>(() => {
+    const tab = searchParams.get('tab');
+    if (tab === 'team') return 2;
+    if (tab === 'documents') return 3;
+    if (tab === 'media') return 4;
     const stored = sessionStorage.getItem('activity-details-tab');
     if (stored !== null) {
       const parsed = parseInt(stored, 10);
       if (!isNaN(parsed)) return parsed;
     }
-    const tab = searchParams.get('tab');
-    if (tab === 'team') return 2;
-    if (tab === 'media') return 4;
     return 0;
   });
   const [pendingOpenAddMember, setPendingOpenAddMember] = useState(false);
@@ -130,7 +153,6 @@ const ActivityDetails: React.FC = () => {
    const [isEditing, setIsEditing] = useState(false);
    const [tempTitle, setTempTitle] = useState('');
    const [descriptionDraft, setDescriptionDraft] = useState<Record<string, string>>({});
-   const [showDescription, setShowDescription] = useState(true);
    const [, setTempCoordinator] = useState('');
 
     // Project & milestone edit states
@@ -148,8 +170,17 @@ const ActivityDetails: React.FC = () => {
    
    // TaskAltRounded states
    const [assignmentDialogOpen, setAssignmentDialogOpen] = useState(false);
+  const [chatTarget, setChatTarget] = useState<{ userId: string; name?: string; avatar?: string } | null>(null);
    const [newAssignmentRole, setNewAssignmentRole] = useState<string>('');
    const [newAssignmentCustomRole, setNewAssignmentCustomRole] = useState('');
+  const [newAssignmentRoleStartDate, setNewAssignmentRoleStartDate] = useState('');
+  const [newAssignmentRoleEndDate, setNewAssignmentRoleEndDate] = useState('');
+  const [newAssignmentDescription, setNewAssignmentDescription] = useState('');
+  const [editAssignmentDetailsTarget, setEditAssignmentDetailsTarget] = useState<ActivityAssignment | null>(null);
+  const [editAssignmentRoleStartDate, setEditAssignmentRoleStartDate] = useState('');
+  const [editAssignmentRoleEndDate, setEditAssignmentRoleEndDate] = useState('');
+  const [editAssignmentDescription, setEditAssignmentDescription] = useState('');
+  const [savingAssignmentDetails, setSavingAssignmentDetails] = useState(false);
    const [selectedAssignmentUser, setSelectedAssignmentUser] = useState<EntityItem | null>(null);
    const [savingAssignment, setSavingAssignment] = useState(false);
    const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -193,6 +224,7 @@ const ActivityDetails: React.FC = () => {
    const [editingOtherRoleDraft, setEditingOtherRoleDraft] = useState('');
    const editingOtherRef = useRef(false);
    const [memberNames, setMemberNames] = useState<Record<string, string>>({});
+   const [uploaderNames, setUploaderNames] = useState<Record<string, string>>({});
    const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
 
    // AddRounded Resource Modal states
@@ -229,28 +261,115 @@ const ActivityDetails: React.FC = () => {
     }
   };
 
-  const maskingIconMap: Record<string, React.ElementType> = {
-    public: PublicIcon,
-    private: LockIcon,
-    rejected: RejectedIcon,
-  };
-  const maskingColorMap: Record<string, 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'> = {
-    public: 'success',
-    private: 'info',
-    rejected: 'error',
-  };
+
 
   const getMemberDisplayName = (assignment: ActivityAssignment): string => {
-    if (!assignment) return '—';
+    if (!assignment) return 'Ã¢â‚¬â€';
     if (assignment.user) {
-      return getUserDisplayName(assignment.user, '—');
+      return getUserDisplayName(assignment.user, assignment.name || assignment.targetEmail || assignment.targetUserId || 'Ã¢â‚¬â€');
     }
     if (assignment.name) return assignment.name;
     const uid = String(assignment.targetUserId || '');
     if (uid && memberNames[uid]) return memberNames[uid];
     const user = userLookup.get(uid);
-    if (user) return getUserDisplayName(user, uid);
-    return assignment.targetEmail || uid || '—';
+    if (user) return getUserDisplayName(user, assignment.name || assignment.targetEmail || uid);
+    return assignment.targetEmail || uid || 'Ã¢â‚¬â€';
+  };
+
+  const getMemberAvatarUser = (assignment: ActivityAssignment) => {
+    const uid = String((assignment as any)?.targetUserId || (assignment as any)?.userId || (assignment as any)?.user_id || (assignment as any)?.id || '');
+    const lookup = uid ? (userLookup.get(uid) as any) : undefined;
+    const src = (assignment as any)?.user as any;
+    return {
+      id: uid,
+      name: getMemberDisplayName(assignment),
+      username: src?.username ?? lookup?.username ?? (assignment as any)?.username,
+      email: src?.email ?? (assignment as any)?.targetEmail ?? (assignment as any)?.email ?? lookup?.email,
+      avatar: src?.avatar ?? src?.avatarUrl ?? src?.avatar_url ?? (assignment as any)?.avatar ?? (assignment as any)?.avatarUrl ?? (assignment as any)?.avatar_url ?? lookup?.avatar ?? lookup?.avatarUrl ?? lookup?.avatar_url,
+      avatarThumb: src?.avatarThumb ?? src?.avatar_thumb ?? src?.avatarThumbUrl ?? (assignment as any)?.avatarThumb ?? (assignment as any)?.avatar_thumb ?? (assignment as any)?.avatarThumbUrl ?? lookup?.avatarThumb ?? lookup?.avatar_thumb ?? lookup?.avatarThumbUrl,
+    };
+  };
+
+  const [teamOrderBy, setTeamOrderBy] = useState<string>('name');
+  const [teamOrderDirection, setTeamOrderDirection] = useState<'asc' | 'desc'>('asc');
+  const handleTeamSort = (property: string) => {
+    const isAsc = teamOrderBy === property && teamOrderDirection === 'asc';
+    setTeamOrderDirection(isAsc ? 'desc' : 'asc');
+    setTeamOrderBy(property);
+  };
+  const sortedActivityAssignments = useMemo(() => {
+    const list = Array.isArray(activity?.assignments) ? activity.assignments.filter((a: ActivityAssignment) => String(a.role || '').toLowerCase() !== 'creator') : [];
+    const getValue = (a: ActivityAssignment): string => {
+      switch (teamOrderBy) {
+        case 'name': return getMemberDisplayName(a).toLowerCase();
+        case 'role': return String(a.role || '').toLowerCase();
+        case 'masking': return getTeamMemberMasking(a as any);
+        default: return '';
+      }
+    };
+    return [...list].sort((a,b) => { const av=getValue(a); const bv=getValue(b); if(av<bv) return teamOrderDirection==='asc'?-1:1; if(av>bv) return teamOrderDirection==='asc'?1:-1; return 0; });
+  }, [activity?.assignments, teamOrderBy, teamOrderDirection]);
+
+  const [deliverablesOrderBy, setDeliverablesOrderBy] = useState<string>('name');
+  const [deliverablesOrderDirection, setDeliverablesOrderDirection] = useState<'asc' | 'desc'>('asc');
+  const handleDeliverablesSort = (property: string) => {
+    const isAsc = deliverablesOrderBy === property && deliverablesOrderDirection === 'asc';
+    setDeliverablesOrderDirection(isAsc ? 'desc' : 'asc');
+    setDeliverablesOrderBy(property);
+  };
+  const sortedActivityDeliverables = useMemo(() => {
+    const getValue = (r: Resource): string => {
+      const row = r as unknown as { title?: string; name?: string; type?: string; provider?: string; status?: string };
+      switch (deliverablesOrderBy) {
+        case 'name': return String(row.title || row.name || '').toLowerCase();
+        case 'type': return String(row.type || '').toLowerCase();
+        case 'provider': return String(row.provider || '').toLowerCase();
+        case 'status': return String(row.status || '').toLowerCase();
+        default: return '';
+      }
+    };
+    return [...activityDeliverables].sort((a, b) => {
+      const av = getValue(a);
+      const bv = getValue(b);
+      if (av < bv) return deliverablesOrderDirection === 'asc' ? -1 : 1;
+      if (av > bv) return deliverablesOrderDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [activityDeliverables, deliverablesOrderBy, deliverablesOrderDirection]);
+
+  const [inputResourcesOrderBy, setInputResourcesOrderBy] = useState<string>('name');
+  const [inputResourcesOrderDirection, setInputResourcesOrderDirection] = useState<'asc' | 'desc'>('asc');
+  const handleInputResourcesSort = (property: string) => {
+    const isAsc = inputResourcesOrderBy === property && inputResourcesOrderDirection === 'asc';
+    setInputResourcesOrderDirection(isAsc ? 'desc' : 'asc');
+    setInputResourcesOrderBy(property);
+  };
+  const sortedActivityResources = useMemo(() => {
+    const getValue = (r: Resource): string => {
+      const row = r as unknown as { title?: string; name?: string; type?: string; provider?: string; status?: string };
+      switch (inputResourcesOrderBy) {
+        case 'name': return String(row.title || row.name || '').toLowerCase();
+        case 'type': return String(row.type || '').toLowerCase();
+        case 'provider': return String(row.provider || '').toLowerCase();
+        case 'status': return String(row.status || '').toLowerCase();
+        default: return '';
+      }
+    };
+    return [...activityResources].sort((a, b) => {
+      const av = getValue(a);
+      const bv = getValue(b);
+      if (av < bv) return inputResourcesOrderDirection === 'asc' ? -1 : 1;
+      if (av > bv) return inputResourcesOrderDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [activityResources, inputResourcesOrderBy, inputResourcesOrderDirection]);
+
+  const [tasksOrderBy, setTasksOrderBy] = useState<string>('title');
+  const [tasksOrderDirection, setTasksOrderDirection] = useState<'asc' | 'desc'>('asc');
+  const handleTasksSort = (property: string) => {
+    const isAsc = tasksOrderBy === property && tasksOrderDirection === 'asc';
+    setTasksOrderDirection(isAsc ? 'desc' : 'asc');
+    setTasksOrderBy(property);
   };
 
   // Task states
@@ -292,15 +411,14 @@ const ActivityDetails: React.FC = () => {
   const [originalCoverUrl, setOriginalCoverUrl] = useState<string>('');
 
   // Document states
+  const [activityDocuments, setActivityDocuments] = useState<DocumentRow[]>([]);
+  const [documentsLoading, setDocumentsLoading] = useState(false);
   const [showAddDocumentDialog, setShowAddDocumentDialog] = useState(false);
   const [documentTitle, setDocumentTitle] = useState('');
-  const [documentTitleError, setDocumentTitleError] = useState('');
   const [documentDescription, setDocumentDescription] = useState('');
+  const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [documentFileName, setDocumentFileName] = useState('');
   const [documentVisibility, setDocumentVisibility] = useState('public');
-  const [, setDocumentFile] = useState<File | null>(null);
-  const [documentFiles, setDocumentFiles] = useState<File[]>([]);
-  const [, setDocumentFileName] = useState('');
-  const [, setDocumentFileUrl] = useState('');
   const [savingDocument, setSavingDocument] = useState(false);
   const [editingDocumentId, setEditingDocumentId] = useState<string | null>(null);
 
@@ -310,6 +428,22 @@ const ActivityDetails: React.FC = () => {
       const data = await activityService.getActivity(activityId);
       const act = data?.activity || data;
       setActivity(act);
+            // Ã˜Â§Ã˜Â³Ã™â€ Ã˜Â§Ã˜Â¯ Ã˜Â±Ã˜Â§ Ã˜Â§Ã˜Â² endpoint Ã™â€¦Ã˜Â®Ã˜ÂµÃ™Ë†Ã˜Âµ Ã™â€¡Ã™â€¦ Ã˜Â¨ÃšÂ¯Ã›Å’Ã˜Â± (Ã˜Â¬Ã˜Â¯Ã™Ë†Ã™â€ž documents + metadata)
+      try {
+        setDocumentsLoading(true);
+        const docsResp = await activityService.getDocuments(activityId);
+        const rawDocs = Array.isArray(docsResp?.data)
+          ? docsResp.data
+          : Array.isArray(docsResp)
+            ? docsResp
+            : [];
+        setActivityDocuments(rawDocs as DocumentRow[]);
+      } catch (e) {
+        console.error('Failed to load activity documents:', e);
+        setActivityDocuments([]);
+      } finally {
+        setDocumentsLoading(false);
+      }
       if (act) {
         setTempTitle(act.title || '');
         setDescriptionDraft(typeof act.description === 'object' && act.description !== null ? (act.description as Record<string, string>) : { Objectives: String(act.description || '') });
@@ -351,6 +485,8 @@ const ActivityDetails: React.FC = () => {
       const tab = searchParams.get('tab');
        if (tab === 'team') {
          setTabValue(2);
+       } else if (tab === 'documents') {
+         setTabValue(3);
        } else if (tab === 'media') {
          setTabValue(4);
        }
@@ -403,7 +539,7 @@ const ActivityDetails: React.FC = () => {
       }
     };
     loadUserNames();
-  }, [activity]);
+  }, [activity?.id, activity?.creator_id, activity?.creator_email, activity?.coordinator_id, activity?.coordinator]);
 
   useEffect(() => {
     const loadProjects = async () => {
@@ -448,6 +584,37 @@ const ActivityDetails: React.FC = () => {
   }, [activity?.assignments, userLookup]);
 
   useEffect(() => {
+    const resolveUploaders = async () => {
+      const docs: DocumentRow[] = Array.isArray(activityDocuments) && activityDocuments.length > 0
+        ? activityDocuments
+        : Array.isArray(activity?.documents)
+          ? (activity.documents as unknown as DocumentRow[])
+          : [];
+      const ids = Array.from(new Set(
+        docs
+          .map((d) => d.uploadedBy || d.uploaded_by)
+          .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+          .map((v) => v.trim())
+      ));
+      const missing = ids.filter((id) => !userLookup.get(id) && !uploaderNames[id] && !memberNames[id]);
+      if (missing.length === 0) return;
+      const entries: Record<string, string> = {};
+      await Promise.all(missing.map(async (id) => {
+        try {
+          const u = await authService.getUserById(id);
+          entries[id] = getUserDisplayName(u, id);
+        } catch {
+          // keep unresolved; fallback remains the raw value
+        }
+      }));
+      if (Object.keys(entries).length > 0) {
+        setUploaderNames((prev) => ({ ...prev, ...entries }));
+      }
+    };
+    void resolveUploaders();
+  }, [activityDocuments, activity?.documents, userLookup, memberNames, uploaderNames]);
+
+  useEffect(() => {
     const fetchUsers = async () => {
       try {
         const response = await apiFetch('/users/public');
@@ -458,6 +625,11 @@ const ActivityDetails: React.FC = () => {
             : Array.isArray(payload?.data)
               ? payload.data
               : [];
+          const me = getStoredUser();
+          const meId = String((me as any)?.id || (me as any)?.userId || '');
+          if (meId && !users.some((u: any) => String(u?.id || '') === meId)) {
+            users.unshift(me as any);
+          }
           setAllUsers(users);
         }
       } catch (error) {
@@ -803,6 +975,9 @@ const ActivityDetails: React.FC = () => {
           displayRole: finalRole,
           targetUserId: userId,
           targetEmail: nameForApi,
+          roleStartDate: newAssignmentRoleStartDate || null,
+          roleEndDate: newAssignmentRoleEndDate || null,
+          description: newAssignmentDescription.trim() || null,
         };
         const resp = await apiFetch(`/api/v1/activities/${id}/assignments`, {
           method: 'POST',
@@ -842,6 +1017,9 @@ const ActivityDetails: React.FC = () => {
       setSelectedAssignmentUser(null);
       setNewAssignmentRole('contributor');
       setNewAssignmentCustomRole('');
+      setNewAssignmentRoleStartDate('');
+      setNewAssignmentRoleEndDate('');
+      setNewAssignmentDescription('');
       if (id) {
         navigate(`/activities/${id}?tab=team`, { replace: true });
       }
@@ -1077,6 +1255,36 @@ const ActivityDetails: React.FC = () => {
       }
     };
 
+    const handleOpenAssignmentDetailsEdit = (assignment: ActivityAssignment) => {
+      const isSelf = String(assignment.targetUserId || '') === String(currentUserId || '');
+      if (!canEditActivity && !isSelf) return;
+      setEditAssignmentDetailsTarget(assignment);
+      setEditAssignmentRoleStartDate(assignment.roleStartDate ? String(assignment.roleStartDate).slice(0, 10) : '');
+      setEditAssignmentRoleEndDate(assignment.roleEndDate ? String(assignment.roleEndDate).slice(0, 10) : '');
+      setEditAssignmentDescription(assignment.description || '');
+    };
+
+    const handleSaveAssignmentDetails = async () => {
+      if (!editAssignmentDetailsTarget || !id) return;
+      const targetUserId = editAssignmentDetailsTarget.targetUserId;
+      if (!targetUserId) return;
+      setSavingAssignmentDetails(true);
+      try {
+        await activityService.updateAssignment(id as string, {
+          targetUserId,
+          roleStartDate: editAssignmentRoleStartDate || null,
+          roleEndDate: editAssignmentRoleEndDate || null,
+          description: editAssignmentDescription.trim() || null,
+        } as any);
+        await loadActivity(id as string);
+        setEditAssignmentDetailsTarget(null);
+      } catch (err) {
+        console.error('Failed to update assignment details:', err);
+      } finally {
+        setSavingAssignmentDetails(false);
+      }
+    };
+
     const handleSaveRole = async (
       assignment: ActivityAssignment,
       role: string,
@@ -1141,7 +1349,10 @@ const ActivityDetails: React.FC = () => {
     }, [activity]);
 
     const normalizedDocuments = useMemo(() => {
-     const docs = activity?.documents;
+     const docs =
+       (activityDocuments && activityDocuments.length > 0)
+         ? activityDocuments
+         : activity?.documents;
      let list: DocumentRow[] = [];
      if (Array.isArray(docs)) {
        list = docs as DocumentRow[];
@@ -1157,32 +1368,65 @@ const ActivityDetails: React.FC = () => {
        if (!raw) return '';
        const str = String(raw);
        const byId = userLookup.get(str);
-        if (byId) return getUserDisplayName(byId, str);
+       if (byId) return getUserDisplayName(byId, str);
        const match = (allUsers || []).find((u: UserProfile | undefined) => !!u && (u.username === str || u.email === str));
-        if (match) return getUserDisplayName(match, str);
+       if (match) return getUserDisplayName(match, str);
+       if (memberNames[str]) return memberNames[str];
+       if (uploaderNames[str]) return uploaderNames[str];
        return str;
      };
-     const mapped = list.map((d: DocumentRow) => ({
-       id: d.id || d.file || Math.random().toString(),
-       name: d.name || d.title || d.file?.split('/').pop() || 'Document',
-       description: d.description,
-       size: d.fileSize || d.size || 0,
-       url: d.file,
-       uploadedBy: resolveUploadedBy(d.uploadedBy || d.uploaded_by),
-       uploadedAt: d.uploadedAt,
-     }));
-     return mapped;
-   }, [activity?.documents, userLookup, allUsers]);
+     const mapped = list
+       .map((d: any) => {
+         const fileUrl = d.url || d.file_url || d.file;
+         return {
+           id: d.id || fileUrl,
+           name: d.title || d.name || d.fileName || d.file_name || (typeof fileUrl === 'string' ? fileUrl.split('/').pop() : '') || 'Document',
+           description: d.description,
+           size: d.fileSize || d.file_size || d.size || 0,
+           url: fileUrl,
+           uploadedBy: resolveUploadedBy(d.uploadedBy || d.uploaded_by),
+           uploadedAt: d.uploadedAt || d.uploaded_at || d.created_at,
+           visibility: d.visibility,
+         } as DocumentRow;
+       })
+       .filter((doc: DocumentRow) => !!(doc.url || doc.id));
+     const seen = new Set<string>();
+     return mapped.filter((doc: DocumentRow) => {
+       const key = doc.url || String(doc.id || '');
+       if (!key) return false;
+       if (seen.has(key)) return false;
+       seen.add(key);
+       return true;
+     });
+   }, [activityDocuments, activity?.documents, userLookup, allUsers, memberNames, uploaderNames]);
 
    const handleEditDocument = (doc: DocumentRow) => {
      if (!canEditActivity || !doc?.id) return;
      setEditingDocumentId(doc.id);
      setDocumentTitle(doc.name || doc.title || '');
      setDocumentDescription(doc.description || '');
-     setDocumentFileUrl(doc.url || '');
      setDocumentFileName(doc.fileName || doc.name || '');
-     setDocumentFiles([]);
+     setDocumentFile(null);
+     setDocumentVisibility(doc.visibility || 'public');
      setShowAddDocumentDialog(true);
+   };
+
+   const handleDocumentVisibilityChange = async (doc: DocumentRow, newVisibility: string) => {
+     if (!id || !canEditActivity) return;
+     try {
+       const resp = await apiFetch(`/api/v1/documents/${encodeURIComponent(String(doc.id))}`, {
+         method: 'PUT',
+         body: JSON.stringify({ visibility: newVisibility }),
+       });
+       if (!resp.ok) {
+         const text = await resp.text().catch(() => '');
+         throw new Error(text || 'Failed to update document visibility');
+       }
+       if (id) loadActivity(id);
+     } catch (err: unknown) {
+       const error = err as Record<string, unknown> | undefined;
+       setError((error?.message as string | undefined) || 'Failed to update document visibility');
+     }
    };
 
    const handleDeleteDocument = async (doc: DocumentRow) => {
@@ -1309,67 +1553,66 @@ const ActivityDetails: React.FC = () => {
    };
 
   const handleAddDocument = async () => {
-    if (!activity?.id || documentFiles.length === 0) return;
+    if (!id || !canEditActivity) return;
     const title = documentTitle.trim();
     if (!title) {
-      setDocumentTitleError(t('enterDocumentTitle'));
+      setError(t('enterDocumentTitle'));
       return;
     }
-    setDocumentTitleError('');
-    setSavingDocument(true);
-    setError('');
+    if (!editingDocumentId && !documentFile) {
+      setError(t('select_file'));
+      return;
+    }
     try {
-      for (const file of documentFiles) {
+      setSavingDocument(true);
+      setError('');
+      let resp: Response;
+      if (editingDocumentId) {
+        resp = await apiFetch(`/api/v1/documents/${encodeURIComponent(editingDocumentId)}`, {
+          method: 'PUT',
+          body: JSON.stringify({ title, description: documentDescription, visibility: documentVisibility }),
+        });
+      } else {
         const formData = new FormData();
-        formData.append('file', file);
-        formData.append('title', title || file.name);
-        if (documentDescription.trim()) {
-          formData.append('description', documentDescription.trim());
-        }
+        formData.append('file', documentFile as File);
+        formData.append('title', title);
+        formData.append('description', documentDescription);
         formData.append('visibility', documentVisibility);
-         const upRes = await apiFetch(`/activities/${id}/documents`, {
+        resp = await apiFetch(`/api/v1/activities/${id}/documents`, {
           method: 'POST',
           body: formData,
         });
-        if (!upRes.ok) {
-          const text = await upRes.text().catch(() => '');
-          let err: Record<string, unknown> = {};
-          try {
-            err = JSON.parse(text);
-          } catch {
-            // ignore non-JSON error body
-          }
-          const backendMessage = (err.message as string | undefined) || text;
-          setError(
-            (t('saveFailed')) +
-              (isAdmin && backendMessage ? ': ' + backendMessage : '')
-          );
-          console.error('activity document upload failed:', upRes.status, text || err);
-          return;
-        }
-        const uploadData = await upRes.json().catch(() => ({}));
-        const fileUrl = uploadData.file_url || '';
-        if (!fileUrl) {
-          setError(t('saveFailed'));
-          return;
-        }
       }
-      await loadActivity(activity.id);
+      if (!resp.ok) {
+        const text = await resp.text().catch(() => '');
+        let err: Record<string, unknown> = {};
+        try {
+          err = JSON.parse(text);
+        } catch {
+          /* ignore non-JSON error body */
+        }
+        const backendMessage = (err.message as string | undefined) || text;
+        if (resp.status === 401) setError(t('unauthorized'));
+        else if (resp.status === 403) setError(t('forbiddenEditActivity'));
+        else if (resp.status === 404) setError(t('activityNotFound'));
+        else setError((t('saveFailed')) + (backendMessage ? ': ' + backendMessage : ''));
+        console.error('add activity document failed:', { status: resp.status, body: text || err });
+        return;
+      }
+      await loadActivity(id);
       setShowAddDocumentDialog(false);
-      setDocumentFiles([]);
-      setDocumentFile(null);
+      setEditingDocumentId(null);
       setDocumentTitle('');
       setDocumentDescription('');
+      setDocumentFile(null);
       setDocumentFileName('');
-      setDocumentFileUrl('');
       setDocumentVisibility('public');
-      setEditingDocumentId(null);
-      setDocumentTitleError('');
       if (id) {
         navigate(`/activities/${id}?tab=documents`, { replace: true });
       }
     } catch (err: unknown) {
-      setError(isAdmin ? (err as Error).message || 'Failed to add document' : 'Failed to add document');
+      const error = err as Record<string, unknown> | undefined;
+      setError((error?.message as string | undefined) || 'Failed to add document');
     } finally {
       setSavingDocument(false);
     }
@@ -1537,27 +1780,59 @@ const ActivityDetails: React.FC = () => {
                         { key: 'SuccessCriteria', label: t('successCriteria') },
                         { key: 'RisksAssumptions', label: t('risksAssumptions') },
                         { key: 'OtherInformation', label: t('otherInformation') },
-                      ].map((section) => (
-                        <Box key={section.key} sx={{ minWidth: 0 }}>
-                          <DetailFieldLabel>{section.label}</DetailFieldLabel>
-                           <TextField
-                             value={descriptionDraft?.[section.key] || ''}
-                             onChange={(e) =>
-                               setDescriptionDraft((prev) => ({
-                                 ...prev,
-                                 [section.key]: e.target.value,
-                               }))
-                             }
-                             multiline
-                             minRows={3}
-                             variant="outlined"
-                             size="small"
-                             fullWidth
-                             InputLabelProps={{ shrink: true }}
-                             sx={detailEditTextareaSx}
-                           />
-                        </Box>
-                      ))}
+                      ].map((section) => {
+                        const sectionValue = descriptionDraft?.[section.key] || '';
+                        const preview = (sectionValue.split(/\r?\n/).find((line) => line.trim().length > 0) || '').trim();
+                        return (
+                          <Accordion
+                            key={section.key}
+                            disableGutters
+                            elevation={0}
+                            sx={{
+                              border: '1px solid',
+                              borderColor: 'divider',
+                              borderRadius: 1,
+                              minWidth: 0,
+                              '&:before': { display: 'none' },
+                            }}
+                          >
+                            <AccordionSummary
+                              expandIcon={<ExpandMoreIcon />}
+                              aria-controls={`${section.key}-edit-content`}
+                              id={`${section.key}-edit-header`}
+                              sx={{ '& .MuiAccordionSummary-content': { minWidth: 0, my: 1.25 }, '&.Mui-expanded .desc-preview': { display: 'none' } }}
+                            >
+                              <Box sx={{ minWidth: 0, width: '100%', pr: 1 }}>
+                                <DetailFieldLabel sx={{ mb: 0 }}>{section.label}</DetailFieldLabel>
+                                {preview && (
+                                  <Typography className="desc-preview" variant="body2" color="text.secondary" noWrap sx={{ mt: 0.5, display: 'block' }}>
+                                    {preview}
+                                  </Typography>
+                                )}
+                              </Box>
+                            </AccordionSummary>
+                            <AccordionDetails id={`${section.key}-edit-content`}>
+                              <TextField
+                                value={sectionValue}
+                                onChange={(e) =>
+                                  setDescriptionDraft((prev) => ({
+                                    ...prev,
+                                    [section.key]: e.target.value,
+                                  }))
+                                }
+                                multiline
+                                minRows={3}
+                                variant="outlined"
+                                size="small"
+                                fullWidth
+                                InputLabelProps={{ shrink: true }}
+                                aria-label={section.label}
+                                sx={detailEditTextareaSx}
+                              />
+                            </AccordionDetails>
+                          </Accordion>
+                        );
+                      })}
                      </Box>
                     <DetailEditActions
                       cancelLabel={t('cancel')}
@@ -1601,78 +1876,13 @@ const ActivityDetails: React.FC = () => {
                           </Typography>
                         )}
                       </Box>
-                        <Box sx={{ mb: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
-                       <Box
-                         sx={{
-                           display: 'flex',
-                           justifyContent: 'space-between',
-                           alignItems: 'center',
-                           cursor: 'pointer',
-                         }}
-                         onClick={() => setShowDescription((v) => !v)}
-                       >
-                          <Typography variant="h6" gutterBottom sx={{ mb: 0, fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>
-                            {t('project_detail_description')}
-                         </Typography>
-                         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                           <IconButton size="small">
-                             {showDescription ? '▾' : '▸'}
-                           </IconButton>
-                         </Box>
-                       </Box>
-                       <Collapse in={showDescription}>
-                         <Box sx={{ mt: 1 }}>
-                           <Box
-                             sx={{
-                               display: 'grid',
-                               gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
-                               gap: 2,
-                             }}
-                           >
-                             {[
-                               { key: 'Objectives', label: t('objectives') },
-                               { key: 'Scope', label: t('scope') },
-                               { key: 'Deliverables', label: t('deliverables') },
-                               { key: 'SuccessCriteria', label: t('successCriteria') },
-                               { key: 'RisksAssumptions', label: t('risksAssumptions') },
-                               { key: 'OtherInformation', label: t('otherInformation') },
-                             ].map((section) => {
-                               const value =
-                                 typeof activity.description === 'object' && activity.description !== null
-                                   ? (activity.description as Record<string, string | undefined>)[
-                                       section.key
-                                     ]
-                                   : undefined;
-                               if (!value) return null;
-                               return (
-                                 <Box key={section.key}>
-                                   <Typography variant="subtitle2" gutterBottom>
-                                     {section.label}
-                                   </Typography>
-                                   <Typography
-                                     variant="body2"
-                                     color="text.secondary"
-                                     sx={{ whiteSpace: 'pre-wrap' }}
-                                   >
-                                     {value}
-                                   </Typography>
-                                 </Box>
-                               );
-                             })}
-                             {(!activity.description ||
-                               typeof activity.description !== 'object' ||
-                               !Object.values(activity.description as Record<string, string>).some((v) => v)) && (
-                               <Box sx={{ gridColumn: '1 / -1' }}>
-                                 <Typography variant="body2" color="text.secondary">
-                                   {t('noDescriptionYet')}
-                                 </Typography>
-                               </Box>
-                             )}
-                           </Box>
-                         </Box>
-                       </Collapse>
+                      <Box sx={{ mb: 2 }}>
+                        <Typography variant="h6" sx={[detailEditHeadingSx, { mb: 1.5 }]}>
+                          {t('project_detail_description')}
+                        </Typography>
+                        <DescriptionFieldsAccordion description={activity.description} />
+                      </Box>
                     </Box>
-                   </Box>
                    )}
                     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 2 }}>
                        <ViewCount count={views} />
@@ -1728,7 +1938,6 @@ const ActivityDetails: React.FC = () => {
                       setIsEditing(true);
                       setTempTitle(activity.title || '');
                       setDescriptionDraft(typeof activity.description === 'object' && activity.description !== null ? (activity.description as Record<string, string>) : { Objectives: String(activity.description || '') });
-                      setShowDescription(true);
                       const milestones = (activity.schedule?.milestones || []) as Record<string, any>[];
                       setTempMilestoneId(milestones.find((m: Record<string, unknown>) => (m as Record<string, unknown>).current)?.id || (milestones[0] as Record<string, unknown> | undefined)?.id || '');
                       setOriginalCoverUrl(activity.cover_image_url || '');
@@ -1767,7 +1976,7 @@ const ActivityDetails: React.FC = () => {
             <Tab label={t('tasks')} />
             <Tab label={t('schedulePmp')} />
             <Tab label={t('project_detail_team_tab')} />
-            <Tab label={t('activity_documents')} />
+            <Tab label={t('documents_section')} />
 <Tab label={t('activity_media')} />
                <Tab label={t('in_and_out')} />
               {canEditActivity && (
@@ -1831,111 +2040,169 @@ const ActivityDetails: React.FC = () => {
               )}
             </Box>
             {Array.isArray(activity.assignments) && activity.assignments.length > 0 ? (
-              <TableContainer sx={{ overflowX: 'auto' }}>
-                <Table size="small">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell>#</TableCell>
-                      <TableCell>{t('project_detail_team_members_column')}</TableCell>
-                      <TableCell>{t('role')}</TableCell>
-                      <TableCell>{t('masking_status')}</TableCell>
-                      {canEditActivity && (
+              isMobile ? (
+                <Stack spacing={1.5}>
+                  {sortedActivityAssignments.map((assignment: ActivityAssignment, idx: number) => {
+                    const masking = getTeamMemberMasking(assignment);
+                    const canChangeMasking = canEditActivity || String(assignment.targetUserId || '') === currentUserId;
+                    const roleLabel = (assignment.role || '') === 'other'
+                      ? (assignment.displayRole || t('other'))
+                      : getActivityRoleLabel(assignment.role || '', activityDomain);
+                    return (
+                      <TeamMemberMobileCard
+                        key={assignment.id || assignment.targetUserId || idx}
+                        identity={(
+                          <TeamMemberIdentity
+                            user={getMemberAvatarUser(assignment)}
+                            name={getMemberDisplayName(assignment)}
+                            onClick={assignment.targetUserId ? () => navigate(`/users/${assignment.targetUserId}`) : undefined}
+                            avatarSize={36}
+                            nameVariant="subtitle2"
+                            nameFontWeight={600}
+                            nameLineHeight={1.2}
+                            direction={isFa ? 'ltr' : undefined}
+                            textAlign={isFa ? 'right' : undefined}
+                          />
+                        )}
+                        actions={(
+                          <>
+                            {assignment.targetUserId && String(assignment.targetUserId) !== String(currentUserId || '') && (
+                              <IconButton
+                                size="small"
+                                color="primary"
+                                onClick={(e) => { e.stopPropagation(); setChatTarget({ userId: String(assignment.targetUserId), name: getMemberDisplayName(assignment), avatar: (assignment as any)?.user?.avatar || (assignment as any)?.user?.avatarUrl }); }}
+                                title={t('message_button') || 'Message'}
+                                aria-label={t('message_button') || 'Message'}
+                              >
+                                <DirectChatIcon fontSize="small" />
+                              </IconButton>
+                            )}
+                            {canEditActivity && (
+                              <>
+                                {String(assignment.role || '').toLowerCase() === 'coordinator' && (String(currentUserId || '') === String(assignment.targetUserId || '') || isAdmin) && (
+                                  <IconButton size="small" color="warning" onClick={() => setShowTransferDialog(true)} title={t('transfer_ownership')} aria-label={t('transfer_ownership')}>
+                                    <WorkspacesRoundedIcon fontSize="small" />
+                                  </IconButton>
+                                )}
+                                <IconButton size="small" onClick={() => handleOpenAssignmentDetailsEdit(assignment)} aria-label={t('edit') || 'Edit'}>
+                                  <EditRoundedIcon fontSize="small" />
+                                </IconButton>
+                                <IconButton size="small" color="error" onClick={() => handleRemoveAssignment(assignment)} aria-label="Remove assignment">
+                                  <DeleteRoundedIcon fontSize="small" />
+                                </IconButton>
+                              </>
+                            )}
+                          </>
+                        )}
+                      >
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Typography variant="caption" color="text.secondary" sx={{ minWidth: 70, fontWeight: 500 }}>{t('role')}</Typography>
+                            <Chip label={roleLabel} size="small" variant="outlined" />
+                          </Box>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Typography variant="caption" color="text.secondary" sx={{ minWidth: 70, fontWeight: 500 }}>{t('role_start_date') || 'Start'}</Typography>
+                            <Typography variant="body2">{assignment.roleStartDate ? String(assignment.roleStartDate).slice(0, 10) : '-'}</Typography>
+                          </Box>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Typography variant="caption" color="text.secondary" sx={{ minWidth: 70, fontWeight: 500 }}>{t('role_end_date') || 'End'}</Typography>
+                            <Typography variant="body2">{assignment.roleEndDate ? String(assignment.roleEndDate).slice(0, 10) : '-'}</Typography>
+                          </Box>
+                          {assignment.description?.trim() ? (
+                            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, minWidth: 0 }}>
+                              <Typography variant="caption" color="text.secondary" sx={{ minWidth: 70, fontWeight: 500, flexShrink: 0, lineHeight: 1.6 }}>
+                                {t('achievements_description') || 'Achievements / Description'}
+                              </Typography>
+                              <Box sx={{ minWidth: 0, flex: 1 }}>
+                                <ExpandableText text={assignment.description} variant="body2" />
+                              </Box>
+                            </Box>
+                          ) : null}
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Typography variant="caption" color="text.secondary" sx={{ minWidth: 70, fontWeight: 500 }}>{t('masking_status')}</Typography>
+                            <TeamMaskingValue
+                              masking={masking}
+                              canChange={canChangeMasking}
+                              onChange={(value) => handleUpdateAssignmentMasking(assignment, value)}
+                              allowedValues={canEditActivity ? ['public', 'private', 'rejected'] : ['public', 'private']}
+                              minWidth={120}
+                              controlVariant="standard"
+                              chipVariant="outlined"
+                            />
+                          </Box>
+                      </TeamMemberMobileCard>
+                    );
+                  })}
+                </Stack>
+              ) : (
+              <TeamMemberTableShell
+                containerComponent="div"
+                containerVariant="elevation"
+                head={(
+                  <>
+                      <TableCell>
+                        <TableSortLabel active={teamOrderBy === 'name'} direction={teamOrderBy === 'name' ? teamOrderDirection : 'asc'} onClick={() => handleTeamSort('name')}>
+                          {t('project_detail_team_members_column')}
+                        </TableSortLabel>
+                      </TableCell>
+                      <TableCell>
+                        <TableSortLabel active={teamOrderBy === 'role'} direction={teamOrderBy === 'role' ? teamOrderDirection : 'asc'} onClick={() => handleTeamSort('role')}>
+                          {t('role')}
+                        </TableSortLabel>
+                      </TableCell>
+                      <TableCell>{t('role_start_date') || 'Start'}</TableCell>
+                      <TableCell>{t('role_end_date') || 'End'}</TableCell>
+                      <TableCell>
+                        <TableSortLabel active={teamOrderBy === 'masking'} direction={teamOrderBy === 'masking' ? teamOrderDirection : 'asc'} onClick={() => handleTeamSort('masking')}>
+                          {t('masking_status')}
+                        </TableSortLabel>
+                      </TableCell>
+                      {(canEditActivity || sortedActivityAssignments.some((a: any) => a?.targetUserId && String(a.targetUserId) !== String(currentUserId || ''))) && (
                         <TableCell align="right">{t('actions_label')}</TableCell>
                       )}
-                    </TableRow>
-                  </TableHead>
-                   <TableBody>
-                       {(Array.isArray(activity.assignments) ? activity.assignments.filter((a: ActivityAssignment) => String(a.role || '').toLowerCase() !== 'creator') : []).map(
+                    </>
+                  )}
+                >
+                       {sortedActivityAssignments.map(
                          (assignment: ActivityAssignment, idx: number) => {
-                            const masking = (assignment.assignment?.masking || 'private') as 'public' | 'private' | 'rejected';
-                        const MaskingIcon = maskingIconMap[masking] || LockIcon;
-                        const maskingColor = maskingColorMap[masking] || 'default';
+                            const masking = getTeamMemberMasking(assignment);
                         const canChangeMasking = canEditActivity || String(assignment.targetUserId || '') === currentUserId;
                         return (
-                          <TableRow key={assignment.id || assignment.targetUserId || idx}>
-                            <TableCell>{formatNumber(idx + 1)}</TableCell>
-                            <TableCell>
-                              {assignment.targetUserId ? (
-                                <Link
-                                  to={`/users/${assignment.targetUserId}`}
-                                  style={{
-                                    textDecoration: 'none',
-                                    color: 'inherit',
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                    <LinkIcon fontSize="small" color="primary" />
-                                    {getMemberDisplayName(assignment)}
-                                  </Box>
-                                </Link>
-                              ) : (
-                                getMemberDisplayName(assignment)
-                              )}
+                          <React.Fragment key={assignment.id || assignment.targetUserId || idx}>
+                            <TableRow sx={assignment.description?.trim() ? { '& > td': { borderBottom: 0 } } : undefined}>
+                            <TableCell sx={isFa ? { textAlign: 'right' } : undefined}>
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                <TeamMemberIdentity
+                                  user={getMemberAvatarUser(assignment)}
+                                  name={getMemberDisplayName(assignment)}
+                                  onClick={assignment.targetUserId ? () => navigate(`/users/${assignment.targetUserId}`) : undefined}
+                                  avatarSize={32}
+                                  nameVariant="body2"
+                                  nameFontWeight={500}
+                                  direction={isFa ? 'ltr' : undefined}
+                                  textAlign={isFa ? 'right' : undefined}
+                                />
+                              </Box>
                             </TableCell>
                             <TableCell>
                               {editingRoleAssignmentId === assignment.targetUserId ? (
-                                <FormControl size="small" variant="standard">
-                                  <Select
-                                    value={editingRoleValue}
-                                    onChange={(e) => {
-                                      const val = e.target.value;
-                                      if (val === 'other') {
-                                        editingOtherRef.current = true;
-                                        setEditingRoleValue('other');
-                                      } else {
-                                        handleSaveRole(assignment, val);
-                                      }
-                                    }}
-                                    onClose={() => {
-                                      if (!editingOtherRef.current) {
-                                        handleCancelRole();
-                                      }
-                                    }}
-                                    autoFocus={editingRoleValue !== 'other'}
-                                    displayEmpty
-                                    inputProps={{ 'aria-label': 'Without label' }}
-                                  >
-                                    {editActivityRoleOptions
-                                      .filter((role) => !isForbiddenRole(role.value, 'activity'))
-                                      .map((role) => (
-                                      <MenuItem key={role.value} value={role.value}>
-                                        {t(role.labelKey) || role.labelEn}
-                                      </MenuItem>
-                                    ))}
-                                    <MenuItem value="other">{t('other')}</MenuItem>
-                                  </Select>
-                                  {editingRoleValue === 'other' && (
-                                    <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', mt: 1 }}>
-                                      <TextField
-                                        size="small"
-                                        fullWidth
-                                        value={editingOtherRoleDraft}
-                                        onChange={(e) => setEditingOtherRoleDraft(e.target.value)}
-                                        onKeyDown={(e) => {
-                                          if (e.key === 'Enter' && editingOtherRoleDraft.trim()) {
-                                            handleSaveRole(assignment, 'other', editingOtherRoleDraft);
-                                          }
-                                          if (e.key === 'Escape') handleCancelRole();
-                                        }}
-                                        autoFocus
-                                        sx={{ minWidth: { xs: 80, sm: 100 } }}
-                                      />
-                                      <IconButton
-                                        size="small"
-                                        color="primary"
-                                        disabled={!editingOtherRoleDraft.trim()}
-                                        onClick={() => handleSaveRole(assignment, 'other', editingOtherRoleDraft)}
-                                        aria-label="Save role"
-                                      >
-                                        <CheckIcon fontSize="small" />
-                                      </IconButton>
-                                      <IconButton size="small" onClick={handleCancelRole} aria-label="Cancel role edit">
-                                        <CloseRoundedIcon fontSize="small" />
-                                      </IconButton>
-                                    </Box>
-                                  )}
-                                </FormControl>
+                                <TeamMemberRoleEditor
+                                  value={editingRoleValue}
+                                  customValue={editingOtherRoleDraft}
+                                  options={editActivityRoleOptions
+                                    .filter((role) => !isForbiddenRole(role.value, 'activity'))
+                                    .map((role) => ({ value: role.value, label: t(role.labelKey) || role.labelEn }))}
+                                  onChange={(val) => { setEditingRoleValue(val); if (val === 'other') editingOtherRef.current = true; }}
+                                  onCustomChange={setEditingOtherRoleDraft}
+                                  onCommit={(val) => handleSaveRole(assignment, val)}
+                                  onCancel={handleCancelRole}
+                                  onOtherSelected={() => { editingOtherRef.current = true; }}
+                                  allowCloseCancel={() => !editingOtherRef.current}
+                                  formControlVariant="standard"
+                                  customMode="below"
+                                  onCustomSave={() => handleSaveRole(assignment, 'other', editingOtherRoleDraft)}
+                                  onCustomCancel={handleCancelRole}
+                                  customSaveDisabled={!editingOtherRoleDraft.trim()}
+                                />
                               ) : (
                                 <Typography
                                   variant="body2"
@@ -1953,66 +2220,74 @@ const ActivityDetails: React.FC = () => {
                                 </Typography>
                               )}
                             </TableCell>
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                              <Typography variant="body2">{assignment.roleStartDate ? String(assignment.roleStartDate).slice(0, 10) : '-'}</Typography>
+                            </TableCell>
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                              <Typography variant="body2">{assignment.roleEndDate ? String(assignment.roleEndDate).slice(0, 10) : '-'}</Typography>
+                            </TableCell>
                             <TableCell>
-                              {canChangeMasking ? (
-                                  <FormControl size="small" variant="standard">
-                                    <Select
-                                      value={masking}
-                                      onChange={(e) =>
-                                        handleUpdateAssignmentMasking(assignment, e.target.value)
-                                      }
-                                      displayEmpty
-                                      inputProps={{ 'aria-label': 'Without label' }}
-                                    >
-                                      <MenuItem value="public">{t('masking_public')}</MenuItem>
-                                      <MenuItem value="private">{t('masking_private')}</MenuItem>
-                                      <MenuItem value="rejected">{t('masking_rejected')}</MenuItem>
-                                    </Select>
-                                  </FormControl>
-                              ) : (
-                                <Chip
-                                  icon={<MaskingIcon />}
-                                  label={t(`masking_${masking}`) || masking}
-                                  color={maskingColor}
-                                  size="small"
-                                  variant="outlined"
-                                />
-                                   )}
+                              <TeamMaskingValue
+                                masking={masking}
+                                canChange={canChangeMasking}
+                                onChange={(value) => handleUpdateAssignmentMasking(assignment, value)}
+                                allowedValues={canEditActivity ? ['public', 'private', 'rejected'] : ['public', 'private']}
+                                controlVariant="standard"
+                                chipVariant="outlined"
+                              />
                                    </TableCell>
-                                   <TableCell align="center">
-                                      <IconButton size="small" color="primary" onClick={() => handleOpenTaskConversation(String(assignment.id || assignment.targetUserId || ''))} title={t('task_chat')}>
-                                       <CommentIcon fontSize="small" />
-                                     </IconButton>
-                                   </TableCell>
-                                    {canEditActivity && (
+                                    {(canEditActivity || sortedActivityAssignments.some((a: any) => a?.targetUserId && String(a.targetUserId) !== String(currentUserId || ''))) && (
                                      <TableCell align="right">
-                                   {String(assignment.role || '').toLowerCase() === 'coordinator' && (String(currentUserId || '') === String(assignment.targetUserId || '') || isAdmin) && (
-                                     <IconButton
-                                       size="small"
-                                       color="warning"
-                                       onClick={() => setShowTransferDialog(true)}
-                                       title={t('transfer_ownership')}
-                                     >
-                                       <WorkspacesRoundedIcon fontSize="small" />
-                                     </IconButton>
+                                       {assignment.targetUserId && String(assignment.targetUserId) !== String(currentUserId || '') && (
+                                         <IconButton
+                                           size="small"
+                                           color="primary"
+                                           onClick={(e) => { e.stopPropagation(); setChatTarget({ userId: String(assignment.targetUserId), name: getMemberDisplayName(assignment), avatar: (assignment as any)?.user?.avatar || (assignment as any)?.user?.avatarUrl }); }}
+                                           title={t('message_button') || 'Message'}
+                                           aria-label={t('message_button') || 'Message'}
+                                         >
+                                           <DirectChatIcon fontSize="small" />
+                                         </IconButton>
+                                       )}
+                                       {canEditActivity && (
+                                         <>
+                                           {String(assignment.role || '').toLowerCase() === 'coordinator' && (String(currentUserId || '') === String(assignment.targetUserId || '') || isAdmin) && (
+                                             <IconButton
+                                               size="small"
+                                               color="warning"
+                                               onClick={() => setShowTransferDialog(true)}
+                                               title={t('transfer_ownership')}
+                                             >
+                                               <WorkspacesRoundedIcon fontSize="small" />
+                                             </IconButton>
+                                           )}
+                                           <IconButton
+                                             size="small"
+                                             onClick={() => handleOpenAssignmentDetailsEdit(assignment)}
+                                             aria-label={t('edit') || 'Edit'}
+                                           >
+                                             <EditRoundedIcon fontSize="small" />
+                                           </IconButton>
+                                           <IconButton
+                                             size="small"
+                                             color="error"
+                                             onClick={() => handleRemoveAssignment(assignment)}
+                                             aria-label="Remove assignment"
+                                           >
+                                             <DeleteRoundedIcon fontSize="small" />
+                                           </IconButton>
+                                         </>
+                                       )}
+                                     </TableCell>
                                    )}
-                                  <IconButton
-                                    size="small"
-                                    color="error"
-                                    onClick={() => handleRemoveAssignment(assignment)}
-                                    aria-label="Remove assignment"
-                                  >
-                                   <DeleteRoundedIcon fontSize="small" />
-                                 </IconButton>
-                               </TableCell>
-                             )}
                           </TableRow>
+                          <TeamMemberDescriptionRow description={assignment.description} colSpan={5 + ((canEditActivity || sortedActivityAssignments.some((a: any) => a?.targetUserId && String(a.targetUserId) !== String(currentUserId || ''))) ? 1 : 0)} />
+                        </React.Fragment>
                         );
                       }
                     )}
-                  </TableBody>
-                </Table>
-              </TableContainer>
+                                </TeamMemberTableShell>
+              )
             ) : (
               <Typography variant="body2" color="text.secondary">
                 {t('project_detail_no_team_members')}
@@ -2030,7 +2305,7 @@ const ActivityDetails: React.FC = () => {
                }}
              >
                 <Typography variant="h6" gutterBottom sx={{ mb: 0, fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>
-                  {t('activity_documents')}
+                  {t('documents_section')}
               </Typography>
               {canEditActivity && (
                 <Button
@@ -2038,28 +2313,23 @@ const ActivityDetails: React.FC = () => {
                   variant="outlined"
                   startIcon={<AddRoundedIcon />}
                   onClick={() => {
-                    setDocumentTitle('');
-                    setDocumentDescription('');
-                    setDocumentFile(null);
-                    setDocumentFiles([]);
-                    setDocumentFileName('');
-                    setDocumentFileUrl('');
-                    setEditingDocumentId(null);
-                    setDocumentTitleError('');
                     setShowAddDocumentDialog(true);
+                    setEditingDocumentId(null);
                   }}
                   disabled={savingDocument}
                 >
-                  {t('add_document')}
+                  {t('project_detail_add_document')}
                 </Button>
               )}
             </Box>
             <DocumentsTable
               documents={normalizedDocuments}
+              loading={documentsLoading}
               showActions={!!canEditActivity}
               canEdit={!!canEditActivity}
               onEdit={handleEditDocument}
               onDelete={handleDeleteDocument}
+              onVisibilityChange={handleDocumentVisibilityChange}
               onView={handleViewDocument}
               onDownload={handleDownloadDocument}
               emptyMessage={t('no_documents_yet')}
@@ -2334,7 +2604,7 @@ const ActivityDetails: React.FC = () => {
                               {toDisplayDate(
                                 activity?.schedule?.plannedStartDate || activity?.start_date || '',
                                 settings?.dateFormat
-                              ) || '—'}
+                              ) || 'Ã¢â‚¬â€'}
                             </Typography>
                           </Box>
                         </Grid>
@@ -2347,7 +2617,7 @@ const ActivityDetails: React.FC = () => {
                               {toDisplayDate(
                                 activity?.schedule?.plannedFinishDate || activity?.finish_date || '',
                                 settings?.dateFormat
-                              ) || '—'}
+                              ) || 'Ã¢â‚¬â€'}
                             </Typography>
                           </Box>
                         </Grid>
@@ -2391,7 +2661,7 @@ const ActivityDetails: React.FC = () => {
                                 {toDisplayDate(
                                   activity?.actual_start_date || '',
                                   settings?.dateFormat
-                                ) || '—'}
+                                ) || 'Ã¢â‚¬â€'}
                               </Typography>
                             </Box>
                           </Grid>
@@ -2404,7 +2674,7 @@ const ActivityDetails: React.FC = () => {
                                 {toDisplayDate(
                                   activity?.actual_finish_date || '',
                                   settings?.dateFormat
-                                ) || '—'}
+                                ) || 'Ã¢â‚¬â€'}
                               </Typography>
                             </Box>
                           </Grid>
@@ -2429,13 +2699,40 @@ const ActivityDetails: React.FC = () => {
                   <Typography variant="h6" sx={{ fontSize: { xs: '1.125rem', sm: '1.25rem' } }}>{t('tasks')}
                   </Typography>
                   {canEditActivity && (
-                    <Button size="small" variant="outlined" startIcon={<AddRoundedIcon />} onClick={() => setTaskDialogOpen(true)}>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={<AddRoundedIcon />}
+                      onClick={() => {
+                        setTaskEditingId(null);
+                        setNewTask({ title: '', status: 'pending', startDate: '', endDate: '', notes: '', assignees: [] });
+                        setTaskDialogOpen(true);
+                      }}
+                    >
                       {t('add_task')}
                     </Button>
                   )}
                 </Box>
                 {(() => {
                   const tasks = Array.isArray(activity.schedule?.tasks) ? activity.schedule.tasks : [];
+                  const sortedTasks = [...tasks].sort((a: Record<string, unknown>, b: Record<string, unknown>) => {
+                    const getValue = (task: Record<string, unknown>) => {
+                      switch (tasksOrderBy) {
+                        case 'title': return String(task.title || '').toLowerCase();
+                        case 'assignees': return String(Array.isArray(task.assignees) ? (task.assignees as unknown[]).join(',') : '').toLowerCase();
+                        case 'startDate': return String(task.start_date || task.startDate || '');
+                        case 'endDate': return String(task.end_date || task.endDate || '');
+                        case 'status': return String(task.status || '').toLowerCase();
+                        case 'notes': return String(task.notes || '').toLowerCase();
+                        default: return '';
+                      }
+                    };
+                    const av = getValue(a);
+                    const bv = getValue(b);
+                    if (av < bv) return tasksOrderDirection === 'asc' ? -1 : 1;
+                    if (av > bv) return tasksOrderDirection === 'asc' ? 1 : -1;
+                    return 0;
+                  });
                   if (tasks.length === 0) {
                     return (
                       <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
@@ -2448,17 +2745,41 @@ const ActivityDetails: React.FC = () => {
                       <Table size="small">
                          <TableHead>
                            <TableRow>
-                              <TableCell>{t('task_table_header')}</TableCell>
-                              <TableCell>{t('assignees')}</TableCell>
-                              <TableCell>{t('start_date')}</TableCell>
-                              <TableCell>{t('end_date')}</TableCell>
-                              <TableCell>{t('table_status')}</TableCell>
-                               <TableCell>{t('notes')}</TableCell>
+                              <TableCell>
+                                <TableSortLabel active={tasksOrderBy === 'title'} direction={tasksOrderBy === 'title' ? tasksOrderDirection : 'asc'} onClick={() => handleTasksSort('title')}>
+                                  {t('task_table_header')}
+                                </TableSortLabel>
+                              </TableCell>
+                              <TableCell>
+                                <TableSortLabel active={tasksOrderBy === 'assignees'} direction={tasksOrderBy === 'assignees' ? tasksOrderDirection : 'asc'} onClick={() => handleTasksSort('assignees')}>
+                                  {t('assignees')}
+                                </TableSortLabel>
+                              </TableCell>
+                              <TableCell>
+                                <TableSortLabel active={tasksOrderBy === 'startDate'} direction={tasksOrderBy === 'startDate' ? tasksOrderDirection : 'asc'} onClick={() => handleTasksSort('startDate')}>
+                                  {t('start_date')}
+                                </TableSortLabel>
+                              </TableCell>
+                              <TableCell>
+                                <TableSortLabel active={tasksOrderBy === 'endDate'} direction={tasksOrderBy === 'endDate' ? tasksOrderDirection : 'asc'} onClick={() => handleTasksSort('endDate')}>
+                                  {t('end_date')}
+                                </TableSortLabel>
+                              </TableCell>
+                              <TableCell>
+                                <TableSortLabel active={tasksOrderBy === 'status'} direction={tasksOrderBy === 'status' ? tasksOrderDirection : 'asc'} onClick={() => handleTasksSort('status')}>
+                                  {t('table_status')}
+                                </TableSortLabel>
+                              </TableCell>
+                               <TableCell>
+                                <TableSortLabel active={tasksOrderBy === 'notes'} direction={tasksOrderBy === 'notes' ? tasksOrderDirection : 'asc'} onClick={() => handleTasksSort('notes')}>
+                                  {t('notes')}
+                                </TableSortLabel>
+                               </TableCell>
                                <TableCell align="right">{t('documents_table_actions')}</TableCell>
                            </TableRow>
                          </TableHead>
                          <TableBody>
-                             {tasks.map((task: Record<string, unknown>, index: number) => {
+                             {sortedTasks.map((task: Record<string, unknown>, index: number) => {
                                 const isEditingRow = editingTaskRowId === String(task.id);
                                 const isTitleEditing = isEditingRow && editingTaskField === 'title';
                                 const isStartDateEditing = isEditingRow && editingTaskField === 'startDate';
@@ -2491,7 +2812,7 @@ const ActivityDetails: React.FC = () => {
                                         sx={{ cursor: canEditActivity ? 'pointer' : 'default', '&:hover': canEditActivity ? { textDecoration: 'underline' } : {} }}
                                         onClick={() => handleStartInlineEdit(task, 'title')}
                                       >
-                                        {String(task.title || task.name || '—')}
+                                        {String(task.title || task.name || 'Ã¢â‚¬â€')}
                                       </Box>
                                     )}
                                   </TableCell>
@@ -2528,7 +2849,7 @@ const ActivityDetails: React.FC = () => {
                                         sx={{ cursor: canEditActivity ? 'pointer' : 'default', '&:hover': canEditActivity ? { textDecoration: 'underline' } : {} }}
                                         onClick={() => handleStartInlineEdit(task, 'assignees')}
                                       >
-                                        {assigneeNames || '—'}
+                                        {assigneeNames || 'Ã¢â‚¬â€'}
                                       </Box>
                                     )}
                                   </TableCell>
@@ -2550,7 +2871,7 @@ const ActivityDetails: React.FC = () => {
                                         sx={{ cursor: canEditActivity ? 'pointer' : 'default', '&:hover': canEditActivity ? { textDecoration: 'underline' } : {} }}
                                         onClick={() => handleStartInlineEdit(task, 'startDate')}
                                       >
-                                        {task.startDate ? toDisplayDate(String(task.startDate), settings?.dateFormat) : '—'}
+                                        {task.startDate ? toDisplayDate(String(task.startDate), settings?.dateFormat) : 'Ã¢â‚¬â€'}
                                       </Box>
                                     )}
                                   </TableCell>
@@ -2572,7 +2893,7 @@ const ActivityDetails: React.FC = () => {
                                         sx={{ cursor: canEditActivity ? 'pointer' : 'default', '&:hover': canEditActivity ? { textDecoration: 'underline' } : {} }}
                                         onClick={() => handleStartInlineEdit(task, 'endDate')}
                                       >
-                                        {task.endDate ? toDisplayDate(String(task.endDate), settings?.dateFormat) : '—'}
+                                        {task.endDate ? toDisplayDate(String(task.endDate), settings?.dateFormat) : 'Ã¢â‚¬â€'}
                                       </Box>
                                     )}
                                   </TableCell>
@@ -2635,7 +2956,7 @@ const ActivityDetails: React.FC = () => {
                                               {String(task.notes)}
                                             </Typography>
                                           ) : (
-                                            <Typography variant="body2" color="text.disabled">—</Typography>
+                                            <Typography variant="body2" color="text.disabled">Ã¢â‚¬â€</Typography>
                                           )}
                                         </Box>
                                       )}
@@ -2719,21 +3040,37 @@ const ActivityDetails: React.FC = () => {
                        <Table size="small">
                          <TableHead>
                            <TableRow>
-                             <TableCell>{t('name')}</TableCell>
-                             <TableCell>{t('type')}</TableCell>
-                             <TableCell>{t('provider')}</TableCell>
-                             <TableCell>{t('status')}</TableCell>
+                             <TableCell>
+                               <TableSortLabel active={deliverablesOrderBy === 'name'} direction={deliverablesOrderBy === 'name' ? deliverablesOrderDirection : 'asc'} onClick={() => handleDeliverablesSort('name')}>
+                                 {t('name')}
+                               </TableSortLabel>
+                             </TableCell>
+                             <TableCell>
+                               <TableSortLabel active={deliverablesOrderBy === 'type'} direction={deliverablesOrderBy === 'type' ? deliverablesOrderDirection : 'asc'} onClick={() => handleDeliverablesSort('type')}>
+                                 {t('type')}
+                               </TableSortLabel>
+                             </TableCell>
+                             <TableCell>
+                               <TableSortLabel active={deliverablesOrderBy === 'provider'} direction={deliverablesOrderBy === 'provider' ? deliverablesOrderDirection : 'asc'} onClick={() => handleDeliverablesSort('provider')}>
+                                 {t('provider')}
+                               </TableSortLabel>
+                             </TableCell>
+                             <TableCell>
+                               <TableSortLabel active={deliverablesOrderBy === 'status'} direction={deliverablesOrderBy === 'status' ? deliverablesOrderDirection : 'asc'} onClick={() => handleDeliverablesSort('status')}>
+                                 {t('status')}
+                               </TableSortLabel>
+                             </TableCell>
                              <TableCell align="right">{t('actions')}</TableCell>
                            </TableRow>
                          </TableHead>
                           <TableBody>
-                            {activityDeliverables.map((resource: Resource) => (
+                            {sortedActivityDeliverables.map((resource: Resource) => (
                               <TableRow key={resource.id}>
-                                <TableCell sx={{ fontWeight: 500 }}>{resource.title || resource.name || '—'}</TableCell>
+                                <TableCell sx={{ fontWeight: 500 }}>{resource.title || resource.name || 'Ã¢â‚¬â€'}</TableCell>
                                 <TableCell>
                                  <Chip label={t(`resource_type_${resource.type}`) || 'resource'} size="small" variant="outlined" />
                                </TableCell>
-                               <TableCell>{resource.provider || '—'}</TableCell>
+                               <TableCell>{resource.provider || 'Ã¢â‚¬â€'}</TableCell>
                                <TableCell>
                                  {resource.status && <Chip label={t(`status_${resource.status}`) || resource.status} size="small" variant="outlined" />}
                                </TableCell>
@@ -2806,21 +3143,37 @@ const ActivityDetails: React.FC = () => {
                           <Table size="small">
                             <TableHead>
                               <TableRow>
-                                <TableCell>{t('name')}</TableCell>
-                                <TableCell>{t('type')}</TableCell>
-                                <TableCell>{t('provider')}</TableCell>
-                                 <TableCell>{t('activities_status')}</TableCell>
+                                <TableCell>
+                                  <TableSortLabel active={inputResourcesOrderBy === 'name'} direction={inputResourcesOrderBy === 'name' ? inputResourcesOrderDirection : 'asc'} onClick={() => handleInputResourcesSort('name')}>
+                                    {t('name')}
+                                  </TableSortLabel>
+                                </TableCell>
+                                <TableCell>
+                                  <TableSortLabel active={inputResourcesOrderBy === 'type'} direction={inputResourcesOrderBy === 'type' ? inputResourcesOrderDirection : 'asc'} onClick={() => handleInputResourcesSort('type')}>
+                                    {t('type')}
+                                  </TableSortLabel>
+                                </TableCell>
+                                <TableCell>
+                                  <TableSortLabel active={inputResourcesOrderBy === 'provider'} direction={inputResourcesOrderBy === 'provider' ? inputResourcesOrderDirection : 'asc'} onClick={() => handleInputResourcesSort('provider')}>
+                                    {t('provider')}
+                                  </TableSortLabel>
+                                </TableCell>
+                                 <TableCell>
+                                  <TableSortLabel active={inputResourcesOrderBy === 'status'} direction={inputResourcesOrderBy === 'status' ? inputResourcesOrderDirection : 'asc'} onClick={() => handleInputResourcesSort('status')}>
+                                    {t('activities_status')}
+                                  </TableSortLabel>
+                                 </TableCell>
                                 <TableCell align="right">{t('actions')}</TableCell>
                               </TableRow>
                             </TableHead>
                              <TableBody>
-                               {activityResources.map((resource: Resource) => (
+                               {sortedActivityResources.map((resource: Resource) => (
                                  <TableRow key={resource.id}>
-                                   <TableCell sx={{ fontWeight: 500 }}>{resource.title || resource.name || '—'}</TableCell>
+                                   <TableCell sx={{ fontWeight: 500 }}>{resource.title || resource.name || 'Ã¢â‚¬â€'}</TableCell>
                                    <TableCell>
                                     <Chip label={t(`resource_type_${resource.type}`) || 'resource'} size="small" variant="outlined" />
                                   </TableCell>
-                                  <TableCell>{resource.provider || '—'}</TableCell>
+                                  <TableCell>{resource.provider || 'Ã¢â‚¬â€'}</TableCell>
                                     <TableCell>
                                       {resource.status && <Chip label={t(`status_${resource.status}`) || resource.status} size="small" variant="outlined" />}
                                     </TableCell>
@@ -2840,181 +3193,106 @@ const ActivityDetails: React.FC = () => {
            </Card>
 
         {/* TaskAltRounded Dialog */}
-        <Dialog
+                <StandardDialog
           open={assignmentDialogOpen}
-          onClose={() => setAssignmentDialogOpen(false)}
-          maxWidth="sm"
-          fullWidth
+          onClose={() => { setAssignmentDialogOpen(false); setError(''); }}
+          size="sm"
+          fullScreenOnMobile
+          title={t('project_detail_add_team_member')}
+          actions={
+            <>
+              <Button onClick={() => setAssignmentDialogOpen(false)} disabled={savingAssignment}>{t('cancel')}</Button>
+              <Button onClick={handleAddAssignment} variant="contained" disabled={savingAssignment || !selectedAssignmentUser || !newAssignmentRole.trim() || (newAssignmentRole.trim() === 'other' && !newAssignmentCustomRole.trim()) || newAssignmentCustomRoleForbidden}>{savingAssignment ? t('addingEllipsis') : t('add')}</Button>
+            </>
+          }
         >
-          <DialogTitle>{t('project_detail_add_member')}</DialogTitle>
-          <DialogContent>
-            <Box sx={{ pt: 2 }}>
-              <Box sx={{ mb: 2 }}>
-                <EntityAutocomplete
-                  entityType="user"
-                  onSelect={(user) => {
-                    setSelectedAssignmentUser(user);
-                  }}
-                   onValueChange={(_val) => {
-                     setSelectedAssignmentUser(null);
-                   }}
-                  inputName="no-autofill-activity-assignment"
-                  placeholder={t('searchUserPlaceholder')}
-                  showAllOnFocus={true}
-                  allowCreate={true}
-                  roleLabel={t('role')}
-                  allUsers={allUsers}
-                  createEndpoint="/users/create-placeholder"
-                  createPayload={{ role: 'user', entityType: t('activity'), entityName: activity.title || activity.name || '', roleLabel: newAssignmentRole === 'other' ? newAssignmentCustomRole : getRoleLabelForDisplay(newAssignmentRole, '') }}
-                  label={t('name')}
-                  variant="outlined"
-                />
-              </Box>
-               <Box sx={{ mb: 2 }}>
-                   <FormControl size="small" fullWidth>
-                   <InputLabel shrink>{t('role')}</InputLabel>
-                    <Select
-                      value={newAssignmentRole}
-                      label={t('role')}
-                      onChange={(e) => {
-                        setNewAssignmentRole(e.target.value as string);
-                        if (e.target.value !== 'other') {
-                          setNewAssignmentCustomRole('');
-                        }
-                      }}
-                     >
-{activityRoleOptions
-                      .filter((role) => !isForbiddenRole(role.value, 'activity'))
-                      .map((role) => (
-                        <MenuItem key={role.value} value={role.value}>
-                          {t(role.labelKey) || role.labelEn}
-                        </MenuItem>
-                      ))}
-                    <MenuItem value="other">{t('other')}</MenuItem>
-                   </Select>
-                </FormControl>
-                {newAssignmentRole === 'other' && (
-                   <TextField
-                     margin="dense"
-                     label={t('customRole')}
-                     size="small"
-                     fullWidth
-                     InputLabelProps={{ shrink: true }}
-                     value={newAssignmentCustomRole}
-                    onChange={(e) => setNewAssignmentCustomRole(e.target.value)}
-                    placeholder={t('customRolePlaceholder')}
-                  />
-                )}
-                {newAssignmentRole === 'other' && newAssignmentCustomRoleForbidden && (
-                  <Typography color="error" variant="caption" display="block" sx={{ mt: 0.5 }}>
-                    {t('roleNotAllowed')}
-                  </Typography>
-                )}
-              </Box>
+          <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {error && <Alert severity="error">{error}</Alert>}
+            <EntityAutocomplete
+              entityType="user"
+              onSelect={(user) => { setSelectedAssignmentUser(user); }}
+              onValueChange={() => { setSelectedAssignmentUser(null); }}
+              inputName="no-autofill-activity-assignment"
+              placeholder={t('searchUserPlaceholder')}
+              showAllOnFocus={true}
+              allowCreate={true}
+              roleLabel={t('role')}
+              allUsers={allUsers}
+              createEndpoint="/users/create-placeholder"
+              createPayload={{ role: 'user', entityType: t('activity'), entityName: activity.title || activity.name || '', roleLabel: newAssignmentRole === 'other' ? newAssignmentCustomRole : getRoleLabelForDisplay(newAssignmentRole, '') }}
+              label={t('name')}
+              variant="outlined"
+            />
+            <FormControl size="small" fullWidth>
+              <InputLabel shrink>{t('role')}</InputLabel>
+              <Select
+                value={newAssignmentRole}
+                label={t('role')}
+                onChange={(e) => { setNewAssignmentRole(e.target.value as string); if (e.target.value !== 'other') { setNewAssignmentCustomRole(''); } }}
+              >
+                {activityRoleOptions
+                  .filter((role) => !isForbiddenRole(role.value, 'activity'))
+                  .map((role) => (
+                    <MenuItem key={role.value} value={role.value}>{t(role.labelKey) || role.labelEn}</MenuItem>
+                  ))}
+                <MenuItem value="other">{t('other')}</MenuItem>
+              </Select>
+            </FormControl>
+            {newAssignmentRole === 'other' && (
+              <TextField margin="dense" label={t('customRole')} size="small" fullWidth InputLabelProps={{ shrink: true }} value={newAssignmentCustomRole} onChange={(e) => setNewAssignmentCustomRole(e.target.value)} placeholder={t('customRolePlaceholder')} />
+            )}
+            {newAssignmentRole === 'other' && newAssignmentCustomRoleForbidden && (
+              <Typography color="error" variant="caption" display="block" sx={{ mt: 0.5 }}>{t('roleNotAllowed')}</Typography>
+            )}
+            <Box sx={{ display: 'flex', gap: 2, flexDirection: { xs: 'column', sm: 'row' } }}>
+              <TextField size="small" type="date" label={t('role_start_date') || 'Role start date'} fullWidth InputLabelProps={{ shrink: true }} value={newAssignmentRoleStartDate} onChange={(e) => setNewAssignmentRoleStartDate(e.target.value)} />
+              <TextField size="small" type="date" label={t('role_end_date') || 'Role end date'} fullWidth InputLabelProps={{ shrink: true }} value={newAssignmentRoleEndDate} onChange={(e) => setNewAssignmentRoleEndDate(e.target.value)} />
             </Box>
-          </DialogContent>
-          <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
-            <Button onClick={() => setAssignmentDialogOpen(false)} disabled={savingAssignment}>
-              {t('cancel')}
-            </Button>
-            <Button
-              onClick={handleAddAssignment}
-              variant="contained"
-              disabled={
-                savingAssignment ||
-                !selectedAssignmentUser ||
-                !newAssignmentRole.trim() ||
-                (newAssignmentRole.trim() === 'other' && !newAssignmentCustomRole.trim()) ||
-                newAssignmentCustomRoleForbidden
-              }
-            >
-              {savingAssignment ? t('addingEllipsis') : t('add')}
-            </Button>
-          </DialogActions>
-        </Dialog>
+            <TextField size="small" label={t('achievements_description') || 'Achievements / Description'} fullWidth multiline minRows={3} InputLabelProps={{ shrink: true }} value={newAssignmentDescription} onChange={(e) => setNewAssignmentDescription(e.target.value)} placeholder={t('achievements_description_placeholder') || ''} />
+          </Box>
+        </StandardDialog>
+
+        <TeamMemberDetailsDialog
+          open={Boolean(editAssignmentDetailsTarget)}
+          onClose={() => setEditAssignmentDetailsTarget(null)}
+          onSave={handleSaveAssignmentDetails}
+          saving={savingAssignmentDetails}
+          startDate={editAssignmentRoleStartDate}
+          endDate={editAssignmentRoleEndDate}
+          description={editAssignmentDescription}
+          onStartDateChange={setEditAssignmentRoleStartDate}
+          onEndDateChange={setEditAssignmentRoleEndDate}
+          onDescriptionChange={setEditAssignmentDescription}
+        />
+
+        <DirectChatDialog
+          open={Boolean(chatTarget)}
+          onClose={() => setChatTarget(null)}
+          targetUserId={chatTarget?.userId || ''}
+          targetUserName={chatTarget?.name}
+          targetAvatar={chatTarget?.avatar}
+        />
 
         {/* Task Dialog */}
-        <Dialog open={taskDialogOpen} onClose={() => { setTaskDialogOpen(false); setTaskEditingId(null); }}>
-          <DialogTitle>{t('task_dialog_title')}</DialogTitle>
-          <DialogContent>
-              <TextField
-                label={t('task_title')}
-                size="small"
-               value={newTask.title}
-               onChange={(e) => setNewTask((prev) => ({ ...prev, title: e.target.value }))}
-               fullWidth
-               InputLabelProps={{ shrink: true }}
-               sx={{ mt: 1 }}
-               id="new-task-title"
-               name="new-task-title"
-             />
-             <Autocomplete
-               multiple
-               options={allUsers}
-               getOptionLabel={(user) => getUserDisplayName(user, String(user.id || ''))}
-               value={newTask.assignees}
-               onChange={(_, value) => setNewTask((prev) => ({ ...prev, assignees: value || [] }))}
-                 renderInput={(params) => <TextField {...params} label={t('assignees')} placeholder={t('select_assignees')} size="small" fullWidth InputLabelProps={{ shrink: true }} sx={{ mt: 2 }} inputProps={{ ...params.inputProps, autoComplete: 'off' }} />}
-                renderTags={(value, getTagProps) =>
-                  value.map((user, index) => {
-                    const tagProps = getTagProps({ index });
-                    const { key: tagKey, ...rest } = tagProps;
-                    return (
-                      <Chip
-                        key={tagKey || user.id || index}
-                        label={getUserDisplayName(user, String(user.id || ''))}
-                        {...rest}
-                      />
-                    );
-                  })
-                }
-            />
-              <DateInputL10n
-                label={t('start_date')}
-                value={newTask.startDate}
-                onChange={(val) => setNewTask((prev) => ({ ...prev, startDate: val || '' }))}
-                size="small"
-                sx={{ mt: 2 }}
-                showTopLabel={false}
-                inputProps={{ id: 'new-task-start-date', name: 'new-task-start-date' }}
-              />
-              <DateInputL10n
-                label={t('end_date')}
-                value={newTask.endDate}
-                onChange={(val) => setNewTask((prev) => ({ ...prev, endDate: val || '' }))}
-                size="small"
-                sx={{ mt: 2 }}
-                showTopLabel={false}
-                inputProps={{ id: 'new-task-end-date', name: 'new-task-end-date' }}
-              />
-              <TextField
-                label={t('notes')}
-                size="small"
-                value={newTask.notes}
-                onChange={(e) => setNewTask((prev) => ({ ...prev, notes: e.target.value }))}
-                fullWidth
-                InputLabelProps={{ shrink: true }}
-                multiline
-                minRows={3}
-                sx={{ mt: 2 }}
-                id="new-task-notes"
-                name="new-task-notes"
-              />
-          </DialogContent>
-          <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
-            <Button onClick={() => setTaskDialogOpen(false)}>{t('cancel')}</Button>
-            <Button onClick={handleAddTask} variant="contained" disabled={savingTask || !newTask.title}>
-              {savingTask ? t('saving') : t('add')}
-            </Button>
-          </DialogActions>
-        </Dialog>
+        <TaskEditDialog
+          open={taskDialogOpen}
+          onClose={() => { setTaskDialogOpen(false); setTaskEditingId(null); }}
+          title={t('task_dialog_title')}
+          value={newTask}
+          onChange={(patch) => setNewTask((prev) => ({ ...prev, ...patch }))}
+          onSave={handleAddTask}
+          saving={savingTask}
+          assigneeOptions={allUsers}
+          showAssignees
+          submitLabel={taskEditingId ? (t('save') || 'Save') : (t('add') || 'Add')}
+        />
 
         {/* AddRounded Document Dialog */}
-        <Dialog open={showAddDocumentDialog} onClose={() => { setShowAddDocumentDialog(false); setDocumentFiles([]); setDocumentTitle(''); setDocumentDescription(''); setDocumentVisibility('public'); setDocumentTitleError(''); }} maxWidth="sm" fullWidth>
+        <Dialog open={showAddDocumentDialog} onClose={() => { setShowAddDocumentDialog(false); setEditingDocumentId(null); setDocumentTitle(''); setDocumentDescription(''); setDocumentFile(null); setDocumentFileName(''); setDocumentVisibility('public'); }} maxWidth="sm" fullWidth>
           <DialogTitle>
             {editingDocumentId
               ? t('project_detail_edit_document')
-              : t('add_document')}
+              : t('project_detail_add_document')}
           </DialogTitle>
           <DialogContent>
               <Box sx={{ pt: 2 }}>
@@ -3025,13 +3303,8 @@ const ActivityDetails: React.FC = () => {
                   fullWidth
                   InputLabelProps={{ shrink: true }}
                   value={documentTitle || ''}
-                  onChange={(e) => {
-                    setDocumentTitle(e.target.value);
-                    if (documentTitleError) setDocumentTitleError('');
-                  }}
+                  onChange={(e) => setDocumentTitle(e.target.value)}
                   placeholder={t('document_title_placeholder')}
-                  error={!!documentTitleError}
-                  helperText={documentTitleError || ' '}
                   id="activity-document-title"
                   name="activity-document-title"
                 />
@@ -3072,10 +3345,11 @@ const ActivityDetails: React.FC = () => {
                    id="activity-document-file-input"
                    type="file"
                    style={{ display: 'none' }}
-                   multiple
+                   disabled={!!editingDocumentId}
                    onChange={(e) => {
-                     const files = Array.from(e.target.files || []);
-                     setDocumentFiles(files);
+                     const file = e.target.files?.[0] || null;
+                     setDocumentFile(file);
+                     setDocumentFileName(file ? file.name : '');
                    }}
                  />
                  <label htmlFor="activity-document-file-input">
@@ -3084,8 +3358,9 @@ const ActivityDetails: React.FC = () => {
                      component="span"
                      fullWidth
                      startIcon={<AddRoundedIcon />}
+                     disabled={!!editingDocumentId}
                    >
-                     {documentFiles.length > 0 ? `${formatNumber(documentFiles.length)} file(s) selected` : (t('select_file'))}
+                     {documentFileName || t('select_file')}
                    </Button>
                  </label>
                </Box>
@@ -3095,22 +3370,19 @@ const ActivityDetails: React.FC = () => {
               <Button
                 onClick={() => {
                   setShowAddDocumentDialog(false);
-                  setDocumentFiles([]);
-                  setDocumentFile(null);
+                  setEditingDocumentId(null);
                   setDocumentTitle('');
                   setDocumentDescription('');
-                  setDocumentVisibility('public');
+                  setDocumentFile(null);
                   setDocumentFileName('');
-                  setDocumentFileUrl('');
-                  setEditingDocumentId(null);
-                  setDocumentTitleError('');
+                  setDocumentVisibility('public');
                 }}
                 disabled={savingDocument}
               >
               {t('cancel')}
             </Button>
-            <Button onClick={handleAddDocument} variant="contained" disabled={savingDocument || documentFiles.length === 0 || !(documentTitle || '').trim()}>
-              {savingDocument ? t('saving') : t('save')}
+            <Button onClick={handleAddDocument} variant="contained" disabled={savingDocument}>
+              {savingDocument ? t('savingEllipsis') : t('save')}
             </Button>
           </DialogActions>
         </Dialog>
@@ -3277,3 +3549,4 @@ const ActivityDetails: React.FC = () => {
 };
 
 export default ActivityDetails;
+

@@ -823,7 +823,7 @@ class PostController {
           ${likeJoin}
           ${bookmarkJoin}
           ${whereClause}
-          ORDER BY GREATEST(p.created_at, p.updated_at) DESC
+          ORDER BY COALESCE(p.pinned, false) DESC, GREATEST(p.created_at, p.updated_at) DESC
           LIMIT $${limitOffsetIndex} OFFSET $${limitOffsetIndex + 1}
         `;
         params.push(limit, (page - 1) * limit);
@@ -881,6 +881,16 @@ class PostController {
       } catch {
         entityData = undefined;
       }
+    }
+    if (row.entity_type && row.entity_id) {
+      const rowCover = typeof row.cover_image_url === 'string' ? row.cover_image_url : '';
+      const rowMedia = Array.isArray(row.media_urls) ? row.media_urls : [];
+      const existing = (entityData && typeof entityData === 'object') ? (entityData as Record<string, unknown>) : {};
+      entityData = {
+        ...existing,
+        cover_image_url: rowCover || (typeof existing.cover_image_url === 'string' ? existing.cover_image_url : ''),
+        media_urls: rowMedia.length > 0 ? rowMedia : (Array.isArray(existing.media_urls) ? existing.media_urls : []),
+      };
     }
     return {
       ...row,
@@ -1453,7 +1463,7 @@ const result = await this.db.query(
                  AND (ea.user_id = $1 OR ea.email = $2)
              )
            )
-          ORDER BY GREATEST(p.created_at, p.updated_at) DESC
+          ORDER BY COALESCE(p.pinned, false) DESC, GREATEST(p.created_at, p.updated_at) DESC
           LIMIT $3 OFFSET $4`,
         [userId, req.user?.email, limit, (page - 1) * limit]
       );

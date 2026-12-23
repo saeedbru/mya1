@@ -406,7 +406,8 @@ class ActivityController {
             const userResult = await this.db.query('SELECT phone FROM users WHERE id = $1', [assigneeId]);
             const phone = userResult.rows[0]?.phone;
             if (phone && (await isSmsEnabledForUser(assigneeId, 'activity'))) {
-              const taskName = req.body.title || req.body.name || 'یک تسک';
+              const assignedTask = activity?.schedule?.tasks?.find((task) => String(task.id) === String(tid));
+              const taskName = assignedTask?.name || req.body.title || req.body.name || 'یک وظیفه';
               const recipientLocale = await getRecipientLocale(assigneeId, getRequestLocale(req));
               const appUrl = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'https://a1platform.com').replace(/\/$/, '');
               const smsText = i18nService.t('notification.task_assignment_sms', recipientLocale, {
@@ -435,10 +436,11 @@ class ActivityController {
             const userResult = await this.db.query('SELECT email FROM users WHERE id = $1', [assigneeId]);
             const email = userResult.rows[0]?.email;
             if (email) {
-              const taskName = req.body.title || req.body.name || 'یک تسک';
+              const assignedTask = activity?.schedule?.tasks?.find((task) => String(task.id) === String(tid));
+              const taskName = assignedTask?.name || req.body.title || req.body.name || 'یک وظیفه';
               const recipientLocale = await getRecipientLocale(assigneeId, getRequestLocale(req));
-              const emailSubject = recipientLocale === 'fa' ? 'تسک جدید اساین شد' : 'New task assigned';
-              const emailHtml = recipientLocale === 'fa' ? `<p>تسک "<b>${taskName}</b>" در فعالیت <b>${activity?.title || 'بدون عنوان'}</b> اساین شد.</p>` : `<p>Task "<b>${taskName}</b>" assigned in activity <b>${activity?.title || 'untitled'}</b>.</p>`;
+              const emailSubject = recipientLocale === 'fa' ? 'وظیفه جدید ارجاع شد' : 'New task assigned';
+              const emailHtml = recipientLocale === 'fa' ? `<p>وظیفه "<b>${taskName}</b>" در فعالیت <b>${activity?.title || 'بدون عنوان'}</b> ارجاع شد.</p>` : `<p>Task "<b>${taskName}</b>" assigned in activity <b>${activity?.title || 'untitled'}</b>.</p>`;
               await sendEmail(email, emailSubject, emailHtml, recipientLocale).catch(console.error);
             }
           }
@@ -541,13 +543,36 @@ class ActivityController {
       const currentAssignment = Array.isArray(activity.assignments)
         ? activity.assignments.find((a) => String(a.targetUserId) === String(body.targetUserId ?? ''))
         : undefined;
-      const newRole = String(body.displayRole || body.role || '').trim().toLowerCase();
+      const actorId = req.user?.userId;
+      const viewer = permissionService.getUserFromRequest(req);
+      const canEdit = permissionService.canEditActivity(viewer, activity);
+      const isSelf = !!actorId && !!body.targetUserId && String(body.targetUserId) === String(actorId);
+      const hasRoleStartDate = Object.prototype.hasOwnProperty.call(body, 'roleStartDate');
+      const hasRoleEndDate = Object.prototype.hasOwnProperty.call(body, 'roleEndDate');
+      const hasDescription = Object.prototype.hasOwnProperty.call(body, 'description');
+      const isSelfDetailsOnly = isSelf && !body.role && !body.displayRole && !body.status && !body.masking && !body.assignment && (hasRoleStartDate || hasRoleEndDate || hasDescription);
+      if (!canEdit && !isSelfDetailsOnly) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'You do not have permission to update this assignment'
+        });
+        return;
+      }
+
+      const updatePayload = canEdit ? { ...body } : {
+        targetUserId: body.targetUserId,
+        ...(hasDescription ? { description: body.description } : {}),
+        ...(hasRoleStartDate ? { roleStartDate: body.roleStartDate } : {}),
+        ...(hasRoleEndDate ? { roleEndDate: body.roleEndDate } : {}),
+      };
+
+      const newRole = String(updatePayload.displayRole || updatePayload.role || '').trim().toLowerCase();
       const currentRole = String(currentAssignment?.displayRole || currentAssignment?.role || '').trim().toLowerCase();
       const roleChanged = Boolean(currentAssignment && newRole && newRole !== currentRole);
 
       if (isForbiddenRoleChange(
-        body.role as string | undefined,
-        body.displayRole as string | undefined,
+        updatePayload.role as string | undefined,
+        updatePayload.displayRole as string | undefined,
         currentAssignment?.role || currentAssignment?.displayRole,
         'activity',
         currentAssignment?.displayRole
@@ -559,8 +584,7 @@ class ActivityController {
         return;
       }
 
-      const actorId = req.user?.userId;
-      const updateData = { ...body };
+      const updateData = { ...updatePayload };
       if (roleChanged && actorId && String(body.targetUserId) !== String(actorId)) {
         updateData.assignment = {
           ...currentAssignment?.assignment,
@@ -604,6 +628,16 @@ class ActivityController {
         return;
       }
 
+      const canEdit = permissionService.canEditActivity(permissionService.getUserFromRequest(req), activity);
+      const isSelfAssign = Boolean(userId) && String(body.targetUserId || '') === String(userId || '');
+      if (!canEdit && !isSelfAssign) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'Only the primary role or a user with edit access can add assignments'
+        });
+        return;
+      }
+
       const normalizedRole = String(body.role || '').toLowerCase();
       if (normalizedRole === 'coordinator') {
         const assignments = Array.isArray(activity.assignments) ? activity.assignments : [];
@@ -641,9 +675,47 @@ class ActivityController {
     try {
       const { id } = req.params;
       const { assignmentId, masking, userId } = req.body;
+      const requester = permissionService.getUserFromRequest(req);
+      const requesterId = requester?.userId;
 
-      const result = await this.activityService.updateAssignmentMasking(id, assignmentId, masking, userId);
+      if (!requesterId) {
+        res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
+        return;
+      }
+      if (!masking || !['public', 'private', 'rejected'].includes(String(masking))) {
+        res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Valid masking value is required (public, private, rejected)' });
+        return;
+      }
 
+      const activity = await this.activityService.getById(id);
+      if (!activity) {
+        res.status(404).json({ error: 'ACTIVITY_NOT_FOUND', message: 'Activity not found' });
+        return;
+      }
+
+      const assignments = Array.isArray(activity.assignments) ? activity.assignments : [];
+      const assignment = assignments.find((a: any) =>
+        (assignmentId && String(a?.id || '') === String(assignmentId)) ||
+        (userId && String(a?.targetUserId || '') === String(userId))
+      );
+      if (!assignment) {
+        res.status(404).json({ error: 'ASSIGNMENT_NOT_FOUND', message: 'Assignment not found' });
+        return;
+      }
+
+      const isManager = permissionService.canEditActivity(requester, activity) || String(requester?.role || '').toLowerCase() === 'admin';
+      const targetUserId = assignment?.targetUserId || assignment?.assignment?.targetUserId || userId;
+      const isSelf = String(targetUserId || '') === String(requesterId);
+      if (!isManager && !isSelf) {
+        res.status(403).json({ error: 'FORBIDDEN', message: 'You do not have permission to update this member masking' });
+        return;
+      }
+      if (!isManager && isSelf && String(masking).toLowerCase() === 'rejected') {
+        res.status(403).json({ error: 'FORBIDDEN', message: 'Only activity managers can set rejected masking' });
+        return;
+      }
+
+      const result = await this.activityService.updateAssignmentMasking(id, assignmentId, masking, targetUserId || userId);
       res.json(result);
     } catch (error) {
       next(error);
@@ -728,9 +800,10 @@ class ActivityController {
   async removeAssignment(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id, assigneeId } = req.params;
+      const userId = req.user?.userId;
       const activity = await this.activityService.getById(id);
       if (!activity) { res.status(404).json({ error: 'ACTIVITY_NOT_FOUND', message: 'Activity not found' }); return; }
-      if (!permissionService.canEditActivity(permissionService.getUserFromRequest(req), activity)) {
+      if (!permissionService.canEditActivity(permissionService.getUserFromRequest(req), activity) && String(assigneeId) !== String(userId || '')) {
         res.status(403).json({ error: 'FORBIDDEN', message: 'Only the primary role or a user with edit access can remove assignments' }); return;
       }
       const result = await this.activityService.removeAssignment(id, assigneeId);
@@ -769,6 +842,12 @@ class ActivityController {
       }
 
       const actorId = req.user?.userId;
+      const canEdit = permissionService.canEditActivity(permissionService.getUserFromRequest(req), activity);
+      const isSelf = Boolean(actorId) && String(assigneeId) === String(actorId);
+      if (!canEdit && !isSelf) {
+        res.status(403).json({ error: 'FORBIDDEN', message: 'Only the primary role or a user with edit access can update assignments' });
+        return;
+      }
       const assignmentUpdate: Partial<ActivityAssignment> & { targetUserId: string } = {
         ...body,
         targetUserId: assigneeId,

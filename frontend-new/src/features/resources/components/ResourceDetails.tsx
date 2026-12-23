@@ -1,20 +1,28 @@
+﻿import StandardDialog from '../../../components/common/StandardDialog';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link, useSearchParams, useLocation } from 'react-router-dom';
-import { Box, Container, Typography, Card, CardContent, Chip, IconButton, CircularProgress, Alert, Button, Tabs, Tab, TextField, Dialog, DialogTitle, DialogContent, DialogActions, MenuItem, FormControl, InputLabel, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Stack, useMediaQuery, Grid, Accordion, AccordionSummary, AccordionDetails } from '@mui/material';
-import { AddRounded as AddRoundedIcon, DeleteRounded as DeleteRoundedIcon, Favorite as LikeIcon, FavoriteBorder as LikeBorderIcon, Comment as CommentIcon, Public as PublicIcon, Lock as LockIcon, Block as RejectedIcon, Check as CheckIcon, CloseRounded as CloseRoundedIcon, Cancel as CancelIcon, DynamicFeedRounded as PostIcon, WorkspacesRounded as WorkspacesRoundedIcon, Storefront as StorefrontIcon, EditRounded as EditRoundedIcon, ExpandMore as ExpandMoreIcon } from '@mui/icons-material';
+import { Box, Container, Typography, Card, CardContent, Chip, IconButton, CircularProgress, Alert, Button, Tabs, Tab, TextField, Dialog, DialogTitle, DialogContent, DialogActions, MenuItem, FormControl, InputLabel, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TableSortLabel, Stack, useMediaQuery, Grid, Accordion, AccordionSummary, AccordionDetails } from '@mui/material';
+import { AddRounded as AddRoundedIcon, DeleteRounded as DeleteRoundedIcon, Favorite as LikeIcon, FavoriteBorder as LikeBorderIcon, Comment as CommentIcon, Public as PublicIcon, Lock as LockIcon, Check as CheckIcon, CloseRounded as CloseRoundedIcon, Cancel as CancelIcon, DynamicFeedRounded as PostIcon, WorkspacesRounded as WorkspacesRoundedIcon, Storefront as StorefrontIcon, EditRounded as EditRoundedIcon, ExpandMore as ExpandMoreIcon, ChatBubbleOutlineRounded as DirectChatIcon } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
-import i18n from '../../../i18n';
 import { formatNumber } from '@/utils/number';
 import resourceService from '../services/resource.service';
-import documentService from '../../../features/documents/services/document.service';
 import { messagingService } from '@/features/messaging/services/messaging.service';
 import { Resource, ResourceUser, ResourceDocument, ResourceTransaction } from '../types/resource.types';
 import EntityAutocomplete from '../../../components/common/EntityAutocomplete';
+import TeamMemberDetailsDialog from '../../shared/components/TeamMemberDetailsDialog';
+import TeamMaskingValue from '../../shared/components/TeamMaskingValue';
+import TeamMemberIdentity from '../../shared/components/TeamMemberIdentity';
+import TeamMemberRoleEditor from '../../shared/components/TeamMemberRoleEditor';
+import { TeamMemberDescriptionRow } from '../../shared/components/TeamMemberDescriptionRow';
+import { TeamMemberMobileCard } from '../../shared/components/TeamMemberMobileCard';
+import { TeamMemberTableShell } from '../../shared/components/TeamMemberTableShell';
+import DirectChatDialog from '../../messaging/components/DirectChatDialog';
 import EntityComments from '../../../components/common/EntityComments';
 import ViewCount from '../../../components/common/ViewCount';
 import DocumentsTable, { DocumentRow } from '../../../components/common/DocumentsTable';
 import ContentAccessTab, { ContentAssignment } from '../../shared/components/ContentAccessTab';
-import UserAvatar from '../../../components/common/UserAvatar';
+
+import ExpandableText from '../../../components/common/ExpandableText';
 import { apiFetch, normalizeAvatarUrl } from '../../../utils/api';
 import { getStoredUser, getStoredAuthToken } from '../../../features/projects/utils/authStorage';
 import { useAuth } from '../../../features/auth/context/AuthContext';
@@ -23,6 +31,8 @@ import { getProjectDisplayName } from '../../../features/projects/utils/projectN
 import ResponsiveCoverImage from '../../../components/common/ResponsiveCoverImage';
 import { useRTL } from '../../../contexts/RTLContext';
 import { getUserDisplayName } from '../../../utils/userDisplayName';
+import authService from '../../auth/services/auth.service';
+import { getTeamMemberMasking } from '../../shared/utils/teamMember';
 import { DetailEditActions } from '../../../components/common/detailEditForm';
 import { detailEditCoverBoxSx, detailEditFieldSx, detailEditHeadingSx, detailEditSectionSx, detailEditTextareaSx, detailEditTriggerButtonSx } from '../../../components/common/detailEditStyles';
 import { toDisplayDate } from '@/utils/date';
@@ -45,7 +55,8 @@ function TabPanel(props: TabPanelProps) {
 }
 
 const ResourceDetails: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isFa = String(i18n.language || 'en').toLowerCase().startsWith('fa');
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -54,18 +65,25 @@ const ResourceDetails: React.FC = () => {
    const { isRTL } = useRTL();
    const isMobile = useMediaQuery((theme: any) => theme.breakpoints.down('sm'));
    const [resource, setResource] = useState<Resource | null>(null);
+   const [resourceDocuments, setResourceDocuments] = useState<ResourceDocument[]>([]);
   const [team, setTeam] = useState<ResourceUser[]>([]);
+  const [editTeamDetailsTarget, setEditTeamDetailsTarget] = useState<ResourceUser | null>(null);
+  const [editTeamRoleStartDate, setEditTeamRoleStartDate] = useState('');
+  const [editTeamRoleEndDate, setEditTeamRoleEndDate] = useState('');
+  const [editTeamDescription, setEditTeamDescription] = useState('');
+  const [savingTeamDetails, setSavingTeamDetails] = useState(false);
   const [transactions, setTransactions] = useState<ResourceTransaction[]>([]);
   const [tabValue, setTabValue] = useState<number>(() => {
+    const tab = searchParams.get('tab');
+    if (tab === 'documents') return 0;
+    if (tab === 'team') return 2;
+    if (tab === 'marketplace') return 3;
+    if (tab === 'media') return 1;
     const stored = sessionStorage.getItem('resource-details-tab');
     if (stored !== null) {
       const parsed = parseInt(stored, 10);
       if (!isNaN(parsed)) return parsed;
     }
-    const tab = searchParams.get('tab');
-    if (tab === 'team') return 2;
-    if (tab === 'marketplace') return 3;
-    if (tab === 'media') return 1;
     return 0;
   });
   const [marketplaceTabOpened] = useState(false);
@@ -105,7 +123,7 @@ const ResourceDetails: React.FC = () => {
         try { resourceUsers = JSON.parse(resourceUsers); } catch { resourceUsers = []; }
       }
       const isProvider = Array.isArray(resourceUsers) && resourceUsers.some((member) => {
-        const memberId = String(member?.userId || member?.user_id || member?.id || '').toLowerCase();
+        const memberId = getMemberUserId(member).toLowerCase();
         const memberEmail = String(member?.email || '').toLowerCase();
         return String(member?.role || '').toLowerCase() === 'provider' &&
           ((userId && memberId === userId.toLowerCase()) || (userEmail && memberEmail === userEmail));
@@ -121,7 +139,7 @@ const ResourceDetails: React.FC = () => {
 
   const getProviderId = (listing: Resource): string | undefined => {
     const providerUser = (listing.users || []).find((u: any) => String(u?.role || '').toLowerCase() === 'provider');
-    return providerUser?.userId;
+    return providerUser?.userId || (providerUser as any)?.user_id || (providerUser as any)?.id;
   };
 
   const normalizeAcl = (acl: Record<string, string[]> | undefined): { view: string[]; edit: string[]; delete: string[] } => ({
@@ -242,9 +260,13 @@ const ResourceDetails: React.FC = () => {
 
   // User management state
   const [showAddUserDialog, setShowAddUserDialog] = useState(false);
+  const [chatTarget, setChatTarget] = useState<{ userId: string; name?: string; avatar?: string } | null>(null);
   const [newUserRole, setNewUserRole] = useState('');
   const [newUserCustomRole, setNewUserCustomRole] = useState('');
-  const [selectedUserForAdd, setSelectedUserForAdd] = useState<{ id?: string; username?: string; email?: string; name?: string } | null>(null);
+  const [selectedUserForAdd, setSelectedUserForAdd] = useState<{ id?: string; username?: string; email?: string; name?: string; displayName?: string; display_name?: string; firstName?: string; first_name?: string; lastName?: string; last_name?: string } | null>(null);
+  const [newUserRoleStartDate, setNewUserRoleStartDate] = useState('');
+  const [newUserRoleEndDate, setNewUserRoleEndDate] = useState('');
+  const [newUserDescription, setNewUserDescription] = useState('');
   const [savingUser, setSavingUser] = useState(false);
   const [showTransferDialog, setShowTransferDialog] = useState(false);
   const [transferTargetUserId, setTransferTargetUserId] = useState('');
@@ -263,26 +285,122 @@ const ResourceDetails: React.FC = () => {
   const currentLoadIdRef = useRef<string | null>(null);
   const [availableActionTarget, setAvailableActionTarget] = useState<{ index: number; action: 'sell' | 'reserve' } | null>(null);
   const [availableActionBuyerId, setAvailableActionBuyerId] = useState('');
-  const [allUsers, setAllUsers] = useState<{ id: string; name?: string; username?: string; email?: string }[]>([]);
+  const [allUsers, setAllUsers] = useState<{ id: string; name?: string; display_name?: string; username?: string; email?: string }[]>([]);
+  const [uploaderNames, setUploaderNames] = useState<Record<string, string>>({});
   const userLookup = useMemo(() => {
-    const map = new Map<string, { id: string; name?: string; username?: string; email?: string }>();
+    const map = new Map<string, { id: string; name?: string; display_name?: string; username?: string; email?: string }>();
     (allUsers || []).forEach((u) => {
       if (u?.id) map.set(String(u.id), u);
     });
     return map;
   }, [allUsers]);
 
+  const getMemberUserId = (member?: Partial<ResourceUser> | null): string =>
+    String((member as any)?.userId || (member as any)?.user_id || (member as any)?.id || '');
+
   const getMemberDisplayName = (member: ResourceUser): string => {
-    if (!member) return t('no_role');
-    const uid = String(member.userId || '');
-    const user = userLookup.get(uid);
-    if (user) return getUserDisplayName(user, uid);
-    const byUsername = (allUsers || []).find((u) => u.username && u.username.toLowerCase() === String(member.username || '').toLowerCase());
-    if (byUsername) return getUserDisplayName(byUsername, uid);
-    const byEmail = (allUsers || []).find((u) => u.email && u.email.toLowerCase() === String(member.email || '').toLowerCase());
-    if (byEmail) return getUserDisplayName(byEmail, uid);
-    return member.username || member.email || uid || t('no_role');
+    if (!member) return '';
+    const uid = getMemberUserId(member);
+    const fallback = member.name || member.username || member.email || uid;
+    const mergeMemberFields = (u: any) => ({
+      ...u,
+      displayName: u?.displayName || u?.display_name || (member as any).displayName || (member as any).display_name,
+      name: u?.name || member.name,
+      firstName: u?.firstName || u?.first_name || (member as any).firstName || (member as any).first_name,
+      lastName: u?.lastName || u?.last_name || (member as any).lastName || (member as any).last_name,
+      username: u?.username || member.username,
+      email: u?.email || member.email,
+    });
+    if (member.user) {
+      return getUserDisplayName(mergeMemberFields(member.user), fallback);
+    }
+    const user = uid ? userLookup.get(uid) : undefined;
+    if (user) return getUserDisplayName(mergeMemberFields(user), fallback);
+    const memberUsername = String(member.username || '').trim().toLowerCase();
+    if (memberUsername) {
+      const byUsername = (allUsers || []).find((u) => String(u.username || '').trim().toLowerCase() === memberUsername);
+      if (byUsername) return getUserDisplayName(mergeMemberFields(byUsername), fallback);
+    }
+    const memberEmail = String(member.email || '').trim().toLowerCase();
+    if (memberEmail) {
+      const byEmail = (allUsers || []).find((u) => String(u.email || '').trim().toLowerCase() === memberEmail);
+      if (byEmail) return getUserDisplayName(mergeMemberFields(byEmail), fallback);
+    }
+    return getUserDisplayName({ name: member.name, username: member.username, email: member.email }, fallback);
   };
+
+  const getMemberAvatarUser = (member: ResourceUser) => {
+    const uid = getMemberUserId(member);
+    const lookup = uid ? (userLookup.get(uid) as any) : undefined;
+    const src = (member as any).user as any;
+    return {
+      ...(lookup || {}),
+      id: uid,
+      name: getMemberDisplayName(member),
+      username: member.username || src?.username || lookup?.username,
+      email: member.email || src?.email || lookup?.email,
+      avatar: src?.avatar ?? src?.avatarUrl ?? src?.avatar_url ?? (member as any).avatar ?? (member as any).avatarUrl ?? (member as any).avatar_url ?? lookup?.avatar ?? lookup?.avatarUrl ?? lookup?.avatar_url,
+      avatarThumb: src?.avatarThumb ?? src?.avatar_thumb ?? src?.avatarThumbUrl ?? (member as any).avatarThumb ?? (member as any).avatar_thumb ?? (member as any).avatarThumbUrl ?? lookup?.avatarThumb ?? lookup?.avatar_thumb ?? lookup?.avatarThumbUrl,
+    };
+  };
+
+  const [teamOrderBy, setTeamOrderBy] = useState<string>('name');
+  const [teamOrderDirection, setTeamOrderDirection] = useState<'asc' | 'desc'>('asc');
+  const handleTeamSort = (property: string) => {
+    const isAsc = teamOrderBy === property && teamOrderDirection === 'asc';
+    setTeamOrderDirection(isAsc ? 'desc' : 'asc');
+    setTeamOrderBy(property);
+  };
+  const sortedTeam = useMemo(() => {
+    const base = team.filter((member: ResourceUser) => String(member.role || '').toLowerCase() !== 'creator');
+    const getValue = (m: ResourceUser): string => {
+      switch (teamOrderBy) {
+        case 'name': return getMemberDisplayName(m).toLowerCase();
+        case 'role': return String(m.role || '').toLowerCase();
+        case 'masking': return getTeamMemberMasking(m);
+        default: return '';
+      }
+    };
+    return [...base].sort((a, b) => {
+      const av = getValue(a);
+      const bv = getValue(b);
+      if (av < bv) return teamOrderDirection === 'asc' ? -1 : 1;
+      if (av > bv) return teamOrderDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [team, teamOrderBy, teamOrderDirection]);
+  const showTeamActionsCol = canManageResourceUsers || sortedTeam.some((m: ResourceUser) => getMemberUserId(m) && String(getMemberUserId(m)) !== String(currentUserId || ''));
+
+  const [txOrderBy, setTxOrderBy] = useState<string>('created_at');
+  const [txOrderDirection, setTxOrderDirection] = useState<'asc' | 'desc'>('desc');
+  const handleTxSort = (property: string) => {
+    const isAsc = txOrderBy === property && txOrderDirection === 'asc';
+    setTxOrderDirection(isAsc ? 'desc' : 'asc');
+    setTxOrderBy(property);
+  };
+  const sortedTransactions = useMemo(() => {
+    const getValue = (tx: (typeof transactions)[number]): string | number => {
+      const row = tx as unknown as { buyer_id?: string; buyer_name?: string; buyer_username?: string; buyer_email?: string; buyer_masking?: string; status?: string; quantity?: number; price?: number; notes?: string; created_at?: string };
+      const buyerUser = row.buyer_id ? userLookup.get(String(row.buyer_id)) : undefined;
+      switch (txOrderBy) {
+        case 'buyer': return getUserDisplayName(buyerUser || { name: row.buyer_name, username: row.buyer_username, email: row.buyer_email }, row.buyer_name || row.buyer_username || row.buyer_email || '').toLowerCase();
+        case 'masking': return String(row.buyer_masking || 'private').toLowerCase();
+        case 'status': return String(row.status || '').toLowerCase();
+        case 'quantity': return Number(row.quantity || 0);
+        case 'price': return Number(row.price || 0);
+        case 'notes': return String(row.notes || '').toLowerCase();
+        case 'created_at': return String(row.created_at || '');
+        default: return '';
+      }
+    };
+    return [...transactions].sort((a, b) => {
+      const av = getValue(a);
+      const bv = getValue(b);
+      if (av < bv) return txOrderDirection === 'asc' ? -1 : 1;
+      if (av > bv) return txOrderDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [transactions, txOrderBy, txOrderDirection, userLookup]);
 
   const getResourceRoles = (type?: string) => {
     const common = [
@@ -326,15 +444,6 @@ const ResourceDetails: React.FC = () => {
     return found?.label || role;
   };
 
-  const maskingIconMap: Record<string, React.ElementType> = {
-    public: PublicIcon,
-    private: LockIcon,
-    rejected: RejectedIcon,
-  };
-  const maskingColorMap: Record<
-    string,
-    'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'
-  > = { public: 'success', private: 'info', rejected: 'error' };
   const roleColorMap: Record<
     string,
     'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'
@@ -348,11 +457,13 @@ const ResourceDetails: React.FC = () => {
   // File upload state
   const [showUploadDocsDialog, setShowUploadDocsDialog] = useState(false);
   const [showUploadImagesDialog, setShowUploadImagesDialog] = useState(false);
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [documentTitle, setDocumentTitle] = useState('');
-  const [documentTitleError, setDocumentTitleError] = useState('');
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [documentDescription, setDocumentDescription] = useState('');
+  const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [documentFileName, setDocumentFileName] = useState('');
   const [documentVisibility, setDocumentVisibility] = useState('public');
+  const [savingDocument, setSavingDocument] = useState(false);
   const [editingDocumentId, setEditingDocumentId] = useState<string | null>(null);
 
   // Interactions state
@@ -423,6 +534,12 @@ const ResourceDetails: React.FC = () => {
     try {
       const data = await resourceService.getResource(resourceId);
       setResource(data?.resource || data);
+      try {
+        const docs = await resourceService.getDocuments(resourceId);
+        setResourceDocuments(Array.isArray(docs) ? docs : []);
+      } catch {
+        setResourceDocuments([]);
+      }
       setTeam(data?.users || data?.team || []);
       setEditTitle(data?.resource?.resourcename || data?.resource?.name || data?.resource?.title || data?.resourcename || data?.name || data?.title || '');
       setEditDescription(getLocalizedDescription(data?.resource || data) || '');
@@ -459,7 +576,9 @@ const ResourceDetails: React.FC = () => {
 
     useEffect(() => {
       const tab = searchParams.get('tab');
-      if (tab === 'team') {
+      if (tab === 'documents') {
+        setTabValue(0);
+      } else if (tab === 'team') {
         setTabValue(2);
       } else if (tab === 'marketplace' && (canManageResourceUsers || resource?.listing_status === 'for_sale' || marketplaceTabOpened)) {
         setTabValue(3);
@@ -547,6 +666,11 @@ useEffect(() => {
             : Array.isArray(payload?.data)
               ? payload.data
               : [];
+          const me = getStoredUser();
+          const meId = String((me as any)?.id || (me as any)?.userId || '');
+          if (meId && !users.some((u: any) => String(u?.id || '') === meId)) {
+            users.unshift(me as any);
+          }
           setAllUsers(users);
         }
       } catch (error) {
@@ -663,13 +787,13 @@ useEffect(() => {
       if (role === 'admin') return true;
       const creatorEmail = String(resource?.creator_email || '').toLowerCase();
       const creatorId = String(resource?.creator_id || resource?.created_by || '');
-      const userId = String(user?.id || user?.userId || '');
+      const userId = String(user?.id || user?.userId || (user as any)?.user_id || (user as any)?.sub || '');
       const userEmail = String(user?.email || '').toLowerCase();
       if (creatorEmail && userEmail && creatorEmail === userEmail) return true;
       if (creatorId && userId && creatorId === userId) return true;
       if (Array.isArray(resource?.users)) {
         const isProvider = resource.users.some((u) => {
-          const uId = String(u.userId || '').toLowerCase();
+          const uId = String(u.userId || (u as any).user_id || u.id || '').toLowerCase();
           const uEmail = String(u.email || '').toLowerCase();
           const uRole = String(u.role || '').toLowerCase();
           return uRole === 'provider' && (uId === userId || uEmail === userEmail);
@@ -798,8 +922,49 @@ useEffect(() => {
     setCoverFile(null);
   };
 
+  useEffect(() => {
+    const resolveUploaders = async () => {
+      const docs = resourceDocuments.length > 0 ? resourceDocuments : resource?.documents;
+      let list: ResourceDocument[] = [];
+      if (Array.isArray(docs)) {
+        list = docs;
+      } else if (typeof docs === 'string') {
+        try {
+          const parsed = JSON.parse(docs);
+          list = Array.isArray(parsed) ? parsed : [];
+        } catch {
+          list = [];
+        }
+      }
+      const ids = Array.from(new Set(
+        list
+          .map((d) => {
+            const raw = d as unknown as Record<string, unknown>;
+            return (raw.uploaded_by || d.uploadedBy) as unknown;
+          })
+          .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+          .map((v) => v.trim())
+      ));
+      const missing = ids.filter((id) => !userLookup.get(id) && !uploaderNames[id]);
+      if (missing.length === 0) return;
+      const entries: Record<string, string> = {};
+      await Promise.all(missing.map(async (id) => {
+        try {
+          const u = await authService.getUserById(id);
+          entries[id] = getUserDisplayName(u, id);
+        } catch {
+          // keep unresolved; fallback remains the raw value
+        }
+      }));
+      if (Object.keys(entries).length > 0) {
+        setUploaderNames((prev) => ({ ...prev, ...entries }));
+      }
+    };
+    void resolveUploaders();
+  }, [resourceDocuments, resource?.documents, userLookup, uploaderNames]);
+
   const normalizedDocuments = useMemo(() => {
-    const docs = resource?.documents;
+    const docs = resourceDocuments.length > 0 ? resourceDocuments : resource?.documents;
     let list: ResourceDocument[] = [];
     if (Array.isArray(docs)) {
       list = docs;
@@ -818,38 +983,60 @@ useEffect(() => {
       if (byId) return getUserDisplayName(byId, str);
       const match = (allUsers || []).find((u) => u.username === str || u.email === str);
       if (match) return getUserDisplayName(match, str);
+      if (uploaderNames[str]) return uploaderNames[str];
       return str;
     };
-    const mapped: DocumentRow[] = list.map((d: ResourceDocument) => ({
-      id: d.id || d.file || Math.random().toString(),
-      name: d.title || d.name || d.originalName || d.file?.split('/').pop() || 'Document',
-      description: d.title,
-      size: d.fileSize || 0,
-      url: d.file,
-      uploadedBy: resolveUploadedBy((d as any).uploaded_by || d.uploadedBy),
-      uploadedAt: d.uploadedAt,
-      visibility: d.visibility || 'private',
-    }));
-    return mapped;
-  }, [resource?.documents, userLookup, allUsers]);
+    const mapped = list
+      .map((d: ResourceDocument) => {
+        const raw = d as unknown as Record<string, unknown>;
+        const fileUrl = String(raw.url || raw.file_url || d.file || '');
+        return {
+          id: d.id || fileUrl,
+          name: d.title || d.name || d.originalName || (fileUrl ? fileUrl.split('/').pop() : '') || 'Document',
+          description: raw.description as string | undefined,
+          size: Number(raw.fileSize ?? raw.file_size ?? raw.size ?? 0),
+          url: fileUrl,
+          uploadedBy: resolveUploadedBy(raw.uploaded_by || d.uploadedBy),
+          uploadedAt: String(raw.uploadedAt || raw.uploaded_at || raw.created_at || ''),
+          visibility: d.visibility || 'private',
+        } as DocumentRow;
+      })
+      .filter((doc: DocumentRow) => !!(doc.url || doc.id));
+    const seen = new Set<string>();
+    return mapped.filter((doc: DocumentRow) => {
+      const key = doc.url || String(doc.id || '');
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [resourceDocuments, resource?.documents, userLookup, allUsers, uploaderNames]);
+
+  const resetDocumentDialog = () => {
+    setShowUploadDocsDialog(false);
+    setEditingDocumentId(null);
+    setDocumentTitle('');
+    setDocumentDescription('');
+    setDocumentFile(null);
+    setDocumentFileName('');
+    setDocumentVisibility('public');
+  };
 
   const handleEditDocument = (doc: DocumentRow) => {
     if (!canManageResourceUsers || !doc?.id) return;
     setEditingDocumentId(doc.id);
     setDocumentTitle(doc.name || '');
     setDocumentDescription(doc.description || '');
-    setDocumentVisibility(doc.visibility || 'private');
-    setSelectedFiles([]);
+    setDocumentFileName(doc.fileName || doc.name || '');
+    setDocumentFile(null);
+    setDocumentVisibility(doc.visibility || 'public');
     setShowUploadDocsDialog(true);
   };
 
   const handleDeleteDocument = async (doc: DocumentRow) => {
     if (!id || !canManageResourceUsers) return;
     try {
-      const token = getStoredAuthToken();
-      const resp = await fetch(`/api/v1/resources/${id}/documents/${encodeURIComponent(doc.id)}`, {
+      const resp = await apiFetch(`/api/v1/resources/${id}/documents/${encodeURIComponent(String(doc.id))}`, {
         method: 'DELETE',
-        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       });
       if (!resp.ok) {
         const text = await resp.text().catch(() => '');
@@ -860,10 +1047,7 @@ useEffect(() => {
           // ignore
         }
         const backendMessage = typeof err.message === 'string' ? err.message : text;
-        setError(
-          (t('saveFailed')) +
-            (backendMessage ? ': ' + backendMessage : '')
-        );
+        setError(t('saveFailed') + (backendMessage ? ': ' + backendMessage : ''));
         console.error('delete resource document failed:', resp.status, text || err);
         return;
       }
@@ -891,7 +1075,14 @@ useEffect(() => {
   const handleDocumentVisibilityChange = async (doc: DocumentRow, newVisibility: string) => {
     if (!id || !canManageResourceUsers || !doc?.id) return;
     try {
-      await documentService.updateDocument(doc.id, { visibility: newVisibility });
+      const resp = await apiFetch(`/api/v1/documents/${encodeURIComponent(String(doc.id))}`, {
+        method: 'PUT',
+        body: JSON.stringify({ visibility: newVisibility }),
+      });
+      if (!resp.ok) {
+        const text = await resp.text().catch(() => '');
+        throw new Error(text || 'Failed to update document visibility');
+      }
       await loadResource(id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update document visibility');
@@ -1359,7 +1550,8 @@ useEffect(() => {
   // User management handlers
   const newUserCustomRoleForbidden = newUserRole === 'other' && isForbiddenRole(newUserCustomRole, 'resource');
   const handleAddUser = async () => {
-    if (!id || !canManageResourceUsers) return;
+    if (!id) return;
+    if (!canManageResourceUsers && String((selectedUserForAdd as any)?.id || '') !== String(currentUserId || '')) return;
     const roleSel = newUserRole.trim();
     const finalRole = roleSel === 'other' ? newUserCustomRole.trim() : roleSel;
     if (!selectedUserForAdd) {
@@ -1378,7 +1570,7 @@ useEffect(() => {
       setError(t('roleNotAllowed'));
       return;
     }
-    const nameForApi = selectedUserForAdd.username || selectedUserForAdd.email || selectedUserForAdd.name || '';
+    const nameForApi = getUserDisplayName(selectedUserForAdd, '');
     await addUserToResource(nameForApi, finalRole, selectedUserForAdd.id);
   };
 
@@ -1395,6 +1587,9 @@ useEffect(() => {
         role: finalRole,
         category: 'team',
         displayRole: finalRole,
+        roleStartDate: newUserRoleStartDate || null,
+        roleEndDate: newUserRoleEndDate || null,
+        description: newUserDescription.trim() || null,
       };
       if (userId) {
         body.userId = userId;
@@ -1440,6 +1635,9 @@ useEffect(() => {
       setNewUserRole('');
       setNewUserCustomRole('');
       setSelectedUserForAdd(null);
+      setNewUserRoleStartDate('');
+      setNewUserRoleEndDate('');
+      setNewUserDescription('');
       if (id) {
         navigate(`/resources/${id}?tab=team`, { replace: true });
       }
@@ -1475,9 +1673,9 @@ useEffect(() => {
 
   const handleDeleteTeamMember = async (member: ResourceUser) => {
     if (!id || !canManageResourceUsers) return;
-    const rowId = member.id || member.userId;
+    const rowId = member.id || getMemberUserId(member);
     if (!rowId) return;
-    setDeleteTarget({ type: 'teamMember', id: rowId, name: member.username || member.email || rowId });
+    setDeleteTarget({ type: 'teamMember', id: rowId, name: getMemberDisplayName(member) });
     setDeleteConfirmOpen(true);
   };
 
@@ -1497,24 +1695,24 @@ useEffect(() => {
   };
 
   const handleStartEditRole = (member: ResourceUser) => {
-    if (!canManageResourceUsers || !member?.userId) return;
-    setEditingRoleMemberId(member.userId);
+    if (!canManageResourceUsers || !getMemberUserId(member)) return;
+    setEditingRoleMemberId(getMemberUserId(member));
     const currentRole = member.role || 'viewer';
     const availableRoles = getResourceRoles(resource?.type || 'material');
     const roleValues = availableRoles.map((r) => r.value);
     if (roleValues.includes(currentRole)) {
       setEditingRoleValue(currentRole);
-      setEditingOtherRoleDraft('');
+      setEditingRoleInput('');
       editingOtherRef.current = false;
     } else {
       setEditingRoleValue('other');
-      setEditingOtherRoleDraft(currentRole);
+      setEditingRoleInput(currentRole);
       editingOtherRef.current = true;
     }
   };
 
   const handleSaveRole = async (member: ResourceUser, newRole?: string) => {
-    if (!id || !member?.userId || !editingRoleMemberId) return;
+    if (!id || !getMemberUserId(member) || !editingRoleMemberId) return;
     const role = newRole ?? editingRoleValue;
     const finalRole = role === 'other' ? (editingRoleInput.trim() || '') : role;
     if (isForbiddenRole(finalRole, 'resource')) {
@@ -1522,7 +1720,7 @@ useEffect(() => {
       return;
     }
     try {
-      await resourceService.updateTeamMember(id, member.userId, { role });
+      await resourceService.updateTeamMember(id, getMemberUserId(member), { role });
       await loadResource(id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update role');
@@ -1550,27 +1748,46 @@ useEffect(() => {
     }
   };
 
-  const handleRoleBlur = (member: ResourceUser) => {
-    if (editingRoleValue === 'other' && editingRoleInput.trim()) {
-      handleSaveRole(member, editingRoleInput.trim());
-    } else if (editingRoleValue !== 'other') {
-      handleSaveRole(member, editingRoleValue);
-    } else {
-      handleCancelRoleEdit();
-    }
-  };
 
   const handleMaskingChange = (memberId: string, newMasking: string) => {
-    const member = team.find((m) => m.userId === memberId);
+    const member = team.find((m) => getMemberUserId(m) === memberId);
     if (member) {
       handleUpdateMemberMasking(member, newMasking);
     }
   };
 
-  const handleUpdateMemberMasking = async (member: ResourceUser, newMasking: string) => {
-    if (!id || !member?.userId) return;
+  const handleOpenTeamDetailsEdit = (member: ResourceUser) => {
+    const isSelf = String(getMemberUserId(member) || '') === String(currentUserId || '');
+    if (!canManageResourceUsers && !isSelf) return;
+    setEditTeamDetailsTarget(member);
+    setEditTeamRoleStartDate(member.roleStartDate ? String(member.roleStartDate).slice(0, 10) : '');
+    setEditTeamRoleEndDate(member.roleEndDate ? String(member.roleEndDate).slice(0, 10) : '');
+    setEditTeamDescription(member.description || '');
+  };
+
+  const handleSaveTeamDetails = async () => {
+    const targetUserId = getMemberUserId(editTeamDetailsTarget);
+    if (!targetUserId || !id) return;
+    setSavingTeamDetails(true);
     try {
-      await resourceService.updateTeamMemberMasking(id, member.userId, newMasking);
+      await resourceService.updateTeamMember(id, targetUserId, {
+        roleStartDate: editTeamRoleStartDate || null,
+        roleEndDate: editTeamRoleEndDate || null,
+        description: editTeamDescription.trim() || null,
+      });
+      await loadResource(id);
+      setEditTeamDetailsTarget(null);
+    } catch (err) {
+      console.error('Failed to update team member details:', err);
+    } finally {
+      setSavingTeamDetails(false);
+    }
+  };
+
+  const handleUpdateMemberMasking = async (member: ResourceUser, newMasking: string) => {
+    if (!id || !getMemberUserId(member)) return;
+    try {
+      await resourceService.updateTeamMemberMasking(id, getMemberUserId(member), newMasking);
       await loadResource(id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update masking status');
@@ -1607,33 +1824,57 @@ useEffect(() => {
   };
 
   const handleUploadDocuments = async () => {
-    if (!id || selectedFiles.length === 0) return;
-    if (!documentTitle.trim()) {
-      setDocumentTitleError(t('enterDocumentTitle'));
+    if (!id || !canManageResourceUsers) return;
+    const title = documentTitle.trim();
+    if (!title) {
+      setError(t('enterDocumentTitle'));
       return;
     }
-    setDocumentTitleError('');
+    if (!editingDocumentId && !documentFile) {
+      setError(t('select_file'));
+      return;
+    }
     try {
-      for (const file of selectedFiles) {
+      setSavingDocument(true);
+      setError('');
+      let resp: Response;
+      if (editingDocumentId) {
+        resp = await apiFetch(`/api/v1/documents/${encodeURIComponent(editingDocumentId)}`, {
+          method: 'PUT',
+          body: JSON.stringify({ title, description: documentDescription, visibility: documentVisibility }),
+        });
+      } else {
         const formData = new FormData();
-        formData.append('file', file);
-        formData.append('title', documentTitle.trim() || file.name);
-        if (documentDescription.trim()) {
-          formData.append('description', documentDescription.trim());
-        }
+        formData.append('file', documentFile as File);
+        formData.append('title', title);
+        formData.append('description', documentDescription);
         formData.append('visibility', documentVisibility);
-        await resourceService.addDocument(id, formData);
+        resp = await apiFetch(`/api/v1/resources/${id}/documents`, {
+          method: 'POST',
+          body: formData,
+        });
       }
+      if (!resp.ok) {
+        const text = await resp.text().catch(() => '');
+        let err: Record<string, unknown> = {};
+        try {
+          err = JSON.parse(text);
+        } catch {
+          /* ignore non-JSON error body */
+        }
+        const backendMessage = (err.message as string | undefined) || text;
+        if (resp.status === 401) setError(t('unauthorized'));
+        else if (resp.status === 403) setError(t('forbiddenEditResource'));
+        else setError(t('saveFailed') + (backendMessage ? ': ' + backendMessage : ''));
+        console.error('save resource document failed:', { status: resp.status, body: text || err });
+        return;
+      }
+      resetDocumentDialog();
       await loadResource(id);
-      setShowUploadDocsDialog(false);
-      setSelectedFiles([]);
-      setDocumentTitle('');
-      setDocumentDescription('');
-      setDocumentVisibility('public');
-      setEditingDocumentId(null);
-      setDocumentTitleError('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to upload documents');
+      setError(err instanceof Error ? err.message : 'Failed to save document');
+    } finally {
+      setSavingDocument(false);
     }
   };
 
@@ -2044,7 +2285,7 @@ useEffect(() => {
                   allowScrollButtonsMobile
                   sx={{ minWidth: { xs: 'max-content', sm: '100%' } }}
                 >
-                   <Tab label={t('resource_details_documents')} />
+                   <Tab label={t('documents_section')} />
                    <Tab label={t('project_detail_media_tab')} />
                     <Tab label={t('resource_details_team')} />
                     {(canManageResourceUsers || resource?.listing_status === 'for_sale' || marketplaceTabOpened) && (
@@ -2061,7 +2302,7 @@ useEffect(() => {
                    <Box sx={{ mt: 2 }}>
                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                        <Typography variant="subtitle1" fontWeight={600}>
-                         {t('documents')}
+                         {t('documents_section')}
                        </Typography>
                        {canManageResourceUsers && (
                          <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => { setShowUploadDocsDialog(true); setEditingDocumentId(null); }} size="small">
@@ -2071,6 +2312,7 @@ useEffect(() => {
                      </Box>
                      <DocumentsTable
                        documents={normalizedDocuments}
+                       loading={isLoading}
                        showActions={!!canManageResourceUsers}
                        canEdit={!!canManageResourceUsers}
                        onVisibilityChange={handleDocumentVisibilityChange}
@@ -2078,7 +2320,7 @@ useEffect(() => {
                        onDelete={handleDeleteDocument}
                        onView={handleViewDocument}
                        onDownload={handleDownloadDocument}
-                       emptyMessage={t('resource_details_no_documents')}
+                       emptyMessage={t('no_documents_yet')}
                      />
                    </Box>
                  )}
@@ -2266,15 +2508,21 @@ useEffect(() => {
                       <Typography variant="h6" sx={{ fontSize: { xs: '1.125rem', md: '1.25rem' } }}>
                         {t('resource_details_team')}
                       </Typography>
-                      {canManageResourceUsers && (
+                      {(canManageResourceUsers || Boolean(currentUserId)) && (
                         <Button
                           size="small"
                           variant="outlined"
                           startIcon={<AddRoundedIcon />}
-                          onClick={() => setShowAddUserDialog(true)}
+                          onClick={() => {
+                            if (!canManageResourceUsers) {
+                              const me = getStoredUser();
+                              if (me) setSelectedUserForAdd(me as any);
+                            }
+                            setShowAddUserDialog(true);
+                          }}
                           sx={{ alignSelf: { xs: 'flex-end', sm: 'auto' } }}
                         >
-                          {t('project_detail_add_member')}
+                          {canManageResourceUsers ? t('project_detail_add_member') : (t('legal_assign_role_to_self') || 'Assign role to myself')}
                         </Button>
                       )}
                     </Box>
@@ -2286,44 +2534,37 @@ useEffect(() => {
                               String(member.role || '').toLowerCase() === 'provider'
                                 ? ((getStoredUser()?.role || '').toString().trim().toLowerCase() === 'admin' ||
                                    canManageResourceUsers ||
-                                   String(member.userId || '') === currentUserId)
-                                : (canManageResourceUsers || String(member.userId || '') === currentUserId);
+                                   String(getMemberUserId(member) || '') === currentUserId)
+                                : (canManageResourceUsers || String(getMemberUserId(member) || '') === currentUserId);
                             return (
-                              <Card key={member.userId || idx} variant="outlined" sx={{ p: 2 }}>
-                                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
-                                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexGrow: 1, minWidth: 0 }}>
-                                      <Box
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          if (member.userId) navigate(`/users/${member.userId}`);
-                                        }}
-                                        sx={{ display: 'inline-flex', cursor: 'pointer' }}
+                              <TeamMemberMobileCard
+                                key={getMemberUserId(member) || idx}
+                                identity={(
+                                  <TeamMemberIdentity
+                                    user={getMemberAvatarUser(member)}
+                                    name={getMemberDisplayName(member)}
+                                    onClick={getMemberUserId(member) ? () => navigate(`/users/${getMemberUserId(member)}`) : undefined}
+                                    avatarSize={36}
+                                    nameVariant="subtitle2"
+                                    nameFontWeight={600}
+                                    nameLineHeight={1.2}
+                                    direction={isFa ? 'ltr' : undefined}
+                                    textAlign={isFa ? 'right' : undefined}
+                                  />
+                                )}
+                                actions={(
+                                  <>
+                                    {getMemberUserId(member) && String(getMemberUserId(member)) !== String(currentUserId || '') && (
+                                      <IconButton
+                                        size="small"
+                                        color="primary"
+                                        onClick={(e) => { e.stopPropagation(); setChatTarget({ userId: String(getMemberUserId(member)), name: getMemberDisplayName(member), avatar: (member as any)?.user?.avatar || (member as any)?.user?.avatarUrl || (member as any)?.avatarUrl }); }}
+                                        title={t('message_button') || 'Message'}
+                                        aria-label={t('message_button') || 'Message'}
                                       >
-                                        <UserAvatar
-                                          user={{
-                                            id: member.userId,
-                                            ...(userLookup.get(String(member.userId)) || {}),
-                                            username: member.username,
-                                            email: member.email,
-                                            name: getMemberDisplayName(member),
-                                          }}
-                                          size={36}
-                                        />
-                                      </Box>
-<Box sx={{ minWidth: 0 }}>
-                                        <Typography
-                                          variant="subtitle2"
-                                          sx={{ fontWeight: 600, lineHeight: 1.2, textDecoration: 'underline', cursor: 'pointer', color: 'primary.main' }}
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            if (member.userId) navigate(`/users/${member.userId}`);
-                                          }}
-                                        >
-                                          {getMemberDisplayName(member)}
-                                        </Typography>
-                                      </Box>
-                                  </Box>
-                                  <Box sx={{ display: 'flex', gap: 0.5, flexShrink: 0 }}>
+                                        <DirectChatIcon fontSize="small" />
+                                      </IconButton>
+                                    )}
                                     {canManageResourceUsers && (
                                       <>
                                         {String(member.role || '').toLowerCase() === 'provider' && (
@@ -2338,6 +2579,14 @@ useEffect(() => {
                                           </IconButton>
                                         )}
                                         <IconButton
+                                            size="small"
+                                            onClick={() => handleOpenTeamDetailsEdit(member)}
+                                            title={t('edit') || 'Edit'}
+                                            aria-label={t('edit') || 'Edit'}
+                                          >
+                                            <EditRoundedIcon fontSize="small" />
+                                          </IconButton>
+                                          <IconButton
                                           size="small"
                                           color="error"
                                           onClick={() => handleDeleteTeamMember(member)}
@@ -2348,52 +2597,30 @@ useEffect(() => {
                                         </IconButton>
                                       </>
                                     )}
-                                  </Box>
-                                </Box>
-                                <Box sx={{ mt: 1.5, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                                  </>
+                                )}
+                              >
                                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                     <Typography variant="caption" color="text.secondary" sx={{ minWidth: 70, fontWeight: 500 }}>
                                       {t('role')}
                                     </Typography>
                                     <Box sx={{ flexGrow: 1 }}>
-                                      {editingRoleMemberId === member.userId ? (
-                                        editingRoleValue === 'other' ? (
-                                          <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-                                            <TextField
-                                              size="small"
-                                              value={editingRoleInput}
-                                              onChange={(e) => setEditingRoleInput(e.target.value)}
-                                              onBlur={() => handleRoleBlur(member)}
-                                              onKeyDown={(e) => {
-                                                if (e.key === 'Enter') handleRoleBlur(member);
-                                                if (e.key === 'Escape') {
-                                                  setEditingRoleMemberId(null);
-                                                  setEditingRoleInput('');
-                                                }
-                                              }}
-                                              autoFocus
-                                              sx={{ width: 140 }}
-                                            />
-                                          </Box>
-                                        ) : (
-                                          <FormControl size="small" sx={{ minWidth: 120 }}>
-                                            <InputLabel>{t('role')}</InputLabel>
-                                            <Select
-                                              size="small"
-                                              value={editingRoleValue === member.userId ? editingRoleInput : (member.role || 'viewer')}
-                                              label={t('role')}
-                                              onChange={(e) => { const val = e.target.value; setEditingRoleValue(val); if (val === 'other') { setEditingRoleInput(member.role || ''); editingOtherRef.current = true; } else { setEditingRoleInput(''); handleSaveRole(member, val); } }}
-                                            >
-                                              {getResourceRoles(resource?.type || 'material')
-                                                .filter((role) => !isForbiddenRole(role.value, 'resource'))
-                                                .map((role) => (
-                                                  <MenuItem key={role.value} value={role.value}>
-                                                    {role.label}
-                                                  </MenuItem>
-                                                ))}
-                                            </Select>
-                                          </FormControl>
-                                        )
+                                      {editingRoleMemberId === getMemberUserId(member) ? (
+                                        <TeamMemberRoleEditor
+                                          value={editingRoleValue}
+                                          customValue={editingRoleInput}
+                                          options={getResourceRoles(resource?.type || 'material')
+                                            .filter((role) => !isForbiddenRole(role.value, 'resource'))
+                                            .map((role) => ({ value: role.value, label: role.label }))}
+                                          onChange={(val) => { setEditingRoleValue(val); if (val !== 'other') setEditingRoleInput(''); }}
+                                          onCustomChange={setEditingRoleInput}
+                                          onCommit={(val) => handleSaveRole(member, val)}
+                                          onCancel={handleCancelRoleEdit}
+                                          onOtherSelected={() => { setEditingRoleInput(member.role || ''); editingOtherRef.current = true; }}
+                                          allowCloseCancel={() => !editingOtherRef.current}
+                                          minWidth={120}
+                                          customLabel={t('role')}
+                                        />
                                       ) : (
                                         <Chip
                                           label={getResourceRoleLabel(member.role || 'viewer', resource?.type || 'material')}
@@ -2415,9 +2642,9 @@ useEffect(() => {
                                           <InputLabel>{t('masking')}</InputLabel>
                                           <Select
                                             size="small"
-                                            value={member.assignment?.masking || 'private'}
+                                            value={getTeamMemberMasking(member)}
                                             label={t('masking')}
-                                            onChange={(e) => handleMaskingChange(member.userId, e.target.value)}
+                                            onChange={(e) => handleMaskingChange(getMemberUserId(member), e.target.value)}
                                           >
                                             <MenuItem value="public">
                                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -2431,112 +2658,102 @@ useEffect(() => {
                                                 {t('private')}
                                               </Box>
                                             </MenuItem>
-                                            <MenuItem value="rejected">
-                                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                                <CancelIcon fontSize="small" color="error" />
-                                                {t('rejected')}
-                                              </Box>
-                                            </MenuItem>
+                                            {(((getStoredUser()?.role || '').toString().trim().toLowerCase() === 'admin') || canManageResourceUsers) && (
+                                              <MenuItem value="rejected">
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                                  <CancelIcon fontSize="small" color="error" />
+                                                  {t('rejected')}
+                                                </Box>
+                                              </MenuItem>
+                                            )}
                                           </Select>
                                         </FormControl>
                                     </Box>
                                   </Box>
-                                </Box>
-                              </Card>
+                                  {member.description?.trim() ? (
+                                    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, minWidth: 0 }}>
+                                      <Typography variant="caption" color="text.secondary" sx={{ minWidth: 70, fontWeight: 500, flexShrink: 0, lineHeight: 1.6 }}>
+                                        {t('achievements_description') || 'Achievements / Description'}
+                                      </Typography>
+                                      <Box sx={{ minWidth: 0, flex: 1 }}>
+                                        <ExpandableText text={member.description} variant="body2" />
+                                      </Box>
+                                    </Box>
+                                  ) : null}
+                              </TeamMemberMobileCard>
                             );
                           })}
                         </Stack>
                       ) : (
-                        <TableContainer>
-                          <Table size="small">
-                            <TableHead>
-                              <TableRow>
-                                <TableCell align={isRTL ? 'right' : 'left'}>{t('team_member')}</TableCell>
-                                <TableCell>{t('role')}</TableCell>
-                                <TableCell>{t('masking')}</TableCell>
-                                {canManageResourceUsers && <TableCell align="right">{t('actions')}</TableCell>}
-                              </TableRow>
-                            </TableHead>
-                            <TableBody>
-                               {team.filter((member: ResourceUser) => String(member.role || '').toLowerCase() !== 'creator').map((member: ResourceUser, idx: number) => {
-                                 const masking = String(member.assignment?.masking || 'private').toLowerCase() as 'public' | 'private' | 'rejected';
-                                const MaskingIcon = maskingIconMap[masking] || LockIcon;
+                        <TeamMemberTableShell
+                          containerComponent="div"
+                          containerVariant="elevation"
+                          head={(
+                            <>
+                                <TableCell align={isRTL ? 'right' : 'left'}>
+                                  <TableSortLabel active={teamOrderBy === 'name'} direction={teamOrderBy === 'name' ? teamOrderDirection : 'asc'} onClick={() => handleTeamSort('name')}>
+                                    {t('team_member')}
+                                  </TableSortLabel>
+                                </TableCell>
+                                <TableCell>
+                                  <TableSortLabel active={teamOrderBy === 'role'} direction={teamOrderBy === 'role' ? teamOrderDirection : 'asc'} onClick={() => handleTeamSort('role')}>
+                                    {t('role')}
+                                  </TableSortLabel>
+                                </TableCell>
+                                                                <TableCell>{t('role_start_date') || 'Start'}</TableCell>
+                                <TableCell>{t('role_end_date') || 'End'}</TableCell>
+<TableCell>
+                                  <TableSortLabel active={teamOrderBy === 'masking'} direction={teamOrderBy === 'masking' ? teamOrderDirection : 'asc'} onClick={() => handleTeamSort('masking')}>
+                                    {t('masking')}
+                                  </TableSortLabel>
+                                </TableCell>
+                                {showTeamActionsCol && <TableCell align="right">{t('actions')}</TableCell>}
+                                                          </>
+                          )}
+                        >
+                               {sortedTeam.map((member: ResourceUser, idx: number) => {
+                                const masking = getTeamMemberMasking(member);
                                 const canChangeMasking =
                                   String(member.role || '').toLowerCase() === 'provider'
                                     ? ((getStoredUser()?.role || '').toString().trim().toLowerCase() === 'admin' ||
                                        canManageResourceUsers ||
-                                       String(member.userId || '') === currentUserId)
-                                    : (canManageResourceUsers || String(member.userId || '') === currentUserId);
+                                       String(getMemberUserId(member) || '') === currentUserId)
+                                    : (canManageResourceUsers || String(getMemberUserId(member) || '') === currentUserId);
                                 return (
-                                  <TableRow key={member.userId || idx} hover>
-                                    <TableCell>
-                                        <Box
-                                          sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
-                                        >
-                                          <Box
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              if (member.userId) navigate(`/users/${member.userId}`);
-                                            }}
-                                            sx={{ display: 'inline-flex', cursor: 'pointer' }}
-                                          >
-                                            <UserAvatar
-                                              user={{
-                                              id: member.userId,
-                                              ...(userLookup.get(String(member.userId)) || {}),
-                                              username: member.username,
-                                              email: member.email,
-                                              name: getMemberDisplayName(member),
-                                              }}
-                                              size={32}
-                                            />
-                                          </Box>
-                                        <Box>
-                                          <Typography variant="subtitle2" sx={{ fontWeight: 600, lineHeight: 1.2 }}>
-                                            {getMemberDisplayName(member)}
-                                          </Typography>
-                                        </Box>
+                                  <React.Fragment key={getMemberUserId(member) || idx}>
+                                    <TableRow hover sx={member.description?.trim() ? { '& > td': { borderBottom: 0 } } : undefined}>
+                                    <TableCell sx={isFa ? { textAlign: 'right' } : undefined}>
+                                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                        <TeamMemberIdentity
+                                          user={getMemberAvatarUser(member)}
+                                          name={getMemberDisplayName(member)}
+                                          onClick={getMemberUserId(member) ? () => navigate(`/users/${getMemberUserId(member)}`) : undefined}
+                                          avatarSize={32}
+                                          nameVariant="subtitle2"
+                                          nameFontWeight={600}
+                                          nameLineHeight={1.2}
+                                          direction={isFa ? 'ltr' : undefined}
+                                          textAlign={isFa ? 'right' : undefined}
+                                        />
                                       </Box>
                                     </TableCell>
                                     <TableCell>
-                                      {editingRoleMemberId === member.userId ? (
-                                        editingRoleValue === 'other' ? (
-                                          <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-                                            <TextField
-                                              size="small"
-                                              value={editingRoleInput}
-                                              onChange={(e) => setEditingRoleInput(e.target.value)}
-                                              onBlur={() => handleRoleBlur(member)}
-                                              onKeyDown={(e) => {
-                                                if (e.key === 'Enter') handleRoleBlur(member);
-                                                if (e.key === 'Escape') {
-                                                  setEditingRoleMemberId(null);
-                                                  setEditingRoleInput('');
-                                                }
-                                              }}
-                                              autoFocus
-                                              sx={{ width: 140 }}
-                                            />
-                                          </Box>
-                                        ) : (
-                                          <FormControl size="small" sx={{ minWidth: 120 }}>
-                                            <InputLabel>{t('role')}</InputLabel>
-                                            <Select
-                                              size="small"
-                                              value={editingRoleValue === member.userId ? editingRoleInput : (member.role || 'viewer')}
-                                              label={t('role')}
-                                              onChange={(e) => { const val = e.target.value; setEditingRoleValue(val); if (val === 'other') { setEditingRoleInput(member.role || ''); editingOtherRef.current = true; } else { setEditingRoleInput(''); handleSaveRole(member, val); } }}
-                                            >
-{getResourceRoles(resource?.type || 'material')
-                                                  .filter((role) => !isForbiddenRole(role.value, 'resource'))
-                                                  .map((role) => (
-                                                    <MenuItem key={role.value} value={role.value}>
-                                                      {role.label}
-                                                    </MenuItem>
-                                                  ))}
-                                              </Select>
-                                          </FormControl>
-                                        )
+                                      {editingRoleMemberId === getMemberUserId(member) ? (
+                                        <TeamMemberRoleEditor
+                                          value={editingRoleValue}
+                                          customValue={editingRoleInput}
+                                          options={getResourceRoles(resource?.type || 'material')
+                                            .filter((role) => !isForbiddenRole(role.value, 'resource'))
+                                            .map((role) => ({ value: role.value, label: role.label }))}
+                                          onChange={(val) => { setEditingRoleValue(val); if (val !== 'other') setEditingRoleInput(''); }}
+                                          onCustomChange={setEditingRoleInput}
+                                          onCommit={(val) => handleSaveRole(member, val)}
+                                          onCancel={handleCancelRoleEdit}
+                                          onOtherSelected={() => { setEditingRoleInput(member.role || ''); editingOtherRef.current = true; }}
+                                          allowCloseCancel={() => !editingOtherRef.current}
+                                          minWidth={120}
+                                          customLabel={t('role')}
+                                        />
                                       ) : (
                                         <Chip
                                           label={getResourceRoleLabel(member.role || 'viewer', resource?.type || 'material')}
@@ -2548,64 +2765,77 @@ useEffect(() => {
                                         />
                                       )}
                                     </TableCell>
-                                    <TableCell>
-                                      {canChangeMasking ? (
-                                        <FormControl size="small" variant="standard">
-                                          <Select
-                                            value={masking}
-                                            onChange={(e) =>
-                                              handleUpdateMemberMasking(member, e.target.value)
-                                            }
-                                            displayEmpty
-                                            inputProps={{ 'aria-label': 'Without label' }}
-                                          >
-                                            <MenuItem value="public">{t('masking_public')}</MenuItem>
-                                            <MenuItem value="private">{t('masking_private')}</MenuItem>
-                                            <MenuItem value="rejected">{t('masking_rejected')}</MenuItem>
-                                          </Select>
-                                        </FormControl>
-                                      ) : (
-                                        <Chip
-                                          label={t(masking) || masking}
-                                          size="small"
-                                          color={maskingColorMap[member.assignment?.masking || 'private'] || 'default'}
-                                          variant="outlined"
-                                          icon={maskingIconMap[member.assignment?.masking || 'private'] ? <MaskingIcon fontSize="small" /> : undefined}
-                                        />
-                                      )}
+                                                                        <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                                      <Typography variant="body2">{member.roleStartDate ? String(member.roleStartDate).slice(0, 10) : '-'}</Typography>
+                                    </TableCell>
+                                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                                      <Typography variant="body2">{member.roleEndDate ? String(member.roleEndDate).slice(0, 10) : '-'}</Typography>
+                                    </TableCell>
+<TableCell>
+                                      <TeamMaskingValue
+                                        masking={masking}
+                                        canChange={canChangeMasking}
+                                        onChange={(value) => handleUpdateMemberMasking(member, value)}
+                                        allowedValues={(((getStoredUser()?.role || '').toString().trim().toLowerCase() === 'admin') || canManageResourceUsers) ? ['public', 'private', 'rejected'] : ['public', 'private']}
+                                        controlVariant="standard"
+                                        chipVariant="outlined"
+                                        iconFontSize="small"
+                                        label={t(masking) || masking}
+                                      />
                                      </TableCell>
-                                     {canManageResourceUsers && (
+                                     {showTeamActionsCol && (
                                        <TableCell align="right">
-                                         {String(member.role || '').toLowerCase() === 'provider' && (
+                                         {getMemberUserId(member) && String(getMemberUserId(member)) !== String(currentUserId || '') && (
                                            <IconButton
                                              size="small"
-                                             color="warning"
-                                             onClick={() => { setShowTransferDialog(true); }}
-                                             title={t('transfer_ownership')}
-                                             aria-label={t('transfer_ownership')}
-                                             disabled={!canManageResourceUsers}
+                                             color="primary"
+                                             onClick={(e) => { e.stopPropagation(); setChatTarget({ userId: String(getMemberUserId(member)), name: getMemberDisplayName(member), avatar: (member as any)?.user?.avatar || (member as any)?.user?.avatarUrl || (member as any)?.avatarUrl }); }}
+                                             title={t('message_button') || 'Message'}
+                                             aria-label={t('message_button') || 'Message'}
                                            >
-                                             <WorkspacesRoundedIcon fontSize="small" />
+                                             <DirectChatIcon fontSize="small" />
                                            </IconButton>
                                          )}
-                                         <IconButton
-                                           size="small"
-                                           color="error"
-                                           onClick={() => handleDeleteTeamMember(member)}
-                                           title={t('delete')}
-                                           aria-label={t('delete')}
-                                           disabled={!canManageResourceUsers}
-                                         >
-                                           <DeleteRoundedIcon fontSize="small" />
-                                         </IconButton>
+                                         {canManageResourceUsers && (
+                                           <>
+                                             {String(member.role || '').toLowerCase() === 'provider' && (
+                                               <IconButton
+                                                 size="small"
+                                                 color="warning"
+                                                 onClick={() => { setShowTransferDialog(true); }}
+                                                 title={t('transfer_ownership')}
+                                                 aria-label={t('transfer_ownership')}
+                                               >
+                                                 <WorkspacesRoundedIcon fontSize="small" />
+                                               </IconButton>
+                                             )}
+                                             <IconButton
+                                               size="small"
+                                               onClick={() => handleOpenTeamDetailsEdit(member)}
+                                               title={t('edit') || 'Edit'}
+                                               aria-label={t('edit') || 'Edit'}
+                                             >
+                                               <EditRoundedIcon fontSize="small" />
+                                             </IconButton>
+                                             <IconButton
+                                               size="small"
+                                               color="error"
+                                               onClick={() => handleDeleteTeamMember(member)}
+                                               title={t('delete')}
+                                               aria-label={t('delete')}
+                                             >
+                                               <DeleteRoundedIcon fontSize="small" />
+                                             </IconButton>
+                                           </>
+                                         )}
                                        </TableCell>
                                      )}
                                   </TableRow>
+                                  <TeamMemberDescriptionRow description={member.description} colSpan={5 + (showTeamActionsCol ? 1 : 0)} />
+                                </React.Fragment>
                                 );
                               })}
-                            </TableBody>
-                          </Table>
-                        </TableContainer>
+                                                    </TeamMemberTableShell>
                       )
                     ) : (
                       <Box sx={{ textAlign: 'center', py: 4, border: '1px dashed', borderColor: 'divider', borderRadius: 1 }}>
@@ -2816,17 +3046,41 @@ useEffect(() => {
                                              <TableCell>
                                                {t('marketplace_buyer')}
                                              </TableCell>
-                                             <TableCell>{t('masking', { defaultValue: 'Name masking' })}</TableCell>
-                                             <TableCell>{t('marketplace_status')}</TableCell>
-                                             <TableCell>{t('marketplace_quantity')}</TableCell>
-                                             <TableCell>{t('marketplace_price')}</TableCell>
-                                             <TableCell>{t('marketplace_notes')}</TableCell>
-                                             <TableCell>{t('marketplace_created_at')}</TableCell>
+                                             <TableCell>
+                                               <TableSortLabel active={txOrderBy === 'masking'} direction={txOrderBy === 'masking' ? txOrderDirection : 'asc'} onClick={() => handleTxSort('masking')}>
+                                                 {t('masking', { defaultValue: 'Name masking' })}
+                                               </TableSortLabel>
+                                             </TableCell>
+                                             <TableCell>
+                                               <TableSortLabel active={txOrderBy === 'status'} direction={txOrderBy === 'status' ? txOrderDirection : 'asc'} onClick={() => handleTxSort('status')}>
+                                                 {t('marketplace_status')}
+                                               </TableSortLabel>
+                                             </TableCell>
+                                             <TableCell>
+                                               <TableSortLabel active={txOrderBy === 'quantity'} direction={txOrderBy === 'quantity' ? txOrderDirection : 'asc'} onClick={() => handleTxSort('quantity')}>
+                                                 {t('marketplace_quantity')}
+                                               </TableSortLabel>
+                                             </TableCell>
+                                             <TableCell>
+                                               <TableSortLabel active={txOrderBy === 'price'} direction={txOrderBy === 'price' ? txOrderDirection : 'asc'} onClick={() => handleTxSort('price')}>
+                                                 {t('marketplace_price')}
+                                               </TableSortLabel>
+                                             </TableCell>
+                                             <TableCell>
+                                               <TableSortLabel active={txOrderBy === 'notes'} direction={txOrderBy === 'notes' ? txOrderDirection : 'asc'} onClick={() => handleTxSort('notes')}>
+                                                 {t('marketplace_notes')}
+                                               </TableSortLabel>
+                                             </TableCell>
+                                             <TableCell>
+                                               <TableSortLabel active={txOrderBy === 'created_at'} direction={txOrderBy === 'created_at' ? txOrderDirection : 'asc'} onClick={() => handleTxSort('created_at')}>
+                                                 {t('marketplace_created_at')}
+                                               </TableSortLabel>
+                                             </TableCell>
                                              {canManageResourceUsers ? <TableCell>{t('actions')}</TableCell> : null}
                                            </TableRow>
                                          </TableHead>
                                          <TableBody>
-                                           {transactions.filter((tx) => {
+                                           {sortedTransactions.filter((tx) => {
                                              const isCurrentBuyer = Boolean(tx.buyer_id && String(tx.buyer_id) === String(currentUserId));
                                              const viewerIsAdmin = ['admin', 'superadmin'].includes(String(user?.role || '').toLowerCase());
                                              return viewerIsAdmin || canManageResourceUsers || isCurrentBuyer;
@@ -2844,7 +3098,10 @@ useEffect(() => {
                                                  : t('marketplace_buyer');
                                              const buyerName = tx.buyer_id
                                                ? canViewBuyerName
-                                                  ? getUserDisplayName(buyerUser, tx.buyer_id)
+                                                  ? getUserDisplayName(
+                                                      buyerUser || { name: (tx as any).buyer_name, username: (tx as any).buyer_username, email: (tx as any).buyer_email },
+                                                      (tx as any).buyer_name || (tx as any).buyer_username || (tx as any).buyer_email || tx.buyer_id
+                                                    )
                                                  : buyerMaskPlaceholder
                                                : tx.status === 'reserved'
                                                  ? t('marketplace_reserved_item')
@@ -3055,19 +3312,23 @@ useEffect(() => {
                     onVisibilityChanged={handleVisibilityChange}
                     status={resource.status}
                     onStatusChanged={handleStatusChange}
-                    assignments={team.map((u) => ({
-                      id: u.id || u.userId,
-                      userId: u.userId,
-                      targetUserId: u.userId,
-                      targetEmail: u.email || '',
-                      role: u.role,
-                      masking: (u.assignment?.masking || 'private') as ContentAssignment['masking'],
-                      displayName: getUserDisplayName(u, 'Unknown'),
-                      isCreator: String(u.role || '').toLowerCase() === 'provider',
-                      status: u.assignment?.status || 'pending',
-                    }))}
+                    assignments={team.map((u) => {
+                      const memberId = getMemberUserId(u);
+                      return {
+                        id: u.id || memberId,
+                        userId: memberId,
+                        targetUserId: memberId,
+                        targetEmail: u.email || '',
+                        role: u.role,
+                        masking: getTeamMemberMasking(u) as ContentAssignment['masking'],
+                        displayName: getMemberDisplayName(u),
+                        isCreator: String(u.role || '').toLowerCase() === 'provider',
+                        status: u.assignment?.status || 'pending',
+                      };
+                    })}
                      acl={normalizeAcl(resource.acl)}
                      canEdit={canManageResourceUsers}
+                     allUsers={allUsers}
                     onAssignmentAdded={async () => {
                       const updated = await resourceService.getResource(resource.id);
                       if (updated?.users) setTeam(updated.users);
@@ -3090,104 +3351,80 @@ useEffect(() => {
            </Card>
 
           {showAddUserDialog && (
-            <Dialog
+            <StandardDialog
               open={showAddUserDialog}
-              onClose={() => setShowAddUserDialog(false)}
-              maxWidth="sm"
-              fullWidth
-              PaperProps={{ sx: { m: { xs: 0.5, sm: 1 } } }}
+              onClose={() => { setShowAddUserDialog(false); setSelectedUserForAdd(null); setNewUserRole(''); setNewUserCustomRole(''); setNewUserRoleStartDate(''); setNewUserRoleEndDate(''); setNewUserDescription(''); }}
+              size="sm"
+              fullScreenOnMobile
+              title={t('project_detail_add_member')}
+              actions={
+                <>
+                  <Button onClick={() => { setShowAddUserDialog(false); setSelectedUserForAdd(null); setNewUserRole(''); setNewUserCustomRole(''); setNewUserRoleStartDate(''); setNewUserRoleEndDate(''); setNewUserDescription(''); }} disabled={savingUser}>{t('cancel')}</Button>
+                  <Button onClick={handleAddUser} variant="contained" disabled={savingUser || !selectedUserForAdd || !newUserRole.trim() || (newUserRole.trim() === 'other' && !newUserCustomRole.trim()) || newUserCustomRoleForbidden}>{savingUser ? t('addingEllipsis') : t('add')}</Button>
+                </>
+              }
             >
-               <DialogTitle sx={{ fontSize: { xs: '1.1rem', sm: '1.25rem' } }}>{t('project_detail_add_member')}</DialogTitle>
-             <DialogContent>
-               <Box sx={{ pt: 2 }}>
-                 <Box sx={{ mb: 2 }}>
-                    <EntityAutocomplete
-                      entityType="user"
-                      onSelect={(user) => {
-                        setSelectedUserForAdd(user);
-                      }}
-                      onValueChange={() => {
-                        setSelectedUserForAdd(null);
-                      }}
-                       inputName="no-autofill-resource-member"
-                       placeholder={t('searchUserPlaceholder')}
-                       showAllOnFocus={true}
-                       allowCreate={true}
-                       roleLabel={t('role')}
-                      allUsers={allUsers}
-                      createEndpoint="/users/create-placeholder"
-                      createPayload={{ role: 'user', entityType: t('resource'), entityName: resource.title || resource.resourcename || '', roleLabel: newUserRole === 'other' ? newUserCustomRole : getResourceRoleLabel(newUserRole, resource?.type || 'material') }}
-                       label={t('name')}
-                      variant="outlined"
-                    />
-                  </Box>
-                    <Box sx={{ mb: 2 }}>
-                      <FormControl fullWidth size="small">
-                         <InputLabel shrink>{t('role')}</InputLabel>
-                        <Select
-                          value={newUserRole}
-                           label={t('role')}
-                          onChange={(e) => {
-                            setNewUserRole(e.target.value);
-                            if (e.target.value !== 'other') {
-                              setNewUserCustomRole('');
-                            }
-                          }}
-                        >
-                          {getResourceRoles(resource?.type || 'material')
-                          .filter((role) => !isForbiddenRole(role.value, 'resource'))
-                          .map((role) => (
-                            <MenuItem key={role.value} value={role.value}>{role.label}</MenuItem>
-                          ))}
-                        </Select>
-                      </FormControl>
-                      {newUserRole === 'other' && (
-                      <TextField
-                        margin="dense"
-                        label={t('customRole')}
-                        fullWidth
-                        size="small"
-                        value={newUserCustomRole}
-                        onChange={(e) => setNewUserCustomRole(e.target.value)}
-                         placeholder={t('customRolePlaceholder')}
-                        InputLabelProps={{ shrink: true }}
-                      />
-                    )}
-                    {newUserRole === 'other' && newUserCustomRoleForbidden && (
-                      <Typography color="error" variant="caption" display="block" sx={{ mt: 0.5 }}>
-                        {t('roleNotAllowed')}
-                      </Typography>
-                    )}
-                  </Box>
-               </Box>
-             </DialogContent>
-             <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
-               <Button onClick={() => setShowAddUserDialog(false)} disabled={savingUser}>
-                  {t('cancel')}
-               </Button>
-               <Button
-                 onClick={handleAddUser}
-                 variant="contained"
-disabled={
-                  savingUser ||
-                  !selectedUserForAdd ||
-                  !newUserRole.trim() ||
-                  (newUserRole.trim() === 'other' && !newUserCustomRole.trim()) ||
-                  newUserCustomRoleForbidden
-                }
-               >
-                  {savingUser ? t('addingEllipsis') : t('add')}
-               </Button>
-             </DialogActions>
-           </Dialog>
-         )}
+              <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                {canManageResourceUsers ? (
+                  <EntityAutocomplete
+                    entityType="user"
+                    onSelect={(user) => { setSelectedUserForAdd(user); }}
+                    onValueChange={() => { setSelectedUserForAdd(null); }}
+                    inputName="no-autofill-resource-member"
+                    placeholder={t('searchUserPlaceholder')}
+                    showAllOnFocus={true}
+                    allowCreate={true}
+                    roleLabel={t('role')}
+                    allUsers={allUsers}
+                    createEndpoint="/users/create-placeholder"
+                    createPayload={{ role: 'user', entityType: t('resource'), entityName: resource.title || resource.resourcename || '', roleLabel: newUserRole === 'other' ? newUserCustomRole : getResourceRoleLabel(newUserRole, resource?.type || 'material') }}
+                    label={t('name')}
+                    variant="outlined"
+                  />
+                ) : (
+                  <TextField
+                    size="small"
+                    label={t('name')}
+                    fullWidth
+                    value={(selectedUserForAdd as any)?.name || (selectedUserForAdd as any)?.username || (selectedUserForAdd as any)?.email || currentUserId}
+                    disabled
+                    InputLabelProps={{ shrink: true }}
+                  />
+                )}
+                <FormControl fullWidth size="small">
+                  <InputLabel shrink>{t('role')}</InputLabel>
+                  <Select
+                    value={newUserRole}
+                    label={t('role')}
+                    onChange={(e) => { setNewUserRole(e.target.value); if (e.target.value !== 'other') { setNewUserCustomRole(''); } }}
+                  >
+                    {getResourceRoles(resource?.type || 'material')
+                      .filter((role) => !isForbiddenRole(role.value, 'resource'))
+                      .map((role) => (
+                        <MenuItem key={role.value} value={role.value}>{role.label}</MenuItem>
+                      ))}
+                    <MenuItem value="other">{t('other')}</MenuItem>
+                  </Select>
+                </FormControl>
+                {newUserRole === 'other' && (
+                  <TextField margin="dense" label={t('customRole')} fullWidth size="small" value={newUserCustomRole} onChange={(e) => setNewUserCustomRole(e.target.value)} placeholder={t('customRolePlaceholder')} InputLabelProps={{ shrink: true }} />
+                )}
+                {newUserRole === 'other' && newUserCustomRoleForbidden && (
+                  <Typography color="error" variant="caption" display="block" sx={{ mt: 0.5 }}>{t('roleNotAllowed')}</Typography>
+                )}
+                <TextField size="small" type="date" label={t('role_start_date') || 'Role start date'} fullWidth InputLabelProps={{ shrink: true }} value={newUserRoleStartDate} onChange={(e) => setNewUserRoleStartDate(e.target.value)} />
+                <TextField size="small" type="date" label={t('role_end_date') || 'Role end date'} fullWidth InputLabelProps={{ shrink: true }} value={newUserRoleEndDate} onChange={(e) => setNewUserRoleEndDate(e.target.value)} />
+                <TextField size="small" label={t('achievements_description') || 'Achievements / Description'} fullWidth multiline minRows={3} InputLabelProps={{ shrink: true }} value={newUserDescription} onChange={(e) => setNewUserDescription(e.target.value)} placeholder={t('achievements_description_placeholder') || ''} />
+              </Box>
+            </StandardDialog>
+          )}
 
-           {showUploadDocsDialog && (
-              <Dialog open={showUploadDocsDialog} onClose={() => { setShowUploadDocsDialog(false); setDocumentTitle(''); setDocumentDescription(''); setDocumentVisibility('public'); setDocumentTitleError(''); }} maxWidth="sm" fullWidth PaperProps={{ sx: { m: { xs: 0.5, sm: 1 } } }}>
+          {showUploadDocsDialog && (
+              <Dialog open={showUploadDocsDialog} onClose={resetDocumentDialog} maxWidth="sm" fullWidth PaperProps={{ sx: { m: { xs: 0.5, sm: 1 } } }}>
               <DialogTitle sx={{ fontSize: { xs: '1.1rem', sm: '1.25rem' } }}>
                 {editingDocumentId
                   ? t('project_detail_edit_document')
-                  : t('add_document')}
+                  : t('project_detail_add_document')}
               </DialogTitle>
              <DialogContent>
                <Box sx={{ pt: 2 }}>
@@ -3197,13 +3434,8 @@ disabled={
                       size="small"
                       fullWidth
                       value={documentTitle}
-                      onChange={(e) => {
-                        setDocumentTitle(e.target.value);
-                        if (documentTitleError) setDocumentTitleError('');
-                      }}
+                      onChange={(e) => setDocumentTitle(e.target.value)}
                        placeholder={t('document_title_placeholder')}
-                      error={!!documentTitleError}
-                      helperText={documentTitleError || ' '}
                       InputLabelProps={{ shrink: true }}
                     />
                   </Box>
@@ -3241,10 +3473,11 @@ disabled={
                       id="resource-document-file-input"
                       type="file"
                       style={{ display: 'none' }}
-                      multiple
+                      disabled={!!editingDocumentId}
                       onChange={(e) => {
-                        const files = Array.from(e.target.files || []);
-                        setSelectedFiles(files);
+                        const file = e.target.files?.[0] || null;
+                        setDocumentFile(file);
+                        setDocumentFileName(file ? file.name : '');
                       }}
                     />
                     <label htmlFor="resource-document-file-input">
@@ -3253,29 +3486,20 @@ disabled={
                         component="span"
                         fullWidth
                         startIcon={<AddRoundedIcon />}
+                        disabled={!!editingDocumentId}
                       >
-                        {selectedFiles.length > 0 ? `${formatNumber(selectedFiles.length)} file(s) selected` : t('select_file')}
+                        {documentFileName || t('select_file')}
                       </Button>
                     </label>
                   </Box>
                </Box>
              </DialogContent>
              <DialogActions sx={{ flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1.5 }}>
-                <Button
-                  onClick={() => {
-                    setShowUploadDocsDialog(false);
-                    setSelectedFiles([]);
-                    setDocumentTitle('');
-                    setDocumentDescription('');
-                    setDocumentVisibility('public');
-                    setEditingDocumentId(null);
-                    setDocumentTitleError('');
-                  }}
-                >
+                <Button onClick={resetDocumentDialog} disabled={savingDocument}>
                   {t('cancel')}
                </Button>
-               <Button onClick={handleUploadDocuments} variant="contained" disabled={selectedFiles.length === 0 || !documentTitle.trim()}>
-                  {t('save')}
+               <Button onClick={handleUploadDocuments} variant="contained" disabled={savingDocument}>
+                  {savingDocument ? t('savingEllipsis') : t('save')}
                </Button>
              </DialogActions>
            </Dialog>
@@ -3303,6 +3527,27 @@ disabled={
              </DialogActions>
            </Dialog>
          )}
+
+          <TeamMemberDetailsDialog
+            open={Boolean(editTeamDetailsTarget)}
+            onClose={() => setEditTeamDetailsTarget(null)}
+            onSave={handleSaveTeamDetails}
+            saving={savingTeamDetails}
+            startDate={editTeamRoleStartDate}
+            endDate={editTeamRoleEndDate}
+            description={editTeamDescription}
+            onStartDateChange={setEditTeamRoleStartDate}
+            onEndDateChange={setEditTeamRoleEndDate}
+            onDescriptionChange={setEditTeamDescription}
+          />
+
+          <DirectChatDialog
+            open={Boolean(chatTarget)}
+            onClose={() => setChatTarget(null)}
+            targetUserId={chatTarget?.userId || ''}
+            targetUserName={chatTarget?.name}
+            targetAvatar={chatTarget?.avatar}
+          />
 
           <Dialog open={showTransferDialog} onClose={() => setShowTransferDialog(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { m: { xs: 0.5, sm: 1 } } }}>
             <DialogTitle sx={{ pb: 1, fontSize: { xs: '1.1rem', sm: '1.25rem' } }}>{t('transfer_resource_provider')}</DialogTitle>

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import userService from '@/features/users/services/user.service';
 import { getUserDisplayName } from '@/utils/userDisplayName';
+import type { UserDisplayFields } from '@/utils/userDisplayName';
 
 export interface UserLink {
   name: string;
@@ -13,8 +14,8 @@ export async function fetchAllUsers(): Promise<UserLink[]> {
   try {
     const users = await userService.getAllUsers();
     const list = Array.isArray(users) ? users : [];
-    const links: UserLink[] = list
-      .map((u: any) => ({
+    const links: UserLink[] = (list as Array<UserDisplayFields & { id?: string | number }>)
+      .map((u) => ({
         name: getUserDisplayName({ ...u, id: undefined }, '').trim(),
         id: String(u.id || ''),
       }))

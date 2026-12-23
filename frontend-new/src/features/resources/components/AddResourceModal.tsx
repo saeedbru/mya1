@@ -206,6 +206,7 @@ const AddResourceModal: React.FC<AddResourceModalProps> = ({ open, onClose, sour
       open={open}
       onClose={handleClose}
       size="sm"
+      fullScreenOnMobile
       title={mode === 'create' ? (t('create_resource_title') || 'Create Resource') : (t('link_existing_resource_title') || 'Link Existing Resource')}
       actions={
         mode === 'create' ? (

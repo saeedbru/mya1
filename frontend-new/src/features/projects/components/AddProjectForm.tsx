@@ -23,7 +23,6 @@ import { CreateProjectData } from '../types/project.types';
 import { projectDomains } from '../../../constants/projectDomains';
 import { getTranslatedDomainLabel, getTranslatedGroupLabel, getCurrentLanguage, tUI } from '../../../constants/projectDomainTranslations';
 import { useTranslation } from 'react-i18next';
-import { getMilestoneTemplatesForDomain } from '../../../constants/milestoneTemplates';
 import DateInputL10n from './DateInputL10n';
 import { getUserDisplayName } from '../../../utils/userDisplayName';
 
@@ -82,11 +81,14 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
   const [ownerSelectedUser, setOwnerSelectedUser] = useState<any>(null);
   const [allUsers, setAllUsers] = useState<any[]>([]);
   const [milestones, setMilestones] = useState<{ name: string; plannedDate: string | null }[]>([]);
+  const [customDomain, setCustomDomain] = useState('');
   const { t } = useTranslation();
 
-  const submitBtnLabel = submitLabel || t('projects_create_button');
+  const OTHER_DOMAIN_VALUE = '__other__';
+  const isKnownDomain = (value: string) =>
+    projectDomains.some((g) => g.options.some((opt) => opt.value === value));
 
-  const currentLanguage = getCurrentLanguage();
+  const submitBtnLabel = submitLabel || t('projects_create_button');
 
   const methods = useForm<CreateProjectData>({
     resolver: yupResolver(createProjectSchema),
@@ -100,14 +102,13 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
   const watchedDomain = methods.watch('projectDomain', '');
 
   useEffect(() => {
-
-    if (watchedDomain) {
-      const templates = getMilestoneTemplatesForDomain(watchedDomain, currentLanguage);
-      setMilestones(templates);
-    } else {
-      setMilestones([]);
+    const initial = ((defaultValues?.projectDomain || '') as string).trim();
+    if (initial && !isKnownDomain(initial)) {
+      methods.setValue('projectDomain', OTHER_DOMAIN_VALUE);
+      setCustomDomain(initial);
     }
-  }, [watchedDomain, currentLanguage]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const fetchUsers = async () => {
@@ -171,9 +172,12 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
         ]
       : [];
 
+    const selectedDomain = data.projectDomain || '';
+    const resolvedDomain = selectedDomain === OTHER_DOMAIN_VALUE ? customDomain.trim() : selectedDomain;
+
     const payload: any = {
       projectname: data.projectname.trim(),
-      projectDomain: data.projectDomain || '',
+      projectDomain: resolvedDomain,
       ownerSelectedUser,
       schedule: {
         milestones: milestones.filter((m) => m.name && m.name.trim() !== ''),
@@ -181,14 +185,10 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
       team,
     };
 
-
-
-
-
     await onSubmit(payload);
 
-
     setOwnerSelectedUser(null);
+    setCustomDomain('');
     methods.reset({
       projectname: '',
       projectDomain: '',
@@ -246,11 +246,21 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
                   ))}
                 </optgroup>
               ))}
+              <option value={OTHER_DOMAIN_VALUE}>{tUI('other')}</option>
             </TextField>
+            {watchedDomain === OTHER_DOMAIN_VALUE && (
+              <TextField
+                fullWidth
+                size="small"
+                sx={{ mt: 1 }}
+                label={tUI('customDomain')}
+                value={customDomain}
+                onChange={(e) => setCustomDomain(e.target.value)}
+              />
+            )}
           </Grid>
 
-          {milestones.length > 0 && (
-            <Grid item xs={12}>
+          <Grid item xs={12}>
               <Typography variant="subtitle2" gutterBottom sx={{ mt: 1 }}>
                 {t('schedule_editor_milestones', { count: milestones.length }) || 'مراحل'}
               </Typography>
@@ -303,7 +313,6 @@ const AddProjectForm: React.FC<AddProjectFormProps> = ({
                 </Button>
               </Box>
             </Grid>
-          )}
 
           {error && (
             <Grid item xs={12}>

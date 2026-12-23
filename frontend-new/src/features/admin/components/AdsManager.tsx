@@ -17,7 +17,13 @@ import {
   Alert,
   TextField,
   Chip,
+  useMediaQuery,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import { DeleteRounded, Inventory2Rounded, ArrowUpward, ArrowDownward, CloseRounded, EditRounded, TouchApp, Link as LinkIcon } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/utils/api';
@@ -40,6 +46,11 @@ interface Ad {
   clicks: number;
   position: number;
   isActive: boolean;
+  placement?: string;
+  targetPlans?: string[];
+  targetLocale?: string;
+  targetDomains?: string[];
+  targetRoles?: string[];
 }
 
 function normalizeAd(row: any): Ad {
@@ -56,6 +67,11 @@ function normalizeAd(row: any): Ad {
     clicks: typeof row.clicks === 'number' ? row.clicks : 0,
     position: typeof row.position === 'number' ? row.position : 0,
     isActive: typeof row.is_active === 'boolean' ? row.is_active : (typeof row.isActive === 'boolean' ? row.isActive : true),
+    placement: row.placement || 'global',
+    targetPlans: Array.isArray(row.target_plans) ? row.target_plans : (Array.isArray(row.targetPlans) ? row.targetPlans : []),
+    targetLocale: row.target_locale || row.targetLocale || '',
+    targetDomains: Array.isArray(row.target_domains) ? row.target_domains : (Array.isArray(row.targetDomains) ? row.targetDomains : []),
+    targetRoles: Array.isArray(row.target_roles) ? row.target_roles : (Array.isArray(row.targetRoles) ? row.targetRoles : []),
   };
 }
 
@@ -75,6 +91,8 @@ interface AdsManagerProps {
 const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
   const { t } = useTranslation();
   const { settings } = useUserStore();
+  const theme = useTheme();
+  const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
   const [ads, setAds] = useState<Ad[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -86,19 +104,86 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [adToDelete, setAdToDelete] = useState<string | null>(null);
+  const [report, setReport] = useState<{ items: any[]; byPlacement: any[]; daily?: any[] } | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportFrom, setReportFrom] = useState('');
+  const [reportTo, setReportTo] = useState('');
+  const [reportPlacement, setReportPlacement] = useState('all');
 
   useEffect(() => {
     if (open) {
       fetchAds();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchAds defined below, mount-only effect
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount/open only
   }, [open]);
+
+  useEffect(() => {
+    if (open) {
+      fetchReport();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, reportPlacement]);
 
   useEffect(() => {
     return () => {
       previewUrls.forEach(url => URL.revokeObjectURL(url));
     };
   }, [previewUrls]);
+
+  const fetchReport = async () => {
+    setReportLoading(true);
+    try {
+      const params: any = {};
+      if (reportFrom) params.from = new Date(reportFrom).toISOString();
+      if (reportTo) {
+        const to = new Date(reportTo);
+        to.setHours(23,59,59,999);
+        params.to = to.toISOString();
+      }
+      if (reportPlacement && reportPlacement !== 'all') params.placement = reportPlacement;
+      const res = await apiClient.get('/api/v1/admin/ads/report', { params });
+      setReport(res.data || null);
+    } catch {
+      // ignore
+    } finally {
+      setReportLoading(false);
+    }
+  };
+
+  const exportReportCsv = () => {
+    const rows = (report?.byPlacement || []).filter((r: any) => reportPlacement === 'all' || String(r.placement || 'global') === reportPlacement).map((r: any) => {
+      const views = Number(r.views || 0);
+      const clicks = Number(r.clicks || 0);
+      const ctr = views > 0 ? ((clicks / views) * 100).toFixed(2) : '0.00';
+      return { section: 'by_placement', id: '', title: '', placement: String(r.placement || 'global'), views, clicks, ctr_percent: ctr, dismisses: Number(r.dismisses || 0), hides: Number(r.hides || 0) };
+    });
+    const itemRows = (report?.items || []).filter((r: any) => reportPlacement === 'all' || String(r.placement || 'global') === reportPlacement).map((r: any) => {
+      const views = Number(r.views || 0);
+      const clicks = Number(r.clicks || 0);
+      const ctr = views > 0 ? ((clicks / views) * 100).toFixed(2) : '0.00';
+      return { section: 'by_ad', id: String(r.id || ''), title: String(r.title || ''), placement: String(r.placement || 'global'), views, clicks, ctr_percent: ctr, dismisses: Number(r.dismisses || 0), hides: Number(r.hides || 0) };
+    });
+    const dailyRows = ((report as any)?.daily || []).map((r: any) => {
+      const views = Number(r.views || 0);
+      const clicks = Number(r.clicks || 0);
+      const ctr = views > 0 ? ((clicks / views) * 100).toFixed(2) : '0.00';
+      return { section: 'daily', id: String(r.day || ''), title: '', placement: '', views, clicks, ctr_percent: ctr, dismisses: Number(r.dismisses || 0), hides: Number(r.hides || 0) };
+    });
+    const all = [...rows, ...itemRows, ...dailyRows];
+    const header = ['section','id','title','placement','views','clicks','ctr_percent','dismisses','hides'];
+    const escape = (v: any) => {
+      const s = String(v ?? '');
+      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    const csv = [header.join(','), ...all.map((r: any) => header.map((h) => escape(r[h])).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ads-report-${new Date().toISOString().slice(0,10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const fetchAds = async () => {
     setLoading(true);
@@ -248,6 +333,11 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
         linkUrl: editingAd.linkUrl,
         startDate: editingAd.startDate,
         endDate: editingAd.endDate,
+        placement: editingAd.placement || 'global',
+        targetPlans: editingAd.targetPlans || [],
+        targetLocale: editingAd.targetLocale || '',
+        targetDomains: editingAd.targetDomains || [],
+        targetRoles: editingAd.targetRoles || [],
       });
 
       if (response.data) {
@@ -292,7 +382,7 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
 
   return (
     <>
-      <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth>
+      <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth fullScreen={fullScreen}>
       <DialogTitle>
         <Box display="flex" justifyContent="space-between" alignItems="center">
           <Typography variant="h6">{t('ads_management', 'Ads Management')}</Typography>
@@ -306,12 +396,161 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         {success && <Alert severity="success" sx={{ mb: 2 }}>{success}</Alert>}
 
+        <Box mb={3} p={2} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+          <Box display="flex" justifyContent="space-between" alignItems="center" mb={1} gap={1} flexWrap="wrap">
+            <Typography variant="subtitle1" fontWeight="bold">{t('ads_report_title', 'Ad performance report')}</Typography>
+            <Box display="flex" gap={1} alignItems="center" flexWrap="wrap">
+              <TextField
+                size="small"
+                type="date"
+                label={t('from', 'From')}
+                value={reportFrom}
+                onChange={(e) => setReportFrom(e.target.value)}
+                InputLabelProps={{ shrink: true }}
+                sx={{ width: 160 }}
+              />
+              <TextField
+                size="small"
+                type="date"
+                label={t('to', 'To')}
+                value={reportTo}
+                onChange={(e) => setReportTo(e.target.value)}
+                InputLabelProps={{ shrink: true }}
+                sx={{ width: 160 }}
+              />
+              <FormControl size="small" sx={{ minWidth: 140 }}>
+                <InputLabel id="report-placement-label">{t('ad_placement', 'Placement')}</InputLabel>
+                <Select
+                  labelId="report-placement-label"
+                  label={t('ad_placement', 'Placement')}
+                  value={reportPlacement}
+                  onChange={(e) => setReportPlacement(String(e.target.value))}
+                >
+                  <MenuItem value="all">{t('all', 'All')}</MenuItem>
+                  <MenuItem value="global">global</MenuItem>
+                  <MenuItem value="marketplace">marketplace</MenuItem>
+                  <MenuItem value="corner">corner</MenuItem>
+                  <MenuItem value="popup">popup</MenuItem>
+                </Select>
+              </FormControl>
+              <Button size="small" variant="outlined" onClick={fetchReport} disabled={reportLoading}>{reportLoading ? t('loading') : t('refresh', 'Refresh')}</Button>
+              <Button size="small" variant="outlined" onClick={exportReportCsv} disabled={!report?.byPlacement?.length}>{t('export_csv', 'Export CSV')}</Button>
+            </Box>
+          </Box>
+          {report?.byPlacement?.length ? (
+            <Box sx={{ overflowX: 'auto' }}>
+              <Typography variant="subtitle2" sx={{ mb: 0.5 }}>{t('ads_report_by_placement', 'By placement')}</Typography>
+              <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                <Box component="thead">
+                  <Box component="tr">
+                    {['Placement','Views','Clicks','CTR','Dismiss','Hide'].map((h) => (
+                      <Box component="th" key={h} sx={{ textAlign: 'left', borderBottom: '1px solid', borderColor: 'divider', py: 0.5, pr: 1 }}>{h}</Box>
+                    ))}
+                  </Box>
+                </Box>
+                <Box component="tbody">
+                  {report.byPlacement.filter((r: any) => reportPlacement === 'all' || String(r.placement || 'global') === reportPlacement).map((r: any, i: number) => {
+                    const views = Number(r.views || 0);
+                    const clicks = Number(r.clicks || 0);
+                    const ctr = views > 0 ? ((clicks / views) * 100).toFixed(1) + '%' : '0%';
+                    return (
+                      <Box component="tr" key={String(r.placement || i)}>
+                        <Box component="td" sx={{ py: 0.5, pr: 1 }}>{String(r.placement || 'global')}</Box>
+                        <Box component="td" sx={{ py: 0.5, pr: 1 }}>{views}</Box>
+                        <Box component="td" sx={{ py: 0.5, pr: 1 }}>{clicks}</Box>
+                        <Box component="td" sx={{ py: 0.5, pr: 1 }}>{ctr}</Box>
+                        <Box component="td" sx={{ py: 0.5, pr: 1 }}>{Number(r.dismisses || 0)}</Box>
+                        <Box component="td" sx={{ py: 0.5, pr: 1 }}>{Number(r.hides || 0)}</Box>
+                      </Box>
+                    );
+                  })}
+                </Box>
+              </Box>
+            </Box>
+          ) : (
+            <Typography variant="body2" color="text.secondary">{reportLoading ? t('loading') : t('ads_report_empty', 'No event data yet. Views/clicks will appear after ads are shown.')}</Typography>
+          )}
+
+          {report?.items?.length ? (
+            <Box sx={{ overflowX: 'auto', mt: 2 }}>
+              <Typography variant="subtitle2" sx={{ mb: 0.5 }}>{t('ads_report_by_ad', 'By ad / campaign')}</Typography>
+              <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                <Box component="thead">
+                  <Box component="tr">
+                    {['Ad', 'Placement', 'Views', 'Clicks', 'CTR', 'Dismiss', 'Hide', 'Active'].map((h) => (
+                      <Box component="th" key={h} sx={{ textAlign: 'left', borderBottom: '1px solid', borderColor: 'divider', py: 0.5, pr: 1 }}>{h}</Box>
+                    ))}
+                  </Box>
+                </Box>
+                <Box component="tbody">
+                  {report.items.filter((r: any) => reportPlacement === 'all' || String(r.placement || 'global') === reportPlacement).map((r: any) => {
+                    const views = Number(r.views || 0);
+                    const clicks = Number(r.clicks || 0);
+                    const ctr = views > 0 ? ((clicks / views) * 100).toFixed(1) + '%' : '0%';
+                    return (
+                      <Box component="tr" key={String(r.id)}>
+                        <Box component="td" sx={{ py: 0.5, pr: 1, maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{String(r.title || r.id || '')}</Box>
+                        <Box component="td" sx={{ py: 0.5, pr: 1 }}>{String(r.placement || 'global')}</Box>
+                        <Box component="td" sx={{ py: 0.5, pr: 1 }}>{views}</Box>
+                        <Box component="td" sx={{ py: 0.5, pr: 1 }}>{clicks}</Box>
+                        <Box component="td" sx={{ py: 0.5, pr: 1 }}>{ctr}</Box>
+                        <Box component="td" sx={{ py: 0.5, pr: 1 }}>{Number(r.dismisses || 0)}</Box>
+                        <Box component="td" sx={{ py: 0.5, pr: 1 }}>{Number(r.hides || 0)}</Box>
+                        <Box component="td" sx={{ py: 0.5, pr: 1 }}>{r.is_active ? 'yes' : 'no'}</Box>
+                      </Box>
+                    );
+                  })}
+                </Box>
+              </Box>
+            </Box>
+          ) : null}
+
+          {report?.daily && report.daily.length > 0 && (() => {
+            const daily = report.daily as any[];
+            const w = 640; const h = 180; const pad = 28;
+            const maxY = Math.max(1, ...daily.map((d: any) => Math.max(Number(d.views || 0), Number(d.clicks || 0))));
+            const x = (i: number) => pad + (i * (w - pad * 2)) / Math.max(1, daily.length - 1);
+            const y = (v: number) => h - pad - ((v / maxY) * (h - pad * 2));
+            const line = (key: 'views' | 'clicks') => daily.map((d: any, i: number) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(Number(d[key] || 0)).toFixed(1)}`).join(' ');
+            const ctr = (d: any) => { const v = Number(d.views || 0); const c = Number(d.clicks || 0); return v > 0 ? (c / v) * 100 : 0; };
+            const maxCtr = Math.max(1, ...daily.map(ctr));
+            const ctrY = (v: number) => h - pad - ((v / maxCtr) * (h - pad * 2));
+            const ctrLine = daily.map((d: any, i: number) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${ctrY(ctr(d)).toFixed(1)}`).join(' ');
+            return (
+              <Box mt={2}>
+                <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('ads_report_daily_trend', 'Daily trend (views/clicks) & CTR')}</Typography>
+                <Box sx={{ overflowX: 'auto' }}>
+                  <svg width={w} height={h} style={{ maxWidth: '100%', display: 'block' }}>
+                    <line x1={pad} y1={h-pad} x2={w-pad} y2={h-pad} stroke="#ccc" />
+                    <line x1={pad} y1={pad} x2={pad} y2={h-pad} stroke="#ccc" />
+                    <path d={line('views')} fill="none" stroke="#1976d2" strokeWidth="2" />
+                    <path d={line('clicks')} fill="none" stroke="#2e7d32" strokeWidth="2" />
+                    <path d={ctrLine} fill="none" stroke="#ed6c02" strokeWidth="1.5" strokeDasharray="4 3" />
+                    {daily.map((d: any, i: number) => (
+                      <g key={String(d.day || i)}>
+                        <circle cx={x(i)} cy={y(Number(d.views || 0))} r="2.5" fill="#1976d2" />
+                        <circle cx={x(i)} cy={y(Number(d.clicks || 0))} r="2.5" fill="#2e7d32" />
+                      </g>
+                    ))}
+                    <text x={pad} y={12} fontSize="10" fill="#666">max {maxY} / CTR max {maxCtr.toFixed(1)}%</text>
+                  </svg>
+                </Box>
+                <Box display="flex" gap={2} flexWrap="wrap" mt={0.5}>
+                  <Typography variant="caption" sx={{ color: '#1976d2' }}>● Views</Typography>
+                  <Typography variant="caption" sx={{ color: '#2e7d32' }}>● Clicks</Typography>
+                  <Typography variant="caption" sx={{ color: '#ed6c02' }}>-- CTR %</Typography>
+                </Box>
+              </Box>
+            );
+          })()}
+        </Box>
+
         {/* Upload Section */}
         <Box mb={3}>
           <Typography variant="subtitle1" gutterBottom fontWeight="bold">
             {t('ads_upload_new', 'Upload New Ad')}
           </Typography>
-          <Box display="flex" gap={2} alignItems="center">
+          <Box display="flex" gap={2} alignItems="center" flexWrap="wrap">
             <Button
               variant="outlined"
               component="label"
@@ -405,6 +644,13 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
                         <LinkIcon fontSize="inherit" /> {ad.linkUrl}
                       </Typography>
                     )}
+                    <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }} color="text.secondary">
+                      {t('ad_placement', 'Placement')}: {ad.placement || 'global'}
+                      {(ad.targetPlans && ad.targetPlans.length > 0) ? ` | ${t('ad_target_plans', 'Target plans')}: ${ad.targetPlans.join(', ')}` : ''}
+                      {ad.targetLocale ? ` | ${t('ad_target_locale', 'Target language')}: ${ad.targetLocale}` : ''}
+                      {(ad.targetDomains && ad.targetDomains.length > 0) ? ` | ${t('ad_target_domains', 'Domains')}: ${ad.targetDomains.join(', ')}` : ''}
+                      {(ad.targetRoles && ad.targetRoles.length > 0) ? ` | ${t('ad_target_roles', 'Roles')}: ${ad.targetRoles.join(', ')}` : ''}
+                    </Typography>
                     {(ad.startDate || ad.endDate) && (
                       <Typography variant="caption" color="textSecondary" display="block">
                         {ad.startDate && `${t("from", "From")}: ${formatDate(ad.startDate)}`}
@@ -463,7 +709,7 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
       </DialogActions>
 
       {/* EditRounded Dialog */}
-      <Dialog open={!!editingAd} onClose={() => setEditingAd(null)} maxWidth="sm" fullWidth>
+      <Dialog open={!!editingAd} onClose={() => setEditingAd(null)} maxWidth="sm" fullWidth fullScreen={fullScreen}>
         <DialogTitle>{t('ads_edit', 'EditRounded Ad')}</DialogTitle>
         <DialogContent>
           <TextField
@@ -509,6 +755,71 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
             margin="normal"
             InputLabelProps={{ shrink: true }}
             disabled={!editingAd?.endDate}
+          />
+          <FormControl fullWidth margin="normal" size="small">
+            <InputLabel id="ad-placement-label">{t('ad_placement', 'Placement')}</InputLabel>
+            <Select
+              labelId="ad-placement-label"
+              label={t('ad_placement', 'Placement')}
+              value={editingAd?.placement || 'global'}
+              onChange={(e) => setEditingAd({ ...editingAd!, placement: String(e.target.value) })}
+            >
+              <MenuItem value="global">{t('ad_placement_global', 'Global (all)')}</MenuItem>
+              <MenuItem value="marketplace">{t('ad_placement_marketplace', 'Marketplace')}</MenuItem>
+              <MenuItem value="corner">{t('ad_placement_corner', 'Corner slide-in')}</MenuItem>
+              <MenuItem value="popup">{t('ad_placement_popup', 'Popup (limited)')}</MenuItem>
+            </Select>
+          </FormControl>
+          <FormControl fullWidth margin="normal" size="small">
+            <InputLabel id="ad-target-plans-label">{t('ad_target_plans', 'Target plans')}</InputLabel>
+            <Select
+              labelId="ad-target-plans-label"
+              multiple
+              label={t('ad_target_plans', 'Target plans')}
+              value={editingAd?.targetPlans || []}
+              onChange={(e) => {
+                const value = e.target.value;
+                setEditingAd({ ...editingAd!, targetPlans: (Array.isArray(value) ? value : String(value).split(',')).filter(Boolean) });
+              }}
+              renderValue={(selected) => (selected as string[]).length ? (selected as string[]).join(', ') : t('ad_target_all', 'All plans')}
+            >
+              {['basic', 'professional', 'unlimited'].map((plan) => (
+                <MenuItem key={plan} value={plan}>{plan}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          <FormControl fullWidth margin="normal" size="small">
+            <InputLabel id="ad-target-locale-label">{t('ad_target_locale', 'Target language')}</InputLabel>
+            <Select
+              labelId="ad-target-locale-label"
+              label={t('ad_target_locale', 'Target language')}
+              value={editingAd?.targetLocale || ''}
+              onChange={(e) => setEditingAd({ ...editingAd!, targetLocale: String(e.target.value) })}
+            >
+              <MenuItem value="">{t('ad_target_all_languages', 'All languages')}</MenuItem>
+              <MenuItem value="fa">فارسی</MenuItem>
+              <MenuItem value="en">English</MenuItem>
+            </Select>
+          </FormControl>
+          <TextField
+            fullWidth
+            margin="normal"
+            size="small"
+            label={t('ad_target_domains', 'Target domains (comma separated)')}
+            value={(editingAd?.targetDomains || []).join(', ')}
+            onChange={(e) => setEditingAd({ ...editingAd!, targetDomains: e.target.value.split(',').map((v) => v.trim()).filter(Boolean) })}
+            placeholder="marketing-advertising, it-software"
+            helperText={t('ad_target_domains_hint', 'Empty = all domains. Use project domain keys.')}
+          />
+          <TextField
+            fullWidth
+            margin="normal"
+            size="small"
+            label={t('ad_target_roles', 'Target roles (comma separated)')}
+            value={(editingAd?.targetRoles || []).join(', ')}
+            onChange={(e) => setEditingAd({ ...editingAd!, targetRoles: e.target.value.split(',').map((v) => v.trim()).filter(Boolean) })}
+            placeholder="owner, manager"
+            helperText={t('ad_target_roles_hint', 'Empty = all roles. Matches project membership roles.')}
           />
         </DialogContent>
         <DialogActions>

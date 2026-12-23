@@ -10,6 +10,7 @@ import { sendSms, getSmsConfig, reloadSmsConfig } from '../services/sms.service'
 import { generateNumericCode, hashCode, ttlFromNow, isExpired } from '../services/otp.service';
 import { getDatabase } from '@shared/database/connection';
 import inboxService, { isIranianPhone, isSmsEnabledForUser } from '@shared/services/inbox.service';
+import AuditLogService from '../services/audit-log.service';
 import { getRedis } from '@shared/database/redis.connection';
 import { LoginCredentials } from '../types/auth.types';
 import { i18nService } from '@shared/i18n/i18n.service';
@@ -47,6 +48,7 @@ class AuthController {
   private guestSessionService: GuestSessionService;
   private mfaService: MFAService;
   private userVisibilityService: UserVisibilityService;
+  private auditLogService: AuditLogService;
 
   constructor() {
     const db = getDatabase();
@@ -54,6 +56,7 @@ class AuthController {
     this.guestSessionService = new GuestSessionService(db);
     this.mfaService = new MFAService(db);
     this.userVisibilityService = new UserVisibilityService();
+    this.auditLogService = new AuditLogService(db);
   }
 
   private static DEFAULT_PRIVACY = {
@@ -1210,6 +1213,7 @@ class AuthController {
         education: 'education',
         courses: 'courses',
         certifications: 'certifications',
+        licenses: 'licenses',
         hide_email: 'hide_email',
         hide_phone: 'hide_phone',
         hide_address: 'hide_address',
@@ -1230,7 +1234,7 @@ class AuthController {
         displayName: 'display_name',
       };
 
-      const jsonbFields = new Set(['socials', 'location', 'education', 'courses', 'certifications', 'bookmarks']);
+      const jsonbFields = new Set(['socials', 'location', 'education', 'courses', 'certifications', 'licenses', 'bookmarks']);
       for (const [frontendField, dbField] of Object.entries(directFieldMap)) {
         if (processedFields.has(frontendField)) continue;
         if (dbField === 'avatar_url') {
@@ -1478,8 +1482,8 @@ class AuthController {
       const updates: string[] = [];
       const params: any[] = [];
       let idx = 1;
-      const allowed = ['name','username','email','phone','type','role','status','bio','address','socials','location','education','courses','certifications','hide_email','hide_phone','hide_address','hide_location','avatar_url'];
-      const jsonbFields = new Set(['socials', 'location', 'education', 'courses', 'certifications']);
+      const allowed = ['name','username','email','phone','type','role','status','bio','address','socials','location','education','courses','certifications','licenses','hide_email','hide_phone','hide_address','hide_location','avatar_url'];
+      const jsonbFields = new Set(['socials', 'location', 'education', 'courses', 'certifications', 'licenses']);
       for (const field of allowed) {
         if (field in req.body) {
           updates.push(`${field} = $${idx}`);
@@ -1514,6 +1518,15 @@ class AuthController {
       updates.push(`updated_at = NOW()`);
       params.push(id);
       const result = await db.query(`UPDATE users SET ${updates.join(', ')} WHERE id = $${idx} RETURNING *`, params);
+      if (isAdmin && currentUserId !== id) {
+        await this.auditLogService.log({
+          actorUserId: currentUserId,
+          action: 'admin.user.update',
+          targetType: 'user',
+          targetId: id,
+          metadata: { fields: Object.keys(req.body || {}).filter((k) => allowed.includes(k) || k === 'linked_users') },
+        });
+      }
       res.json(result.rows[0]);
     } catch (error) {
       next(error);
@@ -1530,6 +1543,12 @@ class AuthController {
         return;
       }
       await this.cleanupUserNetworkData(id);
+      await this.auditLogService.log({
+        actorUserId: (req as any).user?.userId || (req as any).user?.id || null,
+        action: 'admin.user.delete',
+        targetType: 'user',
+        targetId: id,
+      });
       res.json({ message: 'User deleted successfully' });
     } catch (error) {
       next(error);
@@ -1538,7 +1557,7 @@ class AuthController {
 
   async createPlaceholderUser(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { username, email, phone, roleLabel, entityType, entityName }: { username?: string; email?: string; phone?: string; roleLabel?: string; entityType?: string; entityName?: string } = req.body || {};
+      const { username, email, phone, roleLabel, entityType, entityName, name }: { username?: string; email?: string; phone?: string; roleLabel?: string; entityType?: string; entityName?: string; name?: string } = req.body || {};
       
       if (!username && !email && !phone) {
         res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Username, email or phone is required' });
@@ -1551,6 +1570,7 @@ class AuthController {
       const normalizedPhone = normalizePhone(phone) || (usernameIsPhone ? normalizePhone(String(username)) : null);
       const baseUsername = username && !usernameIsPhone ? String(username).trim().toLowerCase() : (email ? String(email).trim().toLowerCase().split('@')[0] : (normalizedPhone || `user${Date.now().toString().slice(-6)}`));
       const normalizedUsername = username && !usernameIsPhone ? String(username).trim().toLowerCase() : null;
+      const normalizedDisplayName = typeof name === 'string' && name.trim() ? name.trim().slice(0, 100) : null;
 
       // Check if user already exists
       const existingUser = await db.query(
@@ -1589,7 +1609,9 @@ class AuthController {
           normalizedUsername || baseUsername,
           hash,
           salt,
-          usernameIsPhone ? normalizedPhone : (username || email?.split('@')[0] || normalizedPhone || 'Placeholder User'),
+          usernameIsPhone
+            ? normalizedPhone
+            : (normalizedDisplayName || username || email?.split('@')[0] || normalizedPhone || 'Placeholder User'),
           'individual',
           'user',
           'active',
@@ -1665,6 +1687,13 @@ const user = result.rows[0];
         return;
       }
       const enriched = await this.enrichUserWithPrivacy(result.rows[0]);
+      await this.auditLogService.log({
+        actorUserId: (req as any).user?.userId || (req as any).user?.id || null,
+        action: 'admin.user.role.update',
+        targetType: 'user',
+        targetId: id,
+        metadata: { role },
+      });
       res.json(enriched);
     } catch (error) {
       next(error);
@@ -1690,6 +1719,12 @@ const user = result.rows[0];
         'UPDATE users SET password_hash = $1, password_salt = $2, password_changed_at = NOW(), force_password_reset = false WHERE id = $3',
         [hash, salt, id]
       );
+      await this.auditLogService.log({
+        actorUserId: (req as any).user?.userId || (req as any).user?.id || null,
+        action: 'admin.user.password.reset',
+        targetType: 'user',
+        targetId: id,
+      });
       res.json({ message: 'Password reset successfully' });
     } catch (error) {
       next(error);
@@ -1704,6 +1739,8 @@ const user = result.rows[0];
       const status = req.query.status as string | undefined;
       const startDate = req.query.startDate as string | undefined;
       const endDate = req.query.endDate as string | undefined;
+      const sortBy = req.query.sortBy as string | undefined;
+      const sortOrder = req.query.sortOrder === 'asc' ? 'asc' : req.query.sortOrder === 'desc' ? 'desc' : undefined;
 
       const result = await this.sessionService.getAllSessions({
         page,
@@ -1712,10 +1749,77 @@ const user = result.rows[0];
         status,
         startDate,
         endDate,
+        latestPerUser: true,
+        sortBy,
+        sortOrder,
       });
 
       res.json({
         data: result.sessions,
+        pagination: {
+          page,
+          limit,
+          total: result.total,
+          totalPages: Math.ceil(result.total / limit),
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async revokeLoginLogSession(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { sessionId } = req.params;
+      if (!sessionId) {
+        res.status(400).json({ error: 'VALIDATION_ERROR', message: 'sessionId is required' });
+        return;
+      }
+
+      const db = getDatabase();
+      const result = await db.query(
+        'SELECT id, user_id, revoked_at FROM sessions WHERE id = $1',
+        [sessionId]
+      );
+      if (result.rows.length === 0) {
+        res.status(404).json({ error: 'SESSION_NOT_FOUND', message: 'Session not found' });
+        return;
+      }
+      if (result.rows[0].revoked_at) {
+        res.json({ success: true, message: 'Session already revoked' });
+        return;
+      }
+
+      await this.sessionService.revokeSession(sessionId, 'admin_revoke');
+
+      const actorUserId = (req as any).user?.userId || (req as any).user?.id || null;
+      await this.auditLogService.log({
+        actorUserId,
+        action: 'admin.session.revoke',
+        targetType: 'session',
+        targetId: sessionId,
+        metadata: { targetUserId: result.rows[0].user_id, reason: 'admin_revoke' },
+      });
+
+      res.json({ success: true, message: 'Session revoked successfully' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getAuditLogs(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const page = Math.max(1, parseInt(req.query.page as string || '1', 10));
+      const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string || '20', 10)));
+      const search = req.query.search as string | undefined;
+      const action = req.query.action as string | undefined;
+      const targetType = req.query.targetType as string | undefined;
+      const startDate = req.query.startDate as string | undefined;
+      const endDate = req.query.endDate as string | undefined;
+
+      const result = await this.auditLogService.list({ page, limit, search, action, targetType, startDate, endDate });
+      res.json({
+        data: result.logs,
         pagination: {
           page,
           limit,

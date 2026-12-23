@@ -21,7 +21,7 @@ export const milestoneTemplates: DomainMilestoneTemplates = {
     { name: "UI/UX Design", nameFa: "طراحی رابط کاربری" },
     { name: "App Development", nameFa: "توسعه اپلیکیشن" },
     { name: "Testing & QA", nameFa: "تست و تضمین کیفیت" },
-    { name: "App StorefrontRounded Submission", nameFa: "ثبت در مارکت‌پلیس" },
+    { name: "App StorefrontRounded Submission", nameFa: "ثبت در بازارگاه" },
     { name: "Launch & Monitoring", nameFa: "راه‌اندازی و پایش" },
   ],
   "ai-data-science": [

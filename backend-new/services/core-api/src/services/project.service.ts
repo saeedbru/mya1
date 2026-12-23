@@ -1,3 +1,4 @@
+import { normalizeTeamMemberDetails } from '../utils/team-member.utils';
 import { Pool } from 'pg';
 import fs from 'fs/promises';
 import crypto from 'crypto';
@@ -135,13 +136,12 @@ class ProjectService {
     const legacyNames = ['start', 'finish', 'شروع', 'پایان'];
     const hasLegacy = legacyNames.some((n) => existingNames.includes(n));
 
-    const defaults = [
-      { key: 'kickoff', names: ['kick-off', 'آغاز'] },
-      { key: 'implementation', names: ['implementation', 'اجرا'] },
-      { key: 'closure', names: ['delivery/closure', 'پایان'] },
-    ];
-
-    if (existingNames.length === 0 || hasLegacy) {
+    if (hasLegacy) {
+      const defaults = [
+        { key: 'kickoff', names: ['kick-off', 'آغاز'] },
+        { key: 'implementation', names: ['implementation', 'اجرا'] },
+        { key: 'closure', names: ['delivery/closure', 'پایان'] },
+      ];
       const now = Date.now();
       const start = normalized.schedule.plannedStartDate || null;
       const finish = normalized.schedule.plannedFinishDate || null;
@@ -491,10 +491,10 @@ class ProjectService {
       hasMilestonesArray: Array.isArray(normalizedSchedule.milestones),
       milestoneCount: normalizedSchedule.milestones?.length || 0,
       hasLegacy,
-      willCreateDefaults: !Array.isArray(normalizedSchedule.milestones) || normalizedSchedule.milestones.length === 0 || hasLegacy,
+      willCreateDefaults: hasLegacy,
     });
 
-    if (!Array.isArray(normalizedSchedule.milestones) || normalizedSchedule.milestones.length === 0 || hasLegacy) {
+    if (hasLegacy) {
       const { v4: uuidv4 } = await import('uuid');
       const kickoffName = i18nService.t('schedule.default_kickoff_milestone', locale);
       const implementationName = i18nService.t('schedule.default_implementation_milestone', locale);
@@ -593,6 +593,7 @@ class ProjectService {
       params.push(data.status);
       paramIndex++;
     }
+    let coverChanged = false;
     if ('coverimage' in data || 'cover_image_url' in data) {
       const newCover = data.coverimage || data.cover_image_url || '';
       const existingResult = await this.db.query(
@@ -600,6 +601,7 @@ class ProjectService {
         [id]
       );
       const existingCover = existingResult.rows[0]?.cover_image_url || null;
+      coverChanged = existingCover !== newCover;
       if (existingCover && existingCover !== newCover) {
         try {
           const mediaResult = await this.db.query(
@@ -795,6 +797,12 @@ class ProjectService {
     if (normalizedProject) {
       await this.smartPostService.syncExistingEntityPosts('project', id, normalizedProject)
         .catch((error) => console.error('Failed to sync project post data:', error));
+      if (coverChanged) {
+        await this.smartPostService.upsertEntityPost({
+          type: 'cover_changed',
+          entityData: normalizedProject
+        }).catch((error) => console.error('Failed to upsert project cover post:', error));
+      }
       if (mediaChangeType) {
         // Create a smart post for the media change (add/remove/change)
         await this.smartPostService.upsertEntityPost({
@@ -886,6 +894,9 @@ class ProjectService {
     name?: string;
     role: string;
     displayRole?: string;
+    roleStartDate?: string | null;
+    roleEndDate?: string | null;
+    description?: string;
     category?: string;
     assignment?: {
       masking?: string;
@@ -933,6 +944,7 @@ class ProjectService {
         name: teamMember.name,
         role: teamMember.role,
         displayRole: teamMember.displayRole || teamMember.role,
+        ...normalizeTeamMemberDetails(teamMember),
         category: (teamMember.category || 'team') as 'team',
         assignment: {
           masking: normalizeMaskingState(teamMember.assignment?.masking || (

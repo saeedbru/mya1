@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { AppBar as MuiAppBar, Toolbar, Box, Badge, IconButton, Paper, Tooltip, Avatar, Menu, MenuItem, Divider, Typography } from '@mui/material';
+import { AppBar as MuiAppBar, Toolbar, Box, Badge, IconButton, Tooltip, Avatar, Menu, MenuItem, Divider, Typography } from '@mui/material';
 import ManageSearchRoundedIcon from '@mui/icons-material/ManageSearchRounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
@@ -18,13 +18,14 @@ import { useAuth } from '../../features/auth/context/AuthContext';
 import { useUserStore } from '../../features/users/store/user.store';
 import ErrorBoundary from '../../features/home/components/ErrorBoundary';
 import AdSlot from '../common/AdSlot';
+import AdCornerSlideIn from '../common/AdCornerSlideIn';
+import AdPopup from '../common/AdPopup';
 import Footer from './Footer';
 import ImageUploadDialog from '../common/ImageUploadDialog';
 import QuickSearch from '../common/QuickSearch';
 import Sidebar from './Sidebar';
 import { useRTL } from '../../contexts/RTLContext';
 import { tokens } from '../../styles/tokens';
-import settingsService from '../../features/settings/services/settings.service';
 import { formatNumber } from '@/utils/number';
 import { useInboxStore } from '../../features/inbox/store/inbox.store';
 import inboxService from '../../features/inbox/services/inbox.service';
@@ -33,8 +34,7 @@ import { useMessagingStore } from '../../features/messaging/store/messaging.stor
 import websocketService from '../../features/messaging/services/websocket.service';
 import { normalizeAvatarUrl } from '../../utils/api';
 import { getUserDisplayName } from '../../utils/userDisplayName';
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+import { useSiteLogo } from '../../hooks/useSiteLogo';
 
 const MainLayout: React.FC = () => {
   const { isRTL } = useRTL();
@@ -43,6 +43,8 @@ const MainLayout: React.FC = () => {
   const location = useLocation();
   const { user, logout, isGuest } = useAuth();
   const { profile } = useUserStore();
+  const ownProfile = profile?.id && user?.id && String(profile.id) === String(user.id) ? profile : null;
+  const currentUserDisplay = ownProfile || user;
   const { unreadCount } = useInboxStore();
   const messagesUnreadCount = useMessagingStore((state) => state.unreadCount);
   const totalUnreadCount = unreadCount + messagesUnreadCount;
@@ -50,21 +52,8 @@ const MainLayout: React.FC = () => {
   const [showQuickSearch, setShowQuickSearch] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [logoUrl, setLogoUrl] = useState<string | null>(null);
-  const [logoError, setLogoError] = useState(false);
+  const { logoSrc, setLogoError } = useSiteLogo();
   const [profileAnchor, setProfileAnchor] = useState<null | HTMLElement>(null);
-
-  useEffect(() => {
-    const loadLogo = async () => {
-      try {
-        const data = await settingsService.getSystemLogo();
-        if (data?.logo) setLogoUrl(data.logo);
-      } catch (err) {
-        console.error('Failed to load logo:', err);
-      }
-    };
-    loadLogo();
-  }, []);
 
   const fetchUnreadCounts = useCallback(async () => {
     if (isGuest || !user) return;
@@ -167,7 +156,7 @@ const MainLayout: React.FC = () => {
               </IconButton>
             </Tooltip>
             <Link to="/home" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center' }}>
-              <Box component="img" src={logoError || !logoUrl ? '/logo.svg' : `${API_BASE}${logoUrl}`} alt="A1 Platform" sx={{ height: 30, width: 'auto' }} onError={() => setLogoError(true)} />
+              <Box component="img" src={logoSrc} alt="A1 Platform" sx={{ height: 30, width: 'auto' }} onError={() => setLogoError(true)} />
             </Link>
           </Box>
 
@@ -244,10 +233,10 @@ const MainLayout: React.FC = () => {
                 <Tooltip title={t('layout_profile')} arrow>
                   <IconButton onClick={(e) => setProfileAnchor(e.currentTarget)} size="small" sx={{ ml: 0.25 }}>
                     <Avatar
-                      src={normalizeAvatarUrl(profile?.avatar || user?.avatar, profile?.id || user?.id)}
+                      src={normalizeAvatarUrl(currentUserDisplay?.avatar || user?.avatar, currentUserDisplay?.id || user?.id)}
                       sx={{ width: 30, height: 30, border: '2px solid rgba(255,255,255,0.35)' }}
                     >
-                      {(getUserDisplayName(profile || user, '?'))[0]}
+                      {(getUserDisplayName(currentUserDisplay, '?'))[0]}
                     </Avatar>
                   </IconButton>
                 </Tooltip>
@@ -259,7 +248,7 @@ const MainLayout: React.FC = () => {
                   transformOrigin={{ vertical: 'top', horizontal: 'right' }}
                 >
                   <MenuItem disabled sx={{ opacity: '1 !important' }}>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{getUserDisplayName(profile || user, '')}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{getUserDisplayName(currentUserDisplay, '')}</Typography>
                   </MenuItem>
                   <Divider />
                   {!isGuest && (
@@ -312,31 +301,19 @@ const MainLayout: React.FC = () => {
 
           {/* Sponsored Ads - Full Width Bottom Section */}
           {!location.pathname.startsWith('/inbox') && location.pathname !== '/messages' && (
-            <Box sx={{ mt: 2, mb: 1.5, px: { xs: 1.5, sm: 2, md: 3 } }}>
-            <Paper
-              elevation={1}
-              sx={{
-                borderRadius: 2,
-                overflow: 'hidden',
-                position: 'relative',
-                minHeight: { xs: 'auto', sm: 120 },
-                maxWidth: 1200,
-                mx: 'auto'
-              }}
-            >
+            <Box sx={{ mt: 2, mb: 0, width: '100%' }}>
               <Box
                 sx={{
                   position: 'relative',
-                  minHeight: { xs: 'auto', sm: 120 },
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
+                  width: '100%',
+                  overflow: 'hidden',
                 }}
               >
-                <AdSlot height={200} fit="contain" />
+                <AdSlot height={{ xs: 160, sm: 220, md: 300 }} fit="cover" />
               </Box>
-            </Paper>
-          </Box>
+              <AdCornerSlideIn />
+              <AdPopup />
+            </Box>
           )}
 
           {location.pathname !== '/home' && <Footer sx={{ marginTop: 'auto' }} />}

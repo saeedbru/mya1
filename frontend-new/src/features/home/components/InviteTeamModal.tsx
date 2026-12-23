@@ -98,6 +98,7 @@ const InviteTeamModal: React.FC<InviteTeamModalProps> = ({ open, onClose }) => {
       open={open}
       onClose={onClose}
       size="sm"
+      fullScreenOnMobile
       title={t('home_invite_team')}
       actions={
         <Button onClick={onClose}>{t('cancel') || 'Cancel'}</Button>

@@ -79,7 +79,15 @@ const ExplorePage: React.FC = () => {
   };
 
   const handlePinChange = (postId: string, pinned: boolean) => {
-    setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, pinned } : p)));
+    setPosts((prev) =>
+      [...prev.map((p) => (p.id === postId ? { ...p, pinned } : p))].sort((a, b) => {
+        const pinDiff = Number(!!b.pinned) - Number(!!a.pinned);
+        if (pinDiff !== 0) return pinDiff;
+        const aTime = new Date(a.updatedAt || a.createdAt).getTime();
+        const bTime = new Date(b.updatedAt || b.createdAt).getTime();
+        return bTime - aTime;
+      })
+    );
   };
 
   const handleBookmarkChange = (postId: string, bookmarked: boolean) => {

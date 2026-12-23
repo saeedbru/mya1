@@ -499,7 +499,12 @@ export default class SmartPostService {
   }
 
   private async resolveMediaUrls(entityData: EntityData, context: { project?: { id?: string | null } | null; activity?: { id?: string | null } | null }): Promise<string[]> {
-    const entityMedia = [...(Array.isArray(entityData.image_album) ? entityData.image_album : []), ...(Array.isArray(entityData.media_urls) ? entityData.media_urls : [])]
+    const entityRecord = entityData as EntityData & { images?: unknown[] };
+    const entityMedia = [
+      ...(Array.isArray(entityData.image_album) ? entityData.image_album : []),
+      ...(Array.isArray(entityData.media_urls) ? entityData.media_urls : []),
+      ...(Array.isArray(entityRecord.images) ? entityRecord.images : []),
+    ]
       .map((item) => {
         if (typeof item === 'string') return item;
         if (item && typeof item === 'object') {

@@ -28,6 +28,11 @@ import {
   Select,
   SelectChangeEvent,
   Tooltip,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Divider,
 } from '@mui/material';
 import { ArrowBack as ArrowBackIcon, ManageSearchRounded as ManageSearchRoundedIcon, Refresh as RefreshIcon, Download as DownloadIcon, VisibilityRounded as VisibilityRoundedIcon, Block as BlockIcon } from '@mui/icons-material';
 import { formatDateTime, toDisplayDate } from '../../../utils/date';
@@ -72,6 +77,10 @@ const AdminLoginLogs: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [selectedLog, setSelectedLog] = useState<LoginLog | null>(null);
+  const [revokeTarget, setRevokeTarget] = useState<LoginLog | null>(null);
+  const [revoking, setRevoking] = useState(false);
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(20);
   const [totalCount, setTotalCount] = useState(0);
@@ -80,7 +89,6 @@ const AdminLoginLogs: React.FC = () => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [order, setOrder] = useState<Order>({ key: 'created_at', direction: 'desc' });
-  const [, setSortLoading] = useState(false);
 
   const statusOptions = [
     { value: '', label: t('all_statuses') || 'همه وضعیت‌ها' },
@@ -117,6 +125,8 @@ const AdminLoginLogs: React.FC = () => {
         status: statusFilter || undefined,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
+        sortBy: order.key || undefined,
+        sortOrder: order.direction,
       });
       setLogs(response.data);
       setTotalCount(response.pagination.total);
@@ -130,7 +140,7 @@ const AdminLoginLogs: React.FC = () => {
   useEffect(() => {
     loadLogs();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadLogs defined above, reads all filter state
-  }, [page, rowsPerPage]);
+  }, [page, rowsPerPage, order]);
 
   useEffect(() => {
     const timeout = setTimeout(() => {
@@ -144,8 +154,7 @@ const AdminLoginLogs: React.FC = () => {
   const handleRequestSort = (property: string) => {
     const isAsc = order.key === property && order.direction === 'asc';
     setOrder({ key: property, direction: isAsc ? 'desc' : 'asc' });
-    setSortLoading(true);
-    setTimeout(() => setSortLoading(false), 300);
+    setPage(0);
   };
 
   const handleChangePage = (_: unknown, newPage: number) => {
@@ -177,12 +186,110 @@ const AdminLoginLogs: React.FC = () => {
     loadLogs();
   };
 
-  const handleExport = async () => {
+  const handleViewDetails = (log: LoginLog) => {
+    setSelectedLog(log);
+  };
+
+  const handleCloseDetails = () => {
+    setSelectedLog(null);
+  };
+
+  const handleOpenRevoke = (log: LoginLog) => {
+    setRevokeTarget(log);
+  };
+
+  const handleCloseRevoke = () => {
+    if (!revoking) setRevokeTarget(null);
+  };
+
+  const handleConfirmRevoke = async () => {
+    if (!revokeTarget) return;
+    setRevoking(true);
+    setError('');
     try {
-      setSuccess(t('admin_login_logs_export_implemented') || 'صنعت صادر‌سازی در حال پیاده‌سازی است');
-      setTimeout(() => setSuccess(''), 3000);
-    } catch (err) {
-      setError(t('admin_login_logs_failed_export') || 'صادر‌سازی ناموفق بود');
+      await adminService.revokeLoginLogSession(revokeTarget.id);
+      setSuccess(t('admin_login_logs_revoke_success') || 'نشست با موفقیت لغو شد');
+      setRevokeTarget(null);
+      await loadLogs();
+    } catch (err: any) {
+      setError(err.message || t('admin_login_logs_revoke_failed') || 'لغو نشست ناموفق بود');
+    } finally {
+      setRevoking(false);
+    }
+  };
+
+  const handleExport = async () => {
+    setExporting(true);
+    setError('');
+    try {
+      const allLogs: LoginLog[] = [];
+      const limit = 100;
+      let currentPage = 1;
+      let total = 0;
+
+      do {
+        const response: LoginLogsResponse = await adminService.getLoginLogs({
+          page: currentPage,
+          limit,
+          search: searchQuery || undefined,
+          status: statusFilter || undefined,
+          startDate: startDate || undefined,
+          endDate: endDate || undefined,
+          sortBy: order.key || undefined,
+          sortOrder: order.direction,
+        });
+        allLogs.push(...response.data);
+        total = response.pagination.total;
+        currentPage += 1;
+        if (!response.data.length) break;
+      } while (allLogs.length < total);
+
+      const escapeCsv = (value: unknown) => {
+        const text = value == null ? '' : String(value);
+        return `"${text.replace(/"/g, '""')}"`;
+      };
+
+      const headers = [
+        t('admin_login_logs_user') || 'User',
+        t('admin_login_logs_email') || 'Email',
+        t('admin_login_logs_ip') || 'IP',
+        t('admin_login_logs_device') || 'Device',
+        t('admin_login_logs_browser') || 'Browser',
+        t('admin_login_logs_status') || 'Status',
+        t('admin_login_logs_last_activity') || 'Last activity',
+        t('admin_login_logs_login_time') || 'Login time',
+      ];
+
+      const rows = allLogs.map((log) => {
+        const status = getStatusText(log);
+        return [
+          getUserDisplayName(log, '-'),
+          log.email || '',
+          log.ip_address || '',
+          getDeviceInfo(log.user_agent),
+          getBrowserInfo(log.user_agent),
+          tl(`admin_login_logs_status_${status}`, status),
+          log.last_used_at ? toDisplayDate(log.last_used_at, settings?.dateFormat) : '',
+          log.created_at ? formatDateTime(log.created_at, settings?.dateFormat) : '',
+        ];
+      });
+
+      const csv = [headers, ...rows]
+        .map((row) => row.map(escapeCsv).join(','))
+        .join('\r\n');
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `login-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setError(err.message || t('admin_login_logs_failed_export') || 'صادر‌سازی ناموفق بود');
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -222,7 +329,7 @@ const AdminLoginLogs: React.FC = () => {
               sx={{ flexGrow: 1, minWidth: { xs: '100%', sm: 250 } }}
               inputProps={{ autoComplete: 'off' }}
             />
-            <FormControl size="small" sx={{ minWidth: 150 }}>
+            <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 170 } }}>
               <Select value={statusFilter} onChange={handleStatusChange} label={tl('admin_login_logs_status', 'Status')} displayEmpty>
                 {statusOptions.map((option) => (
                   <MenuItem key={option.value} value={option.value}>
@@ -235,26 +342,26 @@ const AdminLoginLogs: React.FC = () => {
               label={t('admin_login_logs_start_date') || 'تاریخ شروع'}
               value={startDate}
               onChange={handleStartDateChange}
-              sx={{ minWidth: 150 }}
+              sx={{ minWidth: { xs: '100%', sm: 170 } }}
             />
             <DateInputL10n
               label={t('admin_login_logs_end_date') || 'تاریخ پایان'}
               value={endDate}
               onChange={handleEndDateChange}
-              sx={{ minWidth: 150 }}
+              sx={{ minWidth: { xs: '100%', sm: 170 } }}
             />
-            <Button variant="outlined" startIcon={<RefreshIcon fontSize="small" />} onClick={handleRefresh} disabled={loading} sx={{ ml: 'auto' }}>
+            <Button variant="outlined" startIcon={<RefreshIcon fontSize="small" />} onClick={handleRefresh} disabled={loading} sx={{ ml: { xs: 0, sm: 'auto' }, width: { xs: '100%', sm: 'auto' } }}>
               {t('refresh') || 'بازخوانی'}
             </Button>
-            <Button variant="outlined" startIcon={<DownloadIcon fontSize="small" />} onClick={handleExport} sx={{ ml: 1 }}>
-              {t('export') || 'صادرسازی'}
+            <Button variant="outlined" startIcon={<DownloadIcon fontSize="small" />} onClick={handleExport} disabled={loading || exporting} sx={{ ml: { xs: 0, sm: 1 }, width: { xs: '100%', sm: 'auto' } }}>
+              {exporting ? (t('loading') || 'Loading...') : (t('export') || 'صادرسازی')}
             </Button>
           </Box>
         </Paper>
 
         <Paper>
           <TableContainer sx={{ overflowX: 'auto' }}>
-            <Table size="small">
+            <Table size="small" sx={{ minWidth: { xs: 560, md: 900 } }}>
               <TableHead>
                 <TableRow>
                   <TableCell>
@@ -329,7 +436,7 @@ const AdminLoginLogs: React.FC = () => {
                       {t('admin_login_logs_login_time') || 'زمان ورود'}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell align="right">
+                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                     {t('admin_login_logs_actions') || 'عملیات'}
                   </TableCell>
                 </TableRow>
@@ -372,14 +479,6 @@ const AdminLoginLogs: React.FC = () => {
                               <Typography variant="body2" fontWeight={500}>
                                 {displayName}
                               </Typography>
-                              {log.username && (
-                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                                  @{log.username}
-                                </Typography>
-                              )}
-                              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                                {log.role}
-                              </Typography>
                             </Box>
                           </Box>
                         </TableCell>
@@ -416,15 +515,15 @@ const AdminLoginLogs: React.FC = () => {
                             {log.created_at ? formatDateTime(log.created_at, settings?.dateFormat) : '—'}
                           </Typography>
                         </TableCell>
-                        <TableCell align="right">
+                        <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                           <Tooltip title={t('view_details') || 'مشاهده جزئیات'}>
-                            <IconButton size="small" color="primary" aria-label="View Details">
+                            <IconButton size="small" color="primary" aria-label="View Details" onClick={() => handleViewDetails(log)}>
                               <VisibilityRoundedIcon fontSize="small" />
                             </IconButton>
                           </Tooltip>
                           {status === 'active' && (
                             <Tooltip title={t('revoke_session') || 'لغو نشست'}>
-                              <IconButton size="small" color="warning" aria-label="Revoke Session">
+                              <IconButton size="small" color="warning" aria-label="Revoke Session" onClick={() => handleOpenRevoke(log)} disabled={revoking}>
                                 <BlockIcon fontSize="small" />
                               </IconButton>
                             </Tooltip>
@@ -452,6 +551,78 @@ const AdminLoginLogs: React.FC = () => {
             }}
           />
         </Paper>
+
+        <Dialog open={Boolean(selectedLog)} onClose={handleCloseDetails} fullWidth maxWidth="sm">
+          <DialogTitle>{t('admin_login_logs_details_title') || 'Session details'}</DialogTitle>
+          <DialogContent dividers>
+            {selectedLog && (
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '180px 1fr' }, rowGap: 1.5, columnGap: 2 }}>
+                <Typography variant="body2" color="text.secondary">{t('admin_login_logs_user') || 'User'}</Typography>
+                <Typography variant="body2">{getUserDisplayName(selectedLog, '-')}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_login_logs_email') || 'Email'}</Typography>
+                <Typography variant="body2" sx={{ wordBreak: 'break-word' }}>{selectedLog.email || '-'}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_login_logs_ip') || 'IP'}</Typography>
+                <Typography variant="body2">{selectedLog.ip_address || '-'}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_login_logs_device') || 'Device'}</Typography>
+                <Typography variant="body2">{getDeviceInfo(selectedLog.user_agent)}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_login_logs_browser') || 'Browser'}</Typography>
+                <Typography variant="body2">{getBrowserInfo(selectedLog.user_agent)}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_login_logs_status') || 'Status'}</Typography>
+                <Box>
+                  <Chip label={tl(`admin_login_logs_status_${getStatusText(selectedLog)}`, getStatusText(selectedLog))} color={getStatusColor(getStatusText(selectedLog))} size="small" />
+                </Box>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_login_logs_login_time') || 'Login time'}</Typography>
+                <Typography variant="body2">{selectedLog.created_at ? formatDateTime(selectedLog.created_at, settings?.dateFormat) : '-'}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_login_logs_last_activity') || 'Last activity'}</Typography>
+                <Typography variant="body2">{selectedLog.last_used_at ? formatDateTime(selectedLog.last_used_at, settings?.dateFormat) : '-'}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_login_logs_expires_at') || 'Expires at'}</Typography>
+                <Typography variant="body2">{selectedLog.expires_at ? formatDateTime(selectedLog.expires_at, settings?.dateFormat) : '-'}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_login_logs_revoked_at') || 'Revoked at'}</Typography>
+                <Typography variant="body2">{selectedLog.revoked_at ? formatDateTime(selectedLog.revoked_at, settings?.dateFormat) : '-'}</Typography>
+
+                <Divider sx={{ gridColumn: '1 / -1' }} />
+
+                <Typography variant="body2" color="text.secondary">{t('admin_login_logs_session_id') || 'Session ID'}</Typography>
+                <Typography variant="body2" sx={{ wordBreak: 'break-all' }}>{selectedLog.id}</Typography>
+
+                <Typography variant="body2" color="text.secondary">{t('admin_login_logs_user_agent') || 'User agent'}</Typography>
+                <Typography variant="body2" sx={{ wordBreak: 'break-word' }}>{selectedLog.user_agent || '-'}</Typography>
+              </Box>
+            )}
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleCloseDetails}>{t('close') || 'Close'}</Button>
+          </DialogActions>
+        </Dialog>
+
+        <Dialog open={Boolean(revokeTarget)} onClose={handleCloseRevoke} fullWidth maxWidth="xs">
+          <DialogTitle>{t('admin_login_logs_revoke_confirm_title') || 'Revoke session'}</DialogTitle>
+          <DialogContent>
+            <Typography variant="body2">
+              {t('admin_login_logs_revoke_confirm_message') || 'Are you sure you want to revoke this session?'}
+            </Typography>
+            {revokeTarget && (
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                {getUserDisplayName(revokeTarget, '-')} ({revokeTarget.email || '-'})
+              </Typography>
+            )}
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleCloseRevoke} disabled={revoking}>{t('cancel') || 'Cancel'}</Button>
+            <Button color="warning" variant="contained" onClick={handleConfirmRevoke} disabled={revoking}>
+              {revoking ? (t('loading') || 'Loading...') : (t('revoke_session') || 'Revoke session')}
+            </Button>
+          </DialogActions>
+        </Dialog>
       </Box>
     </Container>
   );

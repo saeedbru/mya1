@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Box,
   Table,
@@ -7,6 +7,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TableSortLabel,
   Paper,
   Chip,
   IconButton,
@@ -34,6 +35,31 @@ const DocumentsTable: React.FC<DocumentsTableProps> = ({
   onDownload,
 }) => {
   const { t } = useTranslation();
+  const [orderBy, setOrderBy] = useState<string>('title');
+  const [orderDirection, setOrderDirection] = useState<'asc' | 'desc'>('asc');
+  const handleRequestSort = (property: string) => {
+    const isAsc = orderBy === property && orderDirection === 'asc';
+    setOrderDirection(isAsc ? 'desc' : 'asc');
+    setOrderBy(property);
+  };
+  const sortedDocuments = useMemo(() => {
+    const getValue = (d: (typeof documents)[number]): string | number => {
+      const row = d as { title?: string; file_name?: string; visibility?: string };
+      switch (orderBy) {
+        case 'title': return String(row.title || row.file_name || '').toLowerCase();
+        case 'file': return String(row.file_name || '').toLowerCase();
+        case 'visibility': return String(row.visibility || '').toLowerCase();
+        default: return '';
+      }
+    };
+    return [...documents].sort((a, b) => {
+      const av = getValue(a);
+      const bv = getValue(b);
+      if (av < bv) return orderDirection === 'asc' ? -1 : 1;
+      if (av > bv) return orderDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [documents, orderBy, orderDirection]);
 
   const getVisibilityColor = (visibility?: string): 'success' | 'default' | 'warning' => {
     switch (visibility) {
@@ -70,14 +96,26 @@ const DocumentsTable: React.FC<DocumentsTableProps> = ({
       <Table size="small">
         <TableHead>
           <TableRow>
-            <TableCell>{t('title')}</TableCell>
-            <TableCell>{t('file')}</TableCell>
-            <TableCell>{t('visibility')}</TableCell>
+            <TableCell>
+              <TableSortLabel active={orderBy === 'title'} direction={orderBy === 'title' ? orderDirection : 'asc'} onClick={() => handleRequestSort('title')}>
+                {t('title')}
+              </TableSortLabel>
+            </TableCell>
+            <TableCell>
+              <TableSortLabel active={orderBy === 'file'} direction={orderBy === 'file' ? orderDirection : 'asc'} onClick={() => handleRequestSort('file')}>
+                {t('file')}
+              </TableSortLabel>
+            </TableCell>
+            <TableCell>
+              <TableSortLabel active={orderBy === 'visibility'} direction={orderBy === 'visibility' ? orderDirection : 'asc'} onClick={() => handleRequestSort('visibility')}>
+                {t('visibility')}
+              </TableSortLabel>
+            </TableCell>
             <TableCell align="right">{t('actions')}</TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
-          {documents.map((doc) => (
+          {sortedDocuments.map((doc) => (
             <TableRow key={doc.id} hover>
               <TableCell>
                 <Typography variant="body2">{doc.title || doc.file_name}</Typography>

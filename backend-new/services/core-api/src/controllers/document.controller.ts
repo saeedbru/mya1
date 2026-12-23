@@ -3,15 +3,18 @@ import fs from 'fs';
 import path from 'path';
 import { getDatabase } from '@shared/database/connection';
 import { CreateDocumentData, UpdateDocumentData, DocumentFilters } from '../types/document.types';
+import ResourceService from '../services/resource.service';
 
 const __dirname = path.dirname(__filename);
 const UPLOADS_ROOT = path.resolve(__dirname, '../../../../uploads');
 
 class DocumentController {
   private db;
+  private resourceService: ResourceService;
 
   constructor() {
     this.db = getDatabase();
+    this.resourceService = new ResourceService(getDatabase());
   }
 
   async getAll(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -427,8 +430,8 @@ class DocumentController {
   async getForResource(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id: resourceId } = req.params;
-      const result = await this.db.query('SELECT * FROM documents WHERE resource_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC', [resourceId]);
-      res.json(result.rows);
+      const documents = await this.resourceService.getDocuments(resourceId);
+      res.json(documents);
     } catch (error) {
       next(error);
     }
@@ -437,7 +440,12 @@ class DocumentController {
   async getForUser(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id: userId } = req.params;
-      const result = await this.db.query('SELECT * FROM documents WHERE uploaded_by = $1 AND deleted_at IS NULL ORDER BY created_at DESC', [userId]);
+      const result = await this.db.query(
+        `SELECT * FROM documents
+         WHERE uploaded_by = $1 AND project_id IS NULL AND activity_id IS NULL AND resource_id IS NULL
+           AND deleted_at IS NULL ORDER BY created_at DESC`,
+        [userId]
+      );
       res.json(result.rows);
     } catch (error) {
       next(error);

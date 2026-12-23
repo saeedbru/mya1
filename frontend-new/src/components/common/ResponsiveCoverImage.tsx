@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Box } from '@mui/material';
+import type { SxProps, Theme } from '@mui/material/styles';
 
 interface ResponsiveCoverImageProps {
   src: string;
   alt?: string;
   widthPercent?: number;
-  sx?: any;
+  sx?: SxProps<Theme>;
   imgStyle?: React.CSSProperties;
   children?: React.ReactNode;
   loading?: 'lazy' | 'eager';

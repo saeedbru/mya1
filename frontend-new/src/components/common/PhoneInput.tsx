@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Box, FormControl, InputLabel, Select, MenuItem } from '@mui/material';
+import type { SelectChangeEvent } from '@mui/material/Select';
 
 import { useTranslation } from 'react-i18next';
 import SampleTextField from '@/components/common/SampleTextField';
@@ -73,7 +74,7 @@ const PhoneInput: React.FC<PhoneInputProps> = ({
     setCc(countryCode);
   }, [countryCode]);
 
-  const handleCcChange = (e: any) => {
+  const handleCcChange = (e: SelectChangeEvent<string>) => {
     const v = e.target.value;
     setCc(v);
     onCountryCodeChange?.(v);
@@ -108,7 +109,7 @@ const PhoneInput: React.FC<PhoneInputProps> = ({
         sample="912***1111"
         size="small"
         value={value}
-        onChange={(e: any) => {
+        onChange={(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
           const digits = e.target.value.replace(/\D/g, '').slice(0, maxDigits);
           onChange?.(digits);
         }}

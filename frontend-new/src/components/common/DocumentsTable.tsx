@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Box,
@@ -8,6 +8,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TableSortLabel,
   Paper,
   Typography,
   IconButton,
@@ -76,6 +77,32 @@ const DocumentsTable: React.FC<DocumentsTableProps> = ({
   const { t } = useTranslation();
   const theme = useTheme();
   const isXs = useMediaQuery(theme.breakpoints.down('sm'));
+  const [orderBy, setOrderBy] = useState<string>('name');
+  const [orderDirection, setOrderDirection] = useState<'asc' | 'desc'>('asc');
+  const handleRequestSort = (property: string) => {
+    const isAsc = orderBy === property && orderDirection === 'asc';
+    setOrderDirection(isAsc ? 'desc' : 'asc');
+    setOrderBy(property);
+  };
+  const sortedDocuments = useMemo(() => {
+    const getValue = (d: (typeof documents)[number]): string | number => {
+      switch (orderBy) {
+        case 'name': return String(d.name || '').toLowerCase();
+        case 'description': return String(d.description || '').toLowerCase();
+        case 'size': return d.size || 0;
+        case 'uploadedBy': return String(d.uploadedBy || '').toLowerCase();
+        case 'visibility': return String(d.visibility || d.status || 'private').toLowerCase();
+        default: return '';
+      }
+    };
+    return [...documents].sort((a, b) => {
+      const av = getValue(a);
+      const bv = getValue(b);
+      if (av < bv) return orderDirection === 'asc' ? -1 : 1;
+      if (av > bv) return orderDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [documents, orderBy, orderDirection]);
   const formatSize = (bytes?: number) => {
     if (!bytes || bytes === 0) return '—';
     const k = 1024;
@@ -100,7 +127,7 @@ const DocumentsTable: React.FC<DocumentsTableProps> = ({
     );
   }
 
-  const getVisibilityColor = (visibility?: string) => {
+  const getVisibilityColor = (visibility?: string): 'default' | 'success' | 'warning' | 'error' => {
     switch (visibility) {
       case 'public':
         return 'success';
@@ -118,7 +145,7 @@ const DocumentsTable: React.FC<DocumentsTableProps> = ({
   return (
     isXs ? (
       <Grid container spacing={2}>
-        {documents.map((doc) => {
+        {sortedDocuments.map((doc) => {
           const visibility = doc.visibility || doc.status || 'private';
           const visibilityCycle = ['public', 'private', 'restricted', 'hidden'];
           const nextVisibility =
@@ -178,19 +205,39 @@ const DocumentsTable: React.FC<DocumentsTableProps> = ({
       </Grid>
     ) : (
       <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
-      <Table size="small">
+      <Table size="small" sx={{ minWidth: 720 }}>
         <TableHead>
           <TableRow>
-            <TableCell>{t('documents_table_name')}</TableCell>
-            <TableCell>{t('documents_table_description') || 'DescriptionRounded'}</TableCell>
-            <TableCell>{t('documents_table_size')}</TableCell>
-            <TableCell>{t('documents_table_uploaded_by')}</TableCell>
-            <TableCell>{t('visibility') || 'VisibilityRounded'}</TableCell>
+            <TableCell>
+              <TableSortLabel active={orderBy === 'name'} direction={orderBy === 'name' ? orderDirection : 'asc'} onClick={() => handleRequestSort('name')}>
+                {t('documents_table_name')}
+              </TableSortLabel>
+            </TableCell>
+            <TableCell>
+              <TableSortLabel active={orderBy === 'description'} direction={orderBy === 'description' ? orderDirection : 'asc'} onClick={() => handleRequestSort('description')}>
+                {t('documents_table_description') || 'DescriptionRounded'}
+              </TableSortLabel>
+            </TableCell>
+            <TableCell>
+              <TableSortLabel active={orderBy === 'size'} direction={orderBy === 'size' ? orderDirection : 'asc'} onClick={() => handleRequestSort('size')}>
+                {t('documents_table_size')}
+              </TableSortLabel>
+            </TableCell>
+            <TableCell>
+              <TableSortLabel active={orderBy === 'uploadedBy'} direction={orderBy === 'uploadedBy' ? orderDirection : 'asc'} onClick={() => handleRequestSort('uploadedBy')}>
+                {t('documents_table_uploaded_by')}
+              </TableSortLabel>
+            </TableCell>
+            <TableCell>
+              <TableSortLabel active={orderBy === 'visibility'} direction={orderBy === 'visibility' ? orderDirection : 'asc'} onClick={() => handleRequestSort('visibility')}>
+                {t('visibility') || 'VisibilityRounded'}
+              </TableSortLabel>
+            </TableCell>
             {showActions && <TableCell align="right">{t('documents_table_actions')}</TableCell>}
           </TableRow>
         </TableHead>
         <TableBody>
-          {documents.map((doc) => {
+          {sortedDocuments.map((doc) => {
             const visibility = doc.visibility || doc.status || 'private';
             return (
               <TableRow key={doc.id} hover>
@@ -232,7 +279,7 @@ const DocumentsTable: React.FC<DocumentsTableProps> = ({
                     <Chip
                       label={visibility === 'public' ? (t('visibility_public') || 'عمومی') : visibility === 'private' ? (t('visibility_private') || 'خصوصی') : visibility === 'restricted' ? (t('visibility_restricted') || 'محدود') : (t('visibility_hidden') || 'پنهان')}
                       size="small"
-                      color={getVisibilityColor(visibility) as any}
+                      color={getVisibilityColor(visibility)}
                     />
                   )}
                 </TableCell>

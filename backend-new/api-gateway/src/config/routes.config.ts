@@ -324,6 +324,20 @@ export const routes: Route[] = [
     authenticated: true
   },
   {
+    path: '/api/v1/admin/login-logs/:sessionId/revoke',
+    method: 'POST',
+    targetService: 'auth-service',
+    targetPath: '/auth/admin/login-logs/:sessionId/revoke',
+    authenticated: true
+  },
+  {
+    path: '/api/v1/admin/audit-logs',
+    method: 'GET',
+    targetService: 'auth-service',
+    targetPath: '/auth/admin/audit-logs',
+    authenticated: true
+  },
+  {
     path: '/api/v1/admin/guest-sessions',
     method: 'GET',
     targetService: 'auth-service',
@@ -526,7 +540,8 @@ export const routes: Route[] = [
     method: 'GET',
     targetService: 'auth-service',
     targetPath: '/auth/users/:id',
-    authenticated: false
+    authenticated: false,
+    optionalAuth: true
   },
   {
     path: '/users/:id',
@@ -609,6 +624,42 @@ export const routes: Route[] = [
       enabled: true,
       ttl: 86400000 // 24 hours
     }
+  },
+  {
+    path: '/users/:id/team',
+    method: 'GET',
+    targetService: 'core-api',
+    targetPath: '/api/v1/users/:id/team',
+    authenticated: false,
+    optionalAuth: true
+  },
+  {
+    path: '/users/:id/team',
+    method: 'POST',
+    targetService: 'core-api',
+    targetPath: '/api/v1/users/:id/team',
+    authenticated: true
+  },
+  {
+    path: '/users/:id/team/:memberId',
+    method: 'PATCH',
+    targetService: 'core-api',
+    targetPath: '/api/v1/users/:id/team/:memberId',
+    authenticated: true
+  },
+  {
+    path: '/users/:id/team/:memberId',
+    method: 'DELETE',
+    targetService: 'core-api',
+    targetPath: '/api/v1/users/:id/team/:memberId',
+    authenticated: true
+  },
+  {
+    path: '/users/:id/legal-memberships',
+    method: 'GET',
+    targetService: 'core-api',
+    targetPath: '/api/v1/users/:id/legal-memberships',
+    authenticated: false
   },
   {
     path: '/users/:id/follow',
@@ -1309,6 +1360,13 @@ export const routes: Route[] = [
   },
   {
     path: '/api/v1/activities/:id/documents',
+    method: 'GET',
+    targetService: 'core-api',
+    targetPath: '/api/v1/activities/:id/documents',
+    authenticated: false
+  },
+  {
+    path: '/api/v1/activities/:id/documents',
     method: 'POST',
     targetService: 'core-api',
     targetPath: '/api/v1/activities/:id/documents',
@@ -1653,6 +1711,13 @@ export const routes: Route[] = [
       enabled: true,
       ttl: 300000
     }
+  },
+  {
+    path: '/api/v1/resources/:id/documents',
+    method: 'GET',
+    targetService: 'core-api',
+    targetPath: '/api/v1/resources/:id/documents',
+    authenticated: false
   },
   {
     path: '/api/v1/resources/:id/documents',
@@ -2566,11 +2631,7 @@ export const routes: Route[] = [
     method: 'GET',
     targetService: 'core-api',
     targetPath: '/api/v1/ads/active',
-    authenticated: false,
-    cache: {
-      enabled: true,
-      ttl: 300000
-    }
+    authenticated: false
   },
   {
     path: '/api/v1/ads/active',
@@ -2584,32 +2645,80 @@ export const routes: Route[] = [
     }
   },
   {
+    path: '/ads/targeting-context',
+    method: 'GET',
+    targetService: 'core-api',
+    targetPath: '/api/v1/ads/targeting-context',
+    authenticated: true
+  },
+  {
+    path: '/api/v1/ads/targeting-context',
+    method: 'GET',
+    targetService: 'core-api',
+    targetPath: '/api/v1/ads/targeting-context',
+    authenticated: true
+  },
+  {
+    path: '/api/v1/ads/targeting-profile',
+    method: 'GET',
+    targetService: 'core-api',
+    targetPath: '/api/v1/ads/targeting-profile',
+    authenticated: true
+  },
+  {
+    path: '/api/v1/ads/targeting-profile',
+    method: 'PUT',
+    targetService: 'core-api',
+    targetPath: '/api/v1/ads/targeting-profile',
+    authenticated: true
+  },
+  {
     path: '/ads/:id/views',
     method: 'POST',
     targetService: 'core-api',
     targetPath: '/api/v1/ads/:id/views',
-    authenticated: false
+    authenticated: false,
+    rateLimit: { windowMs: 60000, maxRequests: 60 }
   },
   {
     path: '/api/v1/ads/:id/views',
     method: 'POST',
     targetService: 'core-api',
     targetPath: '/api/v1/ads/:id/views',
-    authenticated: false
+    authenticated: false,
+    rateLimit: { windowMs: 60000, maxRequests: 60 }
   },
   {
     path: '/ads/:id/clicks',
     method: 'POST',
     targetService: 'core-api',
     targetPath: '/api/v1/ads/:id/clicks',
-    authenticated: false
+    authenticated: false,
+    rateLimit: { windowMs: 60000, maxRequests: 60 }
+  },
+  {
+    path: '/api/v1/ads/:id/events',
+    method: 'POST',
+    targetService: 'core-api',
+    targetPath: '/api/v1/ads/:id/events',
+    authenticated: false,
+    rateLimit: { windowMs: 60000, maxRequests: 60 }
+  },
+  {
+    path: '/ads/:id/events',
+    method: 'POST',
+    targetService: 'core-api',
+    targetPath: '/api/v1/ads/:id/events',
+    authenticated: false,
+    rateLimit: { windowMs: 60000, maxRequests: 60 }
   },
   {
     path: '/api/v1/ads/:id/clicks',
     method: 'POST',
     targetService: 'core-api',
     targetPath: '/api/v1/ads/:id/clicks',
-    authenticated: false
+    authenticated: false,
+    rateLimit: { windowMs: 60000, maxRequests: 60 }
   },
   {
     path: '/ads/:id',
@@ -2668,6 +2777,20 @@ export const routes: Route[] = [
     method: 'GET',
     targetService: 'core-api',
     targetPath: '/api/v1/admin/ads',
+    authenticated: true
+  },
+  {
+    path: '/api/v1/admin/ads/report',
+    method: 'GET',
+    targetService: 'core-api',
+    targetPath: '/api/v1/admin/ads/report',
+    authenticated: true
+  },
+  {
+    path: '/admin/ads/report',
+    method: 'GET',
+    targetService: 'core-api',
+    targetPath: '/api/v1/admin/ads/report',
     authenticated: true
   },
   {
@@ -3424,6 +3547,13 @@ export const routes: Route[] = [
     targetService: 'core-api',
     targetPath: '/api/v1/marketplace/listings',
     authenticated: false
+  },
+  {
+    path: '/api/v1/marketplace/listings/:id/featured',
+    method: 'PATCH',
+    targetService: 'core-api',
+    targetPath: '/api/v1/marketplace/listings/:id/featured',
+    authenticated: true
   },
   {
     path: '/api/v1/users/me/transactions',

@@ -293,6 +293,7 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
       open={open}
       onClose={onClose}
       size="sm"
+      fullScreenOnMobile
       title={
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <CloudUploadRoundedIcon color="primary" />

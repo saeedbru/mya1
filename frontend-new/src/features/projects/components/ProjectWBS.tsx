@@ -243,10 +243,11 @@ const ProjectWBS: React.FC<ProjectWBSProps> = ({
         sx={{
           display: 'flex',
           alignItems: 'center',
-          gap: 1.25,
-          px: 1.5,
+          gap: { xs: 0.75, sm: 1.25 },
+          px: { xs: 1, sm: 1.5 },
           py: 1,
           borderRadius: 1.5,
+          minWidth: 0,
           bgcolor:
             highlightedId && activityId === highlightedId
               ? alpha(theme.palette.primary.main, 0.08)
@@ -320,7 +321,7 @@ const ProjectWBS: React.FC<ProjectWBSProps> = ({
           borderBottom: expanded ? `1px solid ${theme.palette.divider}` : 'none',
         }}
       >
-        <Stack direction="row" alignItems="center" spacing={1.25} sx={{ minWidth: 0 }}>
+        <Stack direction="row" alignItems="center" spacing={1.25} sx={{ minWidth: 0, flex: 1 }}>
           <Box
             sx={{
               display: 'flex',
@@ -400,10 +401,11 @@ const ProjectWBS: React.FC<ProjectWBSProps> = ({
                     sx={{
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 1.5,
-                      px: 2,
+                      gap: { xs: 1, sm: 1.5 },
+                      px: { xs: 1.25, sm: 2 },
                       py: 1.25,
                       bgcolor: alpha(theme.palette.action.hover, 0.55),
+                      minWidth: 0,
                     }}
                   >
                     <Box

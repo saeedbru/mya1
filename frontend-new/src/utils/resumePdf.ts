@@ -110,6 +110,7 @@ export function buildResumeHtml(data: ResumeData): string {
   const bio = profile.bio || '';
   const education = toArray((profile as any).education);
   const certifications = toArray((profile as any).certifications);
+  const licenses = toArray((profile as any).licenses);
   const courses = toArray((profile as any).courses);
 
   const avatarUrl = toAbsoluteUrl(profile.avatar || '');
@@ -117,11 +118,13 @@ export function buildResumeHtml(data: ResumeData): string {
   const experienceItems = experiences.map((exp) => `<div class="resume-item">${formatExperienceItem(exp, locale, data.dateFormat)}</div>`).join('');
   const educationItems = education.map((edu: Record<string, unknown>) => `<div class="resume-item">${formatEducation(edu, data.dateFormat)}</div>`).join('');
   const certificationItems = certifications.map((cert: Record<string, unknown>) => `<div class="resume-item">${formatCertification(cert, data.dateFormat)}</div>`).join('');
+  const licenseItems = licenses.map((lic: Record<string, unknown>) => `<div class="resume-item">${formatCertification(lic, data.dateFormat)}</div>`).join('');
   const courseItems = courses.map((course: Record<string, unknown>) => `<div class="resume-item">${formatCourse(course, data.dateFormat)}</div>`).join('');
 
   const experienceTitle = isFa ? 'تجربیات کاری' : 'Work Experience';
   const educationTitle = isFa ? 'تحصیلات' : 'Education';
-  const certificationsTitle = isFa ? 'گواهی‌ها' : 'Certifications';
+  const certificationsTitle = isFa ? 'گواهینامه‌ها' : 'Certifications';
+  const licensesTitle = isFa ? 'مجوزها' : 'Licenses';
   const coursesTitle = isFa ? 'دوره‌ها' : 'Courses';
   const noExperienceText = isFa ? 'تجربه کاری ثبت نشده است.' : 'No work experience recorded.';
 
@@ -271,6 +274,13 @@ export function buildResumeHtml(data: ResumeData): string {
         <div class="resume-section">
           <div class="resume-section-title">${educationTitle}</div>
           ${educationItems}
+        </div>
+        ` : ''}
+
+        ${licenseItems ? `
+        <div class="resume-section">
+          <div class="resume-section-title">${licensesTitle}</div>
+          ${licenseItems}
         </div>
         ` : ''}
 

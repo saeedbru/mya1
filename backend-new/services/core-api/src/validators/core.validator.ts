@@ -487,7 +487,16 @@ export const addTeamMemberSchema = Joi.object({
     masking: Joi.string().valid('public', 'private', 'rejected').optional().messages({
       'any.only': 'Masking must be public, private, or rejected'
     })
-  }).optional()
+  }).optional(),
+  roleStartDate: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).optional().allow('', null).messages({
+    'string.pattern.base': 'Role start date must be YYYY-MM-DD'
+  }),
+  roleEndDate: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).optional().allow('', null).messages({
+    'string.pattern.base': 'Role end date must be YYYY-MM-DD'
+  }),
+  description: Joi.string().max(5000).optional().allow('', null).messages({
+    'string.max': 'Description must not exceed 5000 characters'
+  })
 }).or('userId', 'name');
 
 export const updateTeamMemberSchema = Joi.object({
@@ -506,8 +515,67 @@ export const updateTeamMemberSchema = Joi.object({
     masking: Joi.string().valid('public', 'private', 'rejected').optional().messages({
       'any.only': 'Masking must be public, private, or rejected'
     })
-  }).optional()
+  }).optional(),
+  roleStartDate: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).optional().allow('', null).messages({
+    'string.pattern.base': 'Role start date must be YYYY-MM-DD'
+  }),
+  roleEndDate: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).optional().allow('', null).messages({
+    'string.pattern.base': 'Role end date must be YYYY-MM-DD'
+  }),
+  description: Joi.string().max(5000).optional().allow('', null).messages({
+    'string.max': 'Description must not exceed 5000 characters'
+  })
 });
+
+export const addLegalEntityTeamMemberSchema = Joi.object({
+  userId: Joi.string().uuid().optional().messages({
+    'string.guid': 'User ID must be a valid UUID'
+  }),
+  targetUserId: Joi.string().uuid().optional().messages({
+    'string.guid': 'Target user ID must be a valid UUID'
+  }),
+  email: Joi.string().email().optional().allow('', null).messages({
+    'string.email': 'Email must be a valid email address'
+  }),
+  name: Joi.string().max(255).optional().allow('', null).messages({
+    'string.max': 'Name must not exceed 255 characters'
+  }),
+  role: Joi.string().min(2).max(100).optional().messages({
+    'string.min': 'Role must be at least 2 characters long',
+    'string.max': 'Role must not exceed 100 characters'
+  }),
+  masking: Joi.string().valid('public', 'private', 'rejected').optional().messages({
+    'any.only': 'Masking must be public, private, or rejected'
+  }),
+  roleStartDate: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).optional().allow('', null).messages({
+    'string.pattern.base': 'Role start date must be YYYY-MM-DD'
+  }),
+  roleEndDate: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).optional().allow('', null).messages({
+    'string.pattern.base': 'Role end date must be YYYY-MM-DD'
+  }),
+  description: Joi.string().max(5000).optional().allow('', null).messages({
+    'string.max': 'Description must not exceed 5000 characters'
+  })
+});
+
+export const updateLegalEntityTeamMemberSchema = Joi.object({
+  role: Joi.string().min(2).max(100).optional().messages({
+    'string.min': 'Role must be at least 2 characters long',
+    'string.max': 'Role must not exceed 100 characters'
+  }),
+  masking: Joi.string().valid('public', 'private', 'rejected').optional().messages({
+    'any.only': 'Masking must be public, private, or rejected'
+  }),
+  roleStartDate: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).optional().allow('', null).messages({
+    'string.pattern.base': 'Role start date must be YYYY-MM-DD'
+  }),
+  roleEndDate: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).optional().allow('', null).messages({
+    'string.pattern.base': 'Role end date must be YYYY-MM-DD'
+  }),
+  description: Joi.string().max(5000).optional().allow('', null).messages({
+    'string.max': 'Description must not exceed 5000 characters'
+  })
+}).or('role', 'masking', 'roleStartDate', 'roleEndDate', 'description');
 
 export const getFeedSchema = Joi.object({
   page: Joi.number().integer().min(1).optional().messages({

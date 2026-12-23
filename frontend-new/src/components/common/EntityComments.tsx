@@ -25,7 +25,6 @@ import {
 import { useAuth } from '../../features/auth/context/AuthContext';
 import { useUserStore } from '../../features/users/store/user.store';
 import { toDisplayDate } from '../../utils/date';
-import { formatNumber } from '../../utils/number';
 import { apiFetch } from '../../utils/api';
 import renderContentWithMentions from '../../utils/contentLinks';
 import { useAllUsers } from '../../utils/userLinks';
@@ -79,7 +78,11 @@ const normalizeComment = (raw: any, currentEmail: string): UnifiedComment => {
   return {
     id: String(raw?.id || ''),
     comment: raw?.comment || raw?.content || '',
-    authorName: raw?.displayName || raw?.display_name || raw?.authorName || raw?.author_name || raw?.username || raw?.user_email || 'User',
+    authorName: getUserDisplayName({
+      displayName: raw?.displayName || raw?.display_name || raw?.authorName || raw?.author_name,
+      username: raw?.username || raw?.authorUsername || raw?.author_username,
+      email: raw?.authorEmail || raw?.user_email,
+    }, 'User'),
     authorEmail: raw?.authorEmail || raw?.user_email || '',
     authorId: raw?.authorId || raw?.user_id || '',
     authorUsername: raw?.authorUsername || raw?.author_username || raw?.username || '',

@@ -350,7 +350,13 @@ const PostFeed: React.FC = () => {
 
   const handlePinChange = (postId: string, pinned: boolean) => {
     const updatePin = (posts: Post[]) =>
-      posts.map((p) => (p.id === postId ? { ...p, pinned } : p));
+      [...posts.map((p) => (p.id === postId ? { ...p, pinned } : p))].sort((a, b) => {
+        const pinDiff = Number(!!b.pinned) - Number(!!a.pinned);
+        if (pinDiff !== 0) return pinDiff;
+        const aTime = new Date(a.updatedAt || a.createdAt).getTime();
+        const bTime = new Date(b.updatedAt || b.createdAt).getTime();
+        return bTime - aTime;
+      });
 
     setAllPosts(updatePin);
     setMyPosts(updatePin);

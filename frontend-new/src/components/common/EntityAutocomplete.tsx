@@ -98,6 +98,8 @@ export interface EntityAutocompleteProps<T extends EntityItem = EntityItem> {
   showSecondaryText?: boolean;
   /** All users list (legacy compatibility) */
   allUsers?: T[];
+  /** IDs to exclude from suggestions (e.g. current user in messaging pickers) */
+  excludeIds?: string[];
   /** Role / context label for creation dialog */
   roleLabel?: string;
   /** Helper text for the email/mobile field in the user creation dialog */
@@ -203,6 +205,33 @@ function scoreMatch(item: EntityItem, term: string, matchByNameOnly: boolean): n
 /*  Component                                                          */
 /* ------------------------------------------------------------------ */
 
+const PERSIAN_CHAR_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+const ENGLISH_USERNAME_RE = /^[A-Za-z0-9._-]+$/;
+
+function hasPersianChars(value: string): boolean {
+  return PERSIAN_CHAR_RE.test(value);
+}
+
+function randomEnglishLetters(length: number): string {
+  const chars = 'abcdefghijklmnopqrstuvwxyz';
+  let out = '';
+  for (let i = 0; i < length; i += 1) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+function extractLast4Digits(value: string): string {
+  const digits = String(value || '').replace(/\D/g, '');
+  if (digits.length >= 4) return digits.slice(-4);
+  const fallback = String(Math.floor(1000 + Math.random() * 9000));
+  return (digits + fallback).slice(-4);
+}
+
+function buildAutoUsername(phoneOrMobileValue: string): string {
+  return `${randomEnglishLetters(4)}${extractLast4Digits(phoneOrMobileValue)}`;
+}
+
 function EntityAutocomplete<T extends EntityItem = EntityItem>({
   entityType = 'user',
   onSelect,
@@ -236,6 +265,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
   className,
   style,
   allUsers,
+  excludeIds,
   variant = 'outlined',
   children,
 }: EntityAutocompleteProps<T>) {
@@ -264,6 +294,12 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
   const instanceId = useRef(`ea-${Math.random().toString(36).slice(2)}`);
   const listboxId = `${instanceId.current}-listbox`;
   const antiFillName = `${inputName}-${instanceId.current}`;
+
+  const visibleItems = useMemo(() => {
+    if (!excludeIds?.length) return items;
+    const excludeSet = new Set(excludeIds.map(String));
+    return items.filter((it: any) => !excludeSet.has(String((it as any)?.id ?? (it as any)?.[valueField] ?? '')));
+  }, [items, excludeIds, valueField]);
 
   /* ---- controlled initial value ---- */
   useEffect(() => {
@@ -315,10 +351,17 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
         });
         if (!res.ok) throw new Error(`Failed to fetch ${entityType}s`);
         const data = await res.json().catch(() => ({}));
-        const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
-        if (!cancelled) setItems(list as T[]);
+        const list = (Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : []) as T[];
+        if (!cancelled) {
+          setItems((prev) => {
+            if (!prev.length) return list;
+            const seen = new Set(list.map((it: any) => String(it?.id || '')));
+            const extras = prev.filter((it: any) => it?.id && !seen.has(String(it.id)));
+            return extras.length ? [...extras, ...list] : list;
+          });
+        }
       } catch {
-        if (!cancelled) setItems([]);
+        if (!cancelled) setItems((prev) => (prev.length > 0 ? prev : []));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -374,17 +417,25 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
   const localSuggestions = useMemo(() => {
     const term = value.toLowerCase().trim();
     if (!term) return [];
-    const scored = (items || [])
+    const scored = (visibleItems || [])
       .map((item) => ({ item, score: scoreMatch(item, term, effectiveMatchByNameOnly) }))
       .filter((x) => x.score >= 0)
       .sort((a, b) => b.score - a.score);
     return scored.slice(0, 50).map((x) => x.item);
-  }, [value, items, effectiveMatchByNameOnly]);
-  const suggestions = entityType === 'user' && value.trim()
-    ? userSearchTerm === value.trim()
-      ? userSearchResults
-      : []
-    : localSuggestions;
+  }, [value, visibleItems, effectiveMatchByNameOnly]);
+  const suggestions = useMemo(() => {
+    if (entityType === 'user' && value.trim()) {
+      const excludeSet = new Set((excludeIds || []).map(String));
+      const serverRaw = userSearchTerm === value.trim() ? userSearchResults : [];
+      const server = excludeSet.size ? serverRaw.filter((it: any) => !excludeSet.has(String(it?.id ?? (it as any)?.[valueField] ?? ''))) : serverRaw;
+      const local = localSuggestions;
+      if (server.length === 0) return local;
+      const seen = new Set(server.map((it: any) => String(it?.id || '')));
+      const extras = local.filter((it: any) => it?.id && !seen.has(String(it.id)));
+      return extras.length ? [...server, ...extras] : server;
+    }
+    return localSuggestions;
+  }, [entityType, value, userSearchTerm, userSearchResults, localSuggestions, excludeIds, valueField]);
   const activeUserSearchError = userSearchTerm === value.trim() ? userSearchError : '';
   const isUserSearchPending = entityType === 'user' && !!value.trim() &&
     (userSearchLoading || userSearchTerm !== value.trim()) && !activeUserSearchError;
@@ -392,7 +443,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
   /* ---- keyboard nav ---- */
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (!open) return;
-    const list = suggestions;
+    const list = (showAllOnFocus && !value.trim()) ? visibleItems : suggestions;
     const maxIdx = list.length - 1;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -429,7 +480,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
     if (closeTimer.current) clearTimeout(closeTimer.current);
     setOpen(true);
     setActiveIdx(0);
-    if (showAllOnFocus && !value.trim() && items.length > 0) {
+    if (showAllOnFocus && !value.trim() && visibleItems.length > 0) {
       /* dropdown will show all items via `showAllOnFocus` render logic */
     }
   };
@@ -504,7 +555,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
         ? {
             ...created,
             name: created.name || created.displayName || created.display_name || createName.trim(),
-            username: created.username || createName.trim(),
+            username: created.username || (typeof (payload as any)?.username === 'string' ? (payload as any).username : createName.trim()),
           }
         : created;
       selectItem(createdUser);
@@ -520,7 +571,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
   const renderList = () => {
     let list: T[] = suggestions;
     if (showAllOnFocus && open && !value.trim()) {
-      list = items.slice(0, maxVisibleItems * 2);
+      list = visibleItems;
     }
     const showCreateOption = allowCreate && value.trim() && selectedValue !== value.trim() && list.length === 0 &&
       !isUserSearchPending && !activeUserSearchError;
@@ -546,7 +597,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
         }}
       >
         <List dense disablePadding>
-          {showCreateOption && (
+          {showCreateOption ? (
             <ListItem
               button
               role="option"
@@ -574,7 +625,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
                 secondaryTypographyProps={{ noWrap: true }}
               />
             </ListItem>
-          )}
+          ) : null}
           {list.map((item, idx) => {
             const isActive = idx === activeIdx;
             const display = resolveDisplay(item, displayField, entityType);
@@ -657,12 +708,32 @@ const getEmailOrMobileError = (value: string) => {
         setLocalErrors(next);
         return;
       }
+
+      const rawName = createName.trim();
+      const rawContact = createEmail.trim();
+      const normalizedPhoneValue =
+        entityType === 'user' && normalizeIranianPhoneOnCreate && isIranPhone(rawContact)
+          ? normalizeIranPhone(rawContact)
+          : rawContact;
+      const isPhoneValue = isPhone(normalizedPhoneValue);
+      const isEmailValue = isEmail(normalizedPhoneValue);
+
+      // If username/name contains Persian (or non-English username chars), do NOT error.
+      // Generate a random 4-letter English username + last 4 digits of entered mobile (total 8 chars).
+      const shouldAutoUsername =
+        entityType === 'user' &&
+        (hasPersianChars(rawName) || !ENGLISH_USERNAME_RE.test(rawName));
+      const generatedUsername = shouldAutoUsername
+        ? buildAutoUsername(isPhoneValue ? normalizedPhoneValue : rawContact)
+        : rawName;
+
       setSaving(true);
-      const val = createEmail.trim();
       await handleCreate({
-        username: createName.trim(),
-        ...(isEmail(val) ? { email: val } : {}),
-        ...(isPhone(val) ? { phone: val } : {}),
+        username: generatedUsername,
+        // Keep the entered name for display when we auto-generate the username (especially Persian names).
+        ...(entityType === 'user' && shouldAutoUsername ? { name: rawName } : {}),
+        ...(isEmailValue ? { email: normalizedPhoneValue } : {}),
+        ...(isPhoneValue ? { phone: normalizedPhoneValue } : {}),
         ...createPayload,
       });
       setSaving(false);
@@ -700,9 +771,9 @@ const getEmailOrMobileError = (value: string) => {
         }
       >
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
-          {(errors.general || localErrors.general) && (
+          {errors.general || localErrors.general ? (
             <Typography color="error" variant="body2">{errors.general || localErrors.general}</Typography>
-          )}
+          ) : null}
           <TextField
             label={t('name') || '???'}
             value={createName}
@@ -712,7 +783,7 @@ const getEmailOrMobileError = (value: string) => {
             autoFocus
             fullWidth
           />
-          {entityType === 'user' && (
+          {entityType === 'user' ? (
             <TextField
               label={t('emailOrMobile') || '????? ?? ??????'}
               value={createEmail}
@@ -743,7 +814,7 @@ const getEmailOrMobileError = (value: string) => {
               }
               fullWidth
             />
-          )}
+          ) : null}
         </Box>
       </StandardDialog>
     );
@@ -758,63 +829,65 @@ const getEmailOrMobileError = (value: string) => {
     : null;
 
   return (
-    <Box className={className} style={style} sx={{ position: 'relative', width: '100%' }}>
-      {validChildren}
-      <TextField
-        ref={inputRef}
-        inputProps={{
-          name: antiFillName,
-          autoComplete: 'new-password',
-          autoCorrect: 'off',
-          autoCapitalize: 'off',
-          spellCheck: false,
-          inputMode: 'text',
-          role: 'combobox',
-          'aria-autocomplete': 'list',
-          'aria-expanded': open,
-          'aria-haspopup': 'listbox',
-          'aria-controls': open ? listboxId : undefined,
-          'aria-activedescendant': open && activeIdx >= 0 ? `${listboxId}-opt-${activeIdx}` : undefined,
-          'aria-label': label || entityType,
-        }}
-        fullWidth
-        size={size}
-        value={value}
-        onChange={(e) => {
-          const v = e.target.value;
-          setSelectedValue(null);
-          setValue(v);
-          onValueChange?.(v);
-          setActiveIdx(0);
-          if (!open) setOpen(true);
-        }}
-        onFocus={handleFocus}
-        onBlur={handleBlur}
-        onKeyDown={handleKeyDown}
-        disabled={disabled || isLoading}
-        placeholder={placeholder || t(`search${entityType.charAt(0).toUpperCase() + entityType.slice(1)}Placeholder`) || `?????? ${entityType}...`}
-        label={label}
-        error={!!activeUserSearchError}
-        helperText={activeUserSearchError || undefined}
-        variant={variant}
-        InputProps={{
-          startAdornment: (
-            <InputAdornment position="start">
-              <ManageSearchRounded fontSize="small" />
-            </InputAdornment>
-          ),
-          endAdornment: (
-            <InputAdornment position="end">
-              {isLoading || userSearchLoading ? (
-                <CircularProgress size={18} />
-              ) : null}
-            </InputAdornment>
-          ),
-        }}
-      />
-      {open && (suggestions.length > 0 || (showAllOnFocus && !value.trim() && items.length > 0) || (allowCreate && value.trim() && suggestions.length === 0 && !isUserSearchPending && !activeUserSearchError)) ? renderList() : null}
-      {renderCreateDialog()}
-    </Box>
+    <>
+      <Box className={className} style={style} sx={{ position: 'relative', width: '100%' }}>
+        {validChildren}
+        <TextField
+          ref={inputRef}
+          inputProps={{
+            name: antiFillName,
+            autoComplete: 'new-password',
+            autoCorrect: 'off',
+            autoCapitalize: 'off',
+            spellCheck: false,
+            inputMode: 'text',
+            role: 'combobox',
+            'aria-autocomplete': 'list',
+            'aria-expanded': open,
+            'aria-haspopup': 'listbox',
+            'aria-controls': open ? listboxId : undefined,
+            'aria-activedescendant': open && activeIdx >= 0 ? `${listboxId}-opt-${activeIdx}` : undefined,
+            'aria-label': label || entityType,
+          }}
+          fullWidth
+          size={size}
+          value={value}
+          onChange={(e) => {
+            const v = e.target.value;
+            setSelectedValue(null);
+            setValue(v);
+            onValueChange?.(v);
+            setActiveIdx(0);
+            if (!open) setOpen(true);
+          }}
+          onFocus={handleFocus}
+          onBlur={handleBlur}
+          onKeyDown={handleKeyDown}
+          disabled={disabled || isLoading}
+          placeholder={placeholder || t(`search${entityType.charAt(0).toUpperCase() + entityType.slice(1)}Placeholder`) || `?????? ${entityType}...`}
+          label={label}
+          error={!!activeUserSearchError}
+          helperText={activeUserSearchError || undefined}
+          variant={variant}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <ManageSearchRounded fontSize="small" />
+              </InputAdornment>
+            ),
+            endAdornment: (
+              <InputAdornment position="end">
+                {isLoading || userSearchLoading ? (
+                  <CircularProgress size={18} />
+                ) : null}
+              </InputAdornment>
+            ),
+          }}
+        />
+        {renderCreateDialog()}
+      </Box>
+      {open && (suggestions.length > 0 || (showAllOnFocus && !value.trim() && visibleItems.length > 0) || (allowCreate && value.trim() && suggestions.length === 0 && !isUserSearchPending && !activeUserSearchError)) ? renderList() : null}
+    </>
   );
 }
 

@@ -28,9 +28,10 @@ export function normalizePost(row: any): any {
   const videos = Array.isArray(row.videos)
     ? row.videos.map((item: any) => (typeof item === 'string' ? toMediaUrl(item) : item))
     : media.filter((item: any) => isVideoUrl(item));
+  const rowCover = toMediaUrl(row.cover_image_url || row.coverImageUrl || row.coverimage || '');
   const entityData = row.entityData && typeof row.entityData === 'object' ? {
     ...row.entityData,
-    cover_image_url: toMediaUrl(row.entityData.cover_image_url),
+    cover_image_url: toMediaUrl(row.entityData.cover_image_url) || rowCover || undefined,
     media_urls: Array.isArray(row.entityData.media_urls)
       ? row.entityData.media_urls.map((item: any) => {
           if (typeof item === 'string') return toMediaUrl(item);
@@ -38,7 +39,7 @@ export function normalizePost(row: any): any {
           return '';
         }).filter((item: string) => !!item)
       : row.entityData.media_urls,
-  } : row.entityData;
+  } : (row.entityData || (rowCover ? { cover_image_url: rowCover, media_urls: [] } : row.entityData));
 
   // Standalone posts store their own media in media_urls/images/videos.
   // Normalize those into entityData so all post components can render them
@@ -137,7 +138,6 @@ export function normalizeComments(data: any): any[] {
 class PostService {
   async getPosts(filters?: any): Promise<any> {
     const response = await apiClient.get(BASE, { params: filters });
-    console.log('[PostService] getPosts response.data:', JSON.stringify(response.data).substring(0, 500));
     const normalized = normalizePosts(response.data);
     return { ...response.data, data: normalized, posts: normalized };
   }

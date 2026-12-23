@@ -40,10 +40,12 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../../features/auth/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import settingsService from '../../settings/services/settings.service';
+import { setSiteLogoCache } from '@/hooks/useSiteLogo';
 import adminService, {  } from '../../admin/services/admin.service';
 import AdsManager from '../../admin/components/AdsManager';
 import SlideshowManager from '../../admin/components/SlideshowManager';
-import { API_BASE_URL } from '@/utils/api';
+import { API_BASE_URL, apiFetch } from '@/utils/api';
+import { projectDomains } from '@/constants/projectDomains';
 import { isPushSupported, subscribeToPushNotifications, unsubscribeFromPushNotifications, getCurrentPushSubscription } from '@/utils/push';
 
 interface TabPanelProps {
@@ -63,7 +65,7 @@ function TabPanel(props: TabPanelProps) {
       aria-labelledby={`settings-tab-${index}`}
       {...other}
     >
-      {value === index && <Box sx={{ py: 3 }}>{children}</Box>}
+      {value === index && <Box sx={{ py: { xs: 2, sm: 3 } }}>{children}</Box>}
     </div>
   );
 }
@@ -86,6 +88,11 @@ const Settings: React.FC = () => {
 
   const [localSettings, setLocalSettings] = useState(settings ?? undefined);
   const [savedSettings, setSavedSettings] = useState(settings ?? undefined);
+  const [targetingDomains, setTargetingDomains] = useState<string[]>([]);
+  const [targetingRoles, setTargetingRoles] = useState<string>('');
+  const [targetingLoading, setTargetingLoading] = useState(false);
+  const [targetingSaving, setTargetingSaving] = useState(false);
+  const [targetingMsg, setTargetingMsg] = useState('');
   const [languageChanged, setLanguageChanged] = useState(false);
 
   const [_usersCount, setUsersCount] = useState(0);
@@ -158,6 +165,46 @@ const Settings: React.FC = () => {
       return true;
     }
     return false;
+  };
+
+  useEffect(() => {
+    let mounted = true;
+    const loadTargetingProfile = async () => {
+      setTargetingLoading(true);
+      try {
+        const res = await apiFetch(`${API_BASE_URL}/api/v1/ads/targeting-profile`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!mounted) return;
+        setTargetingDomains(Array.isArray(data?.domains) ? data.domains : []);
+        setTargetingRoles(Array.isArray(data?.roles) ? data.roles.join(', ') : '');
+      } catch {
+        // ignore
+      } finally {
+        if (mounted) setTargetingLoading(false);
+      }
+    };
+    void loadTargetingProfile();
+    return () => { mounted = false; };
+  }, []);
+
+  const handleSaveTargetingProfile = async () => {
+    setTargetingSaving(true);
+    setTargetingMsg('');
+    try {
+      const roles = targetingRoles.split(',').map((v) => v.trim()).filter(Boolean);
+      const res = await apiFetch(`${API_BASE_URL}/api/v1/ads/targeting-profile`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ domains: targetingDomains, roles }),
+      });
+      if (!res.ok) throw new Error('save failed');
+      setTargetingMsg(t('ad_targeting_profile_saved') || 'Saved');
+    } catch {
+      setTargetingMsg(t('ad_targeting_profile_save_failed') || 'Save failed');
+    } finally {
+      setTargetingSaving(false);
+    }
   };
 
   const isDirty = !isEqual(localSettings, savedSettings);
@@ -364,6 +411,7 @@ const Settings: React.FC = () => {
     try {
       const result = await settingsService.uploadLogo(logoFile);
       setCurrentLogo(result.logo);
+      setSiteLogoCache(result.logo ?? null);
       setLogoSuccess('Logo updated successfully');
       setLogoFile(null);
       setLogoPreview(null);
@@ -385,6 +433,7 @@ const Settings: React.FC = () => {
     try {
       await settingsService.deleteSystemLogo();
       setCurrentLogo(null);
+      setSiteLogoCache(null);
       setLogoSuccess('Logo removed successfully');
       setTimeout(() => setLogoSuccess(null), 3000);
     } catch (err: any) {
@@ -511,8 +560,8 @@ const Settings: React.FC = () => {
           {/* Notifications Tab */}
           {!isGuest && (
             <TabPanel value={tabValue} index={0}>
-            <Box sx={{ display: 'flex', flexDirection: 'row', gap: 4 }}>
-              <Box sx={{ flex: 1 }}>
+            <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: { xs: 3, md: 4 } }}>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography variant="h6" gutterBottom>
                   {t('settings_email_notifications')}
                 </Typography>
@@ -565,9 +614,10 @@ const Settings: React.FC = () => {
                 </Box>
               </Box>
 
-              <Divider orientation="vertical" flexItem />
+              <Divider orientation="vertical" flexItem sx={{ display: { xs: 'none', md: 'block' } }} />
+              <Divider sx={{ display: { xs: 'block', md: 'none' } }} />
 
-              <Box sx={{ flex: 1 }}>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography variant="h6" gutterBottom>
                   {t('settings_push_notifications')}
                 </Typography>
@@ -704,8 +754,8 @@ const Settings: React.FC = () => {
           {/* Security Tab */}
           {!isGuest && (
             <TabPanel value={tabValue} index={1}>
-              <Box sx={{ display: 'flex', flexDirection: 'row', gap: 4 }}>
-                <Box sx={{ flex: 1 }}>
+              <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: { xs: 3, md: 4 } }}>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography variant="h6" gutterBottom>
                     {t('settings_privacy_settings')}
                   </Typography>
@@ -758,9 +808,10 @@ const Settings: React.FC = () => {
                   </Box>
                 </Box>
 
-                <Divider orientation="vertical" flexItem />
+                <Divider orientation="vertical" flexItem sx={{ display: { xs: 'none', md: 'block' } }} />
+                <Divider sx={{ display: { xs: 'block', md: 'none' } }} />
 
-                <Box sx={{ flex: 1 }}>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography variant="h6" gutterBottom>
                     {t('settings_security_settings')}
                   </Typography>
@@ -860,6 +911,56 @@ const Settings: React.FC = () => {
                   <MenuItem value="dark">{t('theme_dark')}</MenuItem>
                   <MenuItem value="auto">{t('theme_auto')}</MenuItem>
                 </TextField>
+              </Grid>
+            </Grid>
+
+            <Divider sx={{ my: 3 }} />
+
+            <Typography variant="h6" gutterBottom>
+              {t('ad_targeting_profile_title') || 'Ad targeting preferences'}
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              {t('ad_targeting_profile_desc') || 'Select your domains and roles so relevant sponsored suggestions can be matched to you.'}
+            </Typography>
+            <Grid container spacing={2}>
+              <Grid item xs={12} md={6}>
+                <TextField
+                  fullWidth
+                  select
+                  SelectProps={{ multiple: true, renderValue: (selected) => (selected as string[]).join(', ') || (t('ad_target_all') || 'All') }}
+                  label={t('ad_target_domains') || 'Target domains'}
+                  value={targetingDomains}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setTargetingDomains(Array.isArray(value) ? value : String(value).split(','));
+                  }}
+                  disabled={targetingLoading}
+                >
+                  {projectDomains.flatMap((g) => g.options).map((d) => (
+                    <MenuItem key={d.value} value={d.value}>
+                      {d.label}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              </Grid>
+              <Grid item xs={12} md={6}>
+                <TextField
+                  fullWidth
+                  label={t('ad_target_roles') || 'Target roles (comma separated)'}
+                  value={targetingRoles}
+                  onChange={(e) => setTargetingRoles(e.target.value)}
+                  placeholder="owner, manager, designer"
+                  helperText={t('ad_target_roles_hint') || 'Empty = all roles. Matches project membership roles.'}
+                  disabled={targetingLoading}
+                />
+              </Grid>
+              <Grid item xs={12}>
+                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                  <Button variant="outlined" onClick={handleSaveTargetingProfile} disabled={targetingSaving || targetingLoading}>
+                    {targetingSaving ? <CircularProgress size={18} /> : (t('save') || 'Save')}
+                  </Button>
+                  {targetingMsg && <Typography variant="caption" color="text.secondary">{targetingMsg}</Typography>}
+                </Box>
               </Grid>
             </Grid>
 
@@ -988,6 +1089,14 @@ const Settings: React.FC = () => {
                           >
                             {t('admin_login_logs') || 'Login Logs'}
                           </Button>
+                          <Button
+                            variant="outlined"
+                            onClick={() => navigate('/admin/audit-logs')}
+                            fullWidth
+                            sx={{ mt: 1 }}
+                          >
+                            {t('admin_audit_logs_title') || 'Audit Logs'}
+                          </Button>
                         </CardContent>
                       </Card>
                     </Grid>
@@ -1033,7 +1142,7 @@ const Settings: React.FC = () => {
                           />
 
                           {(logoPreview || currentLogo) && (
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2, flexWrap: 'wrap' }}>
                               <Box
                                 sx={{
                                   width: { xs: '80%', sm: 120 },
@@ -1156,7 +1265,7 @@ const Settings: React.FC = () => {
         </Paper>
 
         {isDirty && (
-          <Box sx={{ mt: 3, display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
+          <Box sx={{ mt: 3, display: 'flex', justifyContent: 'flex-end', gap: 2, flexWrap: 'wrap' }}>
             <Button
               variant="outlined"
               onClick={handleCancel}
@@ -1174,25 +1283,9 @@ const Settings: React.FC = () => {
           </Box>
         )}
 
-        <Dialog open={adsDialogOpen} onClose={() => setAdsDialogOpen(false)} maxWidth="md" fullWidth>
-          <DialogTitle>{t('manage_ads')}</DialogTitle>
-          <DialogContent>
-            <AdsManager open={true} onClose={() => setAdsDialogOpen(false)} />
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={() => setAdsDialogOpen(false)}>{t('back') || 'Back'}</Button>
-          </DialogActions>
-        </Dialog>
+        <AdsManager open={adsDialogOpen} onClose={() => setAdsDialogOpen(false)} />
 
-        <Dialog open={slideshowDialogOpen} onClose={() => setSlideshowDialogOpen(false)} maxWidth="md" fullWidth>
-          <DialogTitle>{t('manage_slideshow')}</DialogTitle>
-          <DialogContent>
-            <SlideshowManager open={true} onClose={() => setSlideshowDialogOpen(false)} />
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={() => setSlideshowDialogOpen(false)}>{t('back') || 'Back'}</Button>
-          </DialogActions>
-        </Dialog>
+        <SlideshowManager open={slideshowDialogOpen} onClose={() => setSlideshowDialogOpen(false)} />
       </Box>
     </Container>
     </ErrorBoundary>

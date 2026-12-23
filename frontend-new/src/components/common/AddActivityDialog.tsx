@@ -100,6 +100,7 @@ const AddActivityDialog: React.FC<AddActivityDialogProps> = ({
       open={open}
       onClose={handleClose}
       size="sm"
+      fullScreenOnMobile
       title={
         lockedProjectName ? t('add_activity_dialog_title_new') : t('add_activity_dialog_title_add')
       }

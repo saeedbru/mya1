@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Box,
@@ -17,6 +17,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TableSortLabel,
   Chip,
 } from '@mui/material';
 import {
@@ -55,6 +56,31 @@ const AdminEmailPage: React.FC = () => {
   const [emailLogs, setEmailLogs] = useState<AdminEmailLog[]>([]);
   const [emailLogsLoading, setEmailLogsLoading] = useState(false);
   const [emailLogsError, setEmailLogsError] = useState('');
+  const [orderBy, setOrderBy] = useState<string>('created_at');
+  const [orderDirection, setOrderDirection] = useState<'asc' | 'desc'>('desc');
+  const handleRequestSort = (property: string) => {
+    const isAsc = orderBy === property && orderDirection === 'asc';
+    setOrderDirection(isAsc ? 'desc' : 'asc');
+    setOrderBy(property);
+  };
+  const sortedEmailLogs = useMemo(() => {
+    const getValue = (l: AdminEmailLog): string | number => {
+      switch (orderBy) {
+        case 'recipient': return (l.recipient || '').toLowerCase();
+        case 'subject': return (l.subject || '').toLowerCase();
+        case 'created_at': return l.created_at || '';
+        case 'status': return (l.status || '').toLowerCase();
+        default: return '';
+      }
+    };
+    return [...emailLogs].sort((a, b) => {
+      const av = getValue(a);
+      const bv = getValue(b);
+      if (av < bv) return orderDirection === 'asc' ? -1 : 1;
+      if (av > bv) return orderDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [emailLogs, orderBy, orderDirection]);
 
   const [smtpHost, setSmtpHost] = useState('');
   const [smtpPort, setSmtpPort] = useState('587');
@@ -319,7 +345,7 @@ const AdminEmailPage: React.FC = () => {
                   <Button
                     type="submit"
                     variant="contained"
-                    disabled={loading || !to.trim() || !subject.trim() || (!text.trim() && !html.trim())}
+                    disabled={loading || !to.trim() || !subject.trim() || !text.trim()}
                     sx={{ order: { xs: 1, sm: 0 } }}
                   >
                     {loading ? <CircularProgress size={24} /> : <SendIcon fontSize="small" sx={{ mr: 1 }} />}
@@ -329,6 +355,7 @@ const AdminEmailPage: React.FC = () => {
               </Grid>
             </Grid>
           </Box>
+
         </Paper>
 
         <Paper sx={{ p: { xs: 2, sm: 3 } }}>
@@ -341,21 +368,21 @@ const AdminEmailPage: React.FC = () => {
           {emailLogsError && <Alert severity="error" sx={{ mb: 2 }}>{emailLogsError}</Alert>}
           {emailLogsLoading ? <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}><CircularProgress size={26} /></Box> : (
             <TableContainer sx={{ overflowX: 'auto' }}>
-              <Table size="small" aria-label={t('admin_email_latest_emails') || 'آخرین ایمیل‌های ارسالی'}>
-                <TableHead>
+              <Table size="small" sx={{ minWidth: 760 }} aria-label={t('admin_email_latest_emails') || 'آخرین ایمیل‌های ارسالی'}>
+                                <TableHead>
                   <TableRow>
-                    <TableCell>{t('recipient_email') || 'گیرنده'}</TableCell>
-                    <TableCell>{t('email_subject') || 'موضوع'}</TableCell>
-                    <TableCell>{t('admin_email_message') || 'متن پیام'}</TableCell>
-                    <TableCell>{t('sms_sent_at') || 'زمان ارسال'}</TableCell>
-                    <TableCell>{t('status') || 'وضعیت'}</TableCell>
+                    <TableCell><TableSortLabel active={orderBy === 'recipient'} direction={orderBy === 'recipient' ? orderDirection : 'asc'} onClick={() => handleRequestSort('recipient')}>{t('recipient_email') || 'گیرنده'}</TableSortLabel></TableCell>
+                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}><TableSortLabel active={orderBy === 'subject'} direction={orderBy === 'subject' ? orderDirection : 'asc'} onClick={() => handleRequestSort('subject')}>{t('email_subject') || 'موضوع'}</TableSortLabel></TableCell>
+                    <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}><TableSortLabel active={orderBy === 'message'} direction={orderBy === 'message' ? orderDirection : 'asc'} onClick={() => handleRequestSort('message')}>{t('admin_email_message') || 'متن پیام'}</TableSortLabel></TableCell>
+                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}><TableSortLabel active={orderBy === 'created_at'} direction={orderBy === 'created_at' ? orderDirection : 'asc'} onClick={() => handleRequestSort('created_at')}>{t('sms_sent_at') || 'زمان ارسال'}</TableSortLabel></TableCell>
+                    <TableCell><TableSortLabel active={orderBy === 'status'} direction={orderBy === 'status' ? orderDirection : 'asc'} onClick={() => handleRequestSort('status')}>{t('status') || 'وضعیت'}</TableSortLabel></TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {emailLogs.slice(0, 20).map((log) => (
+                  {sortedEmailLogs.slice(0, 20).map((log) => (
                     <TableRow key={log.id} hover>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>{log.recipient}</TableCell>
-                      <TableCell sx={{ minWidth: 140, maxWidth: 260, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{log.subject || '—'}</TableCell>
+                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' }, minWidth: 140, maxWidth: 260, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{log.subject || '-'}</TableCell>
                       <TableCell sx={{ minWidth: 220, maxWidth: 420, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{log.message}</TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(log.created_at)}</TableCell>
                       <TableCell>
@@ -366,7 +393,7 @@ const AdminEmailPage: React.FC = () => {
                       </TableCell>
                     </TableRow>
                   ))}
-                  {emailLogs.length === 0 && <TableRow><TableCell colSpan={5} align="center">{t('admin_email_logs_empty') || 'ایمیلی برای نمایش ثبت نشده است.'}</TableCell></TableRow>}
+                  {sortedEmailLogs.length === 0 && <TableRow><TableCell colSpan={5} align="center">{t('admin_email_logs_empty') || 'ایمیلی برای نمایش ثبت نشده است.'}</TableCell></TableRow>}
                 </TableBody>
               </Table>
             </TableContainer>

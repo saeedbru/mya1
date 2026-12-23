@@ -454,7 +454,7 @@ class SearchService {
     if (requesterId) {
       aclParts.push(`creator_id = ${uidUuid}::uuid`);
       if (columns.has('team')) {
-        aclParts.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(team) = 'array' THEN team ELSE '[]'::jsonb END) elem WHERE elem->>'id' = ${uidText} OR elem->>'userId' = ${uidText} OR elem->>'user_id' = ${uidText})`);
+        aclParts.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(team) = 'array' THEN team ELSE '[]'::jsonb END) elem WHERE (elem->>'id' = ${uidText} OR elem->>'userId' = ${uidText} OR elem->>'user_id' = ${uidText}) AND COALESCE(elem->'assignment'->>'masking', elem->>'masking', 'private') NOT IN ('rejected', 'hidden'))`);
       }
     }
     conditions.push(`(${aclParts.join(' OR ')})`);
@@ -562,7 +562,7 @@ class SearchService {
         aclParts.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(acl->'view') = 'array' THEN acl->'view' ELSE '[]'::jsonb END) elem WHERE elem->>'id' = ${uidText} OR elem->>'userId' = ${uidText} OR elem->>'user_id' = ${uidText} OR elem#>>'{}' = ${uidText})`);
       }
       if (columns.has('users')) {
-        aclParts.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(users) = 'array' THEN users ELSE '[]'::jsonb END) elem WHERE elem->>'id' = ${uidText} OR elem->>'userId' = ${uidText} OR elem->>'user_id' = ${uidText} OR elem#>>'{}' = ${uidText})`);
+        aclParts.push(`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(users) = 'array' THEN users ELSE '[]'::jsonb END) elem WHERE (elem->>'id' = ${uidText} OR elem->>'userId' = ${uidText} OR elem->>'user_id' = ${uidText} OR elem#>>'{}' = ${uidText}) AND COALESCE(elem->'assignment'->>'masking', elem->>'masking', 'private') NOT IN ('rejected', 'hidden'))`);
       }
       aclParts.push(`project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL AND (visibility = 'public' OR creator_id = ${uidUuid}::uuid))`);
     }

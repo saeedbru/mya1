@@ -23,6 +23,7 @@ export interface User {
   education?: any[];
   courses?: any[];
   certifications?: any[];
+  licenses?: any[];
   followers?: string[];
   following?: string[];
   bookmarks?: any[];
@@ -127,5 +128,6 @@ export interface UpdateProfileRequest {
   education?: any[];
   courses?: any[];
   certifications?: any[];
+  licenses?: any[];
   avatar?: string;
 }

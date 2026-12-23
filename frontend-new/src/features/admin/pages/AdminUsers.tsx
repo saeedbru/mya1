@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { normalizeAvatarUrl } from '@/utils/api';
 import { getUserDisplayName } from '@/utils/userDisplayName';
 import { useTranslation } from 'react-i18next';
@@ -17,6 +17,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TableSortLabel,
   IconButton,
   Button,
   Dialog,
@@ -77,6 +78,39 @@ const AdminUsers: React.FC = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [orderBy, setOrderBy] = useState<string>('displayName');
+  const [orderDirection, setOrderDirection] = useState<'asc' | 'desc'>('asc');
+
+  const handleRequestSort = (property: string) => {
+    const isAsc = orderBy === property && orderDirection === 'asc';
+    setOrderDirection(isAsc ? 'desc' : 'asc');
+    setOrderBy(property);
+  };
+
+  const sortedUsers = useMemo(() => {
+    const getValue = (u: User): string | number => {
+      switch (orderBy) {
+        case 'displayName': return getUserDisplayName(u, '').toLowerCase();
+        case 'userType': return (u.type || '').toLowerCase();
+        case 'last_login_at': return u.last_login_at || '';
+        case 'email': return (u.email || '').toLowerCase();
+        case 'phone': return (u.phone || '').toLowerCase();
+        case 'role': return (u.role || '').toLowerCase();
+        case 'profile_visibility': return (u.profile_visibility || '').toLowerCase();
+        case 'force_password_reset': return u.force_password_reset ? 1 : 0;
+        case 'status': return (u.status || '').toLowerCase();
+        case 'created_at': return u.created_at || '';
+        default: return '';
+      }
+    };
+    return [...users].sort((a, b) => {
+      const av = getValue(a);
+      const bv = getValue(b);
+      if (av < bv) return orderDirection === 'asc' ? -1 : 1;
+      if (av > bv) return orderDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [users, orderBy, orderDirection]);
   const [editUser, setEditUser] = useState<User | null>(null);
   const [editRole, setEditRole] = useState('');
   const [editName, setEditName] = useState('');
@@ -419,25 +453,66 @@ const AdminUsers: React.FC = () => {
 
         <Paper>
           <TableContainer sx={{ overflowX: 'auto' }}>
-            <Table size="small">
+            <Table size="small" sx={{ minWidth: { xs: 860, lg: 980 } }}>
               <TableHead>
                 <TableRow>
-                  <TableCell>{t('admin_users_user') || 'کاربر'}</TableCell>
-                  <TableCell>{t('admin_users_last_login') || 'آخرین ورود'}</TableCell>
-                  <TableCell>{t('admin_users_email') || 'ایمیل'}</TableCell>
-                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{t('admin_users_phone') || 'شماره موبایل'}</TableCell>
-                  <TableCell>{t('admin_users_role') || 'نقش'}</TableCell>
-                  <TableCell>{t('admin_users_account_visibility')}</TableCell>
-                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{t('admin_users_force_password_reset')}</TableCell>
-                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{t('admin_users_status') || 'وضعیت'}</TableCell>
-                  <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{t('admin_users_created_at') || 'تاریخ ایجاد'}</TableCell>
-                  <TableCell align="right">{t('admin_users_actions') || 'اقدامات'}</TableCell>
+                  <TableCell>
+                    <TableSortLabel active={orderBy === 'displayName'} direction={orderBy === 'displayName' ? orderDirection : 'asc'} onClick={() => handleRequestSort('displayName')}>
+                      {t('admin_users_user') || 'کاربر'}
+                    </TableSortLabel>
+                  </TableCell>
+                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                    <TableSortLabel active={orderBy === 'last_login_at'} direction={orderBy === 'last_login_at' ? orderDirection : 'asc'} onClick={() => handleRequestSort('last_login_at')}>
+                      {t('admin_users_last_login') || 'آخرین ورود'}
+                    </TableSortLabel>
+                  </TableCell>
+                  <TableCell>
+                    <TableSortLabel active={orderBy === 'email'} direction={orderBy === 'email' ? orderDirection : 'asc'} onClick={() => handleRequestSort('email')}>
+                      {t('admin_users_email') || 'ایمیل'}
+                    </TableSortLabel>
+                  </TableCell>
+                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                    <TableSortLabel active={orderBy === 'phone'} direction={orderBy === 'phone' ? orderDirection : 'asc'} onClick={() => handleRequestSort('phone')}>
+                      {t('admin_users_phone') || 'شماره موبایل'}
+                    </TableSortLabel>
+                  </TableCell>
+                  <TableCell>
+                    <TableSortLabel active={orderBy === 'role'} direction={orderBy === 'role' ? orderDirection : 'asc'} onClick={() => handleRequestSort('role')}>
+                      {t('admin_users_role') || 'نقش'}
+                    </TableSortLabel>
+                  </TableCell>
+                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                    <TableSortLabel active={orderBy === 'userType'} direction={orderBy === 'userType' ? orderDirection : 'asc'} onClick={() => handleRequestSort('userType')}>
+                      {t('auth_user_type') || 'نوع کاربر'}
+                    </TableSortLabel>
+                  </TableCell>
+                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                    <TableSortLabel active={orderBy === 'profile_visibility'} direction={orderBy === 'profile_visibility' ? orderDirection : 'asc'} onClick={() => handleRequestSort('profile_visibility')}>
+                      {t('admin_users_account_visibility')}
+                    </TableSortLabel>
+                  </TableCell>
+                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                    <TableSortLabel active={orderBy === 'force_password_reset'} direction={orderBy === 'force_password_reset' ? orderDirection : 'asc'} onClick={() => handleRequestSort('force_password_reset')}>
+                      {t('admin_users_force_password_reset')}
+                    </TableSortLabel>
+                   </TableCell>
+                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                    <TableSortLabel active={orderBy === 'status'} direction={orderBy === 'status' ? orderDirection : 'asc'} onClick={() => handleRequestSort('status')}>
+                      {t('admin_users_status') || 'وضعیت'}
+                    </TableSortLabel>
+                  </TableCell>
+                  <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
+                    <TableSortLabel active={orderBy === 'created_at'} direction={orderBy === 'created_at' ? orderDirection : 'asc'} onClick={() => handleRequestSort('created_at')}>
+                      {t('admin_users_created_at') || 'تاریخ ایجاد'}
+                    </TableSortLabel>
+                  </TableCell>
+                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{t('admin_users_actions') || 'اقدامات'}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={10} align="center">
+                    <TableCell colSpan={11} align="center">
                       <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: { xs: 3, sm: 4 } }}>
                         <CircularProgress size={32} />
                         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
@@ -448,7 +523,7 @@ const AdminUsers: React.FC = () => {
                   </TableRow>
                 ) : users.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={10} align="center">
+                    <TableCell colSpan={11} align="center">
                       <Box sx={{ py: { xs: 4, sm: 6 } }}>
                         <Typography variant="body2" color="text.secondary">
                           {t('admin_users_no_users') || 'کاربری یافت نشد'}
@@ -457,33 +532,28 @@ const AdminUsers: React.FC = () => {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  users.map((user) => (
+                  sortedUsers.map((user) => (
                     <TableRow key={user.id} hover>
                       <TableCell>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, cursor: 'pointer' }} onClick={() => navigate(`/users/${user.id}`)}>
                           <Avatar src={normalizeAvatarUrl(user.avatar_url || user.avatar, user.id)} sx={{ width: { xs: 32, sm: 36 }, height: { xs: 32, sm: 36 } }}>
-                            {(getUserDisplayName(user, '—'))[0]}
+                            {(getUserDisplayName(user, '-'))[0]}
                           </Avatar>
                           <Box sx={{ minWidth: 0 }}>
                             <Typography variant="body2" fontWeight={500} sx={{ textDecoration: 'underline', color: 'primary.main' }}>
-                              {getUserDisplayName(user, '—')}
+                              {getUserDisplayName(user, '-')}
                             </Typography>
-                            {user.username && (
-                              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                                @{user.username}
-                              </Typography>
-                            )}
                           </Box>
                         </Box>
                       </TableCell>
                       <TableCell>
                         <Typography variant="body2">
-                          {user.last_login_at ? formatDateTime(user.last_login_at, settings?.dateFormat) : '—'}
+                          {user.last_login_at ? formatDateTime(user.last_login_at, settings?.dateFormat) : '-'}
                         </Typography>
                       </TableCell>
                       <TableCell>
                         <Typography variant="body2" sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {user.email && !user.email.endsWith('@phone.local') ? user.email : '—'}
+                          {user.email && !user.email.endsWith('@phone.local') ? user.email : '-'}
                         </Typography>
                       </TableCell>
                       <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
@@ -495,6 +565,15 @@ const AdminUsers: React.FC = () => {
                       </TableCell>
                       <TableCell>
                         <Chip label={t(`role_${user.role}`) || user.role} color={getRoleColor(user.role)} size="small" />
+                      </TableCell>
+                      <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                        <Typography variant="body2">
+                          {user.type === 'legal'
+                            ? (t('auth_user_type_legal') || 'حقوقی')
+                            : user.type === 'individual'
+                              ? (t('auth_user_type_individual') || 'حقیقی')
+                              : '-'}
+                        </Typography>
                       </TableCell>
                       <TableCell>
                         <Chip label={getVisibilityLabel(user.profile_visibility)} color={getVisibilityColor(user.profile_visibility)} size="small" />
@@ -514,7 +593,7 @@ const AdminUsers: React.FC = () => {
                           {user.created_at ? toDisplayDate(user.created_at, settings?.dateFormat) : '—'}
                         </Typography>
                       </TableCell>
-                      <TableCell align="right">
+                      <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                         <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
                            <IconButton size="small" color="primary" onClick={() => handleEditClick(user)} aria-label={t('edit') || 'ویرایش'}>
                             <EditRoundedIcon fontSize="small" />

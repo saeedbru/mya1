@@ -34,6 +34,8 @@ import {
   updateVisibilitySchema,
   addTeamMemberSchema,
   updateTeamMemberSchema,
+  addLegalEntityTeamMemberSchema,
+  updateLegalEntityTeamMemberSchema,
   addAlbumImageSchema,
   createResourceListingSchema,
   updateResourceListingSchema,
@@ -506,6 +508,7 @@ router.patch('/resources/transactions/:id', authMiddleware.authenticate(), valid
 router.delete('/resources/transactions/:id', authMiddleware.authenticate(), resourceController.deleteTransaction.bind(resourceController));
 router.get('/resources/:id/transactions', authMiddleware.authenticate(), validate(getResourceTransactionsSchema), resourceController.getTransactions.bind(resourceController));
 router.get('/marketplace/listings', resourceController.getMarketplaceListings.bind(resourceController));
+router.patch('/marketplace/listings/:id/featured', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), resourceController.setMarketplaceFeatured.bind(resourceController));
 router.get('/users/me/transactions', authMiddleware.authenticate(), resourceController.getMyTransactions.bind(resourceController));
 
 // Posts routes
@@ -615,9 +618,10 @@ router.get('/users/online', userController.getOnlineUsers.bind(userController));
 router.get('/users/:id', userController.getUserById.bind(userController));
 router.get('/users/me/assignments', authMiddleware.authenticate(), userController.getMyAssignments.bind(userController));
 router.patch('/users/me/assignments/:id/masking', authMiddleware.authenticate(), userController.updateMyAssignmentMasking.bind(userController));
-router.get('/users/:id/team', userController.getLegalEntityTeam.bind(userController));
-router.post('/users/:id/team', authMiddleware.authenticate(), userController.addLegalEntityTeamMember.bind(userController));
-router.patch('/users/:id/team/:memberId', authMiddleware.authenticate(), userController.updateLegalEntityTeamMember.bind(userController));
+router.get('/users/:id/team', authMiddleware.optionalAuth(), userController.getLegalEntityTeam.bind(userController));
+router.get('/users/:id/legal-memberships', authMiddleware.optionalAuth(), userController.getUserLegalTeamMemberships.bind(userController));
+router.post('/users/:id/team', authMiddleware.authenticate(), validate(addLegalEntityTeamMemberSchema), userController.addLegalEntityTeamMember.bind(userController));
+router.patch('/users/:id/team/:memberId', authMiddleware.authenticate(), validate(updateLegalEntityTeamMemberSchema), userController.updateLegalEntityTeamMember.bind(userController));
 router.delete('/users/:id/team/:memberId', authMiddleware.authenticate(), userController.deleteLegalEntityTeamMember.bind(userController));
 
 // Network routes
@@ -635,6 +639,9 @@ router.get('/ai/projects/:projectId/report', authMiddleware.authenticate(), aiAs
 // Ads routes
 router.get('/admin/ads', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), adsController.getAllAds.bind(adsController));
 router.get('/ads/active', adsController.getActiveAds.bind(adsController));
+router.get('/ads/targeting-context', authMiddleware.authenticate(), adsController.getTargetingContext.bind(adsController));
+router.get('/ads/targeting-profile', authMiddleware.authenticate(), adsController.getTargetingProfile.bind(adsController));
+router.put('/ads/targeting-profile', authMiddleware.authenticate(), adsController.updateTargetingProfile.bind(adsController));
 router.get('/ads/:id', adsController.getAdById.bind(adsController));
 router.post('/admin/ads', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), adsController.createAd.bind(adsController));
 router.put('/admin/ads/:id', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), adsController.updateAd.bind(adsController));
@@ -642,6 +649,8 @@ router.delete('/admin/ads/:id', authMiddleware.authenticate(), authMiddleware.re
 router.post('/admin/ads/reorder', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), adsController.reorderAds.bind(adsController));
 router.post('/ads/:id/views', adsController.incrementAdViews.bind(adsController));
 router.post('/ads/:id/clicks', adsController.incrementAdClicks.bind(adsController));
+router.post('/ads/:id/events', adsController.recordAdEvent.bind(adsController));
+router.get('/admin/ads/report', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), adsController.getAdsReport.bind(adsController));
 
 // Slideshow routes
 router.get('/admin/slideshow', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), adsController.getAllSlides.bind(adsController));

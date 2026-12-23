@@ -284,6 +284,7 @@
     "manager": "مدیر پروژه",
     "contributor": "مشارکت‌کننده",
     "viewer": "بیننده",
+    "representative": "نماینده قانونی",
     "developer": "توسعه‌دهنده",
     "designer": "طراح",
     "tester": "تستر",
@@ -403,8 +404,9 @@
     "user_assigned_activity": "کاربر \"{{userName}}\" شما را در فعالیت «{{activityName}}» به عنوان «{{role}}» انتخاب نموده است.",
     "user_assigned_resource": "کاربر \"{{userName}}\" شما را در منبع «{{resourceName}}» به عنوان «{{role}}» انتخاب نموده است.",
     "user_assigned_to_team": "کاربر \"{{userName}}\" شما را به تیم فعالیت «{{activityName}}» به عنوان «{{role}}» اضافه کرده است.",
+    "legal_entity_team_assignment": "{{actorName}} شما را با نقش {{role}} به تیم سازمانی «{{organizationName}}» اضافه کرد",
     "assignment_sms": "شما به‌عنوان «{{role}}» به {{entityType}} «{{entityName}}» در پلتفرم ایوان اضافه شدید. لینک: {{url}}",
-    "task_assignment_sms": "تسک «{{taskName}}» در فعالیت «{{activityName}}» در پلتفرم ایوان به شما واگذار شد. لینک فعالیت: {{url}}",
+    "task_assignment_sms": "وظیفه «{{taskName}}» در فعالیت «{{activityName}}» در پلتفرم ایوان به شما واگذار شد. لینک فعالیت: {{url}}",
     "placeholder_assignment": "کاربر گرامی {{recipientName}}، شما توسط {{actorName}} به‌عنوان «{{role}}» در {{entityType}} «{{entityName}}» اختصاص داده شدید. نام کاربری: {{username}} | رمز یک‌بارمصرف: {{password}} (در اولین ورود باید تغییر دهید). لینک ورود: {{loginUrl}}",
     "admin_user_added": "شما توسط {{actorName}} به پلتفرم ایوان اضافه شدید. لینک ورود: {{loginUrl}}",
     "marketplace_sold_title": "خرید در بازارگاه",
@@ -445,8 +447,8 @@
     "default_closure_milestone": "پایان"
   },
   "task_conversation": {
-    "name_prefix": "تسک",
-    "task_not_found": "تسک یافت نشد"
+    "name_prefix": "وظیفه",
+    "task_not_found": "وظیفه یافت نشد"
   },
   "gateway": {
     "circuit_breakers_reset": "همه کلیدهای مدار بازنشانی شده‌اند",

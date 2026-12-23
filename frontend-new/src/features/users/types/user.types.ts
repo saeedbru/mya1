@@ -49,6 +49,7 @@ export interface UserProfile {
   education?: Education[];
   courses?: Course[];
   certifications?: Certification[];
+  licenses?: License[];
   privacy?: PrivacySettings;
 }
 
@@ -89,6 +90,20 @@ export interface Course {
 }
 
 export interface Certification {
+  id?: string;
+  name: string;
+  issuer: string;
+  issueDate: string;
+  expiryDate?: string;
+  credentialId?: string;
+  credentialUrl?: string;
+  description?: string;
+  fileUrl?: string;
+  fileName?: string;
+  visibility?: 'public' | 'private' | 'restricted' | 'hidden';
+}
+
+export interface License {
   id?: string;
   name: string;
   issuer: string;
@@ -205,6 +220,7 @@ export interface UpdateProfileData {
   education?: Education[];
   courses?: Course[];
   certifications?: Certification[];
+  licenses?: License[];
 }
 
 export interface UpdateSettingsData {

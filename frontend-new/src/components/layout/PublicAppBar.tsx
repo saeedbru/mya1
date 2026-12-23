@@ -28,6 +28,7 @@ import { useAuth } from '../../features/auth/context/AuthContext';
 import { useRTL } from '../../contexts/RTLContext';
 import { useThemeMode } from '../../contexts/ThemeModeContext';
 import LanguageSwitcher from '../common/LanguageSwitcher';
+import { useSiteLogo } from '../../hooks/useSiteLogo';
 
 const PublicAppBar: React.FC = () => {
   const { t } = useTranslation();
@@ -36,6 +37,7 @@ const PublicAppBar: React.FC = () => {
   const navigate = useNavigate();
   const theme = useTheme();
   const { isAuthenticated, isGuest } = useAuth();
+  const { logoSrc, setLogoError } = useSiteLogo();
   const [scrollPosition, setScrollPosition] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
@@ -103,7 +105,7 @@ const PublicAppBar: React.FC = () => {
               }}
               onClick={() => navigate('/')}
             >
-              <Box component="img" src="/logo.svg" alt="A1 Platform" sx={{ width: 24, height: 24 }} />
+              <Box component="img" src={logoSrc} alt="A1 Platform" sx={{ width: 24, height: 24 }} onError={() => setLogoError(true)} />
               A1 Platform
             </Typography>
           </Box>

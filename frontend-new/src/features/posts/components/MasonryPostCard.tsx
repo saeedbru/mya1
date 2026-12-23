@@ -118,6 +118,13 @@ const [isShared, setIsShared] = useState(false);
     setSelectedMediaUrl(url);
   };
 
+  const postMedia = getPostMedia(post);
+  const coverUrl = getPostCoverImage(post);
+  const hasMediaStrip = postMedia.length > 0;
+  // Show the cover separately only when it is NOT already the first item of
+  // the media strip. Otherwise the strip renders everything (matches PostCard).
+  const showCoverAlone = !!coverUrl && (!hasMediaStrip || postMedia[0] !== coverUrl);
+
   const handleShareUserOpen = async () => {
     handleMenuClose();
     setShareUserOpen(true);
@@ -351,68 +358,131 @@ if (liked) {
       }}
       onClick={onClick}
     >
-{(post.entityData?.cover_image_url || (post.entityData?.media_urls && post.entityData.media_urls.length > 0) || getPostMedia(post).length > 0) && (
-        <Box
-          sx={{ cursor: 'pointer' }}
-          onClick={(e) => {
-            e.stopPropagation();
-            const url = selectedMediaUrl || getPostCoverImage(post);
-            if (url) handleEntityMediaClick(url);
-          }}
-        >
-          <ResponsiveCoverImage
-            src={selectedMediaUrl || getPostCoverImage(post)}
-            alt={post.content?.slice(0, 50) || 'Post'}
-            loading="lazy"
-            widthPercent={75}
-            fixedHeight={270}
-            sx={{ bgcolor: 'grey.200' }}
-          >
-          {getPostMedia(post).filter((url: string) => isVideoUrl(url)).length > 0 && (
+{(showCoverAlone || hasMediaStrip) && (
+        <Box sx={{ cursor: 'pointer' }}>
+          {showCoverAlone && (
             <Box
-              sx={{
-                position: 'absolute',
-                top: '50%',
-                left: '50%',
-                transform: 'translate(-50%, -50%)',
-                bgcolor: 'rgba(0,0,0,0.5)',
-                borderRadius: '50%',
-                width: 48,
-                height: 48,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'white',
-                pointerEvents: 'none',
+              onClick={(e) => {
+                e.stopPropagation();
+                if (coverUrl) handleEntityMediaClick(coverUrl);
               }}
             >
-              <PlayIcon sx={{ fontSize: 28 }} />
+              <ResponsiveCoverImage
+                src={selectedMediaUrl || coverUrl}
+                alt={post.content?.slice(0, 50) || 'Post'}
+                loading="lazy"
+                widthPercent={75}
+                fixedHeight={270}
+                sx={{ bgcolor: 'grey.200' }}
+              >
+                {postMedia.filter((url: string) => isVideoUrl(url)).length > 0 && (
+                  <Box sx={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', bgcolor: 'rgba(0,0,0,0.5)', borderRadius: '50%', width: 48, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', pointerEvents: 'none' }}>
+                    <PlayIcon sx={{ fontSize: 28 }} />
+                  </Box>
+                )}
+                {post.likes > 0 && (
+                  <Box sx={{ position: 'absolute', bottom: 8, left: 8, display: 'flex', alignItems: 'center', gap: 0.5, bgcolor: 'rgba(0,0,0,0.5)', color: 'white', px: 1, py: 0.25, borderRadius: 1, pointerEvents: 'none' }}>
+                    <FavoriteIcon color="error" sx={{ fontSize: 14 }} />
+                    <Typography variant="caption" sx={{ color: 'white' }}>{formatNumber(post.likes)}</Typography>
+                  </Box>
+                )}
+              </ResponsiveCoverImage>
             </Box>
           )}
-          {post.likes > 0 && (
-            <Box
-              sx={{
-                position: 'absolute',
-                bottom: 8,
-                left: 8,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 0.5,
-                bgcolor: 'rgba(0,0,0,0.5)',
-                color: 'white',
-                px: 1,
-                py: 0.25,
-                borderRadius: 1,
-                pointerEvents: 'none',
-              }}
-            >
-               <FavoriteIcon color="error" sx={{ fontSize: 14 }} />
-              <Typography variant="caption" sx={{ color: 'white' }}>
-                {formatNumber(post.likes)}
-              </Typography>
+
+          {hasMediaStrip && (
+            <Box>
+              {postMedia.length === 1 ? (
+                <Box
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleEntityMediaClick(postMedia[0]);
+                  }}
+                >
+                  <ResponsiveCoverImage
+                    src={selectedMediaUrl && postMedia.includes(selectedMediaUrl) ? selectedMediaUrl : postMedia[0]}
+                    alt={post.content?.slice(0, 50) || 'Post'}
+                    loading="lazy"
+                    widthPercent={75}
+                    fixedHeight={270}
+                    sx={{ bgcolor: 'grey.200' }}
+                  >
+                    {isVideoUrl(postMedia[0]) && (
+                      <Box sx={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', bgcolor: 'rgba(0,0,0,0.5)', borderRadius: '50%', width: 48, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', pointerEvents: 'none' }}>
+                        <PlayIcon sx={{ fontSize: 28 }} />
+                      </Box>
+                    )}
+                    {post.likes > 0 && (
+                      <Box sx={{ position: 'absolute', bottom: 8, left: 8, display: 'flex', alignItems: 'center', gap: 0.5, bgcolor: 'rgba(0,0,0,0.5)', color: 'white', px: 1, py: 0.25, borderRadius: 1, pointerEvents: 'none' }}>
+                        <FavoriteIcon color="error" sx={{ fontSize: 14 }} />
+                        <Typography variant="caption" sx={{ color: 'white' }}>{formatNumber(post.likes)}</Typography>
+                      </Box>
+                    )}
+                  </ResponsiveCoverImage>
+                </Box>
+              ) : (
+                <>
+                  <Box
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const url = selectedMediaUrl && postMedia.includes(selectedMediaUrl) ? selectedMediaUrl : postMedia[0];
+                      handleEntityMediaClick(url);
+                    }}
+                  >
+                    <ResponsiveCoverImage
+                      src={selectedMediaUrl && postMedia.includes(selectedMediaUrl) ? selectedMediaUrl : postMedia[0]}
+                      alt={post.content?.slice(0, 50) || 'Post'}
+                      loading="lazy"
+                      widthPercent={75}
+                      fixedHeight={270}
+                      sx={{ bgcolor: 'grey.200' }}
+                    >
+                      {isVideoUrl(selectedMediaUrl && postMedia.includes(selectedMediaUrl) ? selectedMediaUrl : postMedia[0]) && (
+                        <Box sx={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', bgcolor: 'rgba(0,0,0,0.5)', borderRadius: '50%', width: 48, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', pointerEvents: 'none' }}>
+                          <PlayIcon sx={{ fontSize: 28 }} />
+                        </Box>
+                      )}
+                      {post.likes > 0 && (
+                        <Box sx={{ position: 'absolute', bottom: 8, left: 8, display: 'flex', alignItems: 'center', gap: 0.5, bgcolor: 'rgba(0,0,0,0.5)', color: 'white', px: 1, py: 0.25, borderRadius: 1, pointerEvents: 'none' }}>
+                          <FavoriteIcon color="error" sx={{ fontSize: 14 }} />
+                          <Typography variant="caption" sx={{ color: 'white' }}>{formatNumber(post.likes)}</Typography>
+                        </Box>
+                      )}
+                    </ResponsiveCoverImage>
+                  </Box>
+                  <Box sx={{ display: 'flex', gap: 0.75, overflowX: 'auto', px: 1, py: 1 }}>
+                    {postMedia.map((url: string, idx: number) => {
+                      const activeUrl = selectedMediaUrl && postMedia.includes(selectedMediaUrl) ? selectedMediaUrl : postMedia[0];
+                      const active = activeUrl === url;
+                      if (isVideoUrl(url)) {
+                        return (
+                          <Box
+                            key={`post-video-${idx}`}
+                            sx={{ position: 'relative', width: 72, minWidth: 72, height: 72, borderRadius: 1, overflow: 'hidden', bgcolor: 'grey.200', flexShrink: 0, cursor: 'pointer', border: '2px solid', borderColor: active ? 'primary.main' : 'divider' }}
+                            onClick={(e) => { e.stopPropagation(); setSelectedMediaUrl(url); }}
+                          >
+                            <video src={url} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                            <Box sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: 'rgba(0,0,0,0.25)', color: 'white', pointerEvents: 'none' }}>
+                              <PlayIcon sx={{ fontSize: 20 }} />
+                            </Box>
+                          </Box>
+                        );
+                      }
+                      return (
+                        <Box
+                          key={`post-image-${idx}`}
+                          sx={{ width: 72, minWidth: 72, height: 72, borderRadius: 1, overflow: 'hidden', bgcolor: 'grey.200', flexShrink: 0, cursor: 'pointer', border: '2px solid', borderColor: active ? 'primary.main' : 'divider' }}
+                          onClick={(e) => { e.stopPropagation(); setSelectedMediaUrl(url); }}
+                        >
+                          <img src={url} alt={`post-media-${idx}`} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} loading="lazy" />
+                        </Box>
+                      );
+                    })}
+                  </Box>
+                </>
+              )}
             </Box>
           )}
-        </ResponsiveCoverImage>
         </Box>
       )}
 

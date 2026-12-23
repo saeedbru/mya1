@@ -44,6 +44,8 @@ import {
   ShoppingCart as BuyIcon,
   Public as PublicIcon,
   Person as PersonIcon,
+  StarRounded as StarRoundedIcon,
+  StarOutlineRounded as StarOutlineRoundedIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -58,13 +60,18 @@ import { normalizeAvatarUrl } from '../../../utils/api';
 import { safeFormatDistanceToNow } from '@/utils/date';
 import { formatNumber } from '@/utils/number';
 import { tokens } from '../../../styles/tokens';
+import { apiFetch } from '@/utils/api';
+import SponsoredAdCard, { SponsoredAdItem } from '../../../components/common/SponsoredAdCard';
+
+const ADS_API_BASE = import.meta.env.VITE_API_BASE_URL || '';
 
 const Marketplace: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { user } = useAuth();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+  const isAdmin = String((user as any)?.role || '').toLowerCase() === 'admin';
 
   const [listings, setListings] = useState<Resource[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -78,6 +85,7 @@ const Marketplace: React.FC = () => {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [resourceToDelete, setResourceToDelete] = useState<Resource | null>(null);
+  const [activeAds, setActiveAds] = useState<SponsoredAdItem[]>([]);
   const searchDebounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const typeDebounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const didInitialLoad = React.useRef(false);
@@ -134,6 +142,53 @@ const Marketplace: React.FC = () => {
     };
   }, [filterType, loadListings]);
 
+  useEffect(() => {
+    let mounted = true;
+    const loadAds = async () => {
+      try {
+        const params = new URLSearchParams({ t: String(Date.now()), placement: 'marketplace' });
+        if (i18n.language) params.set('locale', i18n.language);
+        const planType = (user as any)?.planType || (user as any)?.plan_type;
+        if (planType) params.set('plan', String(planType));
+        let ctxResolved = false;
+        try {
+          const ctxRes = await apiFetch(`${ADS_API_BASE}/api/v1/ads/targeting-context`);
+          if (ctxRes.ok) {
+            const ctx = await ctxRes.json();
+            if (Array.isArray(ctx?.domains)) params.set('domain', ctx.domains.join(','));
+            if (Array.isArray(ctx?.roles)) params.set('role', ctx.roles.join(','));
+            if (!planType && ctx?.planType) params.set('plan', String(ctx.planType));
+            ctxResolved = true;
+          }
+        } catch {
+          // targeting context is optional
+        }
+        if (!ctxResolved) {
+          params.set('domain', '');
+          params.set('role', '');
+        }
+        const res = await apiFetch(`${ADS_API_BASE}/ads/active?${params.toString()}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const now = new Date();
+        const list = Array.isArray(data)
+          ? (data as SponsoredAdItem[]).filter((ad) => {
+              const start = (ad as any)?.start_date;
+              const end = (ad as any)?.end_date;
+              if (start && new Date(start) > now) return false;
+              if (end && new Date(end) <= now) return false;
+              return true;
+            })
+          : [];
+        if (mounted) setActiveAds(list);
+      } catch {
+        // ads are optional
+      }
+    };
+    void loadAds();
+    return () => { mounted = false; };
+  }, [i18n.language, (user as any)?.planType, (user as any)?.plan_type]);
+
   const handleSearch = () => {
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
     if (typeDebounceRef.current) clearTimeout(typeDebounceRef.current);
@@ -162,6 +217,17 @@ const Marketplace: React.FC = () => {
       setError(err.message || t('resources_failed_delete_resource'));
     } finally {
       setDeleteLoading(false);
+    }
+  };
+
+  const handleToggleFeatured = async (listing: Resource, event?: React.MouseEvent) => {
+    event?.stopPropagation();
+    try {
+      const next = !Boolean((listing as any).is_featured);
+      const updated = await resourceService.setMarketplaceFeatured(listing.id, next);
+      setListings((prev) => prev.map((item) => (item.id === listing.id ? { ...item, ...(updated as any), is_featured: next } : item)));
+    } catch (err: any) {
+      setError(err?.response?.data?.message || err?.message || t('marketplace_featured_update_failed'));
     }
   };
 
@@ -267,6 +333,9 @@ const Marketplace: React.FC = () => {
     }
   };
 
+  const featuredListings = listings.filter((l: any) => Boolean((l as any).is_featured)).slice(0, 3);
+  const inFeedAds = activeAds;
+
   const renderListingCard = (listing: Resource) => (
     <Card
       sx={{
@@ -311,6 +380,18 @@ const Marketplace: React.FC = () => {
           </Typography>
         )}
         <Box sx={{ display: 'flex', gap: 1 }}>
+          {isAdmin && (
+            <Tooltip title={(listing as any).is_featured ? (t('marketplace_featured_remove') || 'Remove featured') : (t('marketplace_featured_add') || 'Mark as featured')}>
+              <IconButton
+                size="small"
+                color={(listing as any).is_featured ? 'warning' : 'default'}
+                onClick={(e) => handleToggleFeatured(listing, e)}
+                aria-label={(listing as any).is_featured ? (t('marketplace_featured_remove') || 'Remove featured') : (t('marketplace_featured_add') || 'Mark as featured')}
+              >
+                {(listing as any).is_featured ? <StarRoundedIcon fontSize="small" /> : <StarOutlineRoundedIcon fontSize="small" />}
+              </IconButton>
+            </Tooltip>
+          )}
           {canBuyListing(listing) && (
             <Button
               size="small"
@@ -421,6 +502,21 @@ const Marketplace: React.FC = () => {
         </Box>
       </Paper>
 
+      {featuredListings.length > 0 && contentScope === 'all' && (
+        <Box sx={{ mb: { xs: 2, sm: 3 } }}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1.5 }}>
+            {t('ad_featured_section')}
+          </Typography>
+          <Grid container spacing={3}>
+            {featuredListings.map((listing) => (
+              <Grid item xs={12} sm={6} md={4} key={`featured-${listing.id}`}>
+                {renderListingCard(listing)}
+              </Grid>
+            ))}
+          </Grid>
+        </Box>
+      )}
+
       {isLoading && listings.length === 0 ? (
         <Box sx={{ py: { xs: 4, sm: 6 } }}>
           <Grid container spacing={3}>
@@ -461,7 +557,8 @@ const Marketplace: React.FC = () => {
       ) : viewMode === 'list' ? (
         isMobile ? (
           <Box sx={{ mb: { xs: 2, sm: 3 } }}>
-            {listings.map((listing) => (
+            {listings.flatMap((listing, index) => {
+              const card = (
               <Card
                 key={listing.id}
                 sx={{
@@ -519,7 +616,19 @@ const Marketplace: React.FC = () => {
                   </CardActions>
                 )}
               </Card>
-            ))}
+              );
+              const items = [card];
+              const shouldInsertAd = inFeedAds.length > 0 && (index === 2 || (index > 2 && (index - 2) % 6 === 0));
+              if (shouldInsertAd) {
+                const ad = inFeedAds[Math.floor((index + 1) / 3) % inFeedAds.length];
+                items.push(
+                  <Box key={`infeed-ad-mobile-${String(ad.id ?? index)}-${index}`} sx={{ mb: 1.5 }}>
+                    <SponsoredAdCard ad={ad} placement="marketplace_infeed_mobile" variant="infeed" />
+                  </Box>
+                );
+              }
+              return items;
+            })}
           </Box>
         ) : (
           <TableContainer component={Paper} elevation={0} variant="outlined" sx={{ mb: { xs: 2, sm: 3 }, overflowX: 'auto' }}>
@@ -566,6 +675,18 @@ const Marketplace: React.FC = () => {
                     </TableCell>
                     <TableCell>
                       <Box sx={{ display: 'flex', gap: 0.5 }}>
+                        {isAdmin && (
+                          <Tooltip title={(listing as any).is_featured ? (t('marketplace_featured_remove') || 'Remove featured') : (t('marketplace_featured_add') || 'Mark as featured')}>
+                            <IconButton
+                              size="small"
+                              color={(listing as any).is_featured ? 'warning' : 'default'}
+                              onClick={(e) => handleToggleFeatured(listing, e)}
+                              aria-label={(listing as any).is_featured ? (t('marketplace_featured_remove') || 'Remove featured') : (t('marketplace_featured_add') || 'Mark as featured')}
+                            >
+                              {(listing as any).is_featured ? <StarRoundedIcon fontSize="small" /> : <StarOutlineRoundedIcon fontSize="small" />}
+                            </IconButton>
+                          </Tooltip>
+                        )}
                         {canBuyListing(listing) && (
                           <Button
                             size="small"
@@ -608,11 +729,23 @@ const Marketplace: React.FC = () => {
         )
       ) : (
         <Grid container spacing={3} sx={{ mb: { xs: 2, sm: 3 } }}>
-          {listings.map((listing) => (
-            <Grid item xs={12} sm={6} md={4} key={listing.id}>
-              {renderListingCard(listing)}
-            </Grid>
-          ))}
+          {listings.flatMap((listing, index) => {
+            const items = [
+              <Grid item xs={12} sm={6} md={4} key={listing.id}>
+                {renderListingCard(listing)}
+              </Grid>,
+            ];
+            const shouldInsertAd = inFeedAds.length > 0 && (index === 2 || (index > 2 && (index - 2) % 6 === 0));
+            if (shouldInsertAd) {
+              const ad = inFeedAds[Math.floor((index + 1) / 3) % inFeedAds.length];
+              items.push(
+                <Grid item xs={12} sm={6} md={4} key={`infeed-ad-${String(ad.id ?? index)}-${index}`}>
+                  <SponsoredAdCard ad={ad} placement="marketplace_infeed" variant="infeed" />
+                </Grid>
+              );
+            }
+            return items;
+          })}
         </Grid>
       )}
       <ConfirmDeleteDialog

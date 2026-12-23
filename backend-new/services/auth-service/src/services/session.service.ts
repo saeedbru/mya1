@@ -168,8 +168,11 @@ class SessionService {
     status?: string;
     startDate?: string;
     endDate?: string;
+    latestPerUser?: boolean;
+    sortBy?: string;
+    sortOrder?: 'asc' | 'desc';
   }): Promise<{ sessions: Session[]; total: number }> {
-    const { page, limit, search, status, startDate, endDate } = params;
+    const { page, limit, search, status, startDate, endDate, latestPerUser, sortBy, sortOrder } = params;
     const offset = (page - 1) * limit;
 
     const conditions: string[] = [];
@@ -210,7 +213,70 @@ class SessionService {
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    const countQuery = `
+    const sortDir = sortOrder === 'asc' ? 'ASC' : 'DESC';
+    const sortColumnMap: Record<string, string> = {
+      created_at: 's.created_at',
+      last_used_at: 's.last_used_at',
+      ip_address: 's.ip_address',
+      email: 'u.email',
+      user: "COALESCE(u.display_name, u.name, u.username, u.email)",
+      device: `CASE
+        WHEN s.user_agent IS NULL OR s.user_agent = '' THEN 0
+        WHEN s.user_agent ILIKE '%Mobile%' THEN 1
+        WHEN s.user_agent ILIKE '%Tablet%' THEN 2
+        ELSE 3
+      END`,
+      browser: `CASE
+        WHEN s.user_agent IS NULL OR s.user_agent = '' THEN 0
+        WHEN s.user_agent ILIKE '%Chrome%' AND s.user_agent NOT ILIKE '%Edg%' THEN 1
+        WHEN s.user_agent ILIKE '%Firefox%' THEN 2
+        WHEN s.user_agent ILIKE '%Safari%' AND s.user_agent NOT ILIKE '%Chrome%' THEN 3
+        WHEN s.user_agent ILIKE '%Edg%' THEN 4
+        WHEN s.user_agent ILIKE '%Opera%' OR s.user_agent ILIKE '%OPR%' THEN 5
+        ELSE 6
+      END`,
+      status: `CASE WHEN s.revoked_at IS NOT NULL THEN 2 WHEN s.expires_at <= NOW() THEN 1 ELSE 0 END`,
+    };
+    const outerSortColumnMap: Record<string, string> = {
+      created_at: 't.created_at',
+      last_used_at: 't.last_used_at',
+      ip_address: 't.ip_address',
+      email: 't.email',
+      user: "COALESCE(t.display_name, t.name, t.username, t.email)",
+      device: `CASE
+        WHEN t.user_agent IS NULL OR t.user_agent = '' THEN 0
+        WHEN t.user_agent ILIKE '%Mobile%' THEN 1
+        WHEN t.user_agent ILIKE '%Tablet%' THEN 2
+        ELSE 3
+      END`,
+      browser: `CASE
+        WHEN t.user_agent IS NULL OR t.user_agent = '' THEN 0
+        WHEN t.user_agent ILIKE '%Chrome%' AND t.user_agent NOT ILIKE '%Edg%' THEN 1
+        WHEN t.user_agent ILIKE '%Firefox%' THEN 2
+        WHEN t.user_agent ILIKE '%Safari%' AND t.user_agent NOT ILIKE '%Chrome%' THEN 3
+        WHEN t.user_agent ILIKE '%Edg%' THEN 4
+        WHEN t.user_agent ILIKE '%Opera%' OR t.user_agent ILIKE '%OPR%' THEN 5
+        ELSE 6
+      END`,
+      status: `CASE WHEN t.revoked_at IS NOT NULL THEN 2 WHEN t.expires_at <= NOW() THEN 1 ELSE 0 END`,
+    };
+    const orderByColumn = sortBy && sortColumnMap[sortBy] ? sortColumnMap[sortBy] : 's.created_at';
+    const outerOrderByColumn = sortBy && outerSortColumnMap[sortBy] ? outerSortColumnMap[sortBy] : 't.created_at';
+    const orderByClause = `ORDER BY ${orderByColumn} ${sortDir}, s.created_at DESC`;
+    const outerOrderByClause = `ORDER BY ${outerOrderByColumn} ${sortDir}, t.created_at DESC`;
+
+    const countQuery = latestPerUser
+      ? `
+      SELECT COUNT(*) as count
+      FROM (
+        SELECT DISTINCT ON (s.user_id) s.id
+        FROM sessions s
+        JOIN users u ON u.id = s.user_id
+        ${whereClause}
+        ORDER BY s.user_id, s.created_at DESC
+      ) t
+    `
+      : `
       SELECT COUNT(*) as count 
       FROM sessions s
       JOIN users u ON u.id = s.user_id
@@ -219,12 +285,24 @@ class SessionService {
     const countResult = await this.db.query(countQuery, queryParams);
     const total = parseInt(countResult.rows[0].count, 10);
 
-    const dataQuery = `
+    const dataQuery = latestPerUser
+      ? `
+      SELECT * FROM (
+        SELECT DISTINCT ON (s.user_id) s.*, u.email, u.username, u.name, u.display_name, u.role
+        FROM sessions s
+        JOIN users u ON u.id = s.user_id
+        ${whereClause}
+        ORDER BY s.user_id, s.created_at DESC
+      ) t
+      ${outerOrderByClause}
+      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+    `
+      : `
       SELECT s.*, u.email, u.username, u.name, u.display_name, u.role
       FROM sessions s
       JOIN users u ON u.id = s.user_id
       ${whereClause}
-      ORDER BY s.created_at DESC
+      ${orderByClause}
       LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
     `;
     queryParams.push(limit, offset);

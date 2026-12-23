@@ -5,6 +5,8 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 import IconButton from '@mui/material/IconButton';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import { useTheme } from '@mui/material/styles';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import { useRTL } from '../../contexts/RTLContext';
 import { tokens } from '../../styles/tokens';
 
@@ -15,9 +17,10 @@ export interface ModalProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
   children: React.ReactNode;
   actions?: React.ReactNode;
+  fullScreenOnMobile?: boolean;
 }
 
-const sizeMap: Record<string, string> = {
+const sizeMap: Record<NonNullable<ModalProps['size']>, 'xs' | 'sm' | 'md' | 'lg' | 'xl'> = {
   sm: 'xs',
   md: 'md',
   lg: 'lg',
@@ -31,18 +34,24 @@ const Modal: React.FC<ModalProps> = ({
   size = 'md',
   children,
   actions,
+  fullScreenOnMobile = false,
 }) => {
   const { isRTL } = useRTL();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+  const fullScreen = fullScreenOnMobile && isMobile;
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      maxWidth={sizeMap[size] as any}
+      maxWidth={sizeMap[size]}
       fullWidth
+      fullScreen={fullScreen}
       PaperProps={{
         sx: {
-          borderRadius: tokens.borderRadius.lg,
+          borderRadius: fullScreen ? 0 : tokens.borderRadius.lg,
           direction: isRTL ? 'rtl' : 'ltr',
+          m: fullScreen ? 0 : { xs: 1, sm: 3 },
         },
       }}
     >

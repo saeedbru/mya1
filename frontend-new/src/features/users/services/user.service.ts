@@ -178,18 +178,26 @@ class UserService {
     return response.data;
   }
 
+  async getUserLegalTeamMemberships(userId: string): Promise<any> {
+    const response = await apiClient.get(`/users/${userId}/legal-memberships`);
+    return response.data;
+  }
+
   async addLegalEntityTeamMember(userId: string, data: {
     targetUserId?: string;
     email?: string;
     role?: string;
     name?: string;
     masking?: 'public' | 'private' | 'rejected';
+    roleStartDate?: string | null;
+    roleEndDate?: string | null;
+    description?: string | null;
   }): Promise<any> {
     const response = await apiClient.post(`/users/${userId}/team`, data);
     return response.data;
   }
 
-  async updateLegalEntityTeamMember(userId: string, memberId: string, data: { role?: string; masking?: 'public' | 'private' | 'rejected' }): Promise<any> {
+  async updateLegalEntityTeamMember(userId: string, memberId: string, data: { role?: string; masking?: 'public' | 'private' | 'rejected'; roleStartDate?: string | null; roleEndDate?: string | null; description?: string | null }): Promise<any> {
     const response = await apiClient.patch(`/users/${userId}/team/${memberId}`, data);
     return response.data;
   }

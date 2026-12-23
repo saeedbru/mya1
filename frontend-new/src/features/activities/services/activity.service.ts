@@ -92,6 +92,11 @@ class ActivityService {
     return response.data;
   }
 
+  async updateAssignment(activityId: string, data: any): Promise<any> {
+    const response = await apiClient.patch(`${BASE}/${activityId}/assignment`, data);
+    return response.data;
+  }
+
   async updateAssignmentMasking(activityId: string, data: { assignmentId: string; masking: string; userId?: string }): Promise<any> {
     const response = await apiClient.patch(`${BASE}/${activityId}/assignments/masking`, data);
     return response.data;

@@ -129,6 +129,9 @@ export interface ProjectTeamMember {
   role: string;
   displayRole?: string;
   category: 'team';
+  roleStartDate?: string | null;
+  roleEndDate?: string | null;
+  description?: string;
   assignment: {
     targetUserId: string;
     masking: 'public' | 'private' | 'rejected';

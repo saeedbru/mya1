@@ -90,6 +90,7 @@ export default defineConfig({
       '/users': {
         target: 'http://localhost:3000',
         changeOrigin: true,
+        bypass: createBypass(),
       },
       '/projects': {
         target: 'http://localhost:3000',
@@ -175,6 +176,7 @@ export default defineConfig({
       '/plans': {
         target: 'http://localhost:3000',
         changeOrigin: true,
+        bypass: createBypass(),
       },
       '/settings/logo': {
         target: 'http://localhost:3000',

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
@@ -19,6 +19,8 @@ import {
   Tabs,
   Tab,
   Card,
+  CardContent,
+  CardActions,
   Chip,
   Link,
   IconButton,
@@ -31,6 +33,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TableSortLabel,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -78,15 +81,19 @@ import PhoneDisplay from '../../../components/common/PhoneDisplay';
 import { DocumentRow } from '../../../components/common/DocumentsTable';
 import documentService from '../../../features/documents/services/document.service';
 import { Document } from '../../../features/documents/types/document.types';
-import { toDisplayDate } from '../../../utils/date';
+import { toDisplayDate, formatRelativeToNow } from '../../../utils/date';
 import { getUserDisplayName } from '../../../utils/userDisplayName';
-import { getCurrentLanguage } from '../../../constants/projectDomainTranslations';
+import authService from '../../auth/services/auth.service';
+
 import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog';
+import TaskEditDialog from '../../../components/common/TaskEditDialog';
+import ResponsiveCoverImage from '../../../components/common/ResponsiveCoverImage';
+import ExpandableText from '../../../components/common/ExpandableText';
 import { useAuth } from '../../../features/auth/context/AuthContext';
-import { apiFetch } from '../../../utils/api';
+import { apiFetch, normalizeAvatarUrl } from '../../../utils/api';
 import type { ResumeData } from '../../../utils/resumePdf';
 import planService from '../services/plan.service';
-import type { UserProfile, Education, Course, Certification } from '../types/user.types';
+import type { UserProfile, Education, Course, Certification, License } from '../types/user.types';
 import type { Project, ProjectTask } from '../../projects/types/project.types';
 import type { Activity } from '../../activities/types/activity.types';
 import type { Resource } from '../../resources/types/resource.types';
@@ -147,11 +154,14 @@ const profileSchema = yup.object().shape({
 
 const toIsoDate = (displayDate: string) => {
   if (!displayDate) return undefined;
-  const parts = displayDate.split(/[/-]/);
+  const raw = String(displayDate).trim();
+  const dateOnly = raw.slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateOnly)) return dateOnly;
+  const parts = raw.split(/[/-]/);
   if (parts.length === 3) {
     const [y, m, d] = parts;
-    const normalized = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
-    return `${normalized}T00:00:00.000Z`;
+    const normalized = `${y}-${String(m).padStart(2, '0')}-${String(d).slice(0, 2).padStart(2, '0')}`;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(normalized)) return normalized;
   }
   return undefined;
 };
@@ -188,7 +198,7 @@ const TabPanel = (props: { children?: React.ReactNode; index: number; value: num
   const { children, value, index } = props;
   return (
     <div role="tabpanel" hidden={value !== index} id={`profile-tabpanel-${index}`} aria-labelledby={`profile-tab-${index}`}>
-      <Box sx={{ py: { xs: 2, sm: 3 }, display: value === index ? 'block' : 'none' }}>{children}</Box>
+      <Box sx={{ p: { xs: 2, sm: 3 }, display: value === index ? 'block' : 'none' }}>{children}</Box>
     </div>
   );
 };
@@ -198,6 +208,7 @@ const UserProfilePage: React.FC = () => {
   const { user: currentUser, isLoading: authLoading, setUser } = useAuth();
   const { profile, setProfile, settings, plan, setPlan } = useUserStore();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { t } = useTranslation();
 
   const isOwnProfile = Boolean(!id || (!authLoading && currentUser?.id && id === currentUser.id));
@@ -232,6 +243,7 @@ const UserProfilePage: React.FC = () => {
   const [avatarDialogOpen, setAvatarDialogOpen] = useState(false);
   const [coverDialogOpen, setCoverDialogOpen] = useState(false);
   const [tabValue, setTabValue] = useState<number>(() => {
+    if (searchParams.get('tab') === 'documents') return 4;
     const stored = sessionStorage.getItem('user-profile-tab');
     if (stored !== null) {
       const parsed = parseInt(stored, 10);
@@ -245,6 +257,7 @@ const UserProfilePage: React.FC = () => {
   const [phoneCountryCode, setPhoneCountryCode] = useState('+98');
   const [userProjects, setUserProjects] = useState<Project[]>([]);
   const [userActivities, setUserActivities] = useState<Activity[]>([]);
+  const [userLegalMemberships, setUserLegalMemberships] = useState<any[]>([]);
   const [userResources, setUserResources] = useState<Resource[]>([]);
   const [userTasks, setUserTasks] = useState<ProjectTask[]>([]);
   const [loadingContent, setLoadingContent] = useState(false);
@@ -253,14 +266,14 @@ const UserProfilePage: React.FC = () => {
   const [isFollowing, setIsFollowing] = useState(false);
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [documents, setDocuments] = useState<Document[]>([]);
-  const [_documentsLoading, setDocumentsLoading] = useState(false);
+  const [documentsLoading, setDocumentsLoading] = useState(false);
   const [showAddDocument, setShowAddDocument] = useState(false);
   const [editingDocumentId, setEditingDocumentId] = useState<string | null>(null);
   const [documentTitle, setDocumentTitle] = useState('');
   const [documentDescription, setDocumentDescription] = useState('');
   const [documentFile, setDocumentFile] = useState<File | null>(null);
   const [documentFileName, setDocumentFileName] = useState('');
-  const [documentVisibility, setDocumentVisibility] = useState('private');
+  const [documentVisibility, setDocumentVisibility] = useState('public');
   const [savingDocument, setSavingDocument] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -273,11 +286,30 @@ const UserProfilePage: React.FC = () => {
   const [resourceDeleteConfirmOpen, setResourceDeleteConfirmOpen] = useState(false);
   const [taskDialogOpen, setTaskDialogOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Project | Activity | null>(null);
-  const [taskForm, setTaskForm] = useState({ title: '', status: '', notes: '' });
+  const [taskForm, setTaskForm] = useState<{ title: string; status: string; notes: string; startDate: string; endDate: string; assignees: UserProfile[] }>({ title: '', status: '', notes: '', startDate: '', endDate: '', assignees: [] });
   const [savingTask, setSavingTask] = useState(false);
   const [taskToDelete, setTaskToDelete] = useState<Project | Activity | null>(null);
   const [taskDeleteConfirmOpen, setTaskDeleteConfirmOpen] = useState(false);
+  const [resourcesOrderBy, setResourcesOrderBy] = useState<string>('title');
+  const [resourcesOrderDirection, setResourcesOrderDirection] = useState<'asc' | 'desc'>('asc');
+  const tasksOrderBy: string = 'title';
+  const tasksOrderDirection: 'asc' | 'desc' = 'asc';
+  const [taskStatusFilter, setTaskStatusFilter] = useState<string>('all');
+  const [eduSort, setEduSort] = useState<Record<string, { orderBy: string; direction: 'asc' | 'desc' }>>({
+    education: { orderBy: 'institution', direction: 'asc' },
+    course: { orderBy: 'name', direction: 'asc' },
+    certification: { orderBy: 'name', direction: 'asc' },
+    license: { orderBy: 'name', direction: 'asc' },
+  });
+  const handleEduSort = (type: string, property: string) => {
+    setEduSort((prev) => {
+      const cur = prev[type] || { orderBy: property, direction: 'asc' as const };
+      const isAsc = cur.orderBy === property && cur.direction === 'asc';
+      return { ...prev, [type]: { orderBy: property, direction: isAsc ? 'desc' : 'asc' } };
+    });
+  };
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
+  const [uploaderNames, setUploaderNames] = useState<Record<string, string>>({});
   const userLookup = useMemo(() => {
     const map = new Map<string, UserProfile>();
     (allUsers || []).forEach((user) => {
@@ -305,8 +337,8 @@ const UserProfilePage: React.FC = () => {
 
   const [educationTabValue, setEducationTabValue] = useState(0);
   const [showEducationDialog, setShowEducationDialog] = useState(false);
-  const [editingEducationItem, setEditingEducationItem] = useState<Education | Course | Certification | null>(null);
-  const [editingEducationType, setEditingEducationType] = useState<'education' | 'course' | 'certification'>('education');
+  const [editingEducationItem, setEditingEducationItem] = useState<Education | Course | Certification | License | null>(null);
+  const [editingEducationType, setEditingEducationType] = useState<'education' | 'course' | 'certification' | 'license'>('education');
   const [educationForm, setEducationForm] = useState({
     degree: '',
     fieldOfStudy: '',
@@ -325,13 +357,13 @@ const UserProfilePage: React.FC = () => {
     visibility: 'private',
   });
   const [savingEducation, setSavingEducation] = useState(false);
-  const [educationDeleteItem, setEducationDeleteItem] = useState<Education | Course | Certification | null>(null);
+  const [educationDeleteItem, setEducationDeleteItem] = useState<Education | Course | Certification | License | null>(null);
   const [educationDeleteConfirmOpen, setEducationDeleteConfirmOpen] = useState(false);
   const [educationFile, setEducationFile] = useState<File | null>(null);
   const [educationFileName, setEducationFileName] = useState('');
   const [educationFileUrl, setEducationFileUrl] = useState('');
   const [educationVisibilityAnchor, setEducationVisibilityAnchor] = useState<null | HTMLElement>(null);
-  const [educationVisibilityItem, setEducationVisibilityItem] = useState<Education | Course | Certification | null>(null);
+  const [educationVisibilityItem, setEducationVisibilityItem] = useState<Education | Course | Certification | License | null>(null);
 
   const {
     register,
@@ -471,6 +503,11 @@ const UserProfilePage: React.FC = () => {
   }, [isOwnProfile, profile?.id, setPlan]);
 
   useEffect(() => {
+    if (searchParams.get('tab') === 'documents') {
+      setTabValue(4);
+    }
+  }, [searchParams]);
+  useEffect(() => {
     sessionStorage.setItem('user-profile-tab', String(tabValue));
   }, [tabValue]);
   useEffect(() => {
@@ -565,11 +602,22 @@ const UserProfilePage: React.FC = () => {
         return false;
       });
       setUserActivities(userActivitiesFiltered);
+      try {
+        if (userId) {
+          const membershipsRes = await userService.getUserLegalTeamMemberships(String(userId));
+          const memberships = membershipsRes?.data || membershipsRes || [];
+          setUserLegalMemberships(Array.isArray(memberships) ? memberships : []);
+        } else {
+          setUserLegalMemberships([]);
+        }
+      } catch {
+        setUserLegalMemberships([]);
+      }
       const projectTasks = projects.flatMap((p: any) =>
-        (Array.isArray(p.schedule?.tasks) ? p.schedule.tasks : []).map((t: any) => ({ ...t, project_id: p.id }))
+        (Array.isArray(p.schedule?.tasks) ? p.schedule.tasks : []).map((t: any) => ({ ...t, project_id: p.id, _taskSource: 'project' as const, _sourceId: String(p.id) }))
       );
       const activityTasks = userActivitiesFiltered.flatMap((a: any) =>
-        (Array.isArray(a.schedule?.tasks) ? a.schedule.tasks : []).map((t: any) => ({ ...t, project_id: a.projectID || a.project_id || undefined }))
+        (Array.isArray(a.schedule?.tasks) ? a.schedule.tasks : []).map((t: any) => ({ ...t, project_id: a.projectID || a.project_id || undefined, _taskSource: 'activity' as const, _sourceId: String(a.id), _activityId: String(a.id) }))
       );
       const allTasks = [...projectTasks, ...activityTasks];
       const userTasksFiltered = allTasks.filter((t: any) => {
@@ -718,15 +766,8 @@ const UserProfilePage: React.FC = () => {
   };
 
   const startEditExperience = useCallback((exp: any) => {
-    const isFa = String(getCurrentLanguage() || 'en').toLowerCase().startsWith('fa');
-    const text = (exp.description || '')
-      .split(/[.\n]+/)
-      .map((s: string) => s.trim())
-      .filter((s: string) => s.length > 0 && s !== '{}')
-      .slice(0, 3)
-      .join(isFa ? '، ' : ', ');
     setExperienceEditId(exp.id);
-    setExperienceEditText(text);
+    setExperienceEditText(String(exp.description || ''));
     setExperienceEditStartDate(exp.startDateRaw || '');
     setExperienceEditEndDate(exp.endDateRaw || '');
   }, []);
@@ -741,47 +782,75 @@ const UserProfilePage: React.FC = () => {
   const saveExperienceText = useCallback(async (exp: any) => {
     setExperienceSaving(true);
     try {
-      const raw = (exp.description || '').trim();
-      const parts = raw
-        .split(/[.\n]+/)
-        .map((s: string) => s.trim())
-        .filter((s: string) => s.length > 0);
       const newText = experienceEditTextRef.current.trim();
-      const restParts = parts.length > 3 ? parts.slice(3) : [];
-      const isFa = String(getCurrentLanguage() || 'en').toLowerCase().startsWith('fa');
-      const finalRaw = [newText, ...restParts].join(isFa ? '. ' : '. ');
-      const updatedDescription = typeof exp.entity.description === 'object' && exp.entity.description !== null
-        ? { ...exp.entity.description, Objectives: finalRaw }
-        : finalRaw;
-      const updateData: any = { description: updatedDescription };
+      const desc = exp.entity?.description;
+      const updatedDescription = (typeof desc === 'object' && desc !== null)
+        ? { ...desc, experienceNote: newText }
+        : (typeof desc === 'string' && desc.trim()
+          ? { legacyDescription: desc, experienceNote: newText }
+          : { experienceNote: newText });
+      const roleStartDate = experienceEditStartDate ? (toIsoDate(experienceEditStartDate) || null) : null;
+      const roleEndDate = experienceEditEndDate ? (toIsoDate(experienceEditEndDate) || null) : null;
       if (exp.type === 'project') {
-        if (experienceEditStartDate) {
-          updateData.actual_start_date = toIsoDate(experienceEditStartDate);
+        // Update member role dates/description first (user-owned data)
+        const matchingMembers = (profile?.id && Array.isArray(exp.entity?.team))
+          ? exp.entity.team.filter((m: any) => String(m?.userId || '') === String(profile.id))
+          : [];
+        await Promise.all(matchingMembers.map((member: any) => {
+          const memberId = member?.id || member?.userId;
+          if (!memberId) return Promise.resolve();
+          return projectService.updateTeamMember(exp.entity.id, String(memberId), {
+            description: newText,
+            roleStartDate,
+            roleEndDate,
+          });
+        }));
+        // Best-effort: keep legacy project note in sync (may fail if user can't edit project)
+        try {
+          await projectService.updateProject(exp.entity.id, { description: updatedDescription });
+        } catch (projectUpdateErr) {
+          console.warn('Could not update project experience note:', projectUpdateErr);
         }
-        if (experienceEditEndDate) {
-          updateData.actual_finish_date = toIsoDate(experienceEditEndDate);
-        }
-        await projectService.updateProject(exp.entity.id, updateData);
         setUserProjects((prev) => prev.map((p: any) => {
           if (p.id !== exp.entity.id) return p;
           const next = { ...p, description: updatedDescription };
-          if (experienceEditStartDate) next.actual_start_date = updateData.actual_start_date;
-          if (experienceEditEndDate) next.actual_finish_date = updateData.actual_finish_date;
+          if (Array.isArray(next.team) && profile?.id) {
+            next.team = next.team.map((m: any) => {
+              if (String(m?.userId || '') !== String(profile.id)) return m;
+              return { ...m, description: newText, roleStartDate, roleEndDate };
+            });
+          }
           return next;
         }));
       } else {
-        if (experienceEditStartDate) {
-          updateData.actual_start_date = toIsoDate(experienceEditStartDate);
+        const hasMatchingAssignment = Array.isArray(exp.entity?.assignments)
+          ? exp.entity.assignments.some((a: any) => String(a?.targetUserId || '') === String(profile?.id || '') || String(a?.targetEmail || '').toLowerCase() === String(profile?.email || '').toLowerCase())
+          : false;
+        if (hasMatchingAssignment && profile?.id) {
+          await activityService.updateAssignment(exp.entity.id, {
+            targetUserId: profile.id,
+            description: newText,
+            roleStartDate,
+            roleEndDate,
+          });
         }
-        if (experienceEditEndDate) {
-          updateData.actual_finish_date = toIsoDate(experienceEditEndDate);
+        // Best-effort: keep legacy activity note in sync (may fail if user can't edit activity)
+        try {
+          await activityService.updateActivity(exp.entity.id, { description: updatedDescription });
+        } catch (activityUpdateErr) {
+          console.warn('Could not update activity experience note:', activityUpdateErr);
         }
-        await activityService.updateActivity(exp.entity.id, updateData);
         setUserActivities((prev) => prev.map((a: any) => {
           if (a.id !== exp.entity.id) return a;
           const next = { ...a, description: updatedDescription };
-          if (experienceEditStartDate) next.actual_start_date = updateData.actual_start_date;
-          if (experienceEditEndDate) next.actual_finish_date = updateData.actual_finish_date;
+          if (Array.isArray(next.assignments) && (profile?.id || profile?.email)) {
+            next.assignments = next.assignments.map((as: any) => {
+              const match = (profile?.id && String(as?.targetUserId || '') === String(profile.id))
+                || (profile?.email && String(as?.targetEmail || '').toLowerCase() === String(profile.email).toLowerCase());
+              if (!match) return as;
+              return { ...as, description: newText, roleStartDate, roleEndDate };
+            });
+          }
           return next;
         }));
       }
@@ -794,7 +863,7 @@ const UserProfilePage: React.FC = () => {
     } finally {
       setExperienceSaving(false);
     }
-  }, [experienceEditStartDate, experienceEditEndDate]);
+  }, [experienceEditStartDate, experienceEditEndDate, profile?.id, profile?.email]);
 
   const handleFollow = async () => {
     if (!profile?.id) return;
@@ -837,80 +906,70 @@ const UserProfilePage: React.FC = () => {
     setProfile({ ...(profile || {}), coverImageUrl: undefined });
   };
 
+  const resetDocumentDialog = () => {
+    setShowAddDocument(false);
+    setEditingDocumentId(null);
+    setDocumentTitle('');
+    setDocumentDescription('');
+    setDocumentFile(null);
+    setDocumentFileName('');
+    setDocumentVisibility('public');
+  };
+
   const handleEditDocument = (doc: DocumentRow) => {
-    if (!isOwnProfile || !doc?.id) return;
+    if (!canEditProfile || !doc?.id) return;
     setEditingDocumentId(doc.id);
     setDocumentTitle(doc.name || '');
     setDocumentDescription(doc.description || '');
-    setDocumentFileName(doc.name || '');
+    setDocumentFileName(doc.fileName || doc.name || '');
     setDocumentFile(null);
-    setDocumentVisibility(doc.visibility || doc.status || 'private');
+    setDocumentVisibility(doc.visibility || 'public');
     setShowAddDocument(true);
   };
 
   const handleAddDocument = async () => {
-    if (!isOwnProfile || !profile?.id) return;
+    if (!canEditProfile || !profile?.id) return;
     const title = documentTitle.trim();
     if (!title) {
-      setError(t('enterDocumentTitle') || 'Please enter a document title.');
+      setError(t('enterDocumentTitle'));
+      return;
+    }
+    if (!editingDocumentId && !documentFile) {
+      setError(t('select_file'));
       return;
     }
     try {
       setSavingDocument(true);
-      let fileName = documentFile ? documentFile.name : title;
-      let fileType = documentFile?.type || 'application/octet-stream';
-      let fileSize = documentFile?.size || 0;
-      if (documentFile) {
+      setError('');
+      let resp: Response;
+      if (editingDocumentId) {
+        resp = await apiFetch(`/api/v1/documents/${encodeURIComponent(editingDocumentId)}`, {
+          method: 'PUT',
+          body: JSON.stringify({ title, description: documentDescription, visibility: documentVisibility }),
+        });
+      } else {
         const formData = new FormData();
-        formData.append('file', documentFile);
+        formData.append('file', documentFile as File);
         formData.append('title', title);
+        formData.append('description', documentDescription);
         formData.append('visibility', documentVisibility);
-        if (documentDescription.trim()) {
-          formData.append('description', documentDescription.trim());
-        }
-        const uploadResp = await apiFetch(`/api/v1/users/${profile?.id}/documents`, {
+        resp = await apiFetch(`/api/v1/users/${profile.id}/documents`, {
           method: 'POST',
           body: formData,
         });
-        if (!uploadResp.ok) {
-          const text = await uploadResp.text().catch(() => '');
-          let err: Record<string, unknown> = {};
-          try { err = JSON.parse(text); } catch { /* ignore */ }
-          setError((t('saveFailed') || 'Failed to upload file.') + (typeof err.message === 'string' ? ': ' + err.message : ''));
-          return;
-        }
-        const uploadData = await uploadResp.json().catch(() => ({}));
-        fileName = uploadData.file_name || uploadData.original_name || fileName;
-        fileType = uploadData.mime_type || fileType;
-        fileSize = uploadData.file_size || fileSize;
-        const uploadedFileUrl = uploadData.file_url || '';
-        if (!uploadedFileUrl) {
-          setError(t('saveFailed') || 'Failed to get file URL from upload.');
-          return;
-        }
       }
-      if (editingDocumentId) {
-        await documentService.updateDocument(editingDocumentId, {
-          title,
-          description: documentDescription,
-          visibility: documentVisibility,
-          file_name: fileName || undefined,
-          mime_type: fileType || undefined,
-          file_size: fileSize || undefined,
-        });
-      } else {
-        if (!documentFile) {
-          setError(t('saveFailed') || 'Please select a file.');
-          return;
-        }
+      if (!resp.ok) {
+        const text = await resp.text().catch(() => '');
+        let err: Record<string, unknown> = {};
+        try { err = JSON.parse(text); } catch { /* ignore non-JSON error body */ }
+        const backendMessage = (err.message as string | undefined) || text;
+        if (resp.status === 401) setError(t('unauthorized'));
+        else setError((t('saveFailed')) + (backendMessage ? ': ' + backendMessage : ''));
+        console.error('save user document failed:', { status: resp.status, body: text || err });
+        return;
       }
+      resetDocumentDialog();
       await loadDocuments();
-      setShowAddDocument(false);
-      setEditingDocumentId(null);
-      setDocumentTitle('');
-      setDocumentDescription('');
-      setDocumentFile(null);
-      setDocumentFileName('');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unknown error';
       console.error('Failed to save document:', err);
@@ -926,7 +985,7 @@ const UserProfilePage: React.FC = () => {
   };
 
   const handleDocumentVisibilityChange = async (doc: DocumentRow, newVisibility: string) => {
-    if (!isOwnProfile || !doc?.id) return;
+    if (!canEditProfile || !doc?.id) return;
     try {
       await documentService.updateDocument(doc.id, { visibility: newVisibility });
       await loadDocuments();
@@ -937,13 +996,14 @@ const UserProfilePage: React.FC = () => {
   };
 
   const handleDeleteDocumentConfirm = async () => {
-    if (!documentToDelete) return;
+    if (!documentToDelete || !canEditProfile) return;
     setDeleteLoading(true);
     try {
       await documentService.deleteDocument(documentToDelete.id);
       setDocuments((prev) => prev.filter((doc) => doc.id !== documentToDelete.id));
     } catch (err) {
       console.error('Failed to delete document:', err);
+      setError(err instanceof Error ? err.message : 'Failed to delete document');
     } finally {
       setDeleteLoading(false);
       setDeleteConfirmOpen(false);
@@ -1008,11 +1068,18 @@ const UserProfilePage: React.FC = () => {
 
   const handleEditTask = (task: any) => {
     if (!isOwnProfile) return;
+    const assignees = Array.isArray(task.assignees) ? task.assignees : [];
+    const assigneeUsers = assignees
+      .map((aid: any) => (typeof aid === 'object' && aid ? aid as UserProfile : userLookup.get(String(aid))))
+      .filter((u: UserProfile | undefined): u is UserProfile => !!u && !!(u as any).id);
     setEditingTask(task);
     setTaskForm({
       title: task.title || task.name || '',
       status: task.status || '',
       notes: task.notes || '',
+      startDate: task.startDate || task.start_date || '',
+      endDate: task.endDate || task.end_date || task.dueDate || task.due_date || '',
+      assignees: assigneeUsers,
     });
     setTaskDialogOpen(true);
   };
@@ -1021,29 +1088,66 @@ const UserProfilePage: React.FC = () => {
     if (!editingTask || !isOwnProfile) return;
     setSavingTask(true);
     try {
-      const updatedTask = { ...editingTask, title: taskForm.title, status: taskForm.status, notes: taskForm.notes };
-      if (editingTask.project_id) {
-        const project = userProjects.find((p: any) => p.id === editingTask.project_id);
-        if (project) {
-          const schedule = { ...(project.schedule || {}) };
-          const tasks = Array.isArray(schedule.tasks) ? schedule.tasks.map((t: any) => t.id === editingTask.id ? updatedTask : t) : [updatedTask];
-          schedule.tasks = tasks;
-          await projectService.updateProject(String(editingTask.project_id), { schedule });
-          setUserProjects((prev) => prev.map((p: any) => p.id === editingTask.project_id ? { ...p, schedule } : p));
-        }
+      const editingTaskId = String((editingTask as any).id || '');
+      const assigneeIds = Array.isArray(taskForm.assignees) ? taskForm.assignees.map((u: any) => u?.id).filter(Boolean) : [];
+      const payload: any = {
+        name: taskForm.title,
+        title: taskForm.title,
+        status: taskForm.status || 'pending',
+        notes: taskForm.notes || '',
+        startDate: taskForm.startDate || null,
+        endDate: taskForm.endDate || null,
+        assignees: assigneeIds,
+      };
+
+      const sourceType = String((editingTask as any)._taskSource || '');
+      const sourceId = String((editingTask as any)._sourceId || (editingTask as any)._activityId || '');
+      const ownerActivity = sourceType === 'activity'
+        ? userActivities.find((a: any) => String(a.id) === sourceId)
+        : (!sourceType ? userActivities.find((a: any) => {
+            const tasks = Array.isArray(a.schedule?.tasks) ? a.schedule.tasks : [];
+            return tasks.some((t: any) => String(t.id) === editingTaskId);
+          }) : null);
+      const projectId = (editingTask as any).project_id ? String((editingTask as any).project_id) : '';
+      const ownerProject = !ownerActivity
+        ? (sourceType === 'project'
+          ? userProjects.find((p: any) => String(p.id) === (sourceId || projectId))
+          : (projectId ? userProjects.find((p: any) => String(p.id) === projectId) : null))
+        : null;
+
+      if (ownerProject) {
+        await projectService.updateTask(String(ownerProject.id), editingTaskId, payload);
+        const schedule = { ...((ownerProject as any).schedule || {}) };
+        const tasks = Array.isArray(schedule.tasks)
+          ? schedule.tasks.map((t: any) => (String(t.id) === editingTaskId ? { ...t, ...payload } : t))
+          : [{ ...(editingTask as any), ...payload }];
+        schedule.tasks = tasks;
+        setUserProjects((prev) => prev.map((p: any) => String(p.id) === String(ownerProject.id) ? { ...p, schedule } : p));
+      } else if (ownerActivity) {
+        await activityService.updateTask(String((ownerActivity as any).id), editingTaskId, payload);
+        const schedule = { ...((ownerActivity as any).schedule || {}) };
+        const tasks = Array.isArray(schedule.tasks)
+          ? schedule.tasks.map((t: any) => (String(t.id) === editingTaskId ? { ...t, ...payload } : t))
+          : [{ ...(editingTask as any), ...payload }];
+        schedule.tasks = tasks;
+        setUserActivities((prev) => prev.map((a: any) => String(a.id) === String((ownerActivity as any).id) ? { ...a, schedule } : a));
       } else {
+        // Fallback: keep previous behavior if owner cannot be resolved
+        const updatedTask = { ...(editingTask as any), ...payload };
         const activity = userActivities.find((a: any) => {
           const tasks = Array.isArray(a.schedule?.tasks) ? a.schedule.tasks : [];
-          return tasks.some((t: any) => t.id === editingTask.id);
+          return tasks.some((t: any) => String(t.id) === editingTaskId);
         });
         if (activity) {
-          const schedule = { ...(activity.schedule || {}) };
-          const tasks = Array.isArray(schedule.tasks) ? schedule.tasks.map((t: any) => t.id === editingTask.id ? updatedTask : t) : [updatedTask];
+          const schedule = { ...((activity as any).schedule || {}) };
+          const tasks = Array.isArray(schedule.tasks) ? schedule.tasks.map((t: any) => String(t.id) === editingTaskId ? updatedTask : t) : [updatedTask];
           schedule.tasks = tasks;
-          await activityService.updateActivity(activity.id, { schedule });
-          setUserActivities((prev) => prev.map((a: any) => a.id === activity.id ? { ...a, schedule } : a));
+          await activityService.updateActivity((activity as any).id, { schedule });
+          setUserActivities((prev) => prev.map((a: any) => String(a.id) === String((activity as any).id) ? { ...a, schedule } : a));
         }
       }
+
+      setUserTasks((prev) => prev.map((t: any) => String(t.id) === editingTaskId ? { ...t, ...payload } : t));
       setTaskDialogOpen(false);
       setEditingTask(null);
       setSuccess(true);
@@ -1066,29 +1170,47 @@ const UserProfilePage: React.FC = () => {
     if (!taskToDelete) return;
     setSavingTask(true);
     try {
-      if (taskToDelete.project_id) {
-        const project = userProjects.find((p: any) => p.id === taskToDelete.project_id);
-        if (project) {
-          const schedule = { ...(project.schedule || {}) };
-          const tasks = Array.isArray(schedule.tasks) ? schedule.tasks.filter((t: any) => t.id !== taskToDelete.id) : [];
-          schedule.tasks = tasks;
-          await projectService.updateProject(String(taskToDelete.project_id), { schedule });
-          setUserProjects((prev) => prev.map((p: any) => p.id === taskToDelete.project_id ? { ...p, schedule } : p));
-        }
+      const taskId = String((taskToDelete as any).id || '');
+      const sourceType = String((taskToDelete as any)._taskSource || '');
+      const sourceId = String((taskToDelete as any)._sourceId || (taskToDelete as any)._activityId || '');
+      const ownerActivity = sourceType === 'activity'
+        ? userActivities.find((a: any) => String(a.id) === sourceId)
+        : (!sourceType ? userActivities.find((a: any) => {
+            const tasks = Array.isArray(a.schedule?.tasks) ? a.schedule.tasks : [];
+            return tasks.some((t: any) => String(t.id) === taskId);
+          }) : null);
+      const projectId = (taskToDelete as any).project_id ? String((taskToDelete as any).project_id) : '';
+      const ownerProject = !ownerActivity
+        ? (sourceType === 'project'
+          ? userProjects.find((p: any) => String(p.id) === (sourceId || projectId))
+          : (projectId ? userProjects.find((p: any) => String(p.id) === projectId) : null))
+        : null;
+
+      if (ownerProject) {
+        await projectService.deleteTask(String(ownerProject.id), taskId);
+        const schedule = { ...((ownerProject as any).schedule || {}) };
+        schedule.tasks = Array.isArray(schedule.tasks) ? schedule.tasks.filter((t: any) => String(t.id) !== taskId) : [];
+        setUserProjects((prev) => prev.map((p: any) => String(p.id) === String(ownerProject.id) ? { ...p, schedule } : p));
+      } else if (ownerActivity) {
+        await activityService.deleteTask(String((ownerActivity as any).id), taskId);
+        const schedule = { ...((ownerActivity as any).schedule || {}) };
+        schedule.tasks = Array.isArray(schedule.tasks) ? schedule.tasks.filter((t: any) => String(t.id) !== taskId) : [];
+        setUserActivities((prev) => prev.map((a: any) => String(a.id) === String((ownerActivity as any).id) ? { ...a, schedule } : a));
       } else {
+        // Fallback: previous schedule-patch behavior
         const activity = userActivities.find((a: any) => {
           const tasks = Array.isArray(a.schedule?.tasks) ? a.schedule.tasks : [];
-          return tasks.some((t: any) => t.id === taskToDelete.id);
+          return tasks.some((t: any) => String(t.id) === taskId);
         });
         if (activity) {
-          const schedule = { ...(activity.schedule || {}) };
-          const tasks = Array.isArray(schedule.tasks) ? schedule.tasks.filter((t: any) => t.id !== taskToDelete.id) : [];
-          schedule.tasks = tasks;
-          await activityService.updateActivity(activity.id, { schedule });
-          setUserActivities((prev) => prev.map((a: any) => a.id === activity.id ? { ...a, schedule } : a));
+          const schedule = { ...((activity as any).schedule || {}) };
+          schedule.tasks = Array.isArray(schedule.tasks) ? schedule.tasks.filter((t: any) => String(t.id) !== taskId) : [];
+          await activityService.updateActivity((activity as any).id, { schedule });
+          setUserActivities((prev) => prev.map((a: any) => String(a.id) === String((activity as any).id) ? { ...a, schedule } : a));
         }
       }
-      setUserTasks((prev) => prev.filter((t: any) => t.id !== taskToDelete.id));
+
+      setUserTasks((prev) => prev.filter((t: any) => String(t.id) !== taskId));
       setTaskDeleteConfirmOpen(false);
       setTaskToDelete(null);
       setSuccess(true);
@@ -1104,6 +1226,7 @@ const UserProfilePage: React.FC = () => {
   const canDisplayExperienceRole = (assignment: any, entity: any): boolean => {
     const role = assignment?.displayRole || assignment?.role;
     if (!role) return false;
+    if (String(role).toLowerCase() === 'creator') return false;
     if (isOwnProfile || isAdmin) return true;
 
     const masking = String(assignment?.assignment?.masking || assignment?.masking || 'private').toLowerCase();
@@ -1140,24 +1263,19 @@ const UserProfilePage: React.FC = () => {
         : '';
       const visibleRole = userTeamMember
         ? userRole
-        : project.creator_id === profile?.id ? 'Creator' : '';
+        : '';
       if (!visibleRole) return;
-      const description = (() => {
+      const memberDescription = typeof (userTeamMember as any)?.description === 'string' ? (userTeamMember as any).description.trim() : '';
+      const description = memberDescription || (() => {
         if (typeof project.description === 'object' && project.description !== null) {
-          return (
-            project.description.Objectives ||
-            project.description.Scope ||
-            project.description.Deliverables ||
-            project.description.SuccessCriteria ||
-            project.description.RisksAssumptions ||
-            project.description.OtherInformation ||
-            ''
-          );
+          return project.description.experienceNote || '';
         }
-        return project.description || '';
+        return '';
       })();
-      const start = project.actual_start_date || project.schedule?.actualStartDate || project.schedule?.plannedStartDate || project.createdAt;
-      const end = project.actual_finish_date || project.schedule?.actualFinishDate || project.schedule?.plannedFinishDate || project.updatedAt;
+      const memberStart = (userTeamMember as any)?.roleStartDate || '';
+      const memberEnd = (userTeamMember as any)?.roleEndDate || '';
+      const start = memberStart || project.actual_start_date || project.schedule?.actualStartDate || project.schedule?.plannedStartDate || project.createdAt;
+      const end = memberEnd || project.actual_finish_date || project.schedule?.actualFinishDate || project.schedule?.plannedFinishDate || project.updatedAt;
       items.push({
         id: `project-${project.id}`,
         type: 'project',
@@ -1181,13 +1299,16 @@ const UserProfilePage: React.FC = () => {
         ? canDisplayExperienceRole(activityAssignment, activity)
           ? activityAssignment.displayRole || activityAssignment.role || ''
           : ''
-        : activity.creator_id === profile?.id ? 'Creator' : '';
+        : '';
       if (!userRole) return;
-      const description = (typeof activity.description === 'object' && activity.description !== null)
-        ? (activity.description.Objectives || activity.description.DescriptionRounded || activity.description.Notes || (JSON.stringify(activity.description) === '{}' ? '' : JSON.stringify(activity.description)))
-        : (activity.description || '');
-      const start = activity.actual_start_date || activity.schedule?.actualStartDate || activity.schedule?.plannedStartDate || activity.start_date || activity.createdAt;
-      const end = activity.actual_finish_date || activity.schedule?.actualFinishDate || activity.schedule?.plannedFinishDate || activity.finish_date || activity.end_date || activity.dueDate || activity.updatedAt;
+      const assignmentDescription = typeof (activityAssignment as any)?.description === 'string' ? (activityAssignment as any).description.trim() : '';
+      const description = assignmentDescription || ((typeof activity.description === 'object' && activity.description !== null)
+        ? (activity.description.experienceNote || '')
+        : '');
+      const assignmentStart = (activityAssignment as any)?.roleStartDate || '';
+      const assignmentEnd = (activityAssignment as any)?.roleEndDate || '';
+      const start = assignmentStart || activity.actual_start_date || activity.schedule?.actualStartDate || activity.schedule?.plannedStartDate || activity.start_date || activity.createdAt;
+      const end = assignmentEnd || activity.actual_finish_date || activity.schedule?.actualFinishDate || activity.schedule?.plannedFinishDate || activity.finish_date || activity.end_date || activity.dueDate || activity.updatedAt;
       items.push({
         id: `activity-${activity.id}`,
         type: 'activity',
@@ -1203,13 +1324,36 @@ const UserProfilePage: React.FC = () => {
         sortDate: start || end || activity.createdAt || '',
       });
     });
+    (userLegalMemberships || []).forEach((m: any) => {
+      if (!m) return;
+      const visibleRole = m.role || '';
+      if (!visibleRole) return;
+      if (String(visibleRole).toLowerCase() === 'creator') return;
+      const description = typeof m.description === 'string' ? m.description : '';
+      const start = m.roleStartDate || m.createdAt || '';
+      const end = m.roleEndDate || '';
+      items.push({
+        id: `legal-${m.id || m.organizationId}`,
+        type: 'legal',
+        title: m.organizationName || m.organization_name || t('legal_team_tab_title') || 'Organization',
+        userRole: visibleRole,
+        startDate: start ? toDisplayDate(start, settings?.dateFormat) : '',
+        endDate: end ? toDisplayDate(end, settings?.dateFormat) : '',
+        startDateRaw: start || '',
+        endDateRaw: end || '',
+        description,
+        status: '',
+        entity: m,
+        sortDate: start || m.createdAt || '',
+      });
+    });
     items.sort((a, b) => {
       const da = new Date(a.sortDate || 0).getTime();
       const db = new Date(b.sortDate || 0).getTime();
       return db - da;
     });
     return items;
-  }, [userProjects, userActivities, profile?.id, profile?.email, settings?.dateFormat, isOwnProfile, isAdmin, currentUser?.id, currentUser?.email, canDisplayExperienceRole]);
+  }, [userProjects, userActivities, userLegalMemberships, profile?.id, profile?.email, settings?.dateFormat, isOwnProfile, isAdmin, currentUser?.id, currentUser?.email, canDisplayExperienceRole, t]);
 
   const groupedExperiences = useMemo(() => {
     const groups: any[] = [];
@@ -1236,7 +1380,7 @@ const UserProfilePage: React.FC = () => {
         : '';
       const projectRole = userTeamMember
         ? userRole
-        : project.creator_id === profile?.id ? 'Creator' : '';
+        : '';
       const hasProjectRole = !!projectRole;
       const projectActivities = activitiesByProject.get(project.id) || [];
       const userProjectActivities = projectActivities.filter((a: any) => {
@@ -1245,7 +1389,7 @@ const UserProfilePage: React.FC = () => {
         );
         return assignment
           ? canDisplayExperienceRole(assignment, a)
-          : a.creator_id === profile?.id;
+          : false;
       });
 
       if (hasProjectRole || userProjectActivities.length > 0) {
@@ -1270,7 +1414,7 @@ const UserProfilePage: React.FC = () => {
         );
         return assignment
           ? canDisplayExperienceRole(assignment, a)
-          : a.creator_id === profile?.id;
+          : false;
       });
 
       if (userProjectActivities.length > 0) {
@@ -1292,7 +1436,7 @@ const UserProfilePage: React.FC = () => {
         ? canDisplayExperienceRole(activityAssignment, activity)
           ? activityAssignment.displayRole || activityAssignment.role || ''
           : ''
-        : activity.creator_id === profile?.id ? 'Creator' : '';
+        : '';
       if (userRole) {
         groups.push({
           type: 'standalone-activity',
@@ -1996,7 +2140,7 @@ const UserProfilePage: React.FC = () => {
                 }}
                 size="small"
               >
-              {t('profile_edit_profile') || 'EditRounded Profile'}
+              {t('profile_edit_profile') || 'Edit Profile'}
             </Button>
           </Box>
         )}
@@ -2467,7 +2611,7 @@ const UserProfilePage: React.FC = () => {
                   onClick={() => appendLink({ platform: '', url: '' })}
                   size="small"
                 >
-                  {t('profile_add_link') || 'AddRounded Link'}
+                  {t('profile_add_link') || 'Add Link'}
                 </Button>
 </Box>
               </Box>
@@ -2489,7 +2633,7 @@ const UserProfilePage: React.FC = () => {
         {canEditProfile && (
           <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
             <Button variant="contained" onClick={() => { reset(getPersonalInfoFormValues()); setEditingTab('personal'); }} size="small">
-              {t('profile_edit_profile') || 'EditRounded Profile'}
+              {t('profile_edit_profile') || 'Edit Profile'}
             </Button>
           </Box>
         )}
@@ -2609,7 +2753,7 @@ return (
 {canEditProfile && (
             <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
               <Button variant="contained" onClick={() => { reset(getPersonalInfoFormValues()); setEditingTab('personal'); }} size="small">
-                {t('profile_edit_profile') || 'EditRounded Profile'}
+                {t('profile_edit_profile') || 'Edit Profile'}
               </Button>
             </Box>
           )}
@@ -2625,7 +2769,7 @@ return (
         {canEditProfile && (
           <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
             <Button variant="contained" onClick={() => { reset(getPersonalInfoFormValues()); setEditingTab('personal'); }} size="small">
-              {t('profile_edit_profile') || 'EditRounded Profile'}
+              {t('profile_edit_profile') || 'Edit Profile'}
             </Button>
           </Box>
         )}
@@ -2836,22 +2980,18 @@ return (
             {groupedExperiences.map((group) => {
               if (group.type === 'project') {
                 const project = group.project;
-                const description = (() => {
+                const projectMember = (project.team || []).find((m: any) => String(m?.userId || '') === String(profile?.id || ''));
+                const memberDescription = typeof (projectMember as any)?.description === 'string' ? (projectMember as any).description.trim() : '';
+                const description = memberDescription || (() => {
                   if (typeof project.description === 'object' && project.description !== null) {
-                    return (
-                      project.description.Objectives ||
-                      project.description.Scope ||
-                      project.description.Deliverables ||
-                      project.description.SuccessCriteria ||
-                      project.description.RisksAssumptions ||
-                      project.description.OtherInformation ||
-                      ''
-                    );
+                    return project.description.experienceNote || '';
                   }
-                  return project.description || '';
+                  return '';
                 })();
-                const start = project.actual_start_date || project.schedule?.actualStartDate || project.schedule?.plannedStartDate || project.createdAt;
-                const end = project.actual_finish_date || project.schedule?.actualFinishDate || project.schedule?.plannedFinishDate || project.updatedAt;
+                const memberStart = (projectMember as any)?.roleStartDate || '';
+                const memberEnd = (projectMember as any)?.roleEndDate || '';
+                const start = memberStart || project.actual_start_date || project.schedule?.actualStartDate || project.schedule?.plannedStartDate || project.createdAt;
+                const end = memberEnd || project.actual_finish_date || project.schedule?.actualFinishDate || project.schedule?.plannedFinishDate || project.updatedAt;
                 const projectExp = {
                   id: `project-${project.id}`,
                   type: 'project',
@@ -2899,12 +3039,15 @@ return (
                           ? canDisplayExperienceRole(activityAssignment, activity)
                             ? activityAssignment.displayRole || activityAssignment.role || ''
                             : ''
-                          : activity.creator_id === profile?.id ? 'Creator' : '';
-                        const activityDescription = (typeof activity.description === 'object' && activity.description !== null)
-                          ? (activity.description.Objectives || activity.description.DescriptionRounded || activity.description.Notes || (JSON.stringify(activity.description) === '{}' ? '' : JSON.stringify(activity.description)))
-                          : (activity.description || '');
-                        const start = activity.actual_start_date || activity.schedule?.actualStartDate || activity.schedule?.plannedStartDate || activity.start_date || activity.createdAt;
-                        const end = activity.actual_finish_date || activity.schedule?.actualFinishDate || activity.schedule?.plannedFinishDate || activity.finish_date || activity.end_date || activity.dueDate || activity.updatedAt;
+                          : '';
+                        const assignmentDescription = typeof (activityAssignment as any)?.description === 'string' ? (activityAssignment as any).description.trim() : '';
+                        const activityDescription = assignmentDescription || ((typeof activity.description === 'object' && activity.description !== null)
+                          ? (activity.description.experienceNote || '')
+                          : '');
+                        const assignmentStart = (activityAssignment as any)?.roleStartDate || '';
+                        const assignmentEnd = (activityAssignment as any)?.roleEndDate || '';
+                        const start = assignmentStart || activity.actual_start_date || activity.schedule?.actualStartDate || activity.schedule?.plannedStartDate || activity.start_date || activity.createdAt;
+                        const end = assignmentEnd || activity.actual_finish_date || activity.schedule?.actualFinishDate || activity.schedule?.plannedFinishDate || activity.finish_date || activity.end_date || activity.dueDate || activity.updatedAt;
                         const activityExp = {
                           id: `activity-${activity.id}`,
                           type: 'activity',
@@ -2947,11 +3090,17 @@ return (
               } else {
                 const activity = group.activity;
                 const userRole = group.userRole;
-                const activityDescription = (typeof activity.description === 'object' && activity.description !== null)
-                  ? (activity.description.Objectives || activity.description.DescriptionRounded || activity.description.Notes || (JSON.stringify(activity.description) === '{}' ? '' : JSON.stringify(activity.description)))
-                  : (activity.description || '');
-                const start = activity.actual_start_date || activity.schedule?.actualStartDate || activity.schedule?.plannedStartDate || activity.start_date || activity.createdAt;
-                const end = activity.actual_finish_date || activity.schedule?.actualFinishDate || activity.schedule?.plannedFinishDate || activity.finish_date || activity.end_date || activity.dueDate || activity.updatedAt;
+                const activityAssignment = activity.assignments?.find(
+                  (a: any) => a.targetUserId === profile?.id || a.targetEmail === profile?.email
+                );
+                const assignmentDescription = typeof (activityAssignment as any)?.description === 'string' ? (activityAssignment as any).description.trim() : '';
+                const activityDescription = assignmentDescription || ((typeof activity.description === 'object' && activity.description !== null)
+                  ? (activity.description.experienceNote || '')
+                  : '');
+                const assignmentStart = (activityAssignment as any)?.roleStartDate || '';
+                const assignmentEnd = (activityAssignment as any)?.roleEndDate || '';
+                const start = assignmentStart || activity.actual_start_date || activity.schedule?.actualStartDate || activity.schedule?.plannedStartDate || activity.start_date || activity.createdAt;
+                const end = assignmentEnd || activity.actual_finish_date || activity.schedule?.actualFinishDate || activity.schedule?.plannedFinishDate || activity.finish_date || activity.end_date || activity.dueDate || activity.updatedAt;
                 const activityExp = {
                   id: `activity-${activity.id}`,
                   type: 'activity',
@@ -3028,90 +3177,206 @@ return (
       return t(`resources_status_${status}`) || status;
     };
 
+    const handleResourcesSort = (property: string) => {
+      const isAsc = resourcesOrderBy === property && resourcesOrderDirection === 'asc';
+      setResourcesOrderDirection(isAsc ? 'desc' : 'asc');
+      setResourcesOrderBy(property);
+    };
+    const getResourceMemberEntry = (resource: any) => {
+      if (!profile?.id) return null;
+      const userEntry = resource.users?.find((u: any) => u.userId === profile.id || u.email === profile.email);
+      if (userEntry) return userEntry;
+      const assignment = resource.assignments?.find((a: any) => a.targetUserId === profile.id || a.targetEmail === profile.email);
+      return assignment || null;
+    };
+    const getResourceRole = (resource: any) => {
+      const entry = getResourceMemberEntry(resource);
+      return entry?.role || '';
+    };
+    const getResourceRelated = (resource: any) => {
+      const relatedProject = userProjects.find((p: any) => p.id === resource.project_id);
+      const relatedActivity = userActivities.find((a: any) => a.id === resource.activity_id);
+      if (relatedProject) return (relatedProject.projectname || relatedProject.name || '') as string;
+      if (relatedActivity) return (relatedActivity.title || relatedActivity.name || '') as string;
+      return '';
+    };
+    const getResourceMemberDescription = (resource: any) => {
+      const entry = getResourceMemberEntry(resource);
+      return String(entry?.description || '').trim();
+    };
+    const getResourceMemberStartDate = (resource: any) => String(getResourceMemberEntry(resource)?.roleStartDate || '');
+    const getResourceMemberEndDate = (resource: any) => String(getResourceMemberEntry(resource)?.roleEndDate || '');
+    const sortedUserResources = [...userResources].sort((a: any, b: any) => {
+      const getValue = (r: any) => {
+        switch (resourcesOrderBy) {
+          case 'title': return String(r.title || r.name || '').toLowerCase();
+          case 'type': return String(r.type || '').toLowerCase();
+          case 'status': return String(r.status || '').toLowerCase();
+          case 'related': return getResourceRelated(r).toLowerCase();
+          case 'role': return String(getResourceRole(r)).toLowerCase();
+          case 'startDate': return getResourceMemberStartDate(r);
+          case 'endDate': return getResourceMemberEndDate(r);
+          case 'description': return getResourceMemberDescription(r).toLowerCase();
+          default: return '';
+        }
+      };
+      const av = getValue(a);
+      const bv = getValue(b);
+      if (av < bv) return resourcesOrderDirection === 'asc' ? -1 : 1;
+      if (av > bv) return resourcesOrderDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+
+    const getCardFooterBg = (listingStatus?: string) => {
+      switch (listingStatus) {
+        case 'for_sale': return 'success.light';
+        case 'not_for_sale': return 'primary.light';
+        default: return 'action.hover';
+      }
+    };
+
     return (
-      <TableContainer component={Paper} variant="outlined" sx={{ overflowX: 'auto' }}>
-        <Table size="small">
-          <TableHead>
-            <TableRow sx={{ bgcolor: 'action.hover' }}>
-              <TableCell sx={{ fontWeight: 700 }}>{(t('resources_title') || 'Resource')}</TableCell>
-              <TableCell sx={{ fontWeight: 700, minWidth: 120 }}>{(t('resources_type') || 'Type')}</TableCell>
-              <TableCell sx={{ fontWeight: 700, minWidth: 120 }}>{(t('resources_status') || 'Status')}</TableCell>
-              <TableCell sx={{ fontWeight: 700, minWidth: 180 }}>{(t('profile_related_to') || 'Related to')}</TableCell>
-              <TableCell sx={{ fontWeight: 700, minWidth: 140 }}>{(t('resources_role') || 'Role')}</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {userResources.map((resource) => {
-              const userRole = (() => {
-                if (!profile?.id) return '';
-                const userEntry = resource.users?.find(
-                  (u: any) => u.userId === profile.id || u.email === profile.email
-                );
-                if (userEntry?.role) return userEntry.role;
-                const assignment = resource.assignments?.find(
-                  (a: any) => a.targetUserId === profile.id || a.targetEmail === profile.email
-                );
-                if (assignment?.role) return assignment.role;
-                return '';
-              })();
-              const relatedProject = userProjects.find((p: any) => p.id === resource.project_id);
-              const relatedActivity = userActivities.find((a: any) => a.id === resource.activity_id);
-              return (
-                <TableRow
-                  key={resource.id}
-                  hover
-                  sx={{ cursor: 'pointer' }}
-                  onClick={() => navigate(`/resources/${resource.id}`)}
-                >
-                  <TableCell>
-                    <Box>
-                      <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.4 }}>
+      <Grid container spacing={2} sx={{ mb: 3 }}>
+        {sortedUserResources.map((resource) => {
+          const memberEntry = getResourceMemberEntry(resource);
+          const userRole = String((memberEntry as any)?.role || '');
+          const memberDescription = String((memberEntry as any)?.description || '').trim();
+          const memberStartDate = String((memberEntry as any)?.roleStartDate || '');
+          const memberEndDate = String((memberEntry as any)?.roleEndDate || '');
+          const relatedProject = userProjects.find((p: any) => p.id === resource.project_id);
+          const relatedActivity = userActivities.find((a: any) => a.id === resource.activity_id);
+          const relatedLabel = (() => {
+            const projectName = relatedProject ? (relatedProject.projectname || relatedProject.name) : '';
+            const activityName = relatedActivity ? String((relatedActivity as any).title || (relatedActivity as any).name || '') : '';
+            if (projectName && activityName) return `${projectName} - ${activityName}`;
+            if (projectName) return projectName;
+            if (activityName) return activityName;
+            return '';
+          })();
+          const roleLabel = userRole ? (t(`team_role_${userRole}`) || userRole) : '';
+          const startDateLabel = memberStartDate ? toDisplayDate(memberStartDate, settings?.dateFormat) : '';
+          const endDateLabel = memberEndDate ? toDisplayDate(memberEndDate, settings?.dateFormat) : '';
+
+          return (
+            <Grid item xs={12} sm={6} lg={4} key={resource.id}>
+              <Card
+                sx={{
+                  height: '100%',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  cursor: 'pointer',
+                  pt: 2,
+                  pb: 1,
+                  pl: 2,
+                  pr: 2,
+                  transition: 'box-shadow 0.2s, transform 0.15s',
+                  '&:hover': {
+                    boxShadow: 6,
+                    transform: 'translateY(-2px)',
+                  },
+                }}
+                onClick={() => navigate(`/resources/${resource.id}`)}
+              >
+                {resource.cover_image_url && (
+                  <ResponsiveCoverImage
+                    src={normalizeAvatarUrl(resource.cover_image_url, resource.id) || ''}
+                    alt={resource.resourcename || resource.name || resource.title || 'Resource cover'}
+                    widthPercent={80}
+                    fixedHeight={180}
+                  />
+                )}
+                <CardContent sx={{ flexGrow: 1 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, mb: 1.5 }}>
+                    <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                      <Typography
+                        variant="subtitle2"
+                        sx={{ fontWeight: 700, lineHeight: 1.2, fontSize: '1rem' }}
+                        noWrap
+                      >
                         {resource.title || resource.resourcename || resource.name || (t('resources_untitled') || 'Untitled')}
                       </Typography>
                       {resource.description && (
-                        <Typography variant="caption" color="text.secondary" noWrap>
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
                           {resource.description}
                         </Typography>
                       )}
                     </Box>
-                  </TableCell>
-                  <TableCell>
-                    <Chip label={t(`resource_type_${resource.type}`) || t('resources_type') || 'Type'} size="small" color="default" />
-                  </TableCell>
-                  <TableCell>
-                    <Chip label={getStatusLabel(resource.status)} size="small" color={getStatusColor(resource.status) as any} />
-                  </TableCell>
-                  <TableCell>
-                    {(() => {
-                      const projectName = relatedProject ? (relatedProject.projectname || relatedProject.name) : '';
-                      const activityName = relatedActivity ? String(relatedActivity.title || relatedActivity.name || '') : '';
-                      if (projectName && activityName) return `${projectName} - ${activityName}`;
-                      if (projectName) return projectName;
-                      if (activityName) return activityName;
-                      return t('user_details_unknown') || '—';
-                    })()}
-                  </TableCell>
-              <TableCell>
-                {userRole ? t(`team_role_${userRole}`) || userRole : (t('user_details_unknown') || '—')}
-              </TableCell>
-              {isOwnProfile && (
-                <TableCell align="right">
-                  <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
-                    <IconButton size="small" aria-label={t('edit') || 'EditRounded'} onClick={(e) => { e.stopPropagation(); handleEditResource(resource); }}>
-                      <EditRoundedIcon fontSize="small" />
-                    </IconButton>
-                    <IconButton size="small" color="error" aria-label={t('delete') || 'DeleteRounded'} onClick={(e) => { e.stopPropagation(); handleDeleteResource(resource); }}>
-                      <DeleteRoundedIcon fontSize="small" />
-                    </IconButton>
+                    {isOwnProfile && (
+                      <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
+                        <IconButton
+                          size="small"
+                          onClick={(e) => { e.stopPropagation(); handleEditResource(resource); }}
+                          sx={{ mt: -0.5 }}
+                          aria-label={t('edit') || 'EditRounded'}
+                        >
+                          <EditRoundedIcon fontSize="small" />
+                        </IconButton>
+                        <IconButton
+                          size="small"
+                          onClick={(e) => { e.stopPropagation(); handleDeleteResource(resource); }}
+                          sx={{ mt: -0.5, mr: -1 }}
+                          color="error"
+                          aria-label={t('delete') || 'DeleteRounded'}
+                        >
+                          <DeleteRoundedIcon fontSize="small" />
+                        </IconButton>
+                      </Box>
+                    )}
                   </Box>
-                </TableCell>
-              )}
-            </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </TableContainer>
+
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>
+                    {relatedLabel ? (
+                      <Typography variant="body2" sx={{ lineHeight: 1.8 }}>
+                        <Box component="span" sx={{ fontWeight: 700, color: 'text.secondary' }}>{t('profile_related_to') || 'Related to'}:</Box>{' '}
+                        <Box component="span">{relatedLabel}</Box>
+                      </Typography>
+                    ) : null}
+                    {roleLabel ? (
+                      <Typography variant="body2" sx={{ lineHeight: 1.8 }}>
+                        <Box component="span" sx={{ fontWeight: 700, color: 'text.secondary' }}>{t('resources_role') || 'Role'}:</Box>{' '}
+                        <Box component="span">{roleLabel}</Box>
+                      </Typography>
+                    ) : null}
+                    {startDateLabel ? (
+                      <Typography variant="body2" sx={{ lineHeight: 1.8 }}>
+                        <Box component="span" sx={{ fontWeight: 700, color: 'text.secondary' }}>{t('startDate') || 'Start Date'}:</Box>{' '}
+                        <Box component="span">{startDateLabel}</Box>
+                      </Typography>
+                    ) : null}
+                    {endDateLabel ? (
+                      <Typography variant="body2" sx={{ lineHeight: 1.8 }}>
+                        <Box component="span" sx={{ fontWeight: 700, color: 'text.secondary' }}>{t('endDate') || 'End Date'}:</Box>{' '}
+                        <Box component="span">{endDateLabel}</Box>
+                      </Typography>
+                    ) : null}
+                    {memberDescription ? (
+                      <Typography variant="body2" sx={{ lineHeight: 1.8 }}>
+                        <Box component="span" sx={{ fontWeight: 700, color: 'text.secondary' }}>{t('achievements_description') || 'Achievements / Description'}:</Box>{' '}
+                        <Box component="span" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{memberDescription}</Box>
+                      </Typography>
+                    ) : null}
+                  </Box>
+                </CardContent>
+                <CardActions sx={{ px: 2, py: 1, borderTop: '1px solid', borderColor: 'divider', bgcolor: getCardFooterBg(resource.listing_status) }}>
+                  <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', width: '100%', gap: 1 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                      <Chip label={t(`resource_type_${resource.type}`) || t('resources_type') || 'Type'} size="small" color="default" />
+                    </Box>
+                    <Typography variant="caption" color="text.secondary">
+                      {resource.created_at ? formatRelativeToNow(resource.created_at) : ''}
+                    </Typography>
+                    {resource.listing_status && (
+                      <Typography variant="caption" sx={{ fontWeight: 600, textTransform: 'capitalize' }}>
+                        {t(`marketplace_status_${resource.listing_status}`) || resource.listing_status}
+                      </Typography>
+                    )}
+                  </Box>
+                </CardActions>
+              </Card>
+            </Grid>
+          );
+        })}
+      </Grid>
     );
   };
 
@@ -3145,89 +3410,216 @@ return (
       );
     }
 
+    const getTaskStatusColor = (status?: string): 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning' => {
+      switch (String(status || '').toLowerCase()) {
+        case 'done':
+        case 'completed': return 'success';
+        case 'in_progress':
+        case 'in-progress':
+        case 'doing': return 'info';
+        case 'blocked': return 'error';
+        case 'cancelled':
+        case 'canceled': return 'default';
+        case 'todo':
+        case 'pending':
+        case 'not_started':
+        case 'not-started': return 'warning';
+        default: return 'primary';
+      }
+    };
+
+    const availableStatuses = Array.from(new Set(userTasks.map((t: any) => String(t?.status || '').trim()).filter(Boolean)));
+    const filteredTasks = taskStatusFilter === 'all'
+      ? userTasks
+      : userTasks.filter((t: any) => String(t?.status || '').trim() === taskStatusFilter);
+    const sortedUserTasks = [...filteredTasks].sort((a: any, b: any) => {
+      const getValue = (task: any) => {
+        const relatedProject = userProjects.find((p: any) => p.id === task.project_id);
+        const relatedActivity = taskActivityMap.get(String(task.id));
+        switch (tasksOrderBy) {
+          case 'title': return String(task.title || task.name || '').toLowerCase();
+          case 'project': return String(relatedProject?.projectname || relatedProject?.name || '').toLowerCase();
+          case 'activity': return String(relatedActivity?.title || relatedActivity?.name || '').toLowerCase();
+          case 'start': return String(task.start_date || task.startDate || '');
+          case 'end': return String(task.end_date || task.endDate || task.due_date || task.dueDate || '');
+          case 'status': return String(task.status || '').toLowerCase();
+          case 'notes': return String(task.notes || '').toLowerCase();
+          default: return '';
+        }
+      };
+      const av = getValue(a);
+      const bv = getValue(b);
+      if (av < bv) return tasksOrderDirection === 'asc' ? -1 : 1;
+      if (av > bv) return tasksOrderDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+
     return (
-      <TableContainer component={Paper} variant="outlined" sx={{ overflowX: 'auto' }}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>{t('task_table_header')}</TableCell>
-              <TableCell>{t('project_table_header')}</TableCell>
-              <TableCell>{t('activity_table_header')}</TableCell>
-              <TableCell>{t('start_date')}</TableCell>
-              <TableCell>{t('end_date')}</TableCell>
-              <TableCell>{t('table_status')}</TableCell>
-              <TableCell>{t('notes')}</TableCell>
-              {isOwnProfile && <TableCell align="right">{(t('documents_table_actions') || 'Actions')}</TableCell>}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {userTasks.map((task: any) => {
-              const relatedProject = userProjects.find((p: any) => p.id === task.project_id);
-              const relatedActivity = taskActivityMap.get(String(task.id));
-              return (
-                <TableRow key={task.id}>
-                  <TableCell sx={{ fontWeight: 500, minWidth: 180 }}>
-                    {task.title || task.name || '—'}
-                  </TableCell>
-                  <TableCell sx={{ minWidth: 180 }}>
-                    {relatedProject ? (relatedProject.projectname || relatedProject.name) : '—'}
-                  </TableCell>
-                  <TableCell sx={{ minWidth: 180 }}>
-                    {relatedActivity ? (
-                      <Typography
-                        component="span"
-                        sx={{
-                          color: 'primary.main',
-                          cursor: 'pointer',
-                          textDecoration: 'underline',
-                          '&:hover': { color: 'primary.dark' }
-                        }}
-                        onClick={() => navigate(`/activities/${relatedActivity.id}`)}
-                      >
-                        {relatedActivity.title || relatedActivity.name || '—'}
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <TextField
+            select
+            size="small"
+            label={t('table_status') || 'Status'}
+            value={taskStatusFilter}
+            onChange={(e) => setTaskStatusFilter(e.target.value)}
+            sx={{ minWidth: 180 }}
+          >
+            <MenuItem value="all">{t('all') || 'All'}</MenuItem>
+            {availableStatuses.map((status) => (
+              <MenuItem key={status} value={status}>
+                {t('status_' + status) || status}
+              </MenuItem>
+            ))}
+          </TextField>
+        </Box>
+
+        {sortedUserTasks.length === 0 ? (
+          <Typography variant="body2" color="text.secondary" sx={{ py: 2, textAlign: 'center' }}>
+            {t('no_data') || 'No data'}
+          </Typography>
+        ) : (
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'flex-start', justifyContent: 'center' }}>
+        {sortedUserTasks.map((task: any) => {
+          const relatedProject = userProjects.find((p: any) => p.id === task.project_id);
+          const relatedActivity = taskActivityMap.get(String(task.id));
+          const startLabel = task.startDate ? toDisplayDate(task.startDate, settings?.dateFormat) : '';
+          const endLabel = task.endDate ? toDisplayDate(task.endDate, settings?.dateFormat) : '';
+          const projectLabel = relatedProject ? (relatedProject.projectname || relatedProject.name || '') : '';
+          const activityLabel = relatedActivity ? (relatedActivity.title || relatedActivity.name || '') : '';
+          const notesLabel = task.notes ? String(task.notes) : '';
+          const statusColor = getTaskStatusColor(task.status);
+          const statusPaletteKey = statusColor === 'default' ? 'grey' : statusColor;
+
+          return (
+            <Card key={task.id} variant="outlined" sx={{ overflow: 'hidden', borderColor: `${statusPaletteKey}.main`, borderInlineStart: '6px solid', borderInlineStartColor: `${statusPaletteKey}.main`, width: { xs: '100%', sm: 'fit-content' }, maxWidth: '100%' }}>
+              <Box sx={{ display: 'flex', alignItems: 'stretch', flexDirection: 'column' }}>
+                <Box
+                  sx={{
+                    px: 1.5,
+                    py: 1,
+                    bgcolor: 'action.hover',
+                    borderBottom: '1px solid',
+                    borderColor: 'divider',
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: 1.5,
+                  }}
+                >
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
+                      {t('start_date') || 'Start date'}:
+                    </Typography>{' '}
+                    <Typography component="span" variant="body2" sx={{ fontWeight: 600 }}>
+                      {startLabel || ''}
+                    </Typography>
+                  </Box>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
+                      {t('end_date') || 'End date'}:
+                    </Typography>{' '}
+                    <Typography component="span" variant="body2" sx={{ fontWeight: 600 }}>
+                      {endLabel || ''}
+                    </Typography>
+                  </Box>
+                </Box>
+
+                <Box sx={{ p: 1.5, flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1, flexWrap: 'wrap' }}>
+                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.4, wordBreak: 'break-word' }}>
+                        {task.title || task.name || ''}
                       </Typography>
-                    ) : (
-                      '—'
-                    )}
-                  </TableCell>
-                  <TableCell sx={{ minWidth: 120 }}>
-                    {task.startDate ? toDisplayDate(task.startDate, settings?.dateFormat) : '—'}
-                  </TableCell>
-                  <TableCell sx={{ minWidth: 120 }}>
-                    {task.endDate ? toDisplayDate(task.endDate, settings?.dateFormat) : '—'}
-                  </TableCell>
-                  <TableCell sx={{ minWidth: 120 }}>
-                    {task.status && <Chip label={t('status_' + task.status) || task.status} size="small" variant="outlined" />}
-                  </TableCell>
-                  <TableCell sx={{ minWidth: 200 }}>
-                    {task.notes ? (
-                      <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {String(task.notes)}
+                    </Box>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+                      {task.status && <Chip label={t('status_' + task.status) || task.status} size="small" color={statusColor} variant="outlined" />}
+                      {isOwnProfile && (
+                        <Box sx={{ display: 'flex', gap: 0.25 }}>
+                          <IconButton size="small" aria-label={t('edit') || 'Edit'} onClick={() => handleEditTask(task)}>
+                            <EditRoundedIcon fontSize="small" />
+                          </IconButton>
+                          <IconButton size="small" color="error" aria-label={t('delete') || 'Delete'} onClick={() => handleDeleteTask(task)}>
+                            <DeleteRoundedIcon fontSize="small" />
+                          </IconButton>
+                        </Box>
+                      )}
+                    </Box>
+                  </Box>
+
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>
+                    {projectLabel ? (
+                      <Typography variant="body2" sx={{ lineHeight: 1.8 }}>
+                        <Box component="span" sx={{ fontWeight: 700, color: 'text.secondary' }}>{t('project_table_header') || 'Project'}:</Box>{' '}
+                        <Box component="span">{projectLabel}</Box>
                       </Typography>
-                    ) : (
-                      <span style={{ color: '#999' }}>—</span>
-                    )}
-                  </TableCell>
-                  {isOwnProfile && (
-                    <TableCell align="right">
-                      <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
-                        <IconButton size="small" aria-label={t('edit') || 'EditRounded'} onClick={() => handleEditTask(task)}>
-                          <EditRoundedIcon fontSize="small" />
-                        </IconButton>
-                        <IconButton size="small" color="error" aria-label={t('delete') || 'DeleteRounded'} onClick={() => handleDeleteTask(task)}>
-                          <DeleteRoundedIcon fontSize="small" />
-                        </IconButton>
-                      </Box>
-                    </TableCell>
-                  )}
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </TableContainer>
+                    ) : null}
+                    {activityLabel ? (
+                      <Typography variant="body2" sx={{ lineHeight: 1.8 }}>
+                        <Box component="span" sx={{ fontWeight: 700, color: 'text.secondary' }}>{t('activity_table_header') || 'Activity'}:</Box>{' '}
+                        {relatedActivity ? (
+                          <Box
+                            component="span"
+                            sx={{ color: 'primary.main', cursor: 'pointer', textDecoration: 'underline', '&:hover': { color: 'primary.dark' } }}
+                            onClick={() => navigate(`/activities/${relatedActivity.id}`)}
+                          >
+                            {activityLabel}
+                          </Box>
+                        ) : (
+                          <Box component="span">{activityLabel}</Box>
+                        )}
+                      </Typography>
+                    ) : null}
+                    {notesLabel ? (
+                      <Typography variant="body2" sx={{ lineHeight: 1.8 }}>
+                        <Box component="span" sx={{ fontWeight: 700, color: 'text.secondary' }}>{t('notes') || 'Notes'}:</Box>{' '}
+                        <Box component="span" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{notesLabel}</Box>
+                      </Typography>
+                    ) : null}
+                  </Box>
+                </Box>
+              </Box>
+            </Card>
+          );
+        })}
+        </Box>
+        )}
+      </Box>
     );
   };
+
+  useEffect(() => {
+    const resolveUploaders = async () => {
+      const ids = Array.from(new Set(
+        (documents || [])
+          .map((doc) => {
+            const raw = doc.uploaded_by as unknown;
+            if (!raw) return '';
+            if (typeof raw === 'object' && raw !== null) {
+              const obj = raw as Record<string, unknown>;
+              return String(obj.id || obj._id || '');
+            }
+            return String(raw);
+          })
+          .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+          .map((v) => v.trim())
+      ));
+      const missing = ids.filter((id) => !userLookup.get(id) && !uploaderNames[id]);
+      if (missing.length === 0) return;
+      const entries: Record<string, string> = {};
+      await Promise.all(missing.map(async (id) => {
+        try {
+          const u = await authService.getUserById(id);
+          entries[id] = getUserDisplayName(u, id);
+        } catch {
+          // keep unresolved; fallback remains the raw value
+        }
+      }));
+      if (Object.keys(entries).length > 0) {
+        setUploaderNames((prev) => ({ ...prev, ...entries }));
+      }
+    };
+    void resolveUploaders();
+  }, [documents, userLookup, uploaderNames]);
 
   const normalizedDocuments = useMemo(() => {
     const resolveUploadedBy = (raw: unknown): string => {
@@ -3238,20 +3630,30 @@ return (
       if (byId) return getUserDisplayName(byId, str);
       const match = (allUsers || []).find((u: any) => u.id === str || u._id === str || u.username === str || u.email === str);
       if (match) return getUserDisplayName(match, str);
+      if (uploaderNames[str]) return uploaderNames[str];
       return str;
     };
-    return documents.map((doc) => ({
-      id: doc.id,
-      name: doc.title || doc.file_name || 'Document',
-      description: doc.description,
-      size: doc.file_size || 0,
-      url: doc.file_url,
-      uploadedBy: resolveUploadedBy(doc.uploaded_by),
-      uploadedAt: doc.created_at,
-      visibility: doc.visibility || 'private',
-      status: doc.visibility || 'private',
-    }));
-  }, [documents, userLookup, allUsers]);
+    const mapped = documents
+      .map((doc) => ({
+        id: doc.id,
+        name: doc.title || doc.file_name || 'Document',
+        description: doc.description,
+        size: Number(doc.file_size || 0),
+        url: doc.file_url,
+        uploadedBy: resolveUploadedBy(doc.uploaded_by),
+        uploadedAt: doc.created_at,
+        visibility: doc.visibility || 'private',
+        status: doc.visibility || 'private',
+      }))
+      .filter((doc) => !!(doc.url || doc.id));
+    const seen = new Set<string>();
+    return mapped.filter((doc) => {
+      const key = doc.url || String(doc.id || '');
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [documents, userLookup, allUsers, uploaderNames]);
 
   if (isLoading && !profile) {
     return (
@@ -3278,18 +3680,20 @@ return (
       <Box sx={{ mt: 2 }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
           <Typography variant="subtitle1" fontWeight={600}>
-            {t('documents') || 'Documents'}
+            {t('documents_section')}
           </Typography>
-          {isOwnProfile && (
+          {canEditProfile && (
             <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => { setShowAddDocument(true); setEditingDocumentId(null); }} size="small">
-              {t('project_detail_add_document') || 'AddRounded Document'}
+              {t('project_detail_add_document')}
             </Button>
           )}
         </Box>
         <DocumentsTable
           documents={normalizedDocuments}
-          showActions={!!isOwnProfile}
-          canEdit={!!isOwnProfile}
+          loading={documentsLoading}
+          emptyMessage={t('no_documents_yet')}
+          showActions={!!canEditProfile}
+          canEdit={!!canEditProfile}
           onVisibilityChange={handleDocumentVisibilityChange}
           onEdit={handleEditDocument}
           onDelete={handleDeleteDocument}
@@ -3313,23 +3717,21 @@ return (
     if (!profile?.id) {
       return (
         <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
-          {t('no_team_projects') || 'No team projects found'}
+          {t('legal_no_team_members') || 'No organization members found'}
         </Typography>
       );
     }
 
-    const isOwner = isOwnProfile;
-
     return (
       <LegalEntityTeamTab
         userId={profile.id}
-        canEdit={isOwner}
+        canEdit={isOwnProfile || isAdmin}
         organizationName={profile.companyName || profile.name || profile.displayName || ''}
       />
     );
   };
 
-  const openAddEducation = (type: 'education' | 'course' | 'certification') => {
+  const openAddEducation = (type: 'education' | 'course' | 'certification' | 'license') => {
     setEditingEducationType(type);
     setEditingEducationItem(null);
     setEducationFile(null);
@@ -3355,7 +3757,7 @@ return (
     setShowEducationDialog(true);
   };
 
-  const openEditEducation = (type: 'education' | 'course' | 'certification', item: any) => {
+  const openEditEducation = (type: 'education' | 'course' | 'certification' | 'license', item: any) => {
     setEditingEducationType(type);
     setEditingEducationItem(item);
     setEducationFile(null);
@@ -3432,7 +3834,9 @@ return (
             ? 'Courses'
             : editingEducationType === 'certification'
               ? 'Certifications'
-              : 'Education';
+              : editingEducationType === 'license'
+                ? 'Licenses'
+                : 'Education';
           formData.append('folder', `users/${profile.id}/documents/${folderType}`);
         }
         const uploadResp = await apiFetch(`/users/${profile?.id}/documents`, {
@@ -3454,6 +3858,7 @@ return (
       const education = Array.isArray(profile.education) ? profile.education.map((e: any) => ({ ...e })) : [];
       const courses = Array.isArray(profile.courses) ? profile.courses.map((c: any) => ({ ...c })) : [];
       const certifications = Array.isArray(profile.certifications) ? profile.certifications.map((c: any) => ({ ...c })) : [];
+      const licenses = Array.isArray((profile as any).licenses) ? (profile as any).licenses.map((c: any) => ({ ...c })) : [];
 
       if (editingEducationType === 'education') {
         const entry = {
@@ -3488,7 +3893,7 @@ return (
         } else {
           courses.push({ ...entry, id: `course-${Date.now()}` } as any);
         }
-      } else {
+      } else if (editingEducationType === 'certification') {
         const entry = {
           name: educationForm.name,
           issuer: educationForm.issuer,
@@ -3504,13 +3909,30 @@ return (
         } else {
           certifications.push({ ...entry, id: `cert-${Date.now()}` } as any);
         }
+      } else {
+        const entry = {
+          name: educationForm.name,
+          issuer: educationForm.issuer,
+          issueDate: educationForm.issueDate,
+          expiryDate: educationForm.expiryDate,
+          description: educationForm.description,
+          visibility: educationForm.visibility,
+          ...(fileUrl ? { fileUrl, fileName: educationFileName || educationFile?.name || '' } : {}),
+        };
+        if (editingEducationItem) {
+          const idx = licenses.findIndex((c: any) => c.id === editingEducationItem.id);
+          if (idx >= 0) licenses[idx] = { ...licenses[idx], ...entry };
+        } else {
+          licenses.push({ ...entry, id: `license-${Date.now()}` } as any);
+        }
       }
 
       const updated = await saveProfile({
         education,
         courses,
         certifications,
-      });
+        licenses,
+      } as any);
       setProfile(updated);
       setShowEducationDialog(false);
       setEditingEducationItem(null);
@@ -3531,12 +3953,14 @@ return (
       const education = Array.isArray(profile.education) ? profile.education.filter((e: any) => e.id !== educationDeleteItem.id) : [];
       const courses = Array.isArray(profile.courses) ? profile.courses.filter((c: any) => c.id !== educationDeleteItem.id) : [];
       const certifications = Array.isArray(profile.certifications) ? profile.certifications.filter((c: any) => c.id !== educationDeleteItem.id) : [];
+      const licenses = Array.isArray((profile as any).licenses) ? (profile as any).licenses.filter((c: any) => c.id !== educationDeleteItem.id) : [];
 
       const updated = await saveProfile({
         education,
         courses,
         certifications,
-      });
+        licenses,
+      } as any);
       setProfile(updated);
       setEducationDeleteConfirmOpen(false);
       setEducationDeleteItem(null);
@@ -3559,7 +3983,8 @@ return (
         education: updateArray(profile.education || []),
         courses: updateArray(profile.courses || []),
         certifications: updateArray(profile.certifications || []),
-      });
+        licenses: updateArray((profile as any).licenses || []),
+      } as any);
       setProfile(updated);
       setEducationVisibilityAnchor(null);
       setEducationVisibilityItem(null);
@@ -3571,7 +3996,7 @@ return (
     }
   };
 
-  const renderEducationItemRow = (item: any, type: 'education' | 'course' | 'certification') => {
+  const renderEducationItemRow = (item: any, type: 'education' | 'course' | 'certification' | 'license') => {
     return (
       <TableRow key={item.id} hover>
         {type === 'education' && (
@@ -3609,7 +4034,7 @@ return (
             </TableCell>
           </>
         )}
-        {type === 'certification' && (
+        {(type === 'certification' || type === 'license') && (
           <>
             <TableCell>
               <Typography variant="body2" sx={{ fontWeight: 500 }}>{item.name || '—'}</Typography>
@@ -3653,13 +4078,13 @@ return (
                   </IconButton>
                 </>
               )}
-              <IconButton size="small" aria-label={t('visibility') || 'VisibilityRounded'} onClick={(e) => { setEducationVisibilityAnchor(e.currentTarget); setEducationVisibilityItem(item); }}>
+              <IconButton size="small" aria-label={t('visibility') || 'Visibility'} onClick={(e) => { setEducationVisibilityAnchor(e.currentTarget); setEducationVisibilityItem(item); }}>
                 <VisibilityRoundedIcon fontSize="small" />
               </IconButton>
-              <IconButton size="small" aria-label={t('edit') || 'EditRounded'} onClick={() => openEditEducation(type, item)}>
+              <IconButton size="small" aria-label={t('edit') || 'Edit'} onClick={() => openEditEducation(type, item)}>
                 <EditRoundedIcon fontSize="small" />
               </IconButton>
-              <IconButton size="small" color="error" aria-label={t('delete') || 'DeleteRounded'} onClick={() => { setEducationDeleteItem(item); setEducationDeleteConfirmOpen(true); }}>
+              <IconButton size="small" color="error" aria-label={t('delete') || 'Delete'} onClick={() => { setEducationDeleteItem(item); setEducationDeleteConfirmOpen(true); }}>
                 <DeleteRoundedIcon fontSize="small" />
               </IconButton>
             </Box>
@@ -3669,7 +4094,7 @@ return (
     );
   };
 
-  const renderEducationTable = (items: any[], type: 'education' | 'course' | 'certification', emptyMessage: string) => {
+  const renderEducationTable = (items: any[], type: 'education' | 'course' | 'certification' | 'license', emptyMessage: string) => {
     if (items.length === 0) {
       return (
         <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
@@ -3678,43 +4103,92 @@ return (
       );
     }
 
+    const sortState = eduSort[type] || { orderBy: 'name', direction: 'asc' as const };
+    const getEduValue = (item: any): string => {
+      const v = (k: string) => String(item?.[k] || '').toLowerCase();
+      if (type === 'education') {
+        switch (sortState.orderBy) {
+          case 'degree': return v('degree');
+          case 'fieldOfStudy': return v('fieldOfStudy');
+          case 'institution': return v('institution');
+          case 'startDate': return String(item?.startDate || '');
+          case 'endDate': return String(item?.endDate || '');
+          case 'status': return v('status');
+          case 'description': return v('description');
+          case 'visibility': return v('visibility');
+          default: return v('institution');
+        }
+      }
+      if (type === 'course') {
+        switch (sortState.orderBy) {
+          case 'name': return v('name');
+          case 'provider': return v('provider');
+          case 'completionDate': return String(item?.completionDate || '');
+          case 'description': return v('description');
+          case 'visibility': return v('visibility');
+          default: return v('name');
+        }
+      }
+      switch (sortState.orderBy) {
+        case 'name': return v('name');
+        case 'issuer': return v('issuer');
+        case 'issueDate': return String(item?.issueDate || '');
+        case 'expiryDate': return String(item?.expiryDate || '');
+        case 'description': return v('description');
+        case 'visibility': return v('visibility');
+        default: return v('name');
+      }
+    };
+    const sortedItems = [...items].sort((a, b) => {
+      const av = getEduValue(a);
+      const bv = getEduValue(b);
+      if (av < bv) return sortState.direction === 'asc' ? -1 : 1;
+      if (av > bv) return sortState.direction === 'asc' ? 1 : -1;
+      return 0;
+    });
+    const sl = (id: string, label: React.ReactNode) => (
+      <TableSortLabel active={sortState.orderBy === id} direction={sortState.orderBy === id ? sortState.direction : 'asc'} onClick={() => handleEduSort(type, id)}>
+        {label}
+      </TableSortLabel>
+    );
+
     return (
       <TableContainer component={Paper} variant="outlined" sx={{ overflowX: 'auto' }}>
-        <Table size="small">
+        <Table size="small" sx={{ minWidth: 760 }}>
           <TableHead>
             <TableRow>
               {type === 'education' && (
                 <>
-                  <TableCell>{t('educationLevel') || 'Degree'}</TableCell>
-                  <TableCell>{t('fieldOfStudy') || 'Field of Study'}</TableCell>
-                  <TableCell>{t('institution') || 'Institution'}</TableCell>
-                  <TableCell>{t('startDate') || 'Start Date'}</TableCell>
-                  <TableCell>{t('endDate') || 'End Date'}</TableCell>
-                  <TableCell>{t('status') || 'Status'}</TableCell>
+                  <TableCell>{sl('degree', t('educationLevel') || 'Degree')}</TableCell>
+                  <TableCell>{sl('fieldOfStudy', t('fieldOfStudy') || 'Field of Study')}</TableCell>
+                  <TableCell>{sl('institution', t('institution') || 'Institution')}</TableCell>
+                  <TableCell>{sl('startDate', t('startDate') || 'Start Date')}</TableCell>
+                  <TableCell>{sl('endDate', t('endDate') || 'End Date')}</TableCell>
+                  <TableCell>{sl('status', t('status') || 'Status')}</TableCell>
                 </>
               )}
               {type === 'course' && (
                 <>
-                  <TableCell>{t('courses') || 'Course Name'}</TableCell>
-                  <TableCell>{t('courseProvider') || 'Provider'}</TableCell>
-                  <TableCell>{t('completionDate') || 'Completion Date'}</TableCell>
+                  <TableCell>{sl('name', t('courses') || 'Course Name')}</TableCell>
+                  <TableCell>{sl('provider', t('courseProvider') || 'Provider')}</TableCell>
+                  <TableCell>{sl('completionDate', t('completionDate') || 'Completion Date')}</TableCell>
                 </>
               )}
-              {type === 'certification' && (
+              {(type === 'certification' || type === 'license') && (
                 <>
-                  <TableCell>{t('certifications') || 'Certification Name'}</TableCell>
-                  <TableCell>{t('certificationIssuer') || 'Issuer'}</TableCell>
-                  <TableCell>{t('certificationDate') || 'Issue Date'}</TableCell>
-                  <TableCell>{t('certificationExpiry') || 'Expiry Date'}</TableCell>
+                  <TableCell>{sl('name', type === 'license' ? (t('licenses') || 'License') : (t('certifications') || 'Certification Name'))}</TableCell>
+                  <TableCell>{sl('issuer', t('certificationIssuer') || 'Issuer')}</TableCell>
+                  <TableCell>{sl('issueDate', t('certificationDate') || 'Issue Date')}</TableCell>
+                  <TableCell>{sl('expiryDate', t('certificationExpiry') || 'Expiry Date')}</TableCell>
                 </>
               )}
-              <TableCell>{t('education_description') || 'DescriptionRounded'}</TableCell>
-              <TableCell>{t('visibility') || 'VisibilityRounded'}</TableCell>
+              <TableCell>{sl('description', t('education_description') || 'Description')}</TableCell>
+              <TableCell>{sl('visibility', t('visibility') || 'Visibility')}</TableCell>
               {canEditProfile && <TableCell align="right">{t('documents_table_actions') || 'Actions'}</TableCell>}
             </TableRow>
           </TableHead>
           <TableBody>
-            {items.map((item) => renderEducationItemRow(item, type))}
+            {sortedItems.map((item) => renderEducationItemRow(item, type))}
           </TableBody>
         </Table>
       </TableContainer>
@@ -3725,18 +4199,51 @@ return (
     const educationList = Array.isArray(profile?.education) ? profile.education : [];
     const coursesList = Array.isArray(profile?.courses) ? profile.courses : [];
     const certificationsList = Array.isArray(profile?.certifications) ? profile.certifications : [];
+    const isLegal = profile?.type === 'legal';
+
+    if (isLegal) {
+      const licensesList = Array.isArray((profile as any)?.licenses) ? (profile as any).licenses : [];
+      return (
+        <Box sx={{ py: 2 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+              {t('licenses') || 'Licenses'}
+            </Typography>
+            {canEditProfile && (
+              <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => openAddEducation('license')} size="small">
+                {t('profile_add_license') || 'Add License'}
+              </Button>
+            )}
+          </Box>
+          {renderEducationTable(licensesList, 'license', t('noLicenses') || 'No licenses.')}
+
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, mt: 4 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+              {t('certifications') || 'Certifications'}
+            </Typography>
+            {canEditProfile && (
+              <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => openAddEducation('certification')} size="small">
+                {t('profile_add_certification') || 'Add Certification'}
+              </Button>
+            )}
+          </Box>
+          {renderEducationTable(certificationsList, 'certification', t('noCertifications') || 'No certifications.')}
+        </Box>
+      );
+    }
 
     return (
       <Box sx={{ py: 2 }}>
         <Tabs
           value={educationTabValue}
           onChange={(_, newValue) => setEducationTabValue(newValue)}
-          variant="fullWidth"
-          sx={{ mb: 2 }}
+          variant="scrollable"
+          allowScrollButtonsMobile
+          sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}
         >
-          <Tab label={t('education') || 'Education'} />
-          <Tab label={t('courses') || 'Courses'} />
-          <Tab label={t('certifications') || 'Certifications'} />
+          <Tab label={t('education') || 'Education'} sx={{ minWidth: { xs: 'auto', sm: 120 } }} />
+          <Tab label={t('courses') || 'Courses'} sx={{ minWidth: { xs: 'auto', sm: 120 } }} />
+          <Tab label={t('certifications') || 'Certifications'} sx={{ minWidth: { xs: 'auto', sm: 120 } }} />
         </Tabs>
 
         <TabPanel value={educationTabValue} index={0}>
@@ -3746,7 +4253,7 @@ return (
             </Typography>
             {canEditProfile && (
               <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => openAddEducation('education')} size="small">
-                {t('profile_add_education') || 'AddRounded Education'}
+                {t('profile_add_education') || 'Add Education'}
               </Button>
             )}
           </Box>
@@ -3760,7 +4267,7 @@ return (
             </Typography>
             {canEditProfile && (
               <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => openAddEducation('course')} size="small">
-                {t('profile_add_course') || 'AddRounded Course'}
+                {t('profile_add_course') || 'Add Course'}
               </Button>
             )}
           </Box>
@@ -3774,7 +4281,7 @@ return (
             </Typography>
             {canEditProfile && (
               <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => openAddEducation('certification')} size="small">
-                {t('profile_add_certification') || 'AddRounded Certification'}
+                {t('profile_add_certification') || 'Add Certification'}
               </Button>
             )}
           </Box>
@@ -3841,8 +4348,8 @@ return (
               <Tab label={t('profile_experience_tab', { count: userProjects.length + userActivities.length }) || 'Experience'} />
               <Tab label={t('profile_resources_tab', { count: userResources.length }) || 'Resources'} />
               <Tab label={t('profile_tasks_tab', { count: userTasks.length }) || 'Tasks'} />
-              <Tab label={t('documents') || 'Documents'} />
-              <Tab label={t('profile_education_tab') || 'Education & Certifications'} />
+              <Tab label={t('documents_section')} />
+              <Tab label={profile?.type === 'legal' ? (t('profile_licenses_certificates_tab') || 'Licenses & Certificates') : (t('profile_education_tab') || 'Education & Certifications')} />
               {profile?.type === 'legal' && (
                 <Tab label={t('profile_team_tab') || 'Team'} />
               )}
@@ -3874,17 +4381,17 @@ return (
           )}
         </Card>
 
-          {/* AddRounded Document Dialog */}
+          {/* Add Document Dialog */}
           <Dialog
             open={showAddDocument}
-            onClose={() => setShowAddDocument(false)}
+            onClose={resetDocumentDialog}
             maxWidth="sm"
             fullWidth
           >
             <DialogTitle>
               {editingDocumentId
-                ? t('project_detail_edit_document') || 'EditRounded Document'
-                : t('project_detail_add_document') || 'AddRounded Document'}
+                ? t('project_detail_edit_document')
+                : t('project_detail_add_document')}
             </DialogTitle>
             <DialogContent>
               <Box sx={{ pt: 2 }}>
@@ -3902,7 +4409,7 @@ return (
                 <Box sx={{ mb: 2 }}>
                   <TextField
                     size="small"
-                    label={t('document_description') || 'DescriptionRounded'}
+                    label={t('document_description') || 'Description'}
                     fullWidth
                     multiline
                     rows={2}
@@ -3939,38 +4446,27 @@ return (
                 </Box>
                   <Box sx={{ mb: 2 }}>
                     <FormControl fullWidth size="small">
-                      <InputLabel shrink>{t('visibility') || 'VisibilityRounded'}</InputLabel>
+                      <InputLabel shrink>{t('visibility')}</InputLabel>
                       <Select
-                        value={educationForm.visibility}
-                        label={t('visibility') || 'VisibilityRounded'}
-                        onChange={(e) => setEducationForm({ ...educationForm, visibility: e.target.value })}
+                        value={documentVisibility}
+                        label={t('visibility')}
+                        onChange={(e) => setDocumentVisibility(e.target.value)}
                       >
-                      <MenuItem value="private">{t('private') || 'Private'}</MenuItem>
-                      <MenuItem value="public">{t('public') || 'Public'}</MenuItem>
-                      <MenuItem value="restricted">{t('restricted') || 'Restricted'}</MenuItem>
-                      <MenuItem value="hidden">{t('hidden') || 'Hidden'}</MenuItem>
+                      <MenuItem value="public">{t('public')}</MenuItem>
+                      <MenuItem value="private">{t('private')}</MenuItem>
+                      <MenuItem value="restricted">{t('restricted')}</MenuItem>
+                      <MenuItem value="hidden">{t('hidden')}</MenuItem>
                     </Select>
                   </FormControl>
                 </Box>
               </Box>
             </DialogContent>
             <DialogActions>
-              <Button
-                onClick={() => {
-                  setShowAddDocument(false);
-                  setEditingDocumentId(null);
-                  setDocumentTitle('');
-                  setDocumentDescription('');
-                  setDocumentFile(null);
-                  setDocumentFileName('');
-                  setDocumentVisibility('private');
-                }}
-                disabled={savingDocument}
-              >
-                {t('cancel') || 'Cancel'}
+              <Button onClick={resetDocumentDialog} disabled={savingDocument}>
+                {t('cancel')}
               </Button>
               <Button onClick={handleAddDocument} variant="contained" disabled={savingDocument}>
-                {savingDocument ? t('savingEllipsis') || 'Saving...' : t('save') || 'Save'}
+                {savingDocument ? t('savingEllipsis') : t('save')}
               </Button>
             </DialogActions>
           </Dialog>
@@ -4005,7 +4501,7 @@ return (
             setDocumentToDelete(null);
           }}
           onConfirm={handleDeleteDocumentConfirm}
-          title={t('confirmDeleteTitle') || 'Confirm DeleteRounded'}
+          title={t('confirmDeleteTitle') || 'Confirm Delete'}
           message={t('confirmDelete') || 'Are you sure you want to delete this document? This action cannot be undone.'}
           loading={deleteLoading}
           entityName={documentToDelete?.name}
@@ -4014,15 +4510,19 @@ return (
           <DialogTitle>
             {editingEducationItem
               ? (editingEducationType === 'education'
-                ? t('profile_edit_education') || 'EditRounded Education'
+                ? t('profile_edit_education') || 'Edit Education'
                 : editingEducationType === 'course'
-                  ? t('profile_edit_course') || 'EditRounded Course'
-                  : t('profile_edit_certification') || 'EditRounded Certification')
+                  ? t('profile_edit_course') || 'Edit Course'
+                  : editingEducationType === 'license'
+                    ? t('profile_edit_license') || 'Edit License'
+                    : t('profile_edit_certification') || 'Edit Certification')
               : (editingEducationType === 'education'
-                ? t('profile_add_education') || 'AddRounded Education'
+                ? t('profile_add_education') || 'Add Education'
                 : editingEducationType === 'course'
-                  ? t('profile_add_course') || 'AddRounded Course'
-                  : t('profile_add_certification') || 'AddRounded Certification')}
+                  ? t('profile_add_course') || 'Add Course'
+                  : editingEducationType === 'license'
+                    ? t('profile_add_license') || 'Add License'
+                    : t('profile_add_certification') || 'Add Certification')}
           </DialogTitle>
           <DialogContent>
             <Box sx={{ pt: 2 }}>
@@ -4085,7 +4585,7 @@ return (
                   <Box sx={{ mb: 2, mt: 2 }}>
                     <TextField
                       size="small"
-                      label={t('education_description') || 'DescriptionRounded'}
+                      label={t('education_description') || 'Description'}
                       fullWidth
                       multiline
                       rows={2}
@@ -4096,10 +4596,10 @@ return (
                   </Box>
                   <Box sx={{ mb: 2 }}>
                     <FormControl fullWidth size="small">
-                      <InputLabel shrink>{t('visibility') || 'VisibilityRounded'}</InputLabel>
+                      <InputLabel shrink>{t('visibility') || 'Visibility'}</InputLabel>
                       <Select
                         value={educationForm.visibility}
-                        label={t('visibility') || 'VisibilityRounded'}
+                        label={t('visibility') || 'Visibility'}
                         onChange={(e) => setEducationForm({ ...educationForm, visibility: e.target.value })}
                       >
                         <MenuItem value="private">{t('private') || 'Private'}</MenuItem>
@@ -4123,7 +4623,7 @@ return (
                     />
                     <label htmlFor="education-file-input">
                       <Button variant="outlined" component="span" fullWidth startIcon={<AddRoundedIcon />}>
-                        {educationFileName || t('select_file') || 'Select File (CloudUploadRounded or PDF)'}
+                        {educationFileName || t('select_file') || 'Select file'}
                       </Button>
                     </label>
                   </Box>
@@ -4160,7 +4660,7 @@ return (
                   </Box>
                   <Box sx={{ mb: 2 }}>
                     <TextField
-                      label={t('education_description') || 'DescriptionRounded'}
+                      label={t('education_description') || 'Description'}
                       fullWidth
                       multiline
                       rows={2}
@@ -4170,10 +4670,10 @@ return (
                   </Box>
                   <Box sx={{ mb: 2 }}>
                     <FormControl fullWidth size="small">
-                      <InputLabel shrink>{t('visibility') || 'VisibilityRounded'}</InputLabel>
+                      <InputLabel shrink>{t('visibility') || 'Visibility'}</InputLabel>
                       <Select
                         value={educationForm.visibility}
-                        label={t('visibility') || 'VisibilityRounded'}
+                        label={t('visibility') || 'Visibility'}
                         onChange={(e) => setEducationForm({ ...educationForm, visibility: e.target.value })}
                       >
                         <MenuItem value="private">{t('private') || 'Private'}</MenuItem>
@@ -4197,18 +4697,18 @@ return (
                     />
                     <label htmlFor="course-file-input">
                       <Button variant="outlined" component="span" fullWidth startIcon={<AddRoundedIcon />}>
-                        {educationFileName || t('select_file') || 'Select File (CloudUploadRounded or PDF)'}
+                        {educationFileName || t('select_file') || 'Select file'}
                       </Button>
                     </label>
                   </Box>
                 </>
               )}
-              {editingEducationType === 'certification' && (
+              {(editingEducationType === 'certification' || editingEducationType === 'license') && (
                 <>
                   <Box sx={{ mb: 2 }}>
                     <TextField
                       size="small"
-                      label={t('certifications') || 'Certification Name'}
+                      label={editingEducationType === 'license' ? (t('licenses') || 'License') : (t('certifications') || 'Certification Name')}
                       fullWidth
                       InputLabelProps={{ shrink: true }}
                       value={educationForm.name}
@@ -4242,7 +4742,7 @@ return (
                    <Box sx={{ mb: 2 }}>
                      <TextField
                        size="small"
-                       label={t('education_description') || 'DescriptionRounded'}
+                       label={t('education_description') || 'Description'}
                        fullWidth
                        multiline
                        rows={2}
@@ -4253,10 +4753,10 @@ return (
                    </Box>
                    <Box sx={{ mb: 2 }}>
                   <FormControl fullWidth size="small">
-                       <InputLabel shrink>{t('visibility') || 'VisibilityRounded'}</InputLabel>
+                       <InputLabel shrink>{t('visibility') || 'Visibility'}</InputLabel>
                        <Select
                          value={educationForm.visibility}
-                         label={t('visibility') || 'VisibilityRounded'}
+                         label={t('visibility') || 'Visibility'}
                          onChange={(e) => setEducationForm({ ...educationForm, visibility: e.target.value })}
                        >
                          <MenuItem value="private">{t('private') || 'Private'}</MenuItem>
@@ -4280,7 +4780,7 @@ return (
                     />
                     <label htmlFor="certification-file-input">
                       <Button variant="outlined" component="span" fullWidth startIcon={<AddRoundedIcon />}>
-                        {educationFileName || t('select_file') || 'Select File (CloudUploadRounded or PDF)'}
+                        {educationFileName || t('select_file') || 'Select file'}
                       </Button>
                     </label>
                   </Box>
@@ -4301,7 +4801,7 @@ return (
                 }}
                 disabled={savingEducation}
               >
-                {t('delete') || 'DeleteRounded'}
+                {t('delete') || 'Delete'}
               </Button>
             )}
             <Button onClick={handleSaveEducation} variant="contained" disabled={savingEducation}>
@@ -4313,7 +4813,7 @@ return (
           open={educationDeleteConfirmOpen}
           onClose={() => { setEducationDeleteConfirmOpen(false); setEducationDeleteItem(null); }}
           onConfirm={handleDeleteEducation}
-          title={t('confirmDeleteTitle') || 'Confirm DeleteRounded'}
+          title={t('confirmDeleteTitle') || 'Confirm Delete'}
           message={t('confirmDelete') || 'Are you sure you want to delete this entry? This action cannot be undone.'}
           loading={savingEducation}
           entityName={educationDeleteItem ? ('name' in educationDeleteItem ? educationDeleteItem.name : educationDeleteItem.degree) : '-'}
@@ -4329,12 +4829,12 @@ return (
           <MenuItem onClick={() => { if (educationVisibilityItem) handleEducationVisibilityChange(educationVisibilityItem, 'hidden'); }}>{t('hidden') || 'Hidden'}</MenuItem>
         </Menu>
         <Dialog open={resourceDialogOpen} onClose={() => setResourceDialogOpen(false)} maxWidth="xs" fullWidth>
-          <DialogTitle>{editingResource ? (t('profile_edit_resource') || 'EditRounded Resource') : (t('profile_add_resource') || 'AddRounded Resource')}</DialogTitle>
+          <DialogTitle>{editingResource ? (t('profile_edit_resource') || 'Edit Resource') : (t('profile_add_resource') || 'Add Resource')}</DialogTitle>
           <DialogContent>
             <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
               <TextField
                 size="small"
-                label={t('resources_title') || 'Title'}
+                label={t('title') || 'Title'}
                 fullWidth
                 InputLabelProps={{ shrink: true }}
                 value={resourceForm.title}
@@ -4342,7 +4842,7 @@ return (
               />
               <TextField
                 size="small"
-                label={t('resources_description') || 'DescriptionRounded'}
+                label={t('resources_description') || 'Description'}
                 fullWidth
                 multiline
                 rows={3}
@@ -4379,55 +4879,27 @@ return (
           open={resourceDeleteConfirmOpen}
           onClose={() => { setResourceDeleteConfirmOpen(false); setResourceToDelete(null); }}
           onConfirm={handleDeleteResourceConfirm}
-          title={t('confirmDeleteTitle') || 'Confirm DeleteRounded'}
+          title={t('confirmDeleteTitle') || 'Confirm Delete'}
           message={t('confirmDelete') || 'Are you sure you want to delete this resource? This action cannot be undone.'}
           loading={savingResource}
           entityName={resourceToDelete?.title || resourceToDelete?.resourcename || resourceToDelete?.name || '-'}
         />
-        <Dialog open={taskDialogOpen} onClose={() => setTaskDialogOpen(false)} maxWidth="xs" fullWidth>
-          <DialogTitle>{editingTask ? (t('profile_edit_task') || 'EditRounded Task') : (t('profile_add_task') || 'AddRounded Task')}</DialogTitle>
-          <DialogContent>
-            <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <TextField
-                size="small"
-                label={t('task_title') || 'Title'}
-                fullWidth
-                InputLabelProps={{ shrink: true }}
-                value={taskForm.title}
-                onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })}
-              />
-              <TextField
-                size="small"
-                label={t('status') || 'Status'}
-                fullWidth
-                InputLabelProps={{ shrink: true }}
-                value={taskForm.status}
-                onChange={(e) => setTaskForm({ ...taskForm, status: e.target.value })}
-              />
-              <TextField
-                size="small"
-                label={t('task_notes') || 'Notes'}
-                fullWidth
-                multiline
-                rows={3}
-                InputLabelProps={{ shrink: true }}
-                value={taskForm.notes}
-                onChange={(e) => setTaskForm({ ...taskForm, notes: e.target.value })}
-              />
-            </Box>
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={() => setTaskDialogOpen(false)} disabled={savingTask}>{t('cancel') || 'Cancel'}</Button>
-            <Button onClick={handleSaveTask} variant="contained" disabled={savingTask}>
-              {savingTask ? (t('savingEllipsis') || 'Saving...') : (t('save') || 'Save')}
-            </Button>
-          </DialogActions>
-        </Dialog>
+        <TaskEditDialog
+          open={taskDialogOpen}
+          onClose={() => setTaskDialogOpen(false)}
+          title={editingTask ? (t('profile_edit_task') || 'Edit Task') : (t('profile_add_task') || 'Add Task')}
+          value={taskForm}
+          onChange={(patch) => setTaskForm((prev) => ({ ...prev, ...patch }))}
+          onSave={handleSaveTask}
+          saving={savingTask}
+          assigneeOptions={allUsers}
+          showAssignees
+        />
         <ConfirmDeleteDialog
           open={taskDeleteConfirmOpen}
           onClose={() => { setTaskDeleteConfirmOpen(false); setTaskToDelete(null); }}
           onConfirm={handleDeleteTaskConfirm}
-          title={t('confirmDeleteTitle') || 'Confirm DeleteRounded'}
+          title={t('confirmDeleteTitle') || 'Confirm Delete'}
           message={t('confirmDelete') || 'Are you sure you want to delete this task? This action cannot be undone.'}
           loading={savingTask}
           entityName={String(taskToDelete?.title || taskToDelete?.name || '-')}
@@ -4438,16 +4910,7 @@ return (
 };
 
 const ExperienceItem = React.memo(function ExperienceItem({ exp, editing, editText, startDate, endDate, saving, onStartEdit, onChangeText, onStartDateChange, onEndDateChange, onSave, onCancel, t, inputRef: externalInputRef, isOwnProfile }: any) {
-  const rawDescription = exp.description || '';
-  const descriptionObject = typeof rawDescription === 'object' && rawDescription !== null ? rawDescription : null;
-  const descriptionString = descriptionObject ? JSON.stringify(descriptionObject) : String(rawDescription);
-  const descriptionPoints = descriptionString
-    .split(/[.\n]+/)
-    .map((s: string) => s.trim())
-    .filter((s: string) => s.length > 0 && s !== '{}');
-  const achievementsText = descriptionPoints.length > 0
-    ? descriptionPoints.slice(0, 3).join(getCurrentLanguage().toLowerCase().startsWith('fa') ? '، ' : ', ')
-    : '';
+  const achievementsText = typeof exp.description === 'string' ? exp.description.trim() : '';
   const inLabel = exp.type === 'project' ? t('profile_in_project') || 'in project' : t('profile_in_activity') || 'in activity';
   const asLabel = t('profile_as_role', { role: exp.userRole }) || 'as {{role}}';
   const fromLabel = t('profile_from_date') || 'from';
@@ -4471,7 +4934,7 @@ const ExperienceItem = React.memo(function ExperienceItem({ exp, editing, editTe
   const handleChange = React.useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     onChangeText(e.target.value);
   }, [onChangeText]);
-  const hasAchievements = achievementsText || descriptionPoints.slice(3).length > 0;
+  const hasAchievements = !!achievementsText;
   return (
     <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
       <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
@@ -4484,7 +4947,19 @@ const ExperienceItem = React.memo(function ExperienceItem({ exp, editing, editTe
           <Typography variant="body2" color="text.secondary">
             {inLabel} {' '}
             {`"`}
-            <Typography component="span" sx={{ fontWeight: 600 }}>{exp.title}</Typography>
+            {exp?.entity?.id && (exp.type === 'project' || exp.type === 'activity') ? (
+              <Link
+                component={RouterLink}
+                to={exp.type === 'project' ? `/projects/${exp.entity.id}` : `/activities/${exp.entity.id}`}
+                underline="hover"
+                color="inherit"
+                sx={{ fontWeight: 600 }}
+              >
+                {exp.title}
+              </Link>
+            ) : (
+              <Typography component="span" sx={{ fontWeight: 600 }}>{exp.title}</Typography>
+            )}
             {`"`}
             {' '}{asLabel}{' '}
             {exp.startDate && (
@@ -4505,7 +4980,7 @@ const ExperienceItem = React.memo(function ExperienceItem({ exp, editing, editTe
           </Typography>
           {isOwnProfile && !editing && (
             <Button size="small" variant="text" onClick={() => onStartEdit(exp)}>
-              {t('edit') || 'EditRounded'}
+              {t('edit') || 'Edit'}
             </Button>
           )}
         </Box>
@@ -4551,9 +5026,14 @@ const ExperienceItem = React.memo(function ExperienceItem({ exp, editing, editTe
           </Box>
         ) : (
           hasAchievements ? (
-            <Typography variant="body2" color="text.secondary" component="div">
-              {achievementsLabel}: {achievementsText || descriptionPoints.slice(3).join(getCurrentLanguage().toLowerCase().startsWith('fa') ? '، ' : ', ')}
-            </Typography>
+            <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', minWidth: 0 }}>
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500, whiteSpace: 'nowrap', flexShrink: 0, lineHeight: 1.6 }}>
+                {achievementsLabel}:
+              </Typography>
+              <Box sx={{ minWidth: 0, flex: 1 }}>
+                <ExpandableText text={achievementsText} variant="body2" color="text.secondary" />
+              </Box>
+            </Box>
           ) : null
         )}
       </Paper>

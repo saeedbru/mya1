@@ -30,9 +30,11 @@ const UserAvatar: React.FC<UserAvatarProps> = ({ user, size = 36, sx, isGuest, .
   })();
 
   const pickSrc = () => {
+    const avatar = user?.avatar || (user as any)?.avatar_url || (user as any)?.avatarUrl;
+    const avatarThumb = user?.avatarThumb || (user as any)?.avatar_thumb || (user as any)?.avatarThumbUrl;
     const raw = useMainAvatar
-      ? (user?.avatar || user?.avatarThumb)
-      : (user?.avatarThumb || user?.avatar)
+      ? (avatar || avatarThumb)
+      : (avatarThumb || avatar)
       || undefined;
 
     if (!raw || typeof raw !== 'string' || raw.trim() === '') {
@@ -104,17 +106,22 @@ const UserAvatar: React.FC<UserAvatarProps> = ({ user, size = 36, sx, isGuest, .
     if (src && !broken) {
       const timer = setTimeout(() => {
         if (!imageLoaded) {
-          if (!useMainAvatar && user?.avatar && user?.avatarThumb && user?.avatar !== user?.avatarThumb) {
-            setUseMainAvatar(true);
-            setBroken(false);
-          } else {
-            setBroken(true);
+          if (!useMainAvatar && retryCount === 0 && user?.id) {
+            const hasBothDistinct = !!(user?.avatar && user?.avatarThumb && user.avatar !== user.avatarThumb);
+            const hasNoAvatarFields = !user?.avatar && !user?.avatarThumb;
+            if (hasBothDistinct || hasNoAvatarFields) {
+              setUseMainAvatar(true);
+              setBroken(false);
+              setRetryCount(1);
+              return;
+            }
           }
+          setBroken(true);
         }
       }, 3000);
       return () => clearTimeout(timer);
     }
-  }, [src, broken, imageLoaded, useMainAvatar, user?.avatar, user?.avatarThumb, user?.username, user?.id]);
+  }, [src, broken, imageLoaded, useMainAvatar, retryCount, user?.avatar, user?.avatarThumb, user?.username, user?.id]);
 
   return (
     <Avatar
@@ -125,15 +132,19 @@ const UserAvatar: React.FC<UserAvatarProps> = ({ user, size = 36, sx, isGuest, .
         setBroken(false);
       }}
       onError={(_e) => {
-        if (!useMainAvatar && user?.avatar && user?.avatarThumb && user?.avatar !== user?.avatarThumb && retryCount === 0) {
-          setUseMainAvatar(true);
-          setBroken(false);
-          setImageLoaded(false);
-          setRetryCount(1);
-        } else {
-          setBroken(true);
-          setImageLoaded(false);
+        if (!useMainAvatar && retryCount === 0 && user?.id) {
+          const hasBothDistinct = !!(user?.avatar && user?.avatarThumb && user.avatar !== user.avatarThumb);
+          const hasNoAvatarFields = !user?.avatar && !user?.avatarThumb;
+          if (hasBothDistinct || hasNoAvatarFields) {
+            setUseMainAvatar(true);
+            setBroken(false);
+            setImageLoaded(false);
+            setRetryCount(1);
+            return;
+          }
         }
+        setBroken(true);
+        setImageLoaded(false);
       }}
       sx={{
         width: size,

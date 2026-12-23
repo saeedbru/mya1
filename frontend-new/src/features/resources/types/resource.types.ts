@@ -50,6 +50,7 @@ export interface Resource {
   listing_currency?: string;
   listing_status?: 'not_for_sale' | 'for_sale';
   listing_notes?: string;
+  is_featured?: boolean;
   offered_count?: number;
   sold_count?: number;
   available_count?: number;
@@ -143,9 +144,21 @@ export interface ResourceUser {
   user_id?: string;
   id?: string;
   role: string;
+  name?: string;
   username?: string;
   email?: string;
   addedAt: string;
+  roleStartDate?: string | null;
+  roleEndDate?: string | null;
+  description?: string;
+  user?: {
+    id?: string;
+    name?: string;
+    displayName?: string;
+    display_name?: string;
+    username?: string;
+    email?: string;
+  };
   assignment?: {
     status?: string;
     masking?: string;

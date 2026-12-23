@@ -181,13 +181,15 @@ export function buildResumeDoc(data: ResumeData): Document {
   const bio = profile.bio || '';
   const education = toArray((profile as any).education);
   const certifications = toArray((profile as any).certifications);
+  const licenses = toArray((profile as any).licenses);
   const courses = toArray((profile as any).courses);
 
   const contactItems = [email, phone, location, website, linkedIn, twitter].filter(Boolean);
 
   const experienceTitle = isFa ? 'تجربیات کاری' : 'WORK EXPERIENCE';
   const educationTitle = isFa ? 'تحصیلات' : 'EDUCATION';
-  const certificationsTitle = isFa ? 'گواهی‌ها' : 'CERTIFICATIONS';
+  const certificationsTitle = isFa ? 'گواهینامه‌ها' : 'CERTIFICATIONS';
+  const licensesTitle = isFa ? 'مجوزها' : 'LICENSES';
   const coursesTitle = isFa ? 'دوره‌ها' : 'COURSES';
   const noExperienceText = isFa ? 'تجربه کاری ثبت نشده است.' : 'No work experience recorded.';
   const summaryTitle = isFa ? 'درباره من' : 'PROFESSIONAL SUMMARY';
@@ -279,6 +281,13 @@ export function buildResumeDoc(data: ResumeData): Document {
     children.push(createSectionTitle(educationTitle, isFa));
     education.forEach((edu) => {
       children.push(createItemParagraph(formatEducation(edu, locale, dateFormat), isFa));
+    });
+  }
+
+  if (licenses.length > 0) {
+    children.push(createSectionTitle(licensesTitle, isFa));
+    licenses.forEach((lic) => {
+      children.push(createItemParagraph(formatCertification(lic, locale, dateFormat), isFa));
     });
   }
 

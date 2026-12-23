@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+﻿import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Box,
@@ -10,6 +10,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TableSortLabel,
   Paper,
   IconButton,
   FormControl,
@@ -18,29 +19,39 @@ import {
   TextField,
   CircularProgress,
   Alert,
-  Avatar,
   Chip,
   InputLabel,
-  Menu,
+  Stack,
+  Card,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import {
   AddRounded as AddRoundedIcon,
   DeleteRounded as DeleteRoundedIcon,
-  MoreVert as MoreVertIcon,
-  Public as PublicIcon,
-  Lock as LockIcon,
-  Block as RejectedIcon,
+  EditRounded as EditRoundedIcon,
+  ChatBubbleOutlineRounded as ChatIcon,
 } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
-import _UserAvatar from '../../../components/common/UserAvatar';
+
+import ExpandableText from '../../../components/common/ExpandableText';
 import { getUserDisplayName } from '../../../utils/userDisplayName';
 import userService from '../services/user.service';
 import { formatNumber } from '@/utils/number';
 import { legalEntityRoles } from '../../../constants/legalEntityRoles';
+import { getTeamMemberMasking } from '../../shared/utils/teamMember';
 import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog';
-import { normalizeAvatarUrl } from '@/utils/api';
 import StandardDialog from '../../../components/common/StandardDialog';
 import EntityAutocomplete, { EntityItem } from '../../../components/common/EntityAutocomplete';
+import TeamMemberDetailsDialog from '../../shared/components/TeamMemberDetailsDialog';
+import TeamMaskingValue from '../../shared/components/TeamMaskingValue';
+import TeamMemberIdentity from '../../shared/components/TeamMemberIdentity';
+import TeamMemberRoleEditor from '../../shared/components/TeamMemberRoleEditor';
+import { TeamMemberDescriptionRow } from '../../shared/components/TeamMemberDescriptionRow';
+import { TeamMemberMobileCard } from '../../shared/components/TeamMemberMobileCard';
+import { TeamMemberTableShell } from '../../shared/components/TeamMemberTableShell';
+import DirectChatDialog from '../../messaging/components/DirectChatDialog';
+import { useUserStore } from '../store/user.store';
 
 export interface LegalEntityTeamMember {
   id: string;
@@ -52,8 +63,12 @@ export interface LegalEntityTeamMember {
   username?: string;
   email?: string;
   avatarUrl?: string;
+  avatarThumb?: string;
   status?: string;
   masking: 'public' | 'private' | 'rejected';
+  roleStartDate?: string | null;
+  roleEndDate?: string | null;
+  description?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -64,11 +79,65 @@ interface LegalEntityTeamTabProps {
   organizationName?: string;
 }
 
+const roleColorMap: Record<string, 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning' | 'default'> = {
+  ceo: 'primary',
+  cto: 'secondary',
+  cfo: 'info',
+  coo: 'info',
+  director: 'primary',
+  manager: 'secondary',
+  team_lead: 'secondary',
+  employee: 'default',
+  representative: 'primary',
+  consultant: 'info',
+  legal: 'warning',
+  finance: 'success',
+  hr: 'info',
+  it: 'secondary',
+  marketing: 'success',
+  sales: 'warning',
+  operations: 'info',
+  other: 'default',
+};
+
 const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit, organizationName }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isFa = String(i18n.language || 'en').toLowerCase().startsWith('fa');
   const navigate = useNavigate();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
+  const currentUserProfile = useUserStore((s) => s.profile);
+  const currentUserId = String(currentUserProfile?.id || '');
+  const [chatTarget, setChatTarget] = useState<{ userId: string; name?: string; avatar?: string } | null>(null);
   const [team, setTeam] = useState<LegalEntityTeamMember[]>([]);
+  const [orderBy, setOrderBy] = useState<string>('name');
+  const [orderDirection, setOrderDirection] = useState<'asc' | 'desc'>('asc');
+  const handleRequestSort = (property: string) => {
+    const isAsc = orderBy === property && orderDirection === 'asc';
+    setOrderDirection(isAsc ? 'desc' : 'asc');
+    setOrderBy(property);
+  };
+  const sortedTeam = useMemo(() => {
+    const getValue = (m: LegalEntityTeamMember): string => {
+      switch (orderBy) {
+        case 'name': return getUserDisplayName({ name: m.name, username: m.username, email: m.email }, m.name || '').toLowerCase();
+        case 'role': return String(m.role || '').toLowerCase();
+        case 'masking': return getTeamMemberMasking(m);
+        default: return '';
+      }
+    };
+    return [...team].sort((a, b) => {
+      const av = getValue(a);
+      const bv = getValue(b);
+      if (av < bv) return orderDirection === 'asc' ? -1 : 1;
+      if (av > bv) return orderDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [team, orderBy, orderDirection]);
   const [loading, setLoading] = useState(false);
+  const isOwner = canEdit;
+  const canSelfAssign = Boolean(currentUserId);
+  const showActionsCol = isOwner || sortedTeam.some((m) => m.userId && String(m.userId) !== currentUserId);
   const [error, setError] = useState<string>('');
   const [success, setSuccess] = useState<string>('');
   const [showAddDialog, setShowAddDialog] = useState(false);
@@ -77,10 +146,16 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
   const [newMemberUserId, setNewMemberUserId] = useState('');
   const [newMemberName, setNewMemberName] = useState('');
   const [allUsers, setAllUsers] = useState<EntityItem[]>([]);
-  const [maskingAnchorEl, setMaskingAnchorEl] = useState<null | HTMLElement>(null);
-  const [maskingTarget, setMaskingTarget] = useState<LegalEntityTeamMember | null>(null);
   const [newMemberRole, setNewMemberRole] = useState('');
   const [newMemberCustomRole, setNewMemberCustomRole] = useState('');
+  const [newMemberRoleStartDate, setNewMemberRoleStartDate] = useState('');
+  const [newMemberRoleEndDate, setNewMemberRoleEndDate] = useState('');
+  const [newMemberDescription, setNewMemberDescription] = useState('');
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<LegalEntityTeamMember | null>(null);
+  const [editRoleStartDate, setEditRoleStartDate] = useState('');
+  const [editRoleEndDate, setEditRoleEndDate] = useState('');
+  const [editDescription, setEditDescription] = useState('');
   const canAddMember = Boolean(
     (newMemberUserId || newMemberEmail.trim()) &&
     newMemberRole &&
@@ -94,7 +169,23 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
   const [editingRoleCustomValue, setEditingRoleCustomValue] = useState('');
   const editingOtherRef = useRef(false);
 
-  const isOwner = canEdit;
+  const userLookup = useMemo(() => {
+    const map = new Map<string, any>();
+    (allUsers || []).forEach((u: any) => { if (u?.id) map.set(String(u.id), u); });
+    return map;
+  }, [allUsers]);
+
+  const getMemberAvatarUser = (member: LegalEntityTeamMember) => {
+    const lookup = member.userId ? (userLookup.get(String(member.userId)) as any) : undefined;
+    return {
+      id: member.userId,
+      name: member.name,
+      username: member.username || lookup?.username,
+      email: member.email || lookup?.email,
+      avatar: member.avatarUrl || lookup?.avatar || lookup?.avatarUrl || lookup?.avatar_url,
+      avatarThumb: member.avatarThumb || lookup?.avatarThumb || lookup?.avatar_thumb || lookup?.avatarThumbUrl,
+    };
+  };
 
   const loadTeam = async () => {
     setLoading(true);
@@ -110,9 +201,13 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
         name: getUserDisplayName(m, 'Unknown'),
         username: m.username,
         email: m.email,
-        avatarUrl: m.avatarUrl,
+        avatarUrl: m.avatarUrl || m.avatar_url || m.avatar || '',
+        avatarThumb: m.avatarThumb || m.avatar_thumb || '',
         status: m.status,
-        masking: m.masking || 'private',
+        masking: getTeamMemberMasking(m),
+        roleStartDate: m.roleStartDate || m.role_start_date || '',
+        roleEndDate: m.roleEndDate || m.role_end_date || '',
+        description: m.description || '',
         createdAt: m.createdAt,
         updatedAt: m.updatedAt,
       }));
@@ -156,19 +251,41 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
         name: newMemberName || undefined,
         role: finalRole,
         masking: 'private',
+        roleStartDate: newMemberRoleStartDate || null,
+        roleEndDate: newMemberRoleEndDate || null,
+        description: newMemberDescription.trim() || null,
       };
-      const member = await userService.addLegalEntityTeamMember(userId, data);
-      setTeam((prev) => [...prev, member]);
+      const result = await userService.addLegalEntityTeamMember(userId, data);
+      const m = (result as any)?.data ?? result;
+      setTeam((prev) => [...prev, {
+        ...m,
+        name: getUserDisplayName(m, newMemberName || 'Unknown'),
+        avatarUrl: m.avatarUrl || m.avatar_url || m.avatar || '',
+        avatarThumb: m.avatarThumb || m.avatar_thumb || '',
+        masking: getTeamMemberMasking(m),
+        roleStartDate: m.roleStartDate || m.role_start_date || '',
+        roleEndDate: m.roleEndDate || m.role_end_date || '',
+        description: m.description || '',
+      }]);
       setShowAddDialog(false);
       setNewMemberEmail('');
       setNewMemberUserId('');
       setNewMemberName('');
       setNewMemberRole('');
       setNewMemberCustomRole('');
+      setNewMemberRoleStartDate('');
+      setNewMemberRoleEndDate('');
+      setNewMemberDescription('');
       setSuccess(t('legal_team_member_added') || 'Member added successfully');
       setTimeout(() => setSuccess(''), 3000);
     } catch (err: any) {
-      setError(err?.message || 'Failed to add team member');
+      const code = err?.response?.data?.error;
+      const backendMessage = err?.response?.data?.message;
+      if (code === 'ALREADY_MEMBER') {
+        setError(t('duplicateRoleForUser') || backendMessage || 'This user already has this role.');
+      } else {
+        setError(backendMessage || err?.message || 'Failed to add team member');
+      }
     } finally {
       setSaving(false);
     }
@@ -187,7 +304,8 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
         setSaving(false);
         return;
       }
-      const updated = await userService.updateLegalEntityTeamMember(userId, editingMemberId, { role: finalRole });
+      const result = await userService.updateLegalEntityTeamMember(userId, editingMemberId, { role: finalRole });
+      const updated = (result as any)?.data ?? result;
       setTeam((prev) => prev.map((m) => (m.id === updated.id ? { ...m, ...updated } : m)));
       setEditingMemberId(null);
       setEditingRoleValue('');
@@ -196,7 +314,13 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
       setSuccess(t('legal_team_member_updated') || 'Member updated successfully');
       setTimeout(() => setSuccess(''), 3000);
     } catch (err: any) {
-      setError(err?.message || 'Failed to update team member');
+      const code = err?.response?.data?.error;
+      const backendMessage = err?.response?.data?.message;
+      if (code === 'ALREADY_MEMBER') {
+        setError(t('duplicateRoleForUser') || backendMessage || 'This user already has this role.');
+      } else {
+        setError(backendMessage || err?.message || 'Failed to update team member');
+      }
       setEditingMemberId(null);
       setEditingRoleValue('');
       setEditingRoleCustomValue('');
@@ -234,8 +358,49 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
     editingOtherRef.current = false;
   };
 
+  const handleOpenEditDetails = (member: LegalEntityTeamMember) => {
+    const isSelf = String(member.userId || '') === String(currentUserId || '');
+    if (!isOwner && !isSelf) return;
+    setEditTarget(member);
+    setEditRoleStartDate(member.roleStartDate ? String(member.roleStartDate).slice(0, 10) : '');
+    setEditRoleEndDate(member.roleEndDate ? String(member.roleEndDate).slice(0, 10) : '');
+    setEditDescription(member.description || '');
+    setEditDialogOpen(true);
+  };
+
+  const handleSaveEditDetails = async () => {
+    if (!editTarget) return;
+    setSaving(true);
+    setError('');
+    try {
+      const result = await userService.updateLegalEntityTeamMember(userId, editTarget.id, {
+        roleStartDate: editRoleStartDate || null,
+        roleEndDate: editRoleEndDate || null,
+        description: editDescription.trim() || null,
+      });
+      const updated = (result as any)?.data ?? result;
+      setTeam((prev) => prev.map((m) => (m.id === updated.id ? { ...m, ...updated } : m)));
+      setEditDialogOpen(false);
+      setEditTarget(null);
+      setSuccess(t('legal_team_member_updated') || 'Member updated successfully');
+      setTimeout(() => setSuccess(''), 3000);
+    } catch (err: any) {
+      const code = err?.response?.data?.error;
+      const backendMessage = err?.response?.data?.message;
+      if (code === 'ALREADY_MEMBER') {
+        setError(t('duplicateRoleForUser') || backendMessage || 'This user already has this role.');
+      } else {
+        setError(backendMessage || err?.message || 'Failed to update team member');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleUpdateMasking = async (member: LegalEntityTeamMember, masking: 'public' | 'private' | 'rejected') => {
-    if (!isOwner || member.isPrimary) return;
+    const isSelf = String(member.userId) === String(currentUserId || '');
+    const canManageMasking = (isOwner && !member.isPrimary) || (isSelf && !member.isPrimary && masking !== 'rejected');
+    if (!canManageMasking) return;
     setSaving(true);
     setError('');
     try {
@@ -247,8 +412,6 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
       setError(err?.message || 'Failed to update masking');
     } finally {
       setSaving(false);
-      setMaskingAnchorEl(null);
-      setMaskingTarget(null);
     }
   };
 
@@ -299,14 +462,22 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
         <Typography variant="h6" gutterBottom sx={{ mb: 0 }}>
           {t('legal_team_tab_title') || 'Organization Team'} ({formatNumber(team.length)})
         </Typography>
-        {isOwner && (
+        {(isOwner || canSelfAssign) && (
           <Button
             size="small"
             variant="outlined"
             startIcon={<AddRoundedIcon />}
-            onClick={() => setShowAddDialog(true)}
+            onClick={() => {
+              if (!isOwner && currentUserProfile) {
+                const me: any = currentUserProfile;
+                setNewMemberUserId(String(me.id));
+                setNewMemberEmail(me.email || '');
+                setNewMemberName(getUserDisplayName(me, me.email || me.username || me.name || ''));
+              }
+              setShowAddDialog(true);
+            }}
           >
-            {t('legal_add_team_member') || 'AddRounded Member'}
+            {isOwner ? (t('legal_add_team_member') || 'Add Member') : (t('legal_assign_role_to_self') || 'Assign role to myself')}
           </Button>
         )}
       </Box>
@@ -318,215 +489,260 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
         <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
           {t('legal_no_team_members') || 'No organization members found'}
         </Typography>
-      ) : (
-        <TableContainer component={Paper} variant="outlined" sx={{ overflowX: 'auto' }}>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>#</TableCell>
-                <TableCell>{t('profile_team_members') || 'Team Members'}</TableCell>
-                <TableCell>{t('role') || 'Role'}</TableCell>
-                <TableCell>{t('masking') || 'Masking'}</TableCell>
-                {isOwner && <TableCell align="right">{t('actions_label') || 'Actions'}</TableCell>}
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {team.map((member, idx) => (
-                <TableRow key={member.id || idx}>
-                  <TableCell>{idx + 1}</TableCell>
-                  <TableCell>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <Box
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigate(`/users/${member.userId}`);
-                        }}
-                        sx={{ display: 'inline-flex', cursor: 'pointer' }}
-                      >
-                        <Avatar src={normalizeAvatarUrl(member.avatarUrl, member.userId)} sx={{ width: 32, height: 32 }}>
-                          {(member.name || '?')[0]}
-                        </Avatar>
-                      </Box>
-                      <Box>
-                        <Typography
-                          variant="body2"
-                          fontWeight={500}
-                          sx={{ textDecoration: 'underline', cursor: 'pointer', color: 'primary.main' }}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigate(`/users/${member.userId}`);
-                          }}
-                        >
-                          {member.name}
-                        </Typography>
-                        {member.email && (
-                          <Typography variant="caption" color="text.secondary">
-                            {member.email}
-                          </Typography>
-                        )}
-                        {member.isPrimary && (
-                          <Chip
-                            label={t('legal_primary_representative') || 'Primary Representative'}
-                            size="small"
-                            color="primary"
-                            sx={{ ml: 1 }}
-                          />
-                        )}
-                      </Box>
-                    </Box>
-                  </TableCell>
-                  <TableCell>
-                    {editingMemberId === member.id ? (
-                      <FormControl size="small" variant="standard">
-                        {editingRoleValue !== 'other' ? (
-                          <Select
-                            value={editingRoleValue}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setEditingRoleValue(val);
-                              if (val !== 'other') {
-                                handleSaveRole(member, val);
-                              } else {
-                                editingOtherRef.current = true;
-                              }
-                            }}
-                            onClose={() => {
-                              if (!editingOtherRef.current) {
-                                handleCancelEditRole();
-                              }
-                            }}
-                            autoFocus
-                            displayEmpty
-                            inputProps={{ 'aria-label': 'Without label' }}
-                          >
-                            {legalEntityRoles.map((role) => (
-                              <MenuItem key={role.value} value={role.value}>
-                                {t(role.labelKey) || role.labelEn}
-                              </MenuItem>
-                            ))}
-                            <MenuItem value="other">{t('other')}</MenuItem>
-                          </Select>
-                        ) : (
-                          <TextField
-                            value={editingRoleCustomValue}
-                            onChange={(e) => setEditingRoleCustomValue(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                const customRole = editingRoleCustomValue.trim();
-                                if (customRole) {
-                                  handleSaveRole(member, customRole);
-                                } else {
-                                  handleCancelEditRole();
-                                }
-                              }
-                            }}
-                            onBlur={() => {
-                              if (editingRoleCustomValue.trim()) {
-                                handleSaveRole(member, editingRoleCustomValue.trim());
-                              } else {
-                                handleCancelEditRole();
-                              }
-                            }}
-                            autoFocus
-                            label={t('legal_custom_role') || 'Custom Role'}
-                            placeholder={t('customRolePlaceholder') || 'Enter custom role'}
-                            size="small"
-                            InputLabelProps={{ shrink: true }}
-                          />
-                        )}
-                      </FormControl>
-                    ) : (
-                      <Typography
-                        variant="body2"
-                        sx={{
-                          cursor: isOwner ? 'pointer' : 'default',
-                          '&:hover': isOwner ? { textDecoration: 'underline' } : {},
-                        }}
-                        onClick={() => handleStartEditRole(member)}
-                      >
-                        {(() => {
-                          const found = legalEntityRoles.find((r) => r.value === member.role);
-                          return found ? (t(found.labelKey) || found.labelEn) : member.role;
-                        })()}
-                      </Typography>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {(() => {
-                      const masking = member.masking || 'private';
-                      const MaskingIcon = masking === 'public' ? PublicIcon : masking === 'rejected' ? RejectedIcon : LockIcon;
-                      const maskingColor = masking === 'public' ? 'success' : masking === 'rejected' ? 'error' : 'info';
-                      return (
-                        <Chip
-                          icon={<MaskingIcon fontSize="small" />}
-                          label={t(`inbox_${masking}`) || masking}
-                          color={maskingColor as 'success' | 'error' | 'info'}
-                          size="small"
-                          variant="outlined"
-                        />
-                      );
-                    })()}
-                  </TableCell>
-                  {isOwner && (
-                    <TableCell align="right">
-                      {!member.isPrimary && (
-                        <IconButton
-                          size="small"
-                          onClick={(event) => {
-                            setMaskingTarget(member);
-                            setMaskingAnchorEl(event.currentTarget);
-                          }}
-                        >
-                          <MoreVertIcon fontSize="small" />
-                        </IconButton>
-                      )}
+      ) : isMobile ? (
+        <Stack spacing={1.5}>
+          {sortedTeam.map((member, idx) => {
+            const masking = getTeamMemberMasking(member);
+            const roleMeta = legalEntityRoles.find((r) => r.value.toLowerCase() === String(member.role || '').toLowerCase());
+            const roleLabel = roleMeta ? (t(roleMeta.labelKey) || roleMeta.labelEn) : (member.role || '-');
+            const roleColor = roleColorMap[String(member.role || '').toLowerCase()] || 'default';
+            return (
+              <TeamMemberMobileCard
+                key={member.id || idx}
+                identity={(
+                  <TeamMemberIdentity
+                    user={getMemberAvatarUser(member)}
+                    name={member.name}
+                    email={member.email}
+                    onClick={member.userId ? () => navigate(`/users/${member.userId}`) : undefined}
+                    avatarSize={36}
+                    nameVariant="subtitle2"
+                    nameFontWeight={600}
+                    nameLineHeight={1.2}
+                  />
+                )}
+                actions={(
+                  <>
+                    {member.userId && String(member.userId) !== currentUserId && (
                       <IconButton
                         size="small"
-                        color="error"
-                        onClick={() => handleDeleteClick(member)}
-                        disabled={member.isPrimary}
+                        color="primary"
+                        onClick={(e) => { e.stopPropagation(); setChatTarget({ userId: String(member.userId), name: member.name, avatar: member.avatarUrl || member.avatarThumb }); }}
+                        aria-label={t('message_button') || 'Message'}
+                        title={t('message_button') || 'Message'}
                       >
+                        <ChatIcon fontSize="small" />
+                      </IconButton>
+                    )}
+                    {(isOwner || String(member.userId || '') === String(currentUserId || '')) && (
+                      <IconButton size="small" onClick={() => handleOpenEditDetails(member)} aria-label={t('edit') || 'Edit'}>
+                        <EditRoundedIcon fontSize="small" />
+                      </IconButton>
+                    )}
+                    {isOwner && !member.isPrimary && (
+                      <IconButton size="small" color="error" onClick={() => handleDeleteClick(member)} aria-label={t('delete') || 'Delete'}>
                         <DeleteRoundedIcon fontSize="small" />
                       </IconButton>
+                    )}
+                  </>
+                )}
+              >
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ minWidth: 70, fontWeight: 500 }}>
+                      {t('role')}
+                    </Typography>
+                    {editingMemberId === member.id ? (
+                      <TeamMemberRoleEditor
+                        value={editingRoleValue}
+                        customValue={editingRoleCustomValue}
+                        options={legalEntityRoles.map((role) => ({ value: role.value, label: t(role.labelKey) || role.labelEn }))}
+                        onChange={setEditingRoleValue}
+                        onCustomChange={setEditingRoleCustomValue}
+                        onCommit={(val) => handleSaveRole(member, val)}
+                        onCancel={handleCancelEditRole}
+                        onOtherSelected={() => { editingOtherRef.current = true; }}
+                        allowCloseCancel={() => !editingOtherRef.current}
+                        minWidth={140}
+                      />
+                    ) : (
+                      <Chip
+                        label={roleLabel}
+                        size="small"
+                        color={roleColor}
+                        variant="outlined"
+                        onClick={() => handleStartEditRole(member)}
+                        sx={{ cursor: isOwner ? 'pointer' : 'default' }}
+                      />
+                    )}
+                  </Box>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ minWidth: 70, fontWeight: 500 }}>
+                      {t('masking') || 'Masking'}
+                    </Typography>
+                    <TeamMaskingValue
+                      masking={masking}
+                      canChange={(!member.isPrimary) && (isOwner || String(member.userId) === String(currentUserId || ''))}
+                      onChange={(value) => handleUpdateMasking(member, value)}
+                      allowedValues={isOwner ? ['public', 'private', 'rejected'] : ['public', 'private']}
+                      controlVariant="standard"
+                      minWidth={140}
+                      chipVariant="outlined"
+                      iconFontSize="small"
+                      label={t(`inbox_${masking}`) || masking}
+                    />
+                  </Box>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ minWidth: 70, fontWeight: 500 }}>
+                      {t('role_start_date') || 'Start'}
+                    </Typography>
+                    <Typography variant="body2">{member.roleStartDate ? String(member.roleStartDate).slice(0, 10) : '-'}</Typography>
+                  </Box>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ minWidth: 70, fontWeight: 500 }}>
+                      {t('role_end_date') || 'End'}
+                    </Typography>
+                    <Typography variant="body2">{member.roleEndDate ? String(member.roleEndDate).slice(0, 10) : '-'}</Typography>
+                  </Box>
+                  {member.description?.trim() ? (
+                    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, minWidth: 0 }}>
+                      <Typography variant="caption" color="text.secondary" sx={{ minWidth: 70, fontWeight: 500, flexShrink: 0, lineHeight: 1.6 }}>
+                        {t('achievements_description') || 'Description'}
+                      </Typography>
+                      <Box sx={{ minWidth: 0, flex: 1 }}>
+                        <ExpandableText text={member.description} variant="body2" />
+                      </Box>
+                    </Box>
+                  ) : null}
+              </TeamMemberMobileCard>
+            );
+          })}
+        </Stack>
+      ) : (
+        <TeamMemberTableShell
+          minWidth={980}
+          head={(
+            <>
+                <TableCell>
+                  <TableSortLabel active={orderBy === 'name'} direction={orderBy === 'name' ? orderDirection : 'asc'} onClick={() => handleRequestSort('name')}>
+                    {t('team_member') || 'Team Member'}
+                  </TableSortLabel>
+                </TableCell>
+                <TableCell>
+                  <TableSortLabel active={orderBy === 'role'} direction={orderBy === 'role' ? orderDirection : 'asc'} onClick={() => handleRequestSort('role')}>
+                    {t('role') || 'Role'}
+                  </TableSortLabel>
+                </TableCell>
+                <TableCell>{t('role_start_date') || 'Start'}</TableCell>
+                <TableCell>{t('role_end_date') || 'End'}</TableCell>
+                <TableCell>
+                  <TableSortLabel active={orderBy === 'masking'} direction={orderBy === 'masking' ? orderDirection : 'asc'} onClick={() => handleRequestSort('masking')}>
+                    {t('masking') || 'Masking'}
+                  </TableSortLabel>
+                </TableCell>
+                {showActionsCol && <TableCell align="right">{t('actions_label') || 'Actions'}</TableCell>}
+            </>
+          )}
+        >
+              {sortedTeam.map((member, idx) => {
+                const masking = getTeamMemberMasking(member);
+                const roleMeta = legalEntityRoles.find((r) => r.value.toLowerCase() === String(member.role || '').toLowerCase());
+                const roleLabel = roleMeta ? (t(roleMeta.labelKey) || roleMeta.labelEn) : (member.role || '-');
+                const roleColor = roleColorMap[String(member.role || '').toLowerCase()] || 'default';
+                return (
+                  <React.Fragment key={member.id || idx}>
+                    <TableRow hover sx={member.description?.trim() ? { '& > td': { borderBottom: 0 } } : undefined}>
+                    <TableCell>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <TeamMemberIdentity
+                          user={getMemberAvatarUser(member)}
+                          name={member.name}
+                          email={member.email}
+                          onClick={member.userId ? () => navigate(`/users/${member.userId}`) : undefined}
+                          avatarSize={32}
+                          nameVariant="body2"
+                          nameFontWeight={500}
+                          direction={isFa ? 'ltr' : undefined}
+                          textAlign={isFa ? 'right' : undefined}
+                        />
+                        {member.isPrimary && (
+                          <Chip label={t('legal_primary_representative') || 'Primary Representative'} size="small" color="primary" sx={{ ml: 0.5 }} />
+                        )}
+                      </Box>
                     </TableCell>
-                  )}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+                    <TableCell>
+                      {editingMemberId === member.id ? (
+                        <TeamMemberRoleEditor
+                          value={editingRoleValue}
+                          customValue={editingRoleCustomValue}
+                          options={legalEntityRoles.map((role) => ({ value: role.value, label: t(role.labelKey) || role.labelEn }))}
+                          onChange={setEditingRoleValue}
+                          onCustomChange={setEditingRoleCustomValue}
+                          onCommit={(val) => handleSaveRole(member, val)}
+                          onCancel={handleCancelEditRole}
+                          onOtherSelected={() => { editingOtherRef.current = true; }}
+                          allowCloseCancel={() => !editingOtherRef.current}
+                          minWidth={140}
+                        />
+                      ) : (
+                        <Chip
+                          label={roleLabel}
+                          size="small"
+                          color={roleColor}
+                          variant="outlined"
+                          onClick={() => handleStartEditRole(member)}
+                          sx={{ cursor: isOwner ? 'pointer' : 'default' }}
+                        />
+                      )}
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                      <Typography variant="body2">{member.roleStartDate ? String(member.roleStartDate).slice(0, 10) : '-'}</Typography>
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                      <Typography variant="body2">{member.roleEndDate ? String(member.roleEndDate).slice(0, 10) : '-'}</Typography>
+                    </TableCell>
+                    <TableCell>
+                      <TeamMaskingValue
+                        masking={masking}
+                        canChange={(!member.isPrimary) && (isOwner || String(member.userId) === String(currentUserId || ''))}
+                        onChange={(value) => handleUpdateMasking(member, value)}
+                        allowedValues={isOwner ? ['public', 'private', 'rejected'] : ['public', 'private']}
+                        controlVariant="standard"
+                        chipVariant="outlined"
+                        iconFontSize="small"
+                        label={t(`inbox_${masking}`) || masking}
+                      />
+                    </TableCell>
+                    {showActionsCol && (
+                      <TableCell align="right">
+                        <Box sx={{ display: 'inline-flex', gap: 0.5 }}>
+                          {member.userId && String(member.userId) !== currentUserId && (
+                            <IconButton
+                              size="small"
+                              color="primary"
+                              onClick={(e) => { e.stopPropagation(); setChatTarget({ userId: String(member.userId), name: member.name, avatar: member.avatarUrl || member.avatarThumb }); }}
+                              aria-label={t('message_button') || 'Message'}
+                              title={t('message_button') || 'Message'}
+                            >
+                              <ChatIcon fontSize="small" />
+                            </IconButton>
+                          )}
+                          {(isOwner || String(member.userId || '') === String(currentUserId || '')) && (
+                            <IconButton size="small" onClick={() => handleOpenEditDetails(member)} aria-label={t('edit') || 'Edit'}>
+                              <EditRoundedIcon fontSize="small" />
+                            </IconButton>
+                          )}
+                          {isOwner && (
+                            <IconButton size="small" color="error" onClick={() => handleDeleteClick(member)} disabled={member.isPrimary} aria-label={t('delete') || 'Delete'}>
+                              <DeleteRoundedIcon fontSize="small" />
+                            </IconButton>
+                          )}
+                        </Box>
+                      </TableCell>
+                    )}
+                  </TableRow>
+                  <TeamMemberDescriptionRow description={member.description} colSpan={5 + (showActionsCol ? 1 : 0)} />
+                </React.Fragment>
+                );
+              })}
+        </TeamMemberTableShell>
       )}
 
-      <Menu
-        anchorEl={maskingAnchorEl}
-        open={Boolean(maskingAnchorEl)}
-        onClose={() => {
-          setMaskingAnchorEl(null);
-          setMaskingTarget(null);
-        }}
-      >
-        {maskingTarget && (
-          <>
-            <MenuItem onClick={() => handleUpdateMasking(maskingTarget, 'public')}>
-              <PublicIcon sx={{ mr: 1 }} fontSize="small" color="success" />
-              {t('inbox_public') || 'Public'}
-            </MenuItem>
-            <MenuItem onClick={() => handleUpdateMasking(maskingTarget, 'private')}>
-              <LockIcon sx={{ mr: 1 }} fontSize="small" color="info" />
-              {t('inbox_private') || 'Private'}
-            </MenuItem>
-            <MenuItem onClick={() => handleUpdateMasking(maskingTarget, 'rejected')}>
-              <RejectedIcon sx={{ mr: 1 }} fontSize="small" color="error" />
-              {t('inbox_rejected') || 'Rejected'}
-            </MenuItem>
-          </>
-        )}
-      </Menu>
 
       <StandardDialog
         open={showAddDialog}
         onClose={() => setShowAddDialog(false)}
         size="sm"
+        fullScreenOnMobile
         title={t('legal_add_team_member') || 'AddRounded Organization Member'}
         actions={
           <>
@@ -540,31 +756,42 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
         }
       >
         <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <EntityAutocomplete
-            entityType="user"
-            onSelect={(entity) => {
-              if (!entity) return;
-              setNewMemberUserId(entity.id);
-              setNewMemberEmail(entity.email || '');
-              setNewMemberName(getUserDisplayName(entity, ''));
-            }}
-            onValueChange={(value) => {
-              if (!value) {
-                setNewMemberUserId('');
-                setNewMemberName('');
-              }
-            }}
-            label={t('name') || 'Name'}
-            placeholder={t('searchUserPlaceholder') || 'ManageSearchRounded user by name or email'}
-            showAllOnFocus
-            allowCreate
-            allUsers={allUsers}
-            fetchEndpoint="/users/public"
-            createEndpoint="/users/create-placeholder"
-            createPayload={{ role: 'user', entityType: t('legal_entity'), entityName: organizationName || '', roleLabel: newMemberRole === 'other' ? newMemberCustomRole : newMemberRole }}
-            createEmailHelperText={t('project_team_phone_format_hint')}
-            normalizeIranianPhoneOnCreate
-          />
+          {isOwner ? (
+            <EntityAutocomplete
+              entityType="user"
+              onSelect={(entity) => {
+                if (!entity) return;
+                setNewMemberUserId(entity.id);
+                setNewMemberEmail(entity.email || '');
+                setNewMemberName(getUserDisplayName(entity, ''));
+              }}
+              onValueChange={(value) => {
+                if (!value) {
+                  setNewMemberUserId('');
+                  setNewMemberName('');
+                }
+              }}
+              label={t('name') || 'Name'}
+              placeholder={t('searchUserPlaceholder') || 'ManageSearchRounded user by name or email'}
+              showAllOnFocus
+              allowCreate
+              allUsers={allUsers}
+              fetchEndpoint="/users/public"
+              createEndpoint="/users/create-placeholder"
+              createPayload={{ role: 'user', entityType: t('legal_entity'), entityName: organizationName || '', roleLabel: newMemberRole === 'other' ? newMemberCustomRole : newMemberRole }}
+              createEmailHelperText={t('project_team_phone_format_hint')}
+              normalizeIranianPhoneOnCreate
+            />
+          ) : (
+            <TextField
+              size="small"
+              label={t('name') || 'Name'}
+              fullWidth
+              value={newMemberName || (currentUserProfile as any)?.email || currentUserId}
+              disabled
+              InputLabelProps={{ shrink: true }}
+            />
+          )}
           <FormControl fullWidth>
             <InputLabel shrink>{t('legal_select_role') || 'Select Role'}</InputLabel>
             <Select
@@ -596,8 +823,54 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
               placeholder={t('customRolePlaceholder') || 'Enter custom role'}
             />
           )}
+          <TextField
+            size="small"
+            type="date"
+            label={t('role_start_date') || 'Role start date'}
+            fullWidth
+            InputLabelProps={{ shrink: true }}
+            value={newMemberRoleStartDate}
+            onChange={(e) => setNewMemberRoleStartDate(e.target.value)}
+          />
+          <TextField
+            size="small"
+            type="date"
+            label={t('role_end_date') || 'Role end date'}
+            fullWidth
+            InputLabelProps={{ shrink: true }}
+            value={newMemberRoleEndDate}
+            onChange={(e) => setNewMemberRoleEndDate(e.target.value)}
+          />
+          <TextField
+            size="small"
+            label={t('achievements_description') || 'Achievements / Description'}
+            fullWidth
+            multiline
+            minRows={3}
+            InputLabelProps={{ shrink: true }}
+            value={newMemberDescription}
+            onChange={(e) => setNewMemberDescription(e.target.value)}
+            placeholder={t('achievements_description_placeholder') || 'Describe role achievements and responsibilities'}
+          />
         </Box>
       </StandardDialog>
+
+      <TeamMemberDetailsDialog
+        open={editDialogOpen}
+        onClose={() => {
+          setEditDialogOpen(false);
+          setEditTarget(null);
+        }}
+        onSave={handleSaveEditDetails}
+        saving={saving}
+        disabled={!editTarget}
+        startDate={editRoleStartDate}
+        endDate={editRoleEndDate}
+        description={editDescription}
+        onStartDateChange={setEditRoleStartDate}
+        onEndDateChange={setEditRoleEndDate}
+        onDescriptionChange={setEditDescription}
+      />
 
       <ConfirmDeleteDialog
         open={deleteConfirmOpen}
@@ -613,6 +886,14 @@ const LegalEntityTeamTab: React.FC<LegalEntityTeamTabProps> = ({ userId, canEdit
         }
         loading={deleteLoading}
         entityName={deleteTarget?.name}
+      />
+
+      <DirectChatDialog
+        open={Boolean(chatTarget)}
+        onClose={() => setChatTarget(null)}
+        targetUserId={chatTarget?.userId || ''}
+        targetUserName={chatTarget?.name}
+        targetAvatar={chatTarget?.avatar}
       />
     </Box>
   );

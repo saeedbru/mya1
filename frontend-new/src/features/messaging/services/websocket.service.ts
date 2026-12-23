@@ -38,7 +38,6 @@ class WebSocketService {
         });
 
         this.socket.on('connect', () => {
-          console.log('WebSocket connected');
           this.reconnectAttempts = 0;
           this.reconnectDelay = 1000;
           this.isConnecting = false;
@@ -99,7 +98,6 @@ class WebSocketService {
         });
 
         this.socket.on('disconnect', (reason: string) => {
-          console.log('WebSocket disconnected:', reason);
           this.emit('disconnect', { reason });
           this.attemptReconnect();
         });
@@ -119,13 +117,11 @@ class WebSocketService {
   private attemptReconnect(): void {
     if (!this.socket) return;
     if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-      console.log('Max reconnection attempts reached');
       return;
     }
 
     this.reconnectAttempts++;
     const delay = this.reconnectDelay * Math.pow(2, this.reconnectAttempts - 1);
-    console.log(`Attempting to reconnect in ${delay}ms (attempt ${this.reconnectAttempts})`);
 
     setTimeout(() => {
       const token = localStorage.getItem('access_token');

@@ -117,6 +117,7 @@ const AssignTaskDialog: React.FC<AssignTaskDialogProps> = ({
       open={open}
       onClose={onClose}
       size="md"
+      fullScreenOnMobile
       title={t('assignTask.title', 'Assign Task')}
       actions={
         <>

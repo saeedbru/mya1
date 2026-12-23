@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Box, Avatar, Typography, Chip, IconButton, Button, Menu, MenuItem, Tooltip, CircularProgress, useTheme } from '@mui/material';
 import {
@@ -19,6 +19,7 @@ import {
 } from '@mui/icons-material';
 import AvatarUpload from './AvatarUpload';
 import { getUserDisplayName } from '../../../utils/userDisplayName';
+import DirectChatDialog from '../../messaging/components/DirectChatDialog';
 
 interface ProfileHeaderProps {
   profile: any;
@@ -57,6 +58,7 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({
 }) => {
   const theme = useTheme();
   const { t } = useTranslation();
+  const [chatOpen, setChatOpen] = useState(false);
   const coverUrl = profile?.coverImageUrl || profile?.cover_image_url;
   const absoluteCoverUrl = useMemo(() => {
     if (!coverUrl) return undefined;
@@ -116,14 +118,14 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({
           >
             {absoluteCoverUrl ? (
               <Box
-                sx={{ position: 'relative', width: '100%', height: { xs: 253, md: 414 } }}
-                onClick={isOwnProfile || isAdmin ? onCoverDialogOpen : undefined}
-                title={isOwnProfile || isAdmin ? 'Click to change or delete cover' : undefined}
+                sx={{ position: 'relative', width: '100%', height: { xs: 253, md: 414 }, cursor: 'pointer' }}
+                onClick={isOwnProfile || isAdmin ? onCoverDialogOpen : () => window.open(absoluteCoverUrl, '_blank', 'noopener,noreferrer')}
+                title={isOwnProfile || isAdmin ? 'Click to change or delete cover' : 'View cover'}
               >
                 <img
                   src={absoluteCoverUrl}
                   alt="Cover"
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', cursor: isOwnProfile || isAdmin ? 'pointer' : 'default' }}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', cursor: 'pointer' }}
                 />
                 <Box
                   sx={{
@@ -170,35 +172,28 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({
           }}
         >
           <Box sx={{ position: 'relative' }}>
-            {isOwnProfile || isAdmin ? (
-              <Avatar
-                onClick={onAvatarDialogOpen}
-                src={profile?.avatar ? `${import.meta.env.VITE_API_BASE_URL || ''}${profile.avatar}` : undefined}
-                sx={{
-                  width: { xs: 88, sm: 104 },
-                  height: { xs: 88, sm: 104 },
-                  border: `4px solid ${theme.palette.background.paper}`,
-                  cursor: 'pointer',
-                  boxShadow: theme.shadows[4],
-                  bgcolor: 'grey.300',
-                }}
-              >
-                {(profile?.firstName || profile?.lastName || profile?.name || '?')[0]}
-              </Avatar>
-            ) : (
-              <Avatar
-                src={profile?.avatar ? `${import.meta.env.VITE_API_BASE_URL || ''}${profile.avatar}` : undefined}
-                sx={{
-                  width: { xs: 88, sm: 104 },
-                  height: { xs: 88, sm: 104 },
-                  border: `4px solid ${theme.palette.background.paper}`,
-                  boxShadow: theme.shadows[4],
-                  bgcolor: 'grey.300',
-                }}
-              >
-                {(getUserDisplayName(profile, '?'))[0]}
-              </Avatar>
-            )}
+            {(() => {
+              const avatarUrl = profile?.avatar
+                ? (profile.avatar.startsWith('http') ? profile.avatar : `${import.meta.env.VITE_API_BASE_URL || ''}${profile.avatar}`)
+                : undefined;
+              const canEditAvatar = isOwnProfile || isAdmin;
+              return (
+                <Avatar
+                  onClick={canEditAvatar ? onAvatarDialogOpen : avatarUrl ? () => window.open(avatarUrl, '_blank', 'noopener,noreferrer') : undefined}
+                  src={avatarUrl}
+                  sx={{
+                    width: { xs: 88, sm: 104 },
+                    height: { xs: 88, sm: 104 },
+                    border: `4px solid ${theme.palette.background.paper}`,
+                    cursor: canEditAvatar || avatarUrl ? 'pointer' : 'default',
+                    boxShadow: theme.shadows[4],
+                    bgcolor: 'grey.300',
+                  }}
+                >
+                  {canEditAvatar ? <CameraIcon /> : (getUserDisplayName(profile, '?'))[0]}
+                </Avatar>
+              );
+            })()}
           </Box>
 
           <Box sx={{ textAlign: 'center' }}>
@@ -253,7 +248,7 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({
                 <IconButton onClick={onFollow} color={isFollowing ? 'primary' : 'default'}>
                   {isFollowing ? <UnfollowIcon /> : <FollowIcon />}
                 </IconButton>
-                  <Button variant="outlined" startIcon={<MessageIcon />}>
+                <Button variant="outlined" startIcon={<MessageIcon />} onClick={() => setChatOpen(true)}>
                   {t('message_button')}
                 </Button>
               </>
@@ -319,6 +314,14 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({
           />
         </Box>
       </Box>
+
+      <DirectChatDialog
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        targetUserId={String(profile?.id || '')}
+        targetUserName={getUserDisplayName(profile || {}, '')}
+        targetAvatar={profile?.avatarUrl || profile?.avatar_url || profile?.avatar || ''}
+      />
     </Box>
   );
 };

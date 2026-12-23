@@ -66,8 +66,8 @@ export async function subscribeToPushNotifications(): Promise<PushSubscriptionJS
       userVisibleOnly: true,
       applicationServerKey: applicationServerKey.buffer as ArrayBuffer,
     });
-  } catch (err: any) {
-    if (err.name === 'NotAllowedError') {
+  } catch (err: unknown) {
+    if (err instanceof Error && err.name === 'NotAllowedError') {
       throw new Error('push_permission_denied');
     }
     throw new Error('push_subscribe_failed');

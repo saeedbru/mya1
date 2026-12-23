@@ -33,6 +33,9 @@ export interface ProjectTeamMember {
   name?: string;
   role: string;
   displayRole?: string;
+  roleStartDate?: string | null;
+  roleEndDate?: string | null;
+  description?: string;
   user?: {
     id?: string;
     name?: string;
