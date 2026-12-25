@@ -120,6 +120,7 @@ export interface ActivityFilters {
   page?: number;
   limit?: number;
   participated_user_id?: string;
+  editableOnly?: boolean;
 }
 
 export interface ActivitySchedule {

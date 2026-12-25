@@ -42,7 +42,7 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
   const [success, setSuccess] = useState<string | null>(null);
   const [_captureMode, setCaptureMode] = useState<'photo' | 'video' | null>(null);
 
-  const { projects: storeProjects, currentProject } = useProjectStore();
+  const { currentProject } = useProjectStore();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -53,29 +53,14 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadEntities changes every render
   }, [open]);
 
-  useEffect(() => {
-    if (storeProjects.length > 0 && entities.length === 0) {
-      const projectOptions: EntityOption[] = storeProjects.map((p) => ({
-        type: 'project',
-        id: p.id,
-        name: (p as any).projectname || t('untitled_project'),
-      }));
-      setEntities((prev) => {
-        const existingIds = new Set(prev.map((e) => e.id));
-        const newProjects = projectOptions.filter((p) => !existingIds.has(p.id));
-        return [...prev, ...newProjects];
-      });
-    }
-  }, [storeProjects, entities.length, t]);
-
   const loadEntities = async () => {
     setIsLoadingEntities(true);
     setError(null);
     try {
       const [projectsResult, activitiesResult, resourcesResult] = await Promise.allSettled([
         projectService.getEditableProjects({ limit: 50, sortBy: 'created', sortOrder: 'desc' }),
-        activityService.getActivities({ limit: 50, sortBy: 'created', sortOrder: 'desc' }),
-        resourceService.getResources({ limit: 50, sortBy: 'created', sortOrder: 'desc' }),
+        activityService.getActivities({ limit: 50, sortBy: 'created', sortOrder: 'desc', editableOnly: true }),
+        resourceService.getResources({ limit: 50, sortBy: 'created', sortOrder: 'desc', editableOnly: true }),
       ]);
 
       const entityOptions: EntityOption[] = [];
@@ -90,7 +75,7 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
           entityOptions.push({
             type: 'project',
             id: p.id,
-        name: p.projectname || t('untitled_project'),
+            name: p.projectname || p.name || p.title || t('untitled_project'),
           });
         });
       }
@@ -105,7 +90,7 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
           entityOptions.push({
             type: 'activity',
             id: a.id,
-            name: a.title || t('untitled_activity'),
+            name: a.title || a.name || t('untitled_activity'),
           });
         });
       }
@@ -118,7 +103,7 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
           entityOptions.push({
             type: 'resource',
             id: r.id,
-            name: r.title || r.name || t('untitled_resource'),
+            name: r.resourcename || r.name || r.title || t('untitled_resource'),
           });
         });
       }
@@ -193,8 +178,10 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
     }
   };
 
-  const handleEntityChange = (entityId: string) => {
-    const entity = entities.find((e) => e.id === entityId);
+  const getEntityValue = (entity: EntityOption): string => `${entity.type}:${entity.id}`;
+
+  const handleEntityChange = (value: string) => {
+    const entity = entities.find((e) => getEntityValue(e) === value);
     if (entity) {
       setSelectedEntity(entity);
     }
@@ -330,13 +317,13 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
         )}
 
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+          <Box sx={{ display: 'flex', gap: 1.5, flexDirection: { xs: 'column', sm: 'row' }, flexWrap: 'wrap' }}>
             <Button
               variant="outlined"
               startIcon={<CameraIcon />}
               onClick={() => cameraPhotoRef.current?.click()}
               disabled={isUploading}
-              sx={{ flex: 1, minWidth: 140 }}
+              sx={{ flex: 1, minWidth: { xs: 0, sm: 140 } }}
             >
               {t('take_photo')}
             </Button>
@@ -345,7 +332,7 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
               startIcon={<VideoIcon />}
               onClick={() => cameraVideoRef.current?.click()}
               disabled={isUploading}
-              sx={{ flex: 1, minWidth: 140 }}
+              sx={{ flex: 1, minWidth: { xs: 0, sm: 140 } }}
             >
               {t('record_video')}
             </Button>
@@ -354,7 +341,7 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
               startIcon={<UploadIcon />}
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploading}
-              sx={{ flex: 1, minWidth: 140 }}
+              sx={{ flex: 1, minWidth: { xs: 0, sm: 140 } }}
             >
               {t('choose_from_gallery')}
             </Button>
@@ -387,34 +374,41 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
           <Box
             sx={{
               border: '2px dashed',
-              borderColor: 'divider',
+              borderColor: selectedFile ? 'primary.main' : 'divider',
               borderRadius: 2,
-              p: 4,
+              p: { xs: 2.5, sm: 4 },
+              minHeight: { xs: 160, sm: 200 },
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
               textAlign: 'center',
-              cursor: 'pointer',
+              cursor: isUploading ? 'default' : 'pointer',
+              transition: 'border-color 0.2s ease, background-color 0.2s ease',
+              bgcolor: selectedFile ? 'action.hover' : 'transparent',
               '&:hover': {
                 borderColor: 'primary.main',
                 bgcolor: 'action.hover',
               },
             }}
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => !isUploading && fileInputRef.current?.click()}
           >
             {previewUrl ? (
-              <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
+              <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, width: '100%' }}>
                 {selectedFile?.type.startsWith('video/') ? (
                   <video
                     src={previewUrl}
                     controls
-                    style={{ maxWidth: '100%', maxHeight: 200, borderRadius: 8 }}
+                    style={{ maxWidth: '100%', maxHeight: 220, borderRadius: 8 }}
                   />
                 ) : (
-                  <img
+                  <Box
+                    component="img"
                     src={previewUrl}
-                     alt={t('preview_title')}
-                    style={{ maxWidth: '100%', maxHeight: 200, borderRadius: 8 }}
+                    alt={t('preview_title')}
+                    sx={{ maxWidth: '100%', maxHeight: { xs: 180, sm: 220 }, borderRadius: 2, objectFit: 'contain' }}
                   />
                 )}
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" color="text.secondary" sx={{ wordBreak: 'break-word' }}>
                   {selectedFile?.name}
                 </Typography>
               </Box>
@@ -424,39 +418,35 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
                 <Typography variant="body2" color="text.secondary">
                   {t('click_to_select_image')}
                 </Typography>
+                <Typography variant="caption" color="text.disabled">
+                  {t('select_file_photo_video')}
+                </Typography>
               </Box>
             )}
           </Box>
 
           <FormControl fullWidth size="small" disabled={isLoadingEntities || isUploading}>
-            <InputLabel id="entity-select-label" shrink>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <FolderRoundedIcon fontSize="small" />
-                {t('select_entity')}
-              </Box>
-            </InputLabel>
+            <InputLabel id="entity-select-label">{t('select_entity')}</InputLabel>
             <Select
               labelId="entity-select-label"
-              value={selectedEntity?.id || ''}
-              label={
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                  <FolderRoundedIcon fontSize="small" />
-                  {t('select_entity')}
-                </Box>
-              }
-              onChange={(e) => handleEntityChange(e.target.value)}
-              displayEmpty
+              value={selectedEntity ? getEntityValue(selectedEntity) : ''}
+              label={t('select_entity')}
+              onChange={(e) => handleEntityChange(String(e.target.value))}
+              renderValue={(value) => {
+                const entity = entities.find((item) => getEntityValue(item) === value);
+                return entity ? getEntityLabel(entity) : '';
+              }}
             >
               {isLoadingEntities ? (
-                  <MenuItem disabled>
-                    <CircularProgress size={16} sx={{ mr: 1 }} />
-                    {t('loading')}
-                  </MenuItem>
+                <MenuItem disabled>
+                  <CircularProgress size={16} sx={{ mr: 1 }} />
+                  {t('loading')}
+                </MenuItem>
               ) : entities.length === 0 ? (
-                <MenuItem disabled>                  {t('no_entities_found')}</MenuItem>
+                <MenuItem disabled>{t('no_entities_found')}</MenuItem>
               ) : (
                 entities.map((entity) => (
-                  <MenuItem key={`${entity.type}-${entity.id}`} value={entity.id}>
+                  <MenuItem key={getEntityValue(entity)} value={getEntityValue(entity)}>
                     {getEntityLabel(entity)}
                   </MenuItem>
                 ))
@@ -465,7 +455,7 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
           </FormControl>
 
           {selectedEntity && (
-            <Alert severity="info" icon={<FolderRoundedIcon fontSize="small" />}>
+            <Alert severity="info" icon={<FolderRoundedIcon fontSize="small" />} sx={{ alignItems: 'center' }}>
               {t('media_will_be_added_to')} {getEntityLabel(selectedEntity)}
             </Alert>
           )}

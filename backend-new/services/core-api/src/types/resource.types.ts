@@ -187,6 +187,7 @@ export interface ResourceFilters {
   search?: string;
   page?: number;
   limit?: number;
+  editableOnly?: boolean;
 }
 
 export interface ResourceAssignment {

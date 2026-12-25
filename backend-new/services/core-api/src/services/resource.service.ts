@@ -7,6 +7,7 @@ import SmartPostService from './smart-post.service';
 import inboxService from '@shared/services/inbox.service';
 import { getDatabase } from '@shared/database/connection';
 import { normalizeMaskingState, getUserDisplayName } from '@shared/services/masking.service';
+import permissionService from '@shared/services/permission.service';
 import crypto from 'crypto';
 import { i18nService, Locale } from '@shared/i18n/i18n.service';
 import { ActivityDocumentData } from '../types/activity.types';
@@ -122,7 +123,8 @@ class ResourceService {
       project_id,
       activity_id,
       creator_id,
-      search
+      search,
+      editableOnly
     } = filters;
     let { page = 1, limit = 20 } = filters;
 
@@ -191,6 +193,9 @@ class ResourceService {
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
+    // If editableOnly is requested, fetch more records to account for filtering
+    const fetchLimit = editableOnly ? limit * 3 : limit;
+
     const query = `
       SELECT * FROM resources
       ${whereClause}
@@ -198,10 +203,16 @@ class ResourceService {
       LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
     `;
 
-    params.push(limit, offset);
+    params.push(fetchLimit, offset);
 
     const result = await this.db.query(query, params);
-    const resources = result.rows.map((row) => this.normalizeResourceRecord(row));
+    let resources = result.rows.map((row) => this.normalizeResourceRecord(row));
+
+    if (editableOnly && viewerId) {
+      const viewer = { userId: viewerId };
+      resources = resources.filter((resource) => permissionService.canEditResource(viewer, resource));
+      resources = resources.slice(0, limit);
+    }
 
     // Enrich all resources with interactions
     const enrichedResources = await Promise.all(

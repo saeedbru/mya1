@@ -1327,14 +1327,23 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ onBack }) => {
           {mentionAnchor && getMentionParticipants().length > 0 && (() => {
             const rect = mentionAnchor.getBoundingClientRect();
             const participants = getMentionParticipants();
+            const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 0;
+            const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
+            const spaceBelow = Math.max(0, viewportHeight - rect.bottom - 8);
+            const spaceAbove = Math.max(0, rect.top - 8);
+            const openUpward = spaceBelow < 160 && spaceAbove > spaceBelow;
+            const maxH = Math.min(240, Math.max(120, openUpward ? spaceAbove : spaceBelow));
+            const top = openUpward ? Math.max(8, rect.top - maxH - 4) : rect.bottom + 4;
+            const width = Math.min(rect.width, Math.max(0, viewportWidth - 16));
+            const left = Math.min(Math.max(8, rect.left), Math.max(8, viewportWidth - width - 8));
             return ReactDOM.createPortal(
               <Card
                 sx={{
                   position: 'fixed',
-                  top: rect.bottom + 4,
-                  left: rect.left,
-                  width: rect.width,
-                  maxHeight: 240,
+                  top,
+                  left,
+                  width,
+                  maxHeight: maxH,
                   zIndex: 1500,
                   overflow: 'auto',
                   boxShadow: 3,

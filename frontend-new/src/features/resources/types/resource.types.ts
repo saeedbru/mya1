@@ -258,6 +258,7 @@ export interface ResourceFilters {
   limit?: number;
   sortBy?: string;
   sortOrder?: string;
+  editableOnly?: boolean;
 }
 
 export interface ResourceAssignment {

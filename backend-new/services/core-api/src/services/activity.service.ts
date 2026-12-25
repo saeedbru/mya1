@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Activity, CreateActivityData, UpdateActivityData, ActivityFilters, ActivityAssignment, ActivityMetadata, ActivityDocumentData, ActivitySchedule } from '../types/activity.types';
 import SmartPostService from './smart-post.service';
 import { normalizeMaskingState, getUserDisplayName } from '@shared/services/masking.service';
+import permissionService from '@shared/services/permission.service';
 import { InteractionService } from './interaction.service';
 import { AppError } from '@shared/middleware/error.middleware';
 import {
@@ -100,7 +101,8 @@ class ActivityService {
       search,
       creator_id,
       parent_activity_id,
-      participated_user_id
+      participated_user_id,
+      editableOnly
     } = filters;
     let { page = 1, limit = 20 } = filters;
 
@@ -163,6 +165,9 @@ class ActivityService {
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
+    // If editableOnly is requested, fetch more records to account for filtering
+    const fetchLimit = editableOnly ? limit * 3 : limit;
+
     const query = `
       SELECT * FROM activities
       ${whereClause}
@@ -170,10 +175,10 @@ class ActivityService {
       LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
     `;
 
-    params.push(limit, offset);
+    params.push(fetchLimit, offset);
 
     const result = await this.db.query(query, params);
-    const activities = await Promise.all(
+    let activities = await Promise.all(
       result.rows.map(async (row) => {
         if (row.metadata) {
           let metadata: ActivityMetadata = {};
@@ -216,6 +221,13 @@ class ActivityService {
         return row;
       })
     );
+
+    if (editableOnly && viewerId) {
+      const viewer = { userId: viewerId };
+      activities = activities.filter((activity) => permissionService.canEditActivity(viewer, activity));
+      activities = activities.slice(0, limit);
+    }
+
     return activities;
   }
 

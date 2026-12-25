@@ -35,7 +35,8 @@ class ResourceController {
         creator_id: req.query.creator_id as string,
         search: req.query.search as string,
         page: req.query.page ? Math.max(1, parseInt(req.query.page as string) || 1) : 1,
-        limit: req.query.limit ? Math.max(1, parseInt(req.query.limit as string) || 20) : 20
+        limit: req.query.limit ? Math.max(1, parseInt(req.query.limit as string) || 20) : 20,
+        editableOnly: req.query.editableOnly === 'true',
       };
 
       const user = req.user;

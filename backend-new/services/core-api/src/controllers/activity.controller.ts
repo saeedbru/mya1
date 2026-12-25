@@ -92,6 +92,7 @@ class ActivityController {
         parent_activity_id: req.query.parent_activity_id as string,
         page: req.query.page ? Math.max(1, parseInt(req.query.page as string) || 1) : 1,
         limit: req.query.limit ? Math.max(1, parseInt(req.query.limit as string) || 20) : 20,
+        editableOnly: req.query.editableOnly === 'true',
       };
 
       if (req.query.participated_user_id) {

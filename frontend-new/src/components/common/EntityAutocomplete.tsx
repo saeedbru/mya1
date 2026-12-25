@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import StandardDialog from './StandardDialog';
 import ReactDOM from 'react-dom';
 import { TextField, CircularProgress, Button, InputAdornment, Box, Typography, Avatar, List, ListItem, ListItemAvatar, ListItemText, Card } from '@mui/material';
@@ -294,6 +294,7 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
   const instanceId = useRef(`ea-${Math.random().toString(36).slice(2)}`);
   const listboxId = `${instanceId.current}-listbox`;
   const antiFillName = `${inputName}-${instanceId.current}`;
+  const [dropdownRect, setDropdownRect] = useState({ top: 0, left: 0, width: 0, bottom: 0 });
 
   const visibleItems = useMemo(() => {
     if (!excludeIds?.length) return items;
@@ -440,6 +441,23 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
   const isUserSearchPending = entityType === 'user' && !!value.trim() &&
     (userSearchLoading || userSearchTerm !== value.trim()) && !activeUserSearchError;
 
+  useLayoutEffect(() => {
+    if (!open) return;
+    const update = () => {
+      const el = inputRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      setDropdownRect({ top: r.top, left: r.left, width: r.width, bottom: r.bottom });
+    };
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, true);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
+    };
+  }, [open, value, suggestions.length, visibleItems.length]);
+
   /* ---- keyboard nav ---- */
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (!open) return;
@@ -578,7 +596,15 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
     if (list.length === 0 && !showCreateOption) return null;
     const visibleCount = showCreateOption ? 1 : Math.min(list.length, maxVisibleItems);
     const dynamicHeight = showCreateOption ? 68 : visibleCount * 52;
-    const rect = inputRef.current?.getBoundingClientRect();
+    const rect = dropdownRect;
+    const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 0;
+    const spaceBelow = Math.max(0, viewportHeight - rect.bottom - 8);
+    const spaceAbove = Math.max(0, rect.top - 8);
+    const openUpward = spaceBelow < 160 && spaceAbove > spaceBelow;
+    const availableSpace = openUpward ? spaceAbove : spaceBelow;
+    const maxHeight = Math.min(dynamicHeight, Math.max(120, availableSpace || dynamicHeight));
+    const minHeight = Math.min(visibleCount * 36, maxHeight);
+    const top = openUpward ? Math.max(8, rect.top - maxHeight) : rect.bottom;
     const content = (
       <Card
         role="listbox"
@@ -586,11 +612,11 @@ function EntityAutocomplete<T extends EntityItem = EntityItem>({
         onMouseDown={(e) => e.preventDefault()}
         sx={{
           position: 'fixed',
-          top: rect ? rect.top + rect.height : 0,
-          left: rect ? rect.left : 0,
-          width: rect ? rect.width : 'auto',
-          maxHeight: `${dynamicHeight}px`,
-          minHeight: `${visibleCount * 36}px`,
+          top,
+          left: rect.left,
+          width: rect.width || 'auto',
+          maxHeight: `${maxHeight}px`,
+          minHeight: `${minHeight}px`,
           zIndex: 1500,
           overflowY: 'auto',
           boxShadow: 3,

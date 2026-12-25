@@ -1934,7 +1934,7 @@ useEffect(() => {
   const marketplaceAvailableCount = Math.max(0, Number(resource.available_count ?? 0));
   const marketplaceOfferedCount = marketplaceAvailableCount + transactionSoldCount + transactionReservedCount;
   return (
-    <Container maxWidth="lg" sx={{ px: { xs: 1, sm: 2, md: 3 }, pt: { xs: 7, sm: 9 } }}>
+    <Container maxWidth="lg" sx={{ px: { xs: 1, sm: 2, md: 3 }, pt: { xs: 14, sm: 14 } }}>
       <Box sx={{ my: { xs: 2, sm: 3, md: 4 } }}>
         {error && (
           <Alert severity="error" sx={{ mb: 2 }}>
@@ -1943,12 +1943,12 @@ useEffect(() => {
         )}
 
         {/* Resource Name Section */}
-        <Box sx={{ position: 'fixed', top: { xs: 56, sm: 64 }, left: isRTL ? { xs: 0, sm: 0 } : { xs: 0, sm: 240 }, right: isRTL ? { xs: 0, sm: 240 } : { xs: 0, sm: 0 }, zIndex: 1200, backgroundColor: 'background.paper', py: 2.5, borderBottom: '1px solid', borderColor: 'divider', boxShadow: 0, maxWidth: { xs: '100%', sm: 1200 }, marginLeft: isRTL ? 'auto' : { sm: 'auto' }, marginRight: isRTL ? { sm: 'auto' } : 'auto' }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', px: { xs: 1.5, sm: 2, md: 3 } }}>
-            <IconButton size="small" aria-label={t('posts')} onClick={handlePostIconClick} sx={{ mr: 1 }} disabled={checkingPosts}>
+        <Box sx={{ position: 'fixed', top: { xs: 56, sm: 64 }, left: isRTL ? { xs: 0, sm: 0 } : { xs: 0, sm: 240 }, right: isRTL ? { xs: 0, sm: 240 } : { xs: 0, sm: 0 }, zIndex: 1200, backgroundColor: 'background.paper', py: { xs: 1.5, sm: 2.5 }, borderBottom: '1px solid', borderColor: 'divider', boxShadow: 0, maxWidth: { xs: '100%', sm: 1200 }, marginLeft: isRTL ? 'auto' : { sm: 'auto' }, marginRight: isRTL ? { sm: 'auto' } : 'auto', boxSizing: 'border-box' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', px: { xs: 1.5, sm: 2, md: 3 }, minWidth: 0 }}>
+            <IconButton size="small" aria-label={t('posts')} onClick={handlePostIconClick} sx={{ mr: 1, flexShrink: 0 }} disabled={checkingPosts}>
               <PostIcon fontSize="small" />
             </IconButton>
-            <Typography variant="h3" sx={{ fontWeight: 800, fontSize: { xs: '2rem', sm: '2.75rem' }, mb: 0, textAlign: 'center', color: 'text.primary' }}>
+            <Typography variant="h3" sx={{ fontWeight: 800, fontSize: { xs: '1.5rem', sm: '2.75rem' }, mb: 0, textAlign: 'center', color: 'text.primary', overflowWrap: 'break-word', wordBreak: 'break-word', minWidth: 0, flex: 1, lineHeight: 1.3 }}>
               {resource?.resourcename || resource?.name || resource?.title || '-'}
             </Typography>
           </Box>

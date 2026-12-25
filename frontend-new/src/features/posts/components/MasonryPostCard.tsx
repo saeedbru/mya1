@@ -661,6 +661,7 @@ if (liked) {
               <Autocomplete
                 multiple
                 options={shareUserOptions}
+                slotProps={{ paper: { sx: { maxWidth: 'calc(100vw - 32px)' } } }}
                 value={selectedShareUsers}
                 getOptionLabel={(option: any) => (option.type === 'create' ? t('add_user_from_search', { query: option.query }) : getUserDisplayName(option, '').trim())}
                 filterOptions={(options) => options}

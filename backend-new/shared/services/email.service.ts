@@ -47,6 +47,9 @@ async function getTransporter(): Promise<ReturnType<typeof nodemailer.createTran
         port,
         secure: port === 465,
         auth: { user, pass },
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 20000,
       });
     } else {
       console.warn('[email] SMTP credentials not configured. Emails will be logged only.');
