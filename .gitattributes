@@ -1,4 +1,5 @@
 * text eol=crlf
+*.sh text eol=lf
 
 a1-backend/uploads/**/* binary
 *.zip binary

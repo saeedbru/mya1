@@ -28,7 +28,7 @@ class WebSocketService {
       }
 
       this.isConnecting = true;
-      const wsUrl = import.meta.env.VITE_WS_URL || 'ws://localhost:3004';
+      const wsUrl = import.meta.env.VITE_WS_URL || (import.meta.env.DEV ? 'ws://localhost:3004' : window.location.origin);
 
       try {
         this.socket = io(wsUrl, {
