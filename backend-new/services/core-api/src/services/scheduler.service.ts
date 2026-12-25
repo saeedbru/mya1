@@ -82,15 +82,15 @@ async function sendDailyDeadlineReminders(): Promise<void> {
       u.name,
       u.language,
       am.role
-    FROM activity_members am
-    JOIN activities a ON a.id = am.activity_id
+    FROM entity_assignments am
+    JOIN activities a ON a.id = am.entity_id AND am.entity_type = 'activity'
     JOIN projects p ON p.id = a.project_id
     JOIN users u ON u.id = am.user_id
     WHERE a.due_date IS NOT NULL
       AND a.due_date >= CURRENT_DATE
       AND a.due_date <= CURRENT_DATE + INTERVAL '3 days'
       AND a.status != 'completed'
-      AND am.status = 'active'
+      AND am.status != 'rejected'
       AND u.email IS NOT NULL
       AND u.deleted_at IS NULL
     ORDER BY a.due_date ASC
@@ -157,9 +157,9 @@ async function sendWeeklyActivityReports(): Promise<void> {
       u.name,
       u.language
     FROM users u
-    JOIN activity_members am ON am.user_id = u.id
-    JOIN activities a ON a.id = am.activity_id
-    WHERE am.status = 'active'
+    JOIN entity_assignments am ON am.user_id = u.id AND am.entity_type = 'activity'
+    JOIN activities a ON a.id = am.entity_id
+    WHERE am.status != 'rejected'
       AND a.status IN ('active', 'in_progress')
       AND u.email IS NOT NULL
       AND u.deleted_at IS NULL
@@ -179,9 +179,9 @@ async function sendWeeklyActivityReports(): Promise<void> {
         p.title as project_title
       FROM activities a
       JOIN projects p ON p.id = a.project_id
-      JOIN activity_members am ON am.activity_id = a.id
+      JOIN entity_assignments am ON am.entity_id = a.id AND am.entity_type = 'activity'
       WHERE am.user_id = $1
-        AND am.status = 'active'
+        AND am.status != 'rejected'
         AND a.updated_at >= $2
       ORDER BY a.updated_at DESC
       LIMIT 20
@@ -190,9 +190,9 @@ async function sendWeeklyActivityReports(): Promise<void> {
     const completedResult = await db.query(`
       SELECT COUNT(*) as count
       FROM activities a
-      JOIN activity_members am ON am.activity_id = a.id
+      JOIN entity_assignments am ON am.entity_id = a.id AND am.entity_type = 'activity'
       WHERE am.user_id = $1
-        AND am.status = 'active'
+        AND am.status != 'rejected'
         AND a.status = 'completed'
         AND a.actual_finish_date >= $2
     `, [user.user_id, oneWeekAgo]);
@@ -256,14 +256,14 @@ async function sendOverdueTaskNotifications(): Promise<void> {
       u.name,
       u.language,
       am.role
-    FROM activity_members am
-    JOIN activities a ON a.id = am.activity_id
+    FROM entity_assignments am
+    JOIN activities a ON a.id = am.entity_id AND am.entity_type = 'activity'
     JOIN projects p ON p.id = a.project_id
     JOIN users u ON u.id = am.user_id
     WHERE a.due_date IS NOT NULL
       AND a.due_date < CURRENT_DATE
       AND a.status != 'completed'
-      AND am.status = 'active'
+      AND am.status != 'rejected'
       AND u.email IS NOT NULL
       AND u.deleted_at IS NULL
     ORDER BY a.due_date ASC

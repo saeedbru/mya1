@@ -642,7 +642,7 @@ router.get('/ads/active', adsController.getActiveAds.bind(adsController));
 router.get('/ads/targeting-context', authMiddleware.authenticate(), adsController.getTargetingContext.bind(adsController));
 router.get('/ads/targeting-profile', authMiddleware.authenticate(), adsController.getTargetingProfile.bind(adsController));
 router.put('/ads/targeting-profile', authMiddleware.authenticate(), adsController.updateTargetingProfile.bind(adsController));
-router.get('/ads/:id', adsController.getAdById.bind(adsController));
+router.get('/ads/:id([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})', adsController.getAdById.bind(adsController));
 router.post('/admin/ads', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), adsController.createAd.bind(adsController));
 router.put('/admin/ads/:id', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), adsController.updateAd.bind(adsController));
 router.delete('/admin/ads/:id', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), adsController.deleteAd.bind(adsController));
@@ -655,7 +655,7 @@ router.get('/admin/ads/report', authMiddleware.authenticate(), authMiddleware.re
 // Slideshow routes
 router.get('/admin/slideshow', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), adsController.getAllSlides.bind(adsController));
 router.get('/slideshow/active', adsController.getActiveSlides.bind(adsController));
-router.get('/slideshow/:id', adsController.getSlideById.bind(adsController));
+router.get('/slideshow/:id([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})', adsController.getSlideById.bind(adsController));
 router.post('/admin/slideshow', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), adsController.createSlide.bind(adsController));
 router.put('/admin/slideshow/:id', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), adsController.updateSlide.bind(adsController));
 router.delete('/admin/slideshow/:id', authMiddleware.authenticate(), authMiddleware.requireRole('admin'), adsController.deleteSlide.bind(adsController));
