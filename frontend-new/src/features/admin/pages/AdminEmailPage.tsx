@@ -19,6 +19,9 @@ import {
   TableRow,
   TableSortLabel,
   Chip,
+  Divider,
+  useTheme,
+  useMediaQuery,
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
@@ -45,6 +48,8 @@ const extractErrorMessage = (err: unknown, fallback: string): string => {
 
 const AdminEmailPage: React.FC = () => {
   const navigate = useNavigate();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const { t } = useTranslation();
   const [to, setTo] = useState('');
   const [subject, setSubject] = useState('');
@@ -367,14 +372,48 @@ const AdminEmailPage: React.FC = () => {
           </Box>
           {emailLogsError && <Alert severity="error" sx={{ mb: 2 }}>{emailLogsError}</Alert>}
           {emailLogsLoading ? <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}><CircularProgress size={26} /></Box> : (
+            isMobile ? (
+              sortedEmailLogs.slice(0, 20).length === 0 ? (
+                <Box sx={{ py: 4, textAlign: 'center' }}>
+                  <Typography variant="body2" color="text.secondary">{t('admin_email_logs_empty') || 'ایمیلی برای نمایش ثبت نشده است.'}</Typography>
+                </Box>
+              ) : (
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                  {sortedEmailLogs.slice(0, 20).map((log) => (
+                    <Paper key={log.id} variant="outlined" sx={{ p: 1.5 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 1 }}>
+                        <Chip
+                          size="small"
+                          color={log.status === 'success' ? 'success' : log.status === 'failed' ? 'error' : 'warning'}
+                          label={t(`email_status_${log.status}`) || log.status}
+                        />
+                        <Typography variant="caption" color="text.secondary" sx={{ mr: 'auto' }}>{formatDateTime(log.created_at)}</Typography>
+                      </Box>
+                      <Divider sx={{ mb: 1.5 }} />
+                      <Box sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1.5, rowGap: 0.75, alignItems: 'center' }}>
+                        <Typography variant="caption" color="text.secondary">{t('recipient_email') || 'گیرنده'}</Typography>
+                        <Typography variant="body2" sx={{ wordBreak: 'break-word' }}>{log.recipient}</Typography>
+
+                        <Typography variant="caption" color="text.secondary">{t('email_subject') || 'موضوع'}</Typography>
+                        <Typography variant="body2" sx={{ wordBreak: 'break-word' }}>{log.subject || '-'}</Typography>
+
+                        <Typography variant="caption" color="text.secondary">{t('admin_email_message') || 'متن پیام'}</Typography>
+                        <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{log.message}</Typography>
+                      </Box>
+                      {log.error && <Typography variant="caption" color="error" display="block" sx={{ mt: 1 }}>{log.error}</Typography>}
+                    </Paper>
+                  ))}
+                </Box>
+              )
+            ) : (
             <TableContainer sx={{ overflowX: 'auto' }}>
               <Table size="small" sx={{ minWidth: 760 }} aria-label={t('admin_email_latest_emails') || 'آخرین ایمیل‌های ارسالی'}>
                                 <TableHead>
                   <TableRow>
                     <TableCell><TableSortLabel active={orderBy === 'recipient'} direction={orderBy === 'recipient' ? orderDirection : 'asc'} onClick={() => handleRequestSort('recipient')}>{t('recipient_email') || 'گیرنده'}</TableSortLabel></TableCell>
-                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}><TableSortLabel active={orderBy === 'subject'} direction={orderBy === 'subject' ? orderDirection : 'asc'} onClick={() => handleRequestSort('subject')}>{t('email_subject') || 'موضوع'}</TableSortLabel></TableCell>
-                    <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}><TableSortLabel active={orderBy === 'message'} direction={orderBy === 'message' ? orderDirection : 'asc'} onClick={() => handleRequestSort('message')}>{t('admin_email_message') || 'متن پیام'}</TableSortLabel></TableCell>
-                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}><TableSortLabel active={orderBy === 'created_at'} direction={orderBy === 'created_at' ? orderDirection : 'asc'} onClick={() => handleRequestSort('created_at')}>{t('sms_sent_at') || 'زمان ارسال'}</TableSortLabel></TableCell>
+                    <TableCell><TableSortLabel active={orderBy === 'subject'} direction={orderBy === 'subject' ? orderDirection : 'asc'} onClick={() => handleRequestSort('subject')}>{t('email_subject') || 'موضوع'}</TableSortLabel></TableCell>
+                    <TableCell><TableSortLabel active={orderBy === 'message'} direction={orderBy === 'message' ? orderDirection : 'asc'} onClick={() => handleRequestSort('message')}>{t('admin_email_message') || 'متن پیام'}</TableSortLabel></TableCell>
+                    <TableCell><TableSortLabel active={orderBy === 'created_at'} direction={orderBy === 'created_at' ? orderDirection : 'asc'} onClick={() => handleRequestSort('created_at')}>{t('sms_sent_at') || 'زمان ارسال'}</TableSortLabel></TableCell>
                     <TableCell><TableSortLabel active={orderBy === 'status'} direction={orderBy === 'status' ? orderDirection : 'asc'} onClick={() => handleRequestSort('status')}>{t('status') || 'وضعیت'}</TableSortLabel></TableCell>
                   </TableRow>
                 </TableHead>
@@ -382,7 +421,7 @@ const AdminEmailPage: React.FC = () => {
                   {sortedEmailLogs.slice(0, 20).map((log) => (
                     <TableRow key={log.id} hover>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>{log.recipient}</TableCell>
-                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' }, minWidth: 140, maxWidth: 260, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{log.subject || '-'}</TableCell>
+                    <TableCell sx={{ minWidth: 140, maxWidth: 260, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{log.subject || '-'}</TableCell>
                       <TableCell sx={{ minWidth: 220, maxWidth: 420, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{log.message}</TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(log.created_at)}</TableCell>
                       <TableCell>
@@ -397,6 +436,7 @@ const AdminEmailPage: React.FC = () => {
                 </TableBody>
               </Table>
             </TableContainer>
+            )
           )}
         </Paper>
       </Box>

@@ -31,6 +31,9 @@ import {
   Chip,
   Avatar,
   InputAdornment,
+  Divider,
+  useTheme,
+  useMediaQuery,
 } from '@mui/material';
 import {
   EditRounded as EditRoundedIcon,
@@ -71,6 +74,8 @@ interface User {
 const AdminUsers: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const { user: currentUser } = useAuth();
   const { settings } = useUserStore();
   const [users, setUsers] = useState<User[]>([]);
@@ -452,8 +457,128 @@ const AdminUsers: React.FC = () => {
         </Paper>
 
         <Paper>
+          {isMobile ? (
+            <>
+              {loading ? (
+                <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: 4 }}>
+                  <CircularProgress size={32} />
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                    {t('loading') || 'بارگذاری...'}
+                  </Typography>
+                </Box>
+              ) : sortedUsers.length === 0 ? (
+                <Box sx={{ py: 5, textAlign: 'center' }}>
+                  <Typography variant="body2" color="text.secondary">
+                    {t('admin_users_no_users') || 'کاربری یافت نشد'}
+                  </Typography>
+                </Box>
+              ) : (
+                <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                  {sortedUsers.map((user) => (
+                    <Paper key={user.id} variant="outlined" sx={{ p: 1.5 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
+                        <Avatar
+                          src={normalizeAvatarUrl(user.avatar_url || user.avatar, user.id)}
+                          sx={{ width: 32, height: 32, cursor: 'pointer' }}
+                          onClick={() => navigate(`/users/${user.id}`)}
+                        >
+                          {getUserDisplayName(user, '-')[0]}
+                        </Avatar>
+                        <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+                          <Typography
+                            variant="body2"
+                            fontWeight={600}
+                            sx={{ color: 'primary.main', textDecoration: 'underline', cursor: 'pointer', wordBreak: 'break-word' }}
+                            onClick={() => navigate(`/users/${user.id}`)}
+                          >
+                            {getUserDisplayName(user, '-')}
+                          </Typography>
+                        </Box>
+                        <Chip label={t(`role_${user.role}`) || user.role} color={getRoleColor(user.role)} size="small" />
+                      </Box>
+                      <Divider sx={{ mb: 1.5 }} />
+                      <Box sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1.5, rowGap: 0.75, alignItems: 'center' }}>
+                        <Typography variant="caption" color="text.secondary">{t('admin_users_email') || 'ایمیل'}</Typography>
+                        <Typography variant="body2" sx={{ wordBreak: 'break-word' }}>
+                          {user.email && !user.email.endsWith('@phone.local') ? user.email : '-'}
+                        </Typography>
+
+                        <Typography variant="caption" color="text.secondary">{t('admin_users_phone') || 'شماره موبایل'}</Typography>
+                        <PhoneDisplay
+                          phone={user.phone || (user.email && user.email.endsWith('@phone.local') ? user.email.replace(/@phone\.local$/, '') : undefined)}
+                          variant="body2"
+                        />
+
+                        <Typography variant="caption" color="text.secondary">{t('auth_user_type') || 'نوع کاربر'}</Typography>
+                        <Typography variant="body2">
+                          {user.type === 'legal'
+                            ? (t('auth_user_type_legal') || 'حقوقی')
+                            : user.type === 'individual'
+                              ? (t('auth_user_type_individual') || 'حقیقی')
+                              : '-'}
+                        </Typography>
+
+                        <Typography variant="caption" color="text.secondary">{t('admin_users_account_visibility')}</Typography>
+                        <Box><Chip label={getVisibilityLabel(user.profile_visibility)} color={getVisibilityColor(user.profile_visibility)} size="small" /></Box>
+
+                        <Typography variant="caption" color="text.secondary">{t('admin_users_force_password_reset')}</Typography>
+                        <Typography variant="body2">{user.force_password_reset ? t('yes') : t('no')}</Typography>
+
+                        <Typography variant="caption" color="text.secondary">{t('admin_users_status') || 'وضعیت'}</Typography>
+                        <Box>
+                          {user.status ? (
+                            <Chip label={t(`status_${user.status}`) || user.status} color={getStatusColor(user.status)} size="small" />
+                          ) : '—'}
+                        </Box>
+
+                        <Typography variant="caption" color="text.secondary">{t('admin_users_last_login') || 'آخرین ورود'}</Typography>
+                        <Typography variant="body2">{user.last_login_at ? formatDateTime(user.last_login_at, settings?.dateFormat) : '-'}</Typography>
+
+                        <Typography variant="caption" color="text.secondary">{t('admin_users_created_at') || 'تاریخ ایجاد'}</Typography>
+                        <Typography variant="body2">{user.created_at ? toDisplayDate(user.created_at, settings?.dateFormat) : '—'}</Typography>
+                      </Box>
+                      <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end', mt: 1 }}>
+                        <IconButton size="small" color="primary" onClick={() => handleEditClick(user)} aria-label={t('edit') || 'ویرایش'}>
+                          <EditRoundedIcon fontSize="small" />
+                        </IconButton>
+                        <IconButton
+                          size="small"
+                          color="secondary"
+                          onClick={() => handlePasswordClick(user)}
+                          disabled={user.id === currentUser?.id}
+                          aria-label={t('reset_password') || 'بازنشانی رمز عبور'}
+                          title={t('reset_password') || 'بازنشانی رمز عبور'}
+                        >
+                          <LockResetIcon fontSize="small" />
+                        </IconButton>
+                        <IconButton
+                          size="small"
+                          color={user.status === 'disabled' ? 'success' : 'warning'}
+                          onClick={() => handleStatusClick(user)}
+                          disabled={user.id === currentUser?.id}
+                          aria-label={user.status === 'disabled' ? t('enable') || 'فعال‌سازی' : t('disable') || 'غیرفعال‌سازی'}
+                          title={user.status === 'disabled' ? t('enable') || 'فعال‌سازی کاربر' : t('disable') || 'غیرفعال‌سازی کاربر'}
+                        >
+                          <BlockIcon fontSize="small" />
+                        </IconButton>
+                        <IconButton
+                          size="small"
+                          color="error"
+                          onClick={() => handleDeleteClick(user)}
+                          disabled={user.id === currentUser?.id}
+                          aria-label={t('delete') || 'حذف'}
+                        >
+                          <DeleteRoundedIcon fontSize="small" />
+                        </IconButton>
+                      </Box>
+                    </Paper>
+                  ))}
+                </Box>
+              )}
+            </>
+          ) : (
           <TableContainer sx={{ overflowX: 'auto' }}>
-            <Table size="small" sx={{ minWidth: { xs: 860, lg: 980 } }}>
+            <Table size="small" sx={{ minWidth: 980 }}>
               <TableHead>
                 <TableRow>
                   <TableCell>
@@ -461,7 +586,7 @@ const AdminUsers: React.FC = () => {
                       {t('admin_users_user') || 'کاربر'}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                  <TableCell>
                     <TableSortLabel active={orderBy === 'last_login_at'} direction={orderBy === 'last_login_at' ? orderDirection : 'asc'} onClick={() => handleRequestSort('last_login_at')}>
                       {t('admin_users_last_login') || 'آخرین ورود'}
                     </TableSortLabel>
@@ -471,7 +596,7 @@ const AdminUsers: React.FC = () => {
                       {t('admin_users_email') || 'ایمیل'}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                  <TableCell>
                     <TableSortLabel active={orderBy === 'phone'} direction={orderBy === 'phone' ? orderDirection : 'asc'} onClick={() => handleRequestSort('phone')}>
                       {t('admin_users_phone') || 'شماره موبایل'}
                     </TableSortLabel>
@@ -481,27 +606,27 @@ const AdminUsers: React.FC = () => {
                       {t('admin_users_role') || 'نقش'}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                  <TableCell>
                     <TableSortLabel active={orderBy === 'userType'} direction={orderBy === 'userType' ? orderDirection : 'asc'} onClick={() => handleRequestSort('userType')}>
                       {t('auth_user_type') || 'نوع کاربر'}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                  <TableCell>
                     <TableSortLabel active={orderBy === 'profile_visibility'} direction={orderBy === 'profile_visibility' ? orderDirection : 'asc'} onClick={() => handleRequestSort('profile_visibility')}>
                       {t('admin_users_account_visibility')}
                     </TableSortLabel>
                   </TableCell>
-                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                   <TableCell>
                     <TableSortLabel active={orderBy === 'force_password_reset'} direction={orderBy === 'force_password_reset' ? orderDirection : 'asc'} onClick={() => handleRequestSort('force_password_reset')}>
                       {t('admin_users_force_password_reset')}
                     </TableSortLabel>
                    </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                  <TableCell>
                     <TableSortLabel active={orderBy === 'status'} direction={orderBy === 'status' ? orderDirection : 'asc'} onClick={() => handleRequestSort('status')}>
                       {t('admin_users_status') || 'وضعیت'}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
+                  <TableCell>
                     <TableSortLabel active={orderBy === 'created_at'} direction={orderBy === 'created_at' ? orderDirection : 'asc'} onClick={() => handleRequestSort('created_at')}>
                       {t('admin_users_created_at') || 'تاریخ ایجاد'}
                     </TableSortLabel>
@@ -556,7 +681,7 @@ const AdminUsers: React.FC = () => {
                           {user.email && !user.email.endsWith('@phone.local') ? user.email : '-'}
                         </Typography>
                       </TableCell>
-                      <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                      <TableCell>
                         <PhoneDisplay
                           phone={user.phone || (user.email && user.email.endsWith('@phone.local') ? user.email.replace(/@phone\.local$/, '') : undefined)}
                           variant="body2"
@@ -566,7 +691,7 @@ const AdminUsers: React.FC = () => {
                       <TableCell>
                         <Chip label={t(`role_${user.role}`) || user.role} color={getRoleColor(user.role)} size="small" />
                       </TableCell>
-                      <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                      <TableCell>
                         <Typography variant="body2">
                           {user.type === 'legal'
                             ? (t('auth_user_type_legal') || 'حقوقی')
@@ -578,17 +703,17 @@ const AdminUsers: React.FC = () => {
                       <TableCell>
                         <Chip label={getVisibilityLabel(user.profile_visibility)} color={getVisibilityColor(user.profile_visibility)} size="small" />
                       </TableCell>
-                       <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                       <TableCell>
                          {user.force_password_reset ? t('yes') : t('no')}
                        </TableCell>
-                      <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                      <TableCell>
                         {user.status ? (
                            <Chip label={t(`status_${user.status}`) || user.status} color={getStatusColor(user.status)} size="small" />
                         ) : (
                           '—'
                         )}
                       </TableCell>
-                      <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
+                      <TableCell>
                         <Typography variant="body2">
                           {user.created_at ? toDisplayDate(user.created_at, settings?.dateFormat) : '—'}
                         </Typography>
@@ -635,6 +760,7 @@ const AdminUsers: React.FC = () => {
               </TableBody>
             </Table>
           </TableContainer>
+          )}
         </Paper>
       </Box>
 

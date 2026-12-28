@@ -1,5 +1,5 @@
-﻿import React, { useState } from 'react';
-import { Chip, FormControl, IconButton, Menu, MenuItem, Select, Tooltip } from '@mui/material';
+﻿import React from 'react';
+import { Chip, FormControl, MenuItem, Select } from '@mui/material';
 import type { ChipProps, SelectChangeEvent } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { TEAM_MASKING_COLOR_MAP, TEAM_MASKING_ICON_MAP, type TeamMasking } from '../utils/teamMember';
@@ -33,10 +33,9 @@ const TeamMaskingValue: React.FC<TeamMaskingValueProps> = ({
   chipSx,
   iconFontSize,
   label,
-  variant = 'select',
+  variant: _variant = 'select',
 }) => {
   const { t } = useTranslation();
-  const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const MaskingIcon = TEAM_MASKING_ICON_MAP[masking];
   const resolvedLabel = label ?? (t(`masking_${masking}`) || t(masking) || masking);
 

@@ -25,6 +25,9 @@ import {
   TextField,
   Typography,
   CircularProgress,
+  Divider,
+  useTheme,
+  useMediaQuery,
 } from '@mui/material';
 import { ArrowBack as ArrowBackIcon, ManageSearchRounded as ManageSearchRoundedIcon, Refresh as RefreshIcon } from '@mui/icons-material';
 import { formatDateTime } from '../../../utils/date';
@@ -38,6 +41,8 @@ const AdminAuditLogs: React.FC = () => {
     return val === key ? fallback : val;
   };
   const navigate = useNavigate();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const { settings } = useUserStore();
 
   const [logs, setLogs] = useState<AuditLog[]>([]);
@@ -155,15 +160,67 @@ const AdminAuditLogs: React.FC = () => {
         </Paper>
 
         <Paper>
+          {isMobile ? (
+            <>
+              {loading ? (
+                <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+                  <CircularProgress size={28} />
+                </Box>
+              ) : logs.length === 0 ? (
+                <Box sx={{ py: 5, textAlign: 'center' }}>
+                  <Typography variant="body2" color="text.secondary">
+                    {tl('admin_audit_no_logs', 'No audit logs found')}
+                  </Typography>
+                </Box>
+              ) : (
+                <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                  {logs.map((log) => (
+                    <Paper key={log.id} variant="outlined" sx={{ p: 1.5 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 1 }}>
+                        <Chip size="small" label={tl(`admin_audit_action_${log.action.replace(/[^a-z0-9]+/gi, '_').toLowerCase()}`, log.action)} />
+                        <Typography variant="caption" color="text.secondary" sx={{ mr: 'auto' }}>
+                          {log.created_at ? formatDateTime(log.created_at, settings?.dateFormat) : '-'}
+                        </Typography>
+                      </Box>
+                      <Divider sx={{ mb: 1.5 }} />
+                      <Box sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1.5, rowGap: 0.75, alignItems: 'center' }}>
+                        <Typography variant="caption" color="text.secondary">{tl('admin_audit_actor', 'Actor')}</Typography>
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography variant="body2" fontWeight={500} sx={{ wordBreak: 'break-word' }}>
+                            {log.actor_name || log.actor_email || '-'}
+                          </Typography>
+                          {log.actor_email && log.actor_name && (
+                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', wordBreak: 'break-word' }}>
+                              {log.actor_email}
+                            </Typography>
+                          )}
+                        </Box>
+
+                        <Typography variant="caption" color="text.secondary">{tl('admin_audit_target', 'Target')}</Typography>
+                        <Typography variant="body2" sx={{ wordBreak: 'break-word' }}>
+                          {log.target_type}{log.target_id ? `: ${log.target_id}` : ''}
+                        </Typography>
+
+                        <Typography variant="caption" color="text.secondary">{tl('admin_audit_details', 'Details')}</Typography>
+                        <Typography variant="body2" sx={{ wordBreak: 'break-word' }}>
+                          {log.metadata && Object.keys(log.metadata).length > 0 ? JSON.stringify(log.metadata) : '-'}
+                        </Typography>
+                      </Box>
+                    </Paper>
+                  ))}
+                </Box>
+              )}
+            </>
+          ) : (
           <TableContainer sx={{ overflowX: 'auto' }}>
-            <Table size="small" sx={{ minWidth: { xs: 560, md: 900 } }}>
+            <Table size="small" sx={{ minWidth: 900 }}>
               <TableHead>
                 <TableRow>
                   <TableCell>{tl('admin_audit_time', 'Time')}</TableCell>
                   <TableCell>{tl('admin_audit_actor', 'Actor')}</TableCell>
                   <TableCell>{tl('admin_audit_action', 'Action')}</TableCell>
                   <TableCell>{tl('admin_audit_target', 'Target')}</TableCell>
-                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{tl('admin_audit_details', 'Details')}</TableCell>
+                  <TableCell>{tl('admin_audit_details', 'Details')}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -198,7 +255,7 @@ const AdminAuditLogs: React.FC = () => {
                     <TableCell>
                       <Typography variant="body2">{log.target_type}{log.target_id ? `: ${log.target_id}` : ''}</Typography>
                     </TableCell>
-                    <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                    <TableCell>
                       <Typography variant="body2" sx={{ maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {log.metadata && Object.keys(log.metadata).length > 0 ? JSON.stringify(log.metadata) : '-'}
                       </Typography>
@@ -208,6 +265,7 @@ const AdminAuditLogs: React.FC = () => {
               </TableBody>
             </Table>
           </TableContainer>
+          )}
           <TablePagination
             rowsPerPageOptions={[10, 20, 50, 100]}
             component="div"
@@ -217,7 +275,14 @@ const AdminAuditLogs: React.FC = () => {
             onPageChange={(_, newPage) => setPage(newPage)}
             onRowsPerPageChange={(e) => { setRowsPerPage(parseInt(e.target.value, 10)); setPage(0); }}
             labelRowsPerPage={t('rows_per_page') || 'Rows per page'}
-            labelDisplayedRows={(info) => `${info.from}-${info.to} ${t('of') || 'of'} ${info.count !== -1 ? info.count : `${info.to}+`}`}
+            labelDisplayedRows={(info) => isMobile
+              ? `${info.from}-${info.to} / ${info.count !== -1 ? info.count : `${info.to}+`}`
+              : `${info.from}-${info.to} ${t('of') || 'of'} ${info.count !== -1 ? info.count : `${info.to}+`}`}
+            sx={{
+              '& .MuiTablePagination-toolbar': { flexWrap: 'wrap', px: { xs: 1, sm: 2 } },
+              '& .MuiTablePagination-selectLabel': { display: isMobile ? 'none' : 'block' },
+              '& .MuiTablePagination-displayedRows': { fontSize: { xs: '0.75rem', sm: '0.875rem' } },
+            }}
           />
         </Paper>
       </Box>

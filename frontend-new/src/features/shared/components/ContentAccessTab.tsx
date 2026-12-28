@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import StandardDialog from '../../../components/common/StandardDialog';
 import { Box, Typography, Card, Chip, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TableSortLabel, Paper, IconButton, Button, MenuItem, Select, FormControl, InputLabel, Tabs, Tab, Alert, CircularProgress, Menu, Divider } from '@mui/material';
 import { MoreVert as MoreVertIcon, AddRounded as AddRoundedIcon, DeleteRounded as DeleteRoundedIcon, EditRounded as EditRoundedIcon, Public as PublicIcon, Lock as LockIcon, Block as RejectedIcon, Save as SaveIcon, CloseRounded as CloseRoundedIcon, Check as CheckIcon } from '@mui/icons-material';
@@ -256,7 +256,7 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
     }
   };
 
-  const getAclEntries = (): Array<{ entry: string; view: boolean; edit: boolean; delete: boolean }> => {
+  const getAclEntries = useCallback((): Array<{ entry: string; view: boolean; edit: boolean; delete: boolean }> => {
     const map = new Map<string, { view: boolean; edit: boolean; delete: boolean }>();
     (localAcl.view || []).forEach((entry) => {
       if (!map.has(entry)) map.set(entry, { view: false, edit: false, delete: false });
@@ -271,7 +271,7 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
       map.get(entry)!.delete = true;
     });
     return Array.from(map.entries()).map(([entry, access]) => ({ entry, ...access }));
-  };
+  }, [localAcl]);
 
   const handleToggleAcl = async (entry: string, target: 'view' | 'edit' | 'delete') => {
     setLocalAcl((prev) => {
@@ -360,7 +360,7 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
     });
   };
 
-  const resolveAclEntryName = (entry: string): string => {
+  const resolveAclEntryName = useCallback((entry: string): string => {
     if (!entry) return entry;
     const matchUser = (allUsers || []).find(
       (u) => u.id === entry || u.email === entry || u.username === entry
@@ -371,7 +371,7 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
     );
     if (matchAssignment?.displayName) return matchAssignment.displayName;
     return entry;
-  };
+  }, [allUsers, localAssignments]);
 
   const sortedAclEntries = useMemo(() => {
     const entries = getAclEntries();
@@ -391,7 +391,7 @@ const ContentAccessTab: React.FC<ContentAccessTabProps> = ({
       if (av > bv) return aclOrderDirection === 'asc' ? 1 : -1;
       return 0;
     });
-  }, [localAcl, aclOrderBy, aclOrderDirection, allUsers, localAssignments]);
+  }, [aclOrderBy, aclOrderDirection, getAclEntries, resolveAclEntryName]);
 
   const aclTabIndex = showMembersTab ? 1 : 0;
 

@@ -40,7 +40,7 @@ class ResourceController {
       };
 
       const user = req.user;
-      const resources = await this.resourceService.getAll(filters, user?.userId);
+      const resources = await this.resourceService.getAll(filters, user);
       const count = await this.resourceService.count(filters, user?.userId);
       const limit = filters.limit || 20;
 

@@ -125,7 +125,7 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({
                 <img
                   src={absoluteCoverUrl}
                   alt="Cover"
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', cursor: 'pointer' }}
+                  style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', cursor: 'pointer' }}
                 />
                 <Box
                   sx={{
@@ -181,6 +181,7 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({
                 <Avatar
                   onClick={canEditAvatar ? onAvatarDialogOpen : avatarUrl ? () => window.open(avatarUrl, '_blank', 'noopener,noreferrer') : undefined}
                   src={avatarUrl}
+                  imgProps={{ style: { objectFit: 'contain' } }}
                   sx={{
                     width: { xs: 88, sm: 104 },
                     height: { xs: 88, sm: 104 },

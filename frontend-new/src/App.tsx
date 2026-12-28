@@ -48,7 +48,6 @@ const ActivityDetails = lazy(() => import('./features/activities/components/Acti
 const EditActivity = lazy(() => import('./features/activities/components/EditActivity'));
 
 const CreateResource = lazy(() => import('./features/resources/pages/CreateResource'));
-const _ResourceList = lazy(() => import('./features/resources/components/ResourceList'));
 const ResourceDetails = lazy(() => import('./features/resources/components/ResourceDetails'));
 const EditResource = lazy(() => import('./features/resources/components/EditResource'));
 const ResourcesUpload = lazy(() => import('./features/resources/pages/ResourcesUpload'));

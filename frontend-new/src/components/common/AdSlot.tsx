@@ -4,6 +4,7 @@ import { useTheme } from '@mui/material/styles';
 import { useTranslation } from 'react-i18next';
 import CampaignIcon from '@mui/icons-material/Campaign';
 import { apiFetch } from '@/utils/api';
+import { resolveAdLink } from '@/utils/adLink';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
 
@@ -119,7 +120,7 @@ const AdSlot: React.FC<AdSlotProps> = ({
       }
     }
 
-    const link = ad.link_url || ad.link;
+    const link = resolveAdLink(ad);
     if (link) {
       window.open(link, '_blank', 'noopener,noreferrer');
     }
@@ -220,13 +221,15 @@ const AdSlot: React.FC<AdSlotProps> = ({
     return undefined;
   };
 
+  const currentLink = resolveAdLink(currentAd);
+
   return (
     <Box
       sx={{
         position: 'relative',
         width: '100%',
         height,
-        cursor: currentAd?.link_url || currentAd?.link ? 'pointer' : 'default',
+        cursor: currentLink ? 'pointer' : 'default',
         overflow: 'hidden',
       }}
       onClick={() => handleClick(currentAd)}

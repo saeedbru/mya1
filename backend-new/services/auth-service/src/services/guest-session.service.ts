@@ -90,14 +90,17 @@ class GuestSessionService {
     status?: string;
     startDate?: string;
     endDate?: string;
+    sortBy?: string;
+    sortOrder?: 'asc' | 'desc';
   }): Promise<{ sessions: GuestSession[]; total: number }> {
-    const { page, limit, search, status, startDate, endDate } = params;
+    const { page, limit, search, status, startDate, endDate, sortBy, sortOrder } = params;
     const offset = (page - 1) * limit;
 
     const conditions: string[] = [
       "user_agent IS DISTINCT FROM 'API-Gateway-Health-Check'",
       "landing_page IS DISTINCT FROM '/health'",
       "current_page IS DISTINCT FROM '/health'",
+      "status != 'converted'",
     ];
     const queryParams: any[] = [];
     let paramIndex = 1;
@@ -138,10 +141,39 @@ class GuestSessionService {
     const countResult = await this.db.query(countQuery, queryParams);
     const total = parseInt(countResult.rows[0].count, 10);
 
+    const sortDir = sortOrder === 'asc' ? 'ASC' : 'DESC';
+    const sortColumnMap: Record<string, string> = {
+      session_id: 'session_id',
+      ip_address: 'ip_address',
+      country_code: 'country_code',
+      device: `CASE
+        WHEN user_agent IS NULL OR user_agent = '' THEN 0
+        WHEN user_agent ILIKE '%Mobile%' THEN 1
+        WHEN user_agent ILIKE '%Tablet%' THEN 2
+        ELSE 3
+      END`,
+      browser: `CASE
+        WHEN user_agent IS NULL OR user_agent = '' THEN 0
+        WHEN user_agent ILIKE '%Chrome%' AND user_agent NOT ILIKE '%Edg%' THEN 1
+        WHEN user_agent ILIKE '%Firefox%' THEN 2
+        WHEN user_agent ILIKE '%Safari%' AND user_agent NOT ILIKE '%Chrome%' THEN 3
+        WHEN user_agent ILIKE '%Edg%' THEN 4
+        WHEN user_agent ILIKE '%Opera%' OR user_agent ILIKE '%OPR%' THEN 5
+        ELSE 6
+      END`,
+      page_views: 'page_views',
+      status: 'status',
+      first_visit: 'first_visit',
+      last_activity: 'last_activity',
+      landing_page: 'landing_page',
+    };
+    const orderByColumn = sortBy && sortColumnMap[sortBy] ? sortColumnMap[sortBy] : 'first_visit';
+    const orderByClause = `ORDER BY ${orderByColumn} ${sortDir}, first_visit DESC`;
+
     const dataQuery = `
       SELECT * FROM guest_sessions
       ${whereClause}
-      ORDER BY first_visit DESC
+      ${orderByClause}
       LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
     `;
     queryParams.push(limit, offset);

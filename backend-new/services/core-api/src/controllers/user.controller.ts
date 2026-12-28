@@ -1313,8 +1313,8 @@ class UserController {
           'SELECT name, display_name, username, email FROM users WHERE id = $1',
           [currentUserId]
         );
-        const actorName = getUserDisplayName(actorResult.rows[0] || { id: currentUserId }, 'Admin');
         const locale = await getRecipientLocale(resolvedUserId, 'fa');
+        const actorName = getUserDisplayName(actorResult.rows[0], i18nService.t('system', locale));
         const roleName = String(finalRole || 'representative');
         const roleLabel = translateRoleLabel(roleName, locale);
         const title = locale === 'fa' ? 'عضویت در تیم سازمانی' : 'Legal entity team assignment';

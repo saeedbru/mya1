@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import StandardDialog from '../../../components/common/StandardDialog';
 import TeamMemberDetailsDialog from '../../shared/components/TeamMemberDetailsDialog';
 import TeamMaskingValue from '../../shared/components/TeamMaskingValue';
@@ -263,7 +263,7 @@ const ActivityDetails: React.FC = () => {
 
 
 
-  const getMemberDisplayName = (assignment: ActivityAssignment): string => {
+  const getMemberDisplayName = useCallback((assignment: ActivityAssignment): string => {
     if (!assignment) return 'Ã¢â‚¬â€';
     if (assignment.user) {
       return getUserDisplayName(assignment.user, assignment.name || assignment.targetEmail || assignment.targetUserId || 'Ã¢â‚¬â€');
@@ -274,7 +274,7 @@ const ActivityDetails: React.FC = () => {
     const user = userLookup.get(uid);
     if (user) return getUserDisplayName(user, assignment.name || assignment.targetEmail || uid);
     return assignment.targetEmail || uid || 'Ã¢â‚¬â€';
-  };
+  }, [memberNames, userLookup]);
 
   const getMemberAvatarUser = (assignment: ActivityAssignment) => {
     const uid = String((assignment as any)?.targetUserId || (assignment as any)?.userId || (assignment as any)?.user_id || (assignment as any)?.id || '');
@@ -308,7 +308,7 @@ const ActivityDetails: React.FC = () => {
       }
     };
     return [...list].sort((a,b) => { const av=getValue(a); const bv=getValue(b); if(av<bv) return teamOrderDirection==='asc'?-1:1; if(av>bv) return teamOrderDirection==='asc'?1:-1; return 0; });
-  }, [activity?.assignments, teamOrderBy, teamOrderDirection]);
+  }, [activity?.assignments, teamOrderBy, teamOrderDirection, getMemberDisplayName]);
 
   const [deliverablesOrderBy, setDeliverablesOrderBy] = useState<string>('name');
   const [deliverablesOrderDirection, setDeliverablesOrderDirection] = useState<'asc' | 'desc'>('asc');
@@ -428,7 +428,7 @@ const ActivityDetails: React.FC = () => {
       const data = await activityService.getActivity(activityId);
       const act = data?.activity || data;
       setActivity(act);
-            // Ã˜Â§Ã˜Â³Ã™â€ Ã˜Â§Ã˜Â¯ Ã˜Â±Ã˜Â§ Ã˜Â§Ã˜Â² endpoint Ã™â€¦Ã˜Â®Ã˜ÂµÃ™Ë†Ã˜Âµ Ã™â€¡Ã™â€¦ Ã˜Â¨ÃšÂ¯Ã›Å’Ã˜Â± (Ã˜Â¬Ã˜Â¯Ã™Ë†Ã™â€ž documents + metadata)
+      // Also load documents and metadata from the documents endpoint
       try {
         setDocumentsLoading(true);
         const docsResp = await activityService.getDocuments(activityId);
@@ -539,7 +539,7 @@ const ActivityDetails: React.FC = () => {
       }
     };
     loadUserNames();
-  }, [activity?.id, activity?.creator_id, activity?.creator_email, activity?.coordinator_id, activity?.coordinator]);
+  }, [activity]);
 
   useEffect(() => {
     const loadProjects = async () => {

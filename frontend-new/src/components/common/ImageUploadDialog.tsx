@@ -20,6 +20,14 @@ interface EntityOption {
   name: string;
 }
 
+type EntityRecord = {
+  id: string | number;
+  name?: string;
+  title?: string;
+  projectname?: string;
+  resourcename?: string;
+};
+
 interface ImageUploadDialogProps {
   open: boolean;
   onClose: () => void;
@@ -66,43 +74,43 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
       const entityOptions: EntityOption[] = [];
 
       if (projectsResult.status === 'fulfilled') {
-        const projectsList = Array.isArray(projectsResult.value?.data)
+        const projectsList = (Array.isArray(projectsResult.value?.data)
           ? projectsResult.value.data
           : Array.isArray(projectsResult.value)
             ? projectsResult.value
-            : [];
-        projectsList.forEach((p: any) => {
+            : []) as EntityRecord[];
+        projectsList.forEach((p) => {
           entityOptions.push({
             type: 'project',
-            id: p.id,
+            id: String(p.id),
             name: p.projectname || p.name || p.title || t('untitled_project'),
           });
         });
       }
 
       if (activitiesResult.status === 'fulfilled') {
-        const activitiesList = Array.isArray(activitiesResult.value?.data)
+        const activitiesList = (Array.isArray(activitiesResult.value?.data)
           ? activitiesResult.value.data
           : Array.isArray(activitiesResult.value)
             ? activitiesResult.value
-            : [];
-        activitiesList.forEach((a: any) => {
+            : []) as EntityRecord[];
+        activitiesList.forEach((a) => {
           entityOptions.push({
             type: 'activity',
-            id: a.id,
+            id: String(a.id),
             name: a.title || a.name || t('untitled_activity'),
           });
         });
       }
 
       if (resourcesResult.status === 'fulfilled') {
-        const resourcesList = Array.isArray(resourcesResult.value)
+        const resourcesList = (Array.isArray(resourcesResult.value)
             ? resourcesResult.value
-            : [];
-        resourcesList.forEach((r: any) => {
+            : []) as EntityRecord[];
+        resourcesList.forEach((r) => {
           entityOptions.push({
             type: 'resource',
-            id: r.id,
+            id: String(r.id),
             name: r.resourcename || r.name || r.title || t('untitled_resource'),
           });
         });
@@ -267,9 +275,9 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
         onClose();
         navigate(entityUrl);
       }, 1500);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Upload error:', err);
-      setError(err.message || t('failed_to_upload_media'));
+      setError(err instanceof Error ? err.message : t('failed_to_upload_media'));
     } finally {
       setIsUploading(false);
     }
@@ -317,13 +325,13 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
         )}
 
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Box sx={{ display: 'flex', gap: 1.5, flexDirection: { xs: 'column', sm: 'row' }, flexWrap: 'wrap' }}>
+          <Box sx={{ display: { xs: 'none', sm: 'flex' }, gap: 1.5, flexDirection: { sm: 'row' }, flexWrap: 'wrap' }}>
             <Button
               variant="outlined"
               startIcon={<CameraIcon />}
               onClick={() => cameraPhotoRef.current?.click()}
               disabled={isUploading}
-              sx={{ flex: 1, minWidth: { xs: 0, sm: 140 } }}
+              sx={{ flex: 1, minWidth: 140 }}
             >
               {t('take_photo')}
             </Button>
@@ -332,16 +340,16 @@ const ImageUploadDialog: React.FC<ImageUploadDialogProps> = ({ open, onClose }) 
               startIcon={<VideoIcon />}
               onClick={() => cameraVideoRef.current?.click()}
               disabled={isUploading}
-              sx={{ flex: 1, minWidth: { xs: 0, sm: 140 } }}
+              sx={{ flex: 1, minWidth: 140 }}
             >
               {t('record_video')}
             </Button>
             <Button
-              variant="text"
+              variant="outlined"
               startIcon={<UploadIcon />}
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploading}
-              sx={{ flex: 1, minWidth: { xs: 0, sm: 140 } }}
+              sx={{ flex: 1, minWidth: 140 }}
             >
               {t('choose_from_gallery')}
             </Button>

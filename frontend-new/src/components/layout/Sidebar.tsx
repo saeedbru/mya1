@@ -12,7 +12,6 @@ import Divider from '@mui/material/Divider';
 import Link from '@mui/material/Link';
 import Badge from '@mui/material/Badge';
 import Chip from '@mui/material/Chip';
-import Fab from '@mui/material/Fab';
 import StarRoundedIcon from '@mui/icons-material/StarRounded';
 import { useTranslation } from 'react-i18next';
 import { NavLink, useNavigate } from 'react-router-dom';
@@ -24,7 +23,6 @@ import StorefrontRoundedIcon from '@mui/icons-material/StorefrontRounded';
 import DynamicFeedRoundedIcon from '@mui/icons-material/DynamicFeedRounded';
 import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
-import CameraAltRoundedIcon from '@mui/icons-material/CameraAltRounded';
 import { tokens } from '../../styles/tokens';
 import { useRTL } from '../../contexts/RTLContext';
 import { useIsMobile } from '../../hooks/useIsMobile';
@@ -45,10 +43,9 @@ export interface SidebarProps {
   open?: boolean;
   onClose?: () => void;
   collapsed?: boolean;
-  onUploadMedia?: () => void;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false, onUploadMedia }) => {
+const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false }) => {
   const { isRTL } = useRTL();
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -265,21 +262,6 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, collapsed = false, onU
           </>
         )}
       </Box>
-
-      {!isGuest && onUploadMedia && (
-        <Box sx={{ position: 'absolute', bottom: 1, left: '50%', transform: 'translateX(-50%)', zIndex: (theme) => theme.zIndex.tooltip + 1 }}>
-          <Tooltip title={t('upload_media') || 'آپلود رسانه'} placement={isRTL ? 'left' : 'right'} arrow>
-            <Fab
-              size="large"
-              color="primary"
-              onClick={(e) => { e.stopPropagation(); onUploadMedia(); if (isMobile) onClose?.(); }}
-              sx={{ width: 64, height: 64, boxShadow: 3 }}
-            >
-              <CameraAltRoundedIcon fontSize="large" />
-            </Fab>
-          </Tooltip>
-        </Box>
-      )}
     </Box>
   );
 

@@ -98,9 +98,11 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
   const [uploading, setUploading] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
+  const [uploadLinkUrl, setUploadLinkUrl] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [editingAd, setEditingAd] = useState<Ad | null>(null);
+  const [dateError, setDateError] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [adToDelete, setAdToDelete] = useState<string | null>(null);
@@ -213,12 +215,27 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
       return;
     }
 
+    const trimmedUploadLink = uploadLinkUrl.trim();
+    if (trimmedUploadLink) {
+      try {
+        const parsed = new URL(trimmedUploadLink);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          setError(t('ads_link_invalid', 'Link URL must start with http:// or https://'));
+          return;
+        }
+      } catch {
+        setError(t('ads_link_invalid', 'Link URL must start with http:// or https://'));
+        return;
+      }
+    }
+
     setUploading(true);
     setError('');
     setSuccess('');
 
     const formData = new FormData();
     selectedFiles.forEach(file => formData.append('images', file));
+    if (trimmedUploadLink) formData.append('linkUrl', trimmedUploadLink);
 
     try {
       const response = await apiClient.post('/api/v1/ads/upload', formData, {
@@ -228,6 +245,7 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
       if (Array.isArray(response.data) && response.data.length > 0) {
         setSuccess(t('ads_upload_success', 'Ads uploaded successfully'));
         setSelectedFiles([]);
+        setUploadLinkUrl('');
         previewUrls.forEach(url => URL.revokeObjectURL(url));
         setPreviewUrls([]);
         await fetchAds();
@@ -235,6 +253,7 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
       } else if (response.data?.success) {
         setSuccess(t('ads_upload_success', 'Ads uploaded successfully'));
         setSelectedFiles([]);
+        setUploadLinkUrl('');
         previewUrls.forEach(url => URL.revokeObjectURL(url));
         setPreviewUrls([]);
         await fetchAds();
@@ -325,12 +344,33 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
   const handleSaveEdit = async () => {
     if (!editingAd) return;
 
+    if (!editingAd.startDate || !editingAd.endDate) {
+      setDateError(true);
+      setError(t('fillRequiredFields', 'Please fill required fields'));
+      return;
+    }
+    setDateError(false);
+
+    const trimmedLink = (editingAd.linkUrl || '').trim();
+    if (trimmedLink) {
+      try {
+        const parsed = new URL(trimmedLink);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          setError(t('ads_link_invalid', 'Link URL must start with http:// or https://'));
+          return;
+        }
+      } catch {
+        setError(t('ads_link_invalid', 'Link URL must start with http:// or https://'));
+        return;
+      }
+    }
+
     setError('');
     setSuccess('');
 
     try {
       const response = await apiClient.put(`/api/v1/admin/ads/${editingAd.id}`, {
-        linkUrl: editingAd.linkUrl,
+        linkUrl: trimmedLink,
         startDate: editingAd.startDate,
         endDate: editingAd.endDate,
         placement: editingAd.placement || 'global',
@@ -346,10 +386,11 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
         await fetchAds();
         if (onUpdate) onUpdate();
       } else {
-        setError(t('ads_update_error', 'Failed to update ad'));
+        setError(response.data?.message || t('ads_update_error', 'Failed to update ad'));
       }
     } catch (err: any) {
-      setError(t('server_error', 'Server error'));
+      const message = err?.response?.data?.message || t('server_error', 'Server error');
+      setError(message);
       console.error('Update error:', err);
     }
   };
@@ -576,6 +617,16 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
               </Button>
             )}
           </Box>
+          <TextField
+            fullWidth
+            size="small"
+            label={t('ads_link', 'Link URL')}
+            value={uploadLinkUrl}
+            onChange={(e) => setUploadLinkUrl(e.target.value)}
+            margin="normal"
+            placeholder={t('example_url', 'Example URL')}
+            helperText={t('ads_link_optional_help', 'Optional. If set, clicking the ad opens this link in a new tab.')}
+          />
 
           {/* Preview Selected Files */}
           {previewUrls.length > 0 && (
@@ -681,7 +732,7 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
                       <IconButton
                         size="small"
                         color="primary"
-                        onClick={() => setEditingAd(ad)}
+                        onClick={() => { setError(''); setSuccess(''); setDateError(false); setEditingAd(ad); }}
                         title={t('edit', 'EditRounded')}
                       >
                         <EditRounded fontSize="small" />
@@ -709,9 +760,10 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
       </DialogActions>
 
       {/* EditRounded Dialog */}
-      <Dialog open={!!editingAd} onClose={() => setEditingAd(null)} maxWidth="sm" fullWidth fullScreen={fullScreen}>
+      <Dialog open={!!editingAd} onClose={() => { setEditingAd(null); setError(''); setDateError(false); }} maxWidth="sm" fullWidth fullScreen={fullScreen}>
         <DialogTitle>{t('ads_edit', 'EditRounded Ad')}</DialogTitle>
         <DialogContent>
+          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
           <TextField
             fullWidth
             label={t('ads_link', 'Link URL')}
@@ -721,9 +773,11 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
             placeholder={t('example_url', 'Example URL')}
           />
           <DateInputL10n
-            label={t('ads_start_date', 'Start Date')}
+            label={`${t('ads_start_date', 'Start Date')} *`}
             value={editingAd?.startDate ? toYmd(editingAd.startDate) : ''}
             onChange={(val) => setEditingAd({ ...editingAd!, startDate: combineDateTime(val, editingAd?.startDate) })}
+            error={dateError && !editingAd?.startDate}
+            helperText={t('fillRequiredFields', 'Please fill required fields')}
           />
           <TextField
             fullWidth
@@ -739,9 +793,11 @@ const AdsManager: React.FC<AdsManagerProps> = ({ open, onClose, onUpdate }) => {
             disabled={!editingAd?.startDate}
           />
           <DateInputL10n
-            label={t('ads_end_date', 'End Date')}
+            label={`${t('ads_end_date', 'End Date')} *`}
             value={editingAd?.endDate ? toYmd(editingAd.endDate) : ''}
             onChange={(val) => setEditingAd({ ...editingAd!, endDate: combineDateTime(val, editingAd?.endDate) })}
+            error={dateError && !editingAd?.endDate}
+            helperText={t('fillRequiredFields', 'Please fill required fields')}
           />
           <TextField
             fullWidth

@@ -11,6 +11,7 @@ export interface UserProfile {
   companyName?: string;
   phone?: string;
   address?: string;
+  location?: { lat: number | null; lng: number | null } | null;
   city?: string;
   country?: string;
   postalCode?: string;
@@ -187,6 +188,7 @@ export interface UpdateProfileData {
   email?: string;
   username?: string;
   address?: string;
+  location?: { lat: number | null; lng: number | null } | null;
   city?: string;
   country?: string;
   postalCode?: string;

@@ -110,11 +110,15 @@ class AdsController {
       const domains = Array.isArray(targetDomains) ? targetDomains.filter((p: unknown) => typeof p === 'string' && p.trim()) : [];
       const roles = Array.isArray(targetRoles) ? targetRoles.filter((p: unknown) => typeof p === 'string' && p.trim()) : [];
 
+      // Normalize startDate/endDate: convert empty strings to undefined so DB default is used
+      const normalizedStartDate = startDate && startDate.trim() ? startDate : undefined;
+      const normalizedEndDate = endDate && endDate.trim() ? endDate : undefined;
+
       const result = await this.db.query(
         `INSERT INTO ads (title, description, image_url, link_url, start_date, end_date, position, is_active, placement, target_plans, target_locale, target_domains, target_roles)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
          RETURNING *`,
-        [title, description, imageUrl, linkUrl, startDate, endDate, position || 0, isActive !== false, placement || 'global', plans, targetLocale || null, domains, roles]
+        [title, description, imageUrl, linkUrl, normalizedStartDate, normalizedEndDate, position || 0, isActive !== false, placement || 'global', plans, targetLocale || null, domains, roles]
       );
 
       res.status(201).json(result.rows[0]);
@@ -130,6 +134,10 @@ class AdsController {
       const plans = Array.isArray(targetPlans) ? targetPlans.filter((p: unknown) => typeof p === 'string' && p.trim()) : undefined;
       const domains = Array.isArray(targetDomains) ? targetDomains.filter((p: unknown) => typeof p === 'string' && p.trim()) : undefined;
       const roles = Array.isArray(targetRoles) ? targetRoles.filter((p: unknown) => typeof p === 'string' && p.trim()) : undefined;
+
+      // Normalize startDate/endDate: convert empty strings to undefined so COALESCE uses DB default
+      const normalizedStartDate = startDate && startDate.trim() ? startDate : undefined;
+      const normalizedEndDate = endDate && endDate.trim() ? endDate : undefined;
 
       const result = await this.db.query(
         `UPDATE ads 
@@ -149,7 +157,7 @@ class AdsController {
              updated_at = NOW()
          WHERE id = $14 AND deleted_at IS NULL
          RETURNING *`,
-        [title, description, imageUrl, linkUrl, startDate, endDate, position, isActive, placement, plans, targetLocale, domains, roles, id]
+        [title, description, imageUrl, linkUrl, normalizedStartDate, normalizedEndDate, position, isActive, placement, plans, targetLocale, domains, roles, id]
       );
 
       if (!result.rows[0]) {

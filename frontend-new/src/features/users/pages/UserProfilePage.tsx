@@ -89,6 +89,17 @@ import ConfirmDeleteDialog from '../../../components/common/ConfirmDeleteDialog'
 import TaskEditDialog from '../../../components/common/TaskEditDialog';
 import ResponsiveCoverImage from '../../../components/common/ResponsiveCoverImage';
 import ExpandableText from '../../../components/common/ExpandableText';
+import MapAddressPicker from '../../../components/common/MapAddressPicker';
+import { MapContainer, TileLayer, Marker } from 'react-leaflet';
+import 'leaflet/dist/leaflet.css';
+import {
+  detailEditActionsSx,
+  detailEditCancelButtonSx,
+  detailEditHeadingSx,
+  detailEditSaveButtonSx,
+  detailEditSectionSx,
+  detailEditTriggerButtonSx,
+} from '../../../components/common/detailEditStyles';
 import { useAuth } from '../../../features/auth/context/AuthContext';
 import { apiFetch, normalizeAvatarUrl } from '../../../utils/api';
 import type { ResumeData } from '../../../utils/resumePdf';
@@ -237,6 +248,12 @@ const UserProfilePage: React.FC = () => {
   }, [isOwnProfile, profile, currentUser, setUser]);
 
   const [editingTab, setEditingTab] = useState<string | null>(null);
+  const [editingLocation, setEditingLocation] = useState(false);
+  const [locationDraft, setLocationDraft] = useState<{
+    address: string;
+    location: { lat: number | null; lng: number | null };
+  } | null>(null);
+  const [savingLocation, setSavingLocation] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string>('');
   const [success, setSuccess] = useState(false);
@@ -290,8 +307,8 @@ const UserProfilePage: React.FC = () => {
   const [savingTask, setSavingTask] = useState(false);
   const [taskToDelete, setTaskToDelete] = useState<Project | Activity | null>(null);
   const [taskDeleteConfirmOpen, setTaskDeleteConfirmOpen] = useState(false);
-  const [resourcesOrderBy, setResourcesOrderBy] = useState<string>('title');
-  const [resourcesOrderDirection, setResourcesOrderDirection] = useState<'asc' | 'desc'>('asc');
+  const resourcesOrderBy: string = 'title';
+  const resourcesOrderDirection: 'asc' | 'desc' = 'asc';
   const tasksOrderBy: string = 'title';
   const tasksOrderDirection: 'asc' | 'desc' = 'asc';
   const [taskStatusFilter, setTaskStatusFilter] = useState<string>('all');
@@ -716,14 +733,14 @@ const UserProfilePage: React.FC = () => {
       taxId: profile?.taxId || '',
       nationalId: profile?.nationalId || '',
       dateOfBirth: profile?.dateOfBirth || '',
-      gender: profile?.gender,
+      gender: profile?.gender || undefined,
       displayName: profile?.displayName || '',
       email: profile.email || '',
       phone: getNationalPhoneNumber(profile.phone || ''),
       socialLinks,
       links: customLinks,
     };
-  }, [profile, SOCIAL_FIELDS_LOWER, normalizeSocials]);
+  }, [profile]);
 
   const _getLinksFormValues = useCallback(() => {
     if (!profile) return {};
@@ -734,16 +751,6 @@ const UserProfilePage: React.FC = () => {
     return {
       socialLinks,
       links: customLinks,
-    };
-  }, [profile, SOCIAL_FIELDS_LOWER, normalizeSocials]);
-
-  const _getLocationFormValues = useCallback(() => {
-    if (!profile) return {};
-    return {
-      address: profile.address || '',
-      city: profile.city || '',
-      country: profile.country || '',
-      postalCode: profile.postalCode || '',
     };
   }, [profile]);
 
@@ -763,6 +770,33 @@ const UserProfilePage: React.FC = () => {
     const currentBio = getValues('bio');
     if (currentBio === profile?.bio) return;
     await onSubmit({ bio: currentBio } as any, 'experience-about');
+  };
+
+  const handleSaveLocation = async () => {
+    if (!profile || !locationDraft) return;
+    setError('');
+    setSuccess(false);
+    setSavingLocation(true);
+    try {
+      const updated = await saveProfile({
+        address: locationDraft.address || '',
+        location: {
+          lat: locationDraft.location.lat,
+          lng: locationDraft.location.lng,
+        },
+      });
+      setProfile(updated);
+      setSuccess(true);
+      setEditingLocation(false);
+      setLocationDraft(null);
+      setTimeout(() => setSuccess(false), 3000);
+    } catch (err) {
+      const responseMessage = (err as { response?: { data?: { message?: string } } } | null)?.response?.data?.message;
+      const message = responseMessage || (err instanceof Error ? err.message : '');
+      setError(message || t('saveFailed') || 'Failed to save location');
+    } finally {
+      setSavingLocation(false);
+    }
   };
 
   const startEditExperience = useCallback((exp: any) => {
@@ -1223,7 +1257,7 @@ const UserProfilePage: React.FC = () => {
     }
   };
 
-  const canDisplayExperienceRole = (assignment: any, entity: any): boolean => {
+  const canDisplayExperienceRole = useCallback((assignment: any, entity: any): boolean => {
     const role = assignment?.displayRole || assignment?.role;
     if (!role) return false;
     if (String(role).toLowerCase() === 'creator') return false;
@@ -1250,7 +1284,7 @@ const UserProfilePage: React.FC = () => {
     );
 
     return isOwner || hasAcl;
-  };
+  }, [isOwnProfile, isAdmin, currentUser]);
 
   const experiences = useMemo(() => {
     const items: any[] = [];
@@ -1353,7 +1387,7 @@ const UserProfilePage: React.FC = () => {
       return db - da;
     });
     return items;
-  }, [userProjects, userActivities, userLegalMemberships, profile?.id, profile?.email, settings?.dateFormat, isOwnProfile, isAdmin, currentUser?.id, currentUser?.email, canDisplayExperienceRole, t]);
+  }, [userProjects, userActivities, userLegalMemberships, profile?.id, profile?.email, settings?.dateFormat, canDisplayExperienceRole, t]);
 
   const groupedExperiences = useMemo(() => {
     const groups: any[] = [];
@@ -1447,7 +1481,7 @@ const UserProfilePage: React.FC = () => {
     });
 
     return groups;
-  }, [userProjects, userActivities, profile?.id, profile?.email, isOwnProfile, isAdmin, currentUser?.id, currentUser?.email, canDisplayExperienceRole]);
+  }, [userProjects, userActivities, profile?.id, profile?.email, canDisplayExperienceRole]);
 
   const handleMakeCv = useCallback(() => {
     if (!profile) return;
@@ -1507,7 +1541,7 @@ const UserProfilePage: React.FC = () => {
         <Box component="form" onSubmit={handleSubmit((data) => onSubmit(data, 'personal'))}>
           <Paper sx={{ mb: 3, p: { xs: 2, sm: 3 } }}>
             <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
-              {t('profile_personal_info') || 'Personal Information'}
+              {t('profile_personal_info') || 'Public Information'}
             </Typography>
             <Grid container spacing={3}>
               <Grid item xs={12} sm={6}>
@@ -1637,6 +1671,8 @@ const UserProfilePage: React.FC = () => {
                   select
                   value={watch('gender') || ''}
                   onChange={(e) => setValue('gender', e.target.value as 'prefer_not_to_say' | 'male' | 'female' | 'other')}
+                  error={!!errors.gender}
+                  helperText={errors.gender?.message}
                 >
                   <MenuItem value="prefer_not_to_say">{t('profile_gender_prefer_not_to_say') || 'Prefer not to say'}</MenuItem>
                   <MenuItem value="male">{t('profile_gender_male') || 'Male'}</MenuItem>
@@ -1931,57 +1967,6 @@ const UserProfilePage: React.FC = () => {
             </Paper>
           <Paper sx={{ mb: 3, p: { xs: 2, sm: 3 } }}>
             <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
-              {t('profile_location') || 'Location'}
-            </Typography>
-            <Grid container spacing={3}>
-              <Grid item xs={12}>
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t('profile_address') || 'Address'}
-                  InputLabelProps={{ shrink: true }}
-                  {...register('address')}
-                  error={!!errors.address}
-                  helperText={errors.address?.message}
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t('profile_city') || 'City'}
-                  InputLabelProps={{ shrink: true }}
-                  {...register('city')}
-                  error={!!errors.city}
-                  helperText={errors.city?.message}
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t('profile_country') || 'Country'}
-                  InputLabelProps={{ shrink: true }}
-                  {...register('country')}
-                  error={!!errors.country}
-                  helperText={errors.country?.message}
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t('profile_postal_code') || 'Postal Code'}
-                  InputLabelProps={{ shrink: true }}
-                  {...register('postalCode')}
-                  error={!!errors.postalCode}
-                  helperText={errors.postalCode?.message}
-                />
-              </Grid>
-            </Grid>
-          </Paper>
-          <Paper sx={{ mb: 3, p: { xs: 2, sm: 3 } }}>
-            <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
               {t('profile_social_links') || 'Social Links'}
             </Typography>
             <Grid container spacing={3}>
@@ -2146,7 +2131,7 @@ const UserProfilePage: React.FC = () => {
         )}
         <Paper sx={{ mb: 2, borderTop: 3, borderTopColor: 'primary.main', p: { xs: 2, sm: 3 } }}>
           <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
-            {t('profile_personal_info') || 'Personal Information'}
+            {t('profile_personal_info') || 'Public Information'}
           </Typography>
           <Grid container spacing={3}>
             {profile?.username && (
@@ -2329,57 +2314,6 @@ const UserProfilePage: React.FC = () => {
             )}
           </Grid>
         </Paper>
-        {(() => {
-          const privacy = profile?.privacy || { showLocation: false };
-          const showLocation = privacy.showLocation;
-          const hasLocation = showLocation && (profile?.address || profile?.city || profile?.country || profile?.postalCode);
-          if (!hasLocation) return null;
-          return (
-            <Paper sx={{ mb: 2, borderTop: 3, borderTopColor: 'info.main', p: { xs: 2, sm: 3 } }}>
-              <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
-                {t('profile_location') || 'Location'}
-              </Typography>
-              <Grid container spacing={3}>
-                {profile?.address && showLocation && (
-                  <Grid item xs={12}>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
-                        {t('profile_address') || 'Address'}
-                      </Typography>
-                      <Typography variant="body2" sx={{ mt: 0.5 }}>
-                        {profile.address}
-                      </Typography>
-                    </Box>
-                  </Grid>
-                )}
-                {(profile?.city || profile?.country) && showLocation && (
-                  <Grid item xs={12} sm={6}>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
-                        {t('profile_city') || 'City'}
-                      </Typography>
-                      <Typography variant="body2" sx={{ mt: 0.5 }}>
-                        {profile.city}{profile.city && profile.country ? ', ' : ''}{profile.country}
-                      </Typography>
-                    </Box>
-                  </Grid>
-                )}
-                {profile?.postalCode && showLocation && (
-                  <Grid item xs={12} sm={6}>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
-                        {t('profile_postal_code') || 'Postal Code'}
-                      </Typography>
-                      <Typography variant="body2" sx={{ mt: 0.5 }}>
-                        {profile.postalCode}
-                      </Typography>
-                    </Box>
-                  </Grid>
-                )}
-              </Grid>
-            </Paper>
-          );
-        })()}
         {(() => {
           const famousFields = [
             { key: 'website', label: t('profile_website') || 'Website', icon: <LinkIcon /> },
@@ -2666,156 +2600,177 @@ const UserProfilePage: React.FC = () => {
     );
   };
 
-  const _renderLocationTab = () => {
-    const isEditing = canEditProfile && editingTab === 'location';
-    const isLoadingThis = isLoading && editingTab === 'location';
-    const privacy = profile?.privacy || {
-      showEmail: true,
-      showPhone: true,
-      showLocation: false,
-      showOnlineStatus: true,
-    };
-    const showLocation = isEditing || privacy.showLocation;
-
-    if (isEditing) {
-      return (
-        <Box component="form" onSubmit={handleSubmit((data) => onSubmit(data, 'location'))}>
-          <Paper sx={{ mb: 3, p: { xs: 2, sm: 3 } }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-              <Typography variant="subtitle1" fontWeight={600}>
-                {t('profile_location') || 'Location'}
-              </Typography>
-              <Box sx={{ display: 'flex', gap: 1 }}>
-                <Button type="submit" variant="contained" disabled={isLoadingThis} size="small">
-                  {isLoadingThis ? <CircularProgress size={18} /> : t('profile_save_changes') || 'Save Changes'}
-                </Button>
-                <Button variant="outlined" onClick={() => handleCancel('location')} disabled={isLoadingThis} size="small">
-                  {t('profile_cancel') || 'Cancel'}
-                </Button>
-              </Box>
-            </Box>
-            <Grid container spacing={3}>
-              <Grid item xs={12}>
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t('profile_address') || 'Address'}
-                  InputLabelProps={{ shrink: true }}
-                  {...register('address')}
-                  error={!!errors.address}
-                  helperText={errors.address?.message}
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t('profile_city') || 'City'}
-                  InputLabelProps={{ shrink: true }}
-                  {...register('city')}
-                  error={!!errors.city}
-                  helperText={errors.city?.message}
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t('profile_country') || 'Country'}
-                  InputLabelProps={{ shrink: true }}
-                  {...register('country')}
-                  error={!!errors.country}
-                  helperText={errors.country?.message}
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  size="small"
-                  fullWidth
-                  label={t('profile_postal_code') || 'Postal Code'}
-                  InputLabelProps={{ shrink: true }}
-                  {...register('postalCode')}
-                  error={!!errors.postalCode}
-                  helperText={errors.postalCode?.message}
-                />
-              </Grid>
-              </Grid>
-
-          </Paper>
-        </Box>
-      );
-    }
-
-    const hasLocation = showLocation && (profile?.address || profile?.city || profile?.country || profile?.postalCode);
-    if (!hasLocation) {
-return (
-      <Box>
-{canEditProfile && (
-            <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
-              <Button variant="contained" onClick={() => { reset(getPersonalInfoFormValues()); setEditingTab('personal'); }} size="small">
-                {t('profile_edit_profile') || 'Edit Profile'}
-              </Button>
-            </Box>
-          )}
-          <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
-            {t('no_location_provided') || 'No location information provided'}
-          </Typography>
-        </Box>
-      );
-    }
+  const renderLocationTab = () => {
+    const canViewLocation = canEditProfile || Boolean(profile?.privacy?.showLocation);
+    const lat = profile?.location?.lat != null ? Number(profile.location.lat) : null;
+    const lng = profile?.location?.lng != null ? Number(profile.location.lng) : null;
+    const hasCoordinates = lat != null && lng != null && !Number.isNaN(lat) && !Number.isNaN(lng);
+    const normalizedLat = hasCoordinates ? lat : null;
+    const normalizedLng = hasCoordinates ? lng : null;
 
     return (
       <Box>
-        {canEditProfile && (
-          <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
-            <Button variant="contained" onClick={() => { reset(getPersonalInfoFormValues()); setEditingTab('personal'); }} size="small">
-              {t('profile_edit_profile') || 'Edit Profile'}
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 1.5,
+            mb: { xs: 2, sm: 3 },
+          }}
+        >
+          <Typography variant="h6" sx={[detailEditHeadingSx, { mb: 0 }]}>
+            {t('project_detail_location') || t('profile_location') || 'Location'}
+          </Typography>
+          {canEditProfile && !editingLocation && (
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<EditRoundedIcon />}
+              sx={detailEditTriggerButtonSx}
+              onClick={() => {
+                const address = profile?.address?.trim();
+                const isCoordinates = /^-?\d+\.?\d*,\s*-?\d+\.?\d*$/.test(address || '');
+                const displayAddress = !isCoordinates ? address : undefined;
+                const city = profile?.city?.trim();
+                const country = profile?.country?.trim();
+                setLocationDraft({
+                  address: displayAddress || [city, country].filter(Boolean).join(', ') || '',
+                  location: {
+                    lat: normalizedLat,
+                    lng: normalizedLng,
+                  },
+                });
+                setEditingLocation(true);
+              }}
+            >
+              {t('edit')}
             </Button>
+          )}
+        </Box>
+        {editingLocation ? (
+          <Box sx={detailEditSectionSx}>
+            <MapAddressPicker
+              label={t('profile_address') || 'Address'}
+              value={{
+                address: locationDraft?.address ?? profile?.address ?? '',
+                latitude: locationDraft?.location?.lat ?? undefined,
+                longitude: locationDraft?.location?.lng ?? undefined,
+              }}
+              onChange={(val) => {
+                setLocationDraft((prev) => {
+                  if (!prev) return prev;
+                  return {
+                    ...prev,
+                    ...(val.address !== undefined ? { address: val.address } : {}),
+                    location: { lat: val.latitude ?? null, lng: val.longitude ?? null },
+                  };
+                });
+              }}
+            />
+            <Box sx={detailEditActionsSx}>
+              <Button
+                size="small"
+                variant="outlined"
+                sx={detailEditCancelButtonSx}
+                disabled={savingLocation}
+                onClick={() => {
+                  setEditingLocation(false);
+                  setLocationDraft(null);
+                }}
+              >
+                {t('cancel')}
+              </Button>
+              <Button
+                size="small"
+                variant="contained"
+                sx={detailEditSaveButtonSx}
+                onClick={handleSaveLocation}
+                disabled={savingLocation}
+              >
+                {savingLocation ? t('saving') : t('project_detail_save_location')}
+              </Button>
+            </Box>
+          </Box>
+        ) : (
+          <Box>
+            {(() => {
+              const country = profile?.country;
+              const city = profile?.city;
+              const hasStructuredContent = country || city;
+              const address = profile?.address?.trim();
+              const isCoordinates = /^-?\d+\.?\d*,\s*-?\d+\.?\d*$/.test(address || '');
+              const displayAddress = !isCoordinates ? address : undefined;
+              const combinedAddress = displayAddress || [city, country].filter(Boolean).join(', ') || null;
+              const hasLocation = canViewLocation && (combinedAddress || (normalizedLat != null && normalizedLng != null));
+
+              if (!hasLocation) {
+                return (
+                  <Typography variant="body2" color="text.secondary">
+                    {t('project_detail_no_location')}
+                  </Typography>
+                );
+              }
+
+              return (
+                <>
+                  {hasStructuredContent && (
+                    <Box sx={{ mb: 1 }}>
+                      <Typography variant="subtitle2" gutterBottom>
+                        {t('project_detail_structured_address')}
+                      </Typography>
+                      {country && (
+                        <Typography variant="body2" color="text.secondary">
+                          {t('project_detail_country')}
+                          {country}
+                        </Typography>
+                      )}
+                      {city && (
+                        <Typography variant="body2" color="text.secondary">
+                          {t('project_detail_city')} {city}
+                        </Typography>
+                      )}
+                    </Box>
+                  )}
+                  {combinedAddress && (
+                    <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                      {t('location')}: {combinedAddress}
+                    </Typography>
+                  )}
+                  {normalizedLat != null && normalizedLng != null && (
+                    <Typography variant="body2" color="text.secondary">
+                      {t('project_detail_coordinates')}
+                      {normalizedLat.toFixed(5)}, {normalizedLng.toFixed(5)}
+                    </Typography>
+                  )}
+                  {normalizedLat != null && normalizedLng != null && (
+                    <Box
+                      sx={{
+                        height: { xs: 180, sm: 250 },
+                        borderRadius: 1,
+                        overflow: 'hidden',
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        mt: 1,
+                      }}
+                    >
+                      <MapContainer
+                        key={`${normalizedLat}-${normalizedLng}`}
+                        center={[normalizedLat, normalizedLng]}
+                        zoom={13}
+                        style={{ height: '100%', width: '100%' }}
+                      >
+                        <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                        <Marker position={[normalizedLat, normalizedLng]} />
+                      </MapContainer>
+                    </Box>
+                  )}
+                </>
+              );
+            })()}
           </Box>
         )}
-        <Paper sx={{ borderTop: 3, borderTopColor: 'info.main', p: { xs: 2, sm: 3 } }}>
-        <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
-          {t('profile_location') || 'Location'}
-        </Typography>
-        <Grid container spacing={3}>
-          {profile?.address && showLocation && (
-            <Grid item xs={12}>
-              <Box>
-                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
-                  {t('profile_address') || 'Address'}
-                </Typography>
-                <Typography variant="body2" sx={{ mt: 0.5 }}>
-                  {profile.address}
-                </Typography>
-              </Box>
-            </Grid>
-          )}
-          {(profile?.city || profile?.country) && showLocation && (
-            <Grid item xs={12} sm={6}>
-              <Box>
-                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
-                  {t('profile_city') || 'City'}
-                </Typography>
-                <Typography variant="body2" sx={{ mt: 0.5 }}>
-                  {profile.city}{profile.city && profile.country ? ', ' : ''}{profile.country}
-                </Typography>
-              </Box>
-            </Grid>
-          )}
-          {profile?.postalCode && showLocation && (
-            <Grid item xs={12} sm={6}>
-              <Box>
-                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
-                  {t('profile_postal_code') || 'Postal Code'}
-                </Typography>
-                <Typography variant="body2" sx={{ mt: 0.5 }}>
-                  {profile.postalCode}
-                </Typography>
-              </Box>
-            </Grid>
-          )}
-        </Grid>
-      </Paper>
       </Box>
     );
   };
@@ -3162,26 +3117,6 @@ return (
       );
     }
 
-    const getStatusColor = (status?: string) => {
-      switch (status) {
-        case 'active': return 'success';
-        case 'completed': return 'info';
-        case 'archived': return 'default';
-        case 'draft':
-        default: return 'warning';
-      }
-    };
-
-    const getStatusLabel = (status?: string) => {
-      if (!status) return '';
-      return t(`resources_status_${status}`) || status;
-    };
-
-    const handleResourcesSort = (property: string) => {
-      const isAsc = resourcesOrderBy === property && resourcesOrderDirection === 'asc';
-      setResourcesOrderDirection(isAsc ? 'desc' : 'asc');
-      setResourcesOrderBy(property);
-    };
     const getResourceMemberEntry = (resource: any) => {
       if (!profile?.id) return null;
       const userEntry = resource.users?.find((u: any) => u.userId === profile.id || u.email === profile.email);
@@ -4344,12 +4279,13 @@ return (
               allowScrollButtonsMobile
               aria-label="profile tabs"
             >
-              <Tab label={t('profile_personal_info') || 'Personal Information'} />
+              <Tab label={t('profile_personal_info') || 'Public Information'} />
               <Tab label={t('profile_experience_tab', { count: userProjects.length + userActivities.length }) || 'Experience'} />
               <Tab label={t('profile_resources_tab', { count: userResources.length }) || 'Resources'} />
               <Tab label={t('profile_tasks_tab', { count: userTasks.length }) || 'Tasks'} />
               <Tab label={t('documents_section')} />
               <Tab label={profile?.type === 'legal' ? (t('profile_licenses_certificates_tab') || 'Licenses & Certificates') : (t('profile_education_tab') || 'Education & Certifications')} />
+              <Tab label={t('profile_location') || t('project_detail_location') || 'Location'} />
               {profile?.type === 'legal' && (
                 <Tab label={t('profile_team_tab') || 'Team'} />
               )}
@@ -4374,8 +4310,11 @@ return (
           <TabPanel value={tabValue} index={5}>
             {renderEducationTab()}
           </TabPanel>
+          <TabPanel value={tabValue} index={6}>
+            {tabValue === 6 && renderLocationTab()}
+          </TabPanel>
           {profile?.type === 'legal' && (
-            <TabPanel value={tabValue} index={6}>
+            <TabPanel value={tabValue} index={7}>
               {renderTeamTab()}
             </TabPanel>
           )}

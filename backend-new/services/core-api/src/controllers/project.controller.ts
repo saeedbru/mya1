@@ -37,7 +37,7 @@ class ProjectController {
       };
 
       const user = req.user;
-      const projects = await this.projectService.getAll(filters, user?.userId);
+      const projects = await this.projectService.getAll(filters, user);
       const count = await this.projectService.count(filters, user?.userId);
       const limit = filters.limit || 20;
 

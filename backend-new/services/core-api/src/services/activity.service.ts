@@ -94,7 +94,9 @@ class ActivityService {
     return Math.min(100, Math.max(0, progress));
   }
 
-  async getAll(filters: ActivityFilters = {}, viewerId?: string): Promise<Activity[]> {
+  async getAll(filters: ActivityFilters = {}, viewerOrId?: string | { userId?: string; id?: string; email?: string; role?: string }): Promise<Activity[]> {
+    const viewerId = typeof viewerOrId === 'string' ? viewerOrId : (viewerOrId?.userId || viewerOrId?.id);
+    const viewer = typeof viewerOrId === 'object' && viewerOrId ? viewerOrId : (viewerId ? { userId: viewerId } : undefined);
     const {
       projectID,
       visibility,
@@ -222,8 +224,7 @@ class ActivityService {
       })
     );
 
-    if (editableOnly && viewerId) {
-      const viewer = { userId: viewerId };
+    if (editableOnly && viewer) {
       activities = activities.filter((activity) => permissionService.canEditActivity(viewer, activity));
       activities = activities.slice(0, limit);
     }

@@ -29,6 +29,7 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   useMediaQuery,
+  CircularProgress,
 } from '@mui/material';
 import {
   ManageSearchRounded as ManageSearchRoundedIcon,
@@ -86,16 +87,23 @@ const Marketplace: React.FC = () => {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [resourceToDelete, setResourceToDelete] = useState<Resource | null>(null);
   const [activeAds, setActiveAds] = useState<SponsoredAdItem[]>([]);
+  const [, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
   const searchDebounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const typeDebounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const didInitialLoad = React.useRef(false);
 
-  const loadListings = useCallback(async (reset = true) => {
+  const loadListings = useCallback(async (reset = true, pageOverride?: number) => {
+    const currentPage = pageOverride ?? 1;
     setIsLoading(true);
     setError('');
+    if (reset) {
+      setPage(1);
+      setHasMore(true);
+    }
 
     try {
-      const filters: any = { page: 1, limit: 24 };
+      const filters: any = { page: currentPage, limit: 24 };
       if (contentScope === 'mine') filters.mine = true;
       if (filterType) filters.type = filterType;
       if (searchQuery) filters.search = searchQuery;
@@ -103,7 +111,13 @@ const Marketplace: React.FC = () => {
       const response = await resourceService.getMarketplaceListings(filters);
       const items = Array.isArray(response) ? response : [];
 
-      setListings((prev) => (reset ? items : [...prev, ...items]));
+      setListings((prev) => {
+        if (reset) return items;
+        const existingIds = new Set(prev.map((item: any) => String(item.id)));
+        const deduped = items.filter((item: any) => !existingIds.has(String(item.id)));
+        return [...prev, ...deduped];
+      });
+      setHasMore(items.length >= 24);
     } catch (err: any) {
       setError(err.message || t('marketplace_failed_load'));
     } finally {
@@ -111,36 +125,71 @@ const Marketplace: React.FC = () => {
     }
   }, [contentScope, filterType, searchQuery, t]);
 
+  const loadListingsRef = React.useRef(loadListings);
+  loadListingsRef.current = loadListings;
+
+  const handleLoadMore = useCallback(() => {
+    if (isLoading || !hasMore) return;
+    setPage((prevPage) => {
+      const nextPage = prevPage + 1;
+      void loadListingsRef.current(false, nextPage);
+      return nextPage;
+    });
+  }, [isLoading, hasMore]);
+
   useEffect(() => {
     if (!didInitialLoad.current) {
       didInitialLoad.current = true;
-      loadListings(true);
+      void loadListingsRef.current(true);
     }
-  }, [searchQuery, filterType, contentScope, loadListings]);
+  }, []);
 
+  const didMountSearch = React.useRef(false);
   useEffect(() => {
+    if (!didMountSearch.current) {
+      didMountSearch.current = true;
+      return;
+    }
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
     if (typeDebounceRef.current) clearTimeout(typeDebounceRef.current);
     searchDebounceRef.current = setTimeout(() => {
-      loadListings(true);
+      void loadListingsRef.current(true);
     }, 3000);
 
     return () => {
       if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
     };
-  }, [searchQuery, loadListings]);
+  }, [searchQuery]);
 
+  const didMountType = React.useRef(false);
   useEffect(() => {
+    if (!didMountType.current) {
+      didMountType.current = true;
+      return;
+    }
     if (typeDebounceRef.current) clearTimeout(typeDebounceRef.current);
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
     typeDebounceRef.current = setTimeout(() => {
-      loadListings(true);
+      void loadListingsRef.current(true);
     }, 1000);
 
     return () => {
       if (typeDebounceRef.current) clearTimeout(typeDebounceRef.current);
     };
-  }, [filterType, loadListings]);
+  }, [filterType]);
+
+  const didMountScope = React.useRef(false);
+  useEffect(() => {
+    if (!didMountScope.current) {
+      didMountScope.current = true;
+      return;
+    }
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    if (typeDebounceRef.current) clearTimeout(typeDebounceRef.current);
+    void loadListingsRef.current(true);
+  }, [contentScope]);
+
+  const userPlanType = (user as any)?.planType || (user as any)?.plan_type;
 
   useEffect(() => {
     let mounted = true;
@@ -148,8 +197,7 @@ const Marketplace: React.FC = () => {
       try {
         const params = new URLSearchParams({ t: String(Date.now()), placement: 'marketplace' });
         if (i18n.language) params.set('locale', i18n.language);
-        const planType = (user as any)?.planType || (user as any)?.plan_type;
-        if (planType) params.set('plan', String(planType));
+        if (userPlanType) params.set('plan', String(userPlanType));
         let ctxResolved = false;
         try {
           const ctxRes = await apiFetch(`${ADS_API_BASE}/api/v1/ads/targeting-context`);
@@ -157,7 +205,7 @@ const Marketplace: React.FC = () => {
             const ctx = await ctxRes.json();
             if (Array.isArray(ctx?.domains)) params.set('domain', ctx.domains.join(','));
             if (Array.isArray(ctx?.roles)) params.set('role', ctx.roles.join(','));
-            if (!planType && ctx?.planType) params.set('plan', String(ctx.planType));
+            if (!userPlanType && ctx?.planType) params.set('plan', String(ctx.planType));
             ctxResolved = true;
           }
         } catch {
@@ -187,7 +235,7 @@ const Marketplace: React.FC = () => {
     };
     void loadAds();
     return () => { mounted = false; };
-  }, [i18n.language, (user as any)?.planType, (user as any)?.plan_type]);
+  }, [i18n.language, userPlanType]);
 
   const handleSearch = () => {
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
@@ -223,7 +271,7 @@ const Marketplace: React.FC = () => {
   const handleToggleFeatured = async (listing: Resource, event?: React.MouseEvent) => {
     event?.stopPropagation();
     try {
-      const next = !Boolean((listing as any).is_featured);
+      const next = !(listing as any).is_featured;
       const updated = await resourceService.setMarketplaceFeatured(listing.id, next);
       setListings((prev) => prev.map((item) => (item.id === listing.id ? { ...item, ...(updated as any), is_featured: next } : item)));
     } catch (err: any) {
@@ -747,6 +795,18 @@ const Marketplace: React.FC = () => {
             return items;
           })}
         </Grid>
+      )}
+      {hasMore && listings.length > 0 && (
+        <Box sx={{ display: 'flex', justifyContent: 'center', mt: { xs: 2, sm: 3 }, mb: 2 }}>
+          <Button
+            variant="outlined"
+            onClick={handleLoadMore}
+            disabled={isLoading}
+            size="small"
+          >
+            {isLoading ? <CircularProgress size={20} /> : t('resources_load_more')}
+          </Button>
+        </Box>
       )}
       <ConfirmDeleteDialog
         open={deleteConfirmOpen}

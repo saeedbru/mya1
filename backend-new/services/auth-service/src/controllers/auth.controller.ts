@@ -59,6 +59,23 @@ class AuthController {
     this.auditLogService = new AuditLogService(db);
   }
 
+  private getCookie(req: Request, name: string): string | undefined {
+    const cookie = req.headers.cookie;
+    if (!cookie) return undefined;
+    const match = cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
+    return match ? decodeURIComponent(match[1]) : undefined;
+  }
+
+  private async markGuestSessionConverted(req: Request, userId: string): Promise<void> {
+    const sessionId = this.getCookie(req, 'guest_session_id');
+    if (!sessionId) return;
+    try {
+      await this.guestSessionService.markAsConverted(sessionId, userId);
+    } catch (error) {
+      console.error('[Auth] Failed to mark guest session as converted:', error);
+    }
+  }
+
   private static DEFAULT_PRIVACY = {
     profileVisibility: 'public',
     showEmail: true,
@@ -456,6 +473,8 @@ class AuthController {
         return;
       }
 
+      await this.markGuestSessionConverted(req, user.id);
+
       const userPayload = {
         id: user.id,
         email: user.email,
@@ -710,6 +729,8 @@ class AuthController {
         'UPDATE users SET last_login_at = NOW() WHERE id = $1',
         [verifiedUser.id]
       );
+
+      await this.markGuestSessionConverted(req, verifiedUser.id);
 
       const userPayload = {
         id: verifiedUser.id,
@@ -1592,9 +1613,10 @@ class AuthController {
       }
 
       const actor = (req as any).user;
+      const actorId = actor?.userId || (req.headers['x-user-id'] as string | undefined);
       const actorResult = await db.query(
         'SELECT display_name, name, username, email FROM users WHERE id = $1',
-        [actor?.userId]
+        [actorId]
       );
 
       // Create placeholder user without password
@@ -1644,7 +1666,7 @@ const user = result.rows[0];
        const entityTypeEn = entityTypeKey ? i18nService.t(entityTypeKey, 'en') : rawEntityType || 'entity';
        const entityNameText = cleanLabel(entityName);
        const recipientName = cleanLabel(user.name) || normalizedUsername || baseUsername;
-       const actorName = getUserDisplayName(actorResult.rows[0] || actor, isFa ? 'ادمین' : 'Admin');
+       const actorName = getUserDisplayName(actorResult.rows[0] || actor, i18nService.t('system', locale));
          if (normalizedPhone && (normalizedPhone.startsWith('+98') || normalizedPhone.startsWith('98'))) {
            const smsText = i18nService.t('notification.placeholder_assignment', locale, {
              recipientName,
@@ -1840,6 +1862,8 @@ const user = result.rows[0];
       const status = req.query.status as string | undefined;
       const startDate = req.query.startDate as string | undefined;
       const endDate = req.query.endDate as string | undefined;
+      const sortBy = req.query.sortBy as string | undefined;
+      const sortOrder = req.query.sortOrder === 'asc' ? 'asc' : req.query.sortOrder === 'desc' ? 'desc' : undefined;
 
       const result = await this.guestSessionService.getAllSessions({
         page,
@@ -1848,6 +1872,8 @@ const user = result.rows[0];
         status,
         startDate,
         endDate,
+        sortBy,
+        sortOrder,
       });
 
       res.json({
@@ -1907,7 +1933,11 @@ const user = result.rows[0];
       const actor = (req as any).user;
       const newUserLocale = newUser.locale === 'en' ? 'en' : 'fa';
       const loginUrl = `${process.env.FRONTEND_URL || ''}/login`;
-      const actorName = getUserDisplayName(actor, newUserLocale === 'fa' ? 'ادمین' : 'Admin');
+      const actorResult = await db.query(
+        'SELECT display_name, name, username, email FROM users WHERE id = $1',
+        [actor?.userId]
+      );
+      const actorName = getUserDisplayName(actorResult.rows[0] || actor, i18nService.t('system', newUserLocale));
       const addedMessage = i18nService.t('notification.admin_user_added', newUserLocale, { actorName, loginUrl });
 
       if (normalizedPhone && (normalizedPhone.startsWith('+98') || normalizedPhone.startsWith('98'))) {

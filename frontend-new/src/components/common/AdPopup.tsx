@@ -5,6 +5,7 @@ import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { apiFetch } from '@/utils/api';
+import { resolveAdLink } from '@/utils/adLink';
 import { useUserStore } from '@/features/users/store/user.store';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
@@ -128,15 +129,16 @@ const AdPopup: React.FC = () => {
 
   if (!visible || !ad) return null;
 
-  const link = ad.link_url || ad.link;
+  const link = resolveAdLink(ad, API_BASE);
   const imageSrc = resolveImageSrc(ad);
   const rawTitle = (ad.title || '').trim();
   const title = rawTitle && !/\.(png|jpe?g|webp|gif|svg|avif)$/i.test(rawTitle) ? rawTitle : t('ad_sponsored_content');
 
   const handleClick = async () => {
     apiFetch(`${API_BASE}/ads/${encodeURIComponent(adId)}/clicks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ placement: 'popup' }) }).catch(() => undefined);
-    if (link) window.open(link, '_blank', 'noopener,noreferrer');
-    else if (imageSrc) window.open(imageSrc, '_blank', 'noopener,noreferrer');
+    // Prefer the resolved link; fall back to image source if no link
+    const target = link || imageSrc;
+    if (target) window.open(target, '_blank', 'noopener,noreferrer');
   };
 
   const handleDismiss = () => {
@@ -153,31 +155,37 @@ const AdPopup: React.FC = () => {
 
   return (
     <Dialog open={visible} onClose={handleDismiss} maxWidth="xs" fullWidth aria-label={t('ad_sponsored_label')}>
-      <Box sx={{ position: 'relative' }}>
-        <IconButton onClick={handleDismiss} aria-label={t('ad_dismiss')} sx={{ position: 'absolute', top: 8, insetInlineEnd: 8, zIndex: 1, bgcolor: 'background.paper' }}>
+      <Box sx={{ position: 'relative', bgcolor: 'background.paper', p: 2, borderRadius: 2 }}>
+        <IconButton onClick={handleDismiss} aria-label={t('ad_dismiss')} sx={{ position: 'absolute', top: 8, insetInlineEnd: 8, zIndex: 1 }}>
           <CloseRoundedIcon fontSize="small" />
         </IconButton>
         {imageSrc && (
-          <Box component="img" src={imageSrc} alt={title} sx={{ width: '100%', maxHeight: 260, objectFit: 'cover', display: 'block', bgcolor: 'action.hover' }} />
+          <Box
+            component="img"
+            src={imageSrc}
+            alt={title}
+            onClick={() => { if (link) void handleClick(); }}
+            sx={{ width: '100%', height: 180, objectFit: 'cover', borderRadius: 1, mb: 2, cursor: link ? 'pointer' : 'default' }}
+          />
         )}
-        <DialogContent>
-          <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
-            <Chip label={t('ad_sponsored_label')} size="small" color="warning" variant="outlined" />
-          </Stack>
-          <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.3 }}>
-            {title}
-          </Typography>
-          {ad.description && (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              {ad.description}
+        <DialogContent sx={{ p: 1, cursor: link ? 'pointer' : 'default' }}>
+          <Stack direction="column" spacing={1} alignItems="flex-start">
+            <Chip label={t('ad_sponsored_label')} size="small" color="warning" variant="outlined" sx={{ mb: 1 }} />
+            <Typography variant="h6" fontWeight={700} lineHeight={1.3} sx={{ mb: 1 }}>
+              {title}
             </Typography>
-          )}
+            {ad.description && (
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                {ad.description}
+              </Typography>
+            )}
+          </Stack>
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2, justifyContent: 'space-between' }}>
+        <DialogActions sx={{ px: 2, pb: 1, justifyContent: 'flex-end' }}>
           <Button color="inherit" onClick={handleHide}>{t('ad_hide')}</Button>
-          <Box sx={{ display: 'flex', gap: 1 }}>
+          <Box sx={{ display: 'flex', gap: 1, my: 1 }}>
             <Button color="inherit" onClick={handleDismiss}>{t('ad_remind_later')}</Button>
-            <Button variant="contained" endIcon={<OpenInNewRoundedIcon fontSize="small" />} onClick={() => void handleClick()} disabled={!link && !imageSrc}>
+            <Button variant="contained" endIcon={<OpenInNewRoundedIcon fontSize="small" />} onClick={() => void handleClick()}>
               {t('ad_cta_default')}
             </Button>
           </Box>

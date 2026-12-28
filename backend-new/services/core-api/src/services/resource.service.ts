@@ -115,7 +115,9 @@ class ResourceService {
     this.smartPostService = new SmartPostService();
   }
 
-  async getAll(filters: ResourceFilters = {}, viewerId?: string): Promise<Resource[]> {
+  async getAll(filters: ResourceFilters = {}, viewerOrId?: string | { userId?: string; id?: string; email?: string; role?: string }): Promise<Resource[]> {
+    const viewerId = typeof viewerOrId === 'string' ? viewerOrId : (viewerOrId?.userId || viewerOrId?.id);
+    const viewer = typeof viewerOrId === 'object' && viewerOrId ? viewerOrId : (viewerId ? { userId: viewerId } : undefined);
     const {
       type,
       visibility,
@@ -208,9 +210,17 @@ class ResourceService {
     const result = await this.db.query(query, params);
     let resources = result.rows.map((row) => this.normalizeResourceRecord(row));
 
-    if (editableOnly && viewerId) {
-      const viewer = { userId: viewerId };
-      resources = resources.filter((resource) => permissionService.canEditResource(viewer, resource));
+    if (editableOnly && viewer) {
+      resources = resources.filter((resource) => {
+        const raw = resource as unknown as Record<string, unknown>;
+        const meta = raw.metadata && typeof raw.metadata === 'object' ? (raw.metadata as Record<string, unknown>) : {};
+        const candidate = {
+          ...resource,
+          acl: (raw.acl as unknown) || meta.acl,
+          assignments: (raw.assignments as unknown) || meta.assignments,
+        };
+        return permissionService.canEditResource(viewer, candidate);
+      });
       resources = resources.slice(0, limit);
     }
 

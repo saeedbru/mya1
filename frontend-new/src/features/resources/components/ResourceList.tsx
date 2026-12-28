@@ -418,7 +418,7 @@ const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) =>
                     <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, mb: 1 }}>
                        <Box sx={{ flexGrow: 1, minWidth: 0 }}>
                           <Typography variant="subtitle2" sx={{ fontWeight: 600, lineHeight: 1.3 }} noWrap>
-                            {fixContent(resource.title) || t('resources_untitled')}
+                            {fixContent(resource.resourcename || resource.name || resource.title) || t('resources_untitled')}
                           </Typography>
                        </Box>
                       <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
@@ -436,6 +436,8 @@ const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) =>
                         </Box>
                       </Box>
                       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
+                        <Chip label={t(`resource_type_${resource.type}`) || resource.type} size="small" color={getTypeColor(resource.type) as any} variant="outlined" />
+                        <Chip label={getListingStatusLabel(resource.listing_status)} size="small" color={getListingStatusColor(resource.listing_status) as any} variant="outlined" />
                       </Box>
                     <Typography variant="caption" color="text.secondary">
                       {resource.created_at ? formatRelativeToNow(resource.created_at) : '-'}
@@ -608,7 +610,7 @@ const ResourceList: React.FC<ResourceListProps> = ({ myContentOnly = false }) =>
               state: {
                 entityId: resource.id,
                 entityType: 'resource',
-                entityName: resource.title || resource.servicename || '',
+                entityName: resource.resourcename || resource.name || resource.title || resource.servicename || '',
                 returnTo: '/resources',
               },
             });

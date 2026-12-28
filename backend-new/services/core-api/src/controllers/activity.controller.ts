@@ -99,7 +99,7 @@ class ActivityController {
         filters.participated_user_id = req.query.participated_user_id as string;
       }
 
-      const activities = await this.activityService.getAll(filters, currentUserId);
+      const activities = await this.activityService.getAll(filters, req.user);
       const count = await this.activityService.count(filters, currentUserId);
       const limit = filters.limit || 20;
 

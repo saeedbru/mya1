@@ -165,7 +165,9 @@ class ProjectService {
     this.smartPostService = new SmartPostService();
   }
 
-  async getAll(filters: ProjectFilters = {}, viewerId?: string): Promise<Project[]> {
+  async getAll(filters: ProjectFilters = {}, viewerOrId?: string | { userId?: string; id?: string; email?: string; role?: string }): Promise<Project[]> {
+    const viewerId = typeof viewerOrId === 'string' ? viewerOrId : (viewerOrId?.userId || viewerOrId?.id);
+    const viewer = typeof viewerOrId === 'object' && viewerOrId ? viewerOrId : (viewerId ? { userId: viewerId } : undefined);
     const {
       visibility,
       status,
@@ -246,9 +248,7 @@ class ProjectService {
     let projects = result.rows.map((row) => this.normalizeProjectRecord(row));
 
     // Filter by edit access if requested
-    if (editableOnly && viewerId) {
-      // Create a minimal user object for permission checking
-      const viewer = { userId: viewerId };
+    if (editableOnly && viewer) {
       projects = projects.filter((project) => permissionService.canEditProject(viewer, project));
       // Apply pagination after filtering
       projects = projects.slice(0, limit);

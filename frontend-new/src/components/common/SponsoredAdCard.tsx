@@ -3,6 +3,7 @@ import { Box, Card, CardContent, CardActions, Chip, Typography, Button } from '@
 import { useTranslation } from 'react-i18next';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import { apiFetch } from '@/utils/api';
+import { resolveAdLink } from '@/utils/adLink';
 import ResponsiveCoverImage from './ResponsiveCoverImage';
 import { tokens } from '../../styles/tokens';
 
@@ -51,7 +52,7 @@ const SponsoredAdCard: React.FC<SponsoredAdCardProps> = ({ ad, placement, varian
   const { t } = useTranslation();
   const viewTracked = useRef(false);
   const adId = ad.id != null ? String(ad.id) : undefined;
-  const link = ad.link_url || ad.link;
+  const link = resolveAdLink(ad);
   const imageSrc = resolveImageSrc(ad);
   const rawTitle = (ad.title || '').trim();
   const title = rawTitle && !isFilenameTitle(rawTitle) ? rawTitle : t('ad_sponsored_content');

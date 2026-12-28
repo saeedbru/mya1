@@ -1,4 +1,4 @@
-﻿import StandardDialog from '../../../components/common/StandardDialog';
+import StandardDialog from '../../../components/common/StandardDialog';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link, useSearchParams, useLocation } from 'react-router-dom';
 import { Box, Container, Typography, Card, CardContent, Chip, IconButton, CircularProgress, Alert, Button, Tabs, Tab, TextField, Dialog, DialogTitle, DialogContent, DialogActions, MenuItem, FormControl, InputLabel, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TableSortLabel, Stack, useMediaQuery, Grid, Accordion, AccordionSummary, AccordionDetails } from '@mui/material';
@@ -171,14 +171,14 @@ const ResourceDetails: React.FC = () => {
     }
   };
 
-  const getLocalizedDescription = (resource: Resource | null): string => {
+  const getLocalizedDescription = useCallback((resource: Resource | null): string => {
     if (!resource) return '';
     const lang = i18n.language || 'en';
     if (lang === 'fa') {
       return resource.description_fa || resource.description || '';
     }
     return resource.description || resource.description_fa || '';
-  };
+  }, [i18n.language]);
 
   const generateResourceStatement = (resource: Resource | null): string => {
     if (!resource) return '';
@@ -298,7 +298,7 @@ const ResourceDetails: React.FC = () => {
   const getMemberUserId = (member?: Partial<ResourceUser> | null): string =>
     String((member as any)?.userId || (member as any)?.user_id || (member as any)?.id || '');
 
-  const getMemberDisplayName = (member: ResourceUser): string => {
+  const getMemberDisplayName = useCallback((member: ResourceUser): string => {
     if (!member) return '';
     const uid = getMemberUserId(member);
     const fallback = member.name || member.username || member.email || uid;
@@ -327,7 +327,7 @@ const ResourceDetails: React.FC = () => {
       if (byEmail) return getUserDisplayName(mergeMemberFields(byEmail), fallback);
     }
     return getUserDisplayName({ name: member.name, username: member.username, email: member.email }, fallback);
-  };
+  }, [allUsers, userLookup]);
 
   const getMemberAvatarUser = (member: ResourceUser) => {
     const uid = getMemberUserId(member);
@@ -368,7 +368,7 @@ const ResourceDetails: React.FC = () => {
       if (av > bv) return teamOrderDirection === 'asc' ? 1 : -1;
       return 0;
     });
-  }, [team, teamOrderBy, teamOrderDirection]);
+  }, [team, teamOrderBy, teamOrderDirection, getMemberDisplayName]);
   const showTeamActionsCol = canManageResourceUsers || sortedTeam.some((m: ResourceUser) => getMemberUserId(m) && String(getMemberUserId(m)) !== String(currentUserId || ''));
 
   const [txOrderBy, setTxOrderBy] = useState<string>('created_at');
@@ -566,7 +566,7 @@ const ResourceDetails: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [t]);
+  }, [t, getLocalizedDescription]);
 
    useEffect(() => {
      if (id) {
@@ -825,7 +825,7 @@ useEffect(() => {
       setIsEditing(true);
       setShowDescription(true);
     }
-  }, [location.pathname, resource, canEditResource, isEditing]);
+  }, [location.pathname, resource, canEditResource, isEditing, getLocalizedDescription]);
 
   const handleStartEdit = () => {
     if (!canEditResource || !resource) return;

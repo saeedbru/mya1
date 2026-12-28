@@ -33,6 +33,8 @@ import {
   DialogContent,
   DialogActions,
   Divider,
+  useTheme,
+  useMediaQuery,
 } from '@mui/material';
 import { ArrowBack as ArrowBackIcon, ManageSearchRounded as ManageSearchRoundedIcon, Refresh as RefreshIcon, Download as DownloadIcon, VisibilityRounded as VisibilityRoundedIcon, Block as BlockIcon } from '@mui/icons-material';
 import { formatDateTime, toDisplayDate } from '../../../utils/date';
@@ -72,6 +74,8 @@ const AdminLoginLogs: React.FC = () => {
     return val === key ? fallback : val;
   };
   const navigate = useNavigate();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const { settings } = useUserStore();
   const [logs, setLogs] = useState<LoginLog[]>([]);
   const [loading, setLoading] = useState(true);
@@ -360,8 +364,84 @@ const AdminLoginLogs: React.FC = () => {
         </Paper>
 
         <Paper>
+          {isMobile ? (
+            <>
+              {loading ? (
+                <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: 4 }}>
+                  <CircularProgress size={32} />
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                    {t('loading') || 'بارگذاری...'}
+                  </Typography>
+                </Box>
+              ) : logs.length === 0 ? (
+                <Box sx={{ py: 5, textAlign: 'center' }}>
+                  <Typography variant="body2" color="text.secondary">
+                    {t('admin_login_logs_no_logs') || 'هیچ لاگ ورود یافت نشد'}
+                  </Typography>
+                </Box>
+              ) : (
+                <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                  {logs.map((log) => {
+                    const status = getStatusText(log);
+                    const displayName = getUserDisplayName(log, '—');
+                    return (
+                      <Paper key={log.id} variant="outlined" sx={{ p: 1.5 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
+                          <Avatar sx={{ width: 32, height: 32, bgcolor: 'primary.main' }}>
+                            {displayName.charAt(0).toUpperCase()}
+                          </Avatar>
+                          <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+                            <Typography variant="body2" fontWeight={600} sx={{ wordBreak: 'break-word' }}>
+                              {displayName}
+                            </Typography>
+                            {log.email && (
+                              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', wordBreak: 'break-word' }}>
+                                {log.email}
+                              </Typography>
+                            )}
+                          </Box>
+                          <Chip label={tl(`admin_login_logs_status_${status}`, status)} color={getStatusColor(status)} size="small" />
+                        </Box>
+                        <Divider sx={{ mb: 1.5 }} />
+                        <Box sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1.5, rowGap: 0.75, alignItems: 'center' }}>
+                          <Typography variant="caption" color="text.secondary">{t('admin_login_logs_ip') || 'آدرس IP'}</Typography>
+                          <Typography variant="body2">{log.ip_address || '—'}</Typography>
+
+                          <Typography variant="caption" color="text.secondary">{t('admin_login_logs_device') || 'دستگاه'}</Typography>
+                          <Typography variant="body2">{getDeviceInfo(log.user_agent)}</Typography>
+
+                          <Typography variant="caption" color="text.secondary">{t('admin_login_logs_browser') || 'مرورگر'}</Typography>
+                          <Typography variant="body2">{getBrowserInfo(log.user_agent)}</Typography>
+
+                          <Typography variant="caption" color="text.secondary">{t('admin_login_logs_last_activity') || 'آخرین فعالیت'}</Typography>
+                          <Typography variant="body2">{log.last_used_at ? toDisplayDate(log.last_used_at, settings?.dateFormat) : '—'}</Typography>
+
+                          <Typography variant="caption" color="text.secondary">{t('admin_login_logs_login_time') || 'زمان ورود'}</Typography>
+                          <Typography variant="body2">{log.created_at ? formatDateTime(log.created_at, settings?.dateFormat) : '—'}</Typography>
+                        </Box>
+                        <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 0.5, mt: 1 }}>
+                          <Tooltip title={t('view_details') || 'مشاهده جزئیات'}>
+                            <IconButton size="small" color="primary" aria-label="View Details" onClick={() => handleViewDetails(log)}>
+                              <VisibilityRoundedIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                          {status === 'active' && (
+                            <Tooltip title={t('revoke_session') || 'لغو نشست'}>
+                              <IconButton size="small" color="warning" aria-label="Revoke Session" onClick={() => handleOpenRevoke(log)} disabled={revoking}>
+                                <BlockIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+                        </Box>
+                      </Paper>
+                    );
+                  })}
+                </Box>
+              )}
+            </>
+          ) : (
           <TableContainer sx={{ overflowX: 'auto' }}>
-            <Table size="small" sx={{ minWidth: { xs: 560, md: 900 } }}>
+            <Table size="small" sx={{ minWidth: 1000 }}>
               <TableHead>
                 <TableRow>
                   <TableCell>
@@ -382,7 +462,7 @@ const AdminLoginLogs: React.FC = () => {
                       {t('admin_login_logs_email') || 'ایمیل'}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                  <TableCell sx={{ display: { xs: 'table-cell', md: 'table-cell' } }}>
                     <TableSortLabel
                       active={order.key === 'ip_address'}
                       direction={order.key === 'ip_address' ? order.direction : 'asc'}
@@ -391,7 +471,7 @@ const AdminLoginLogs: React.FC = () => {
                       {t('admin_login_logs_ip') || 'آدرس IP'}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                  <TableCell sx={{ display: { xs: 'table-cell', sm: 'table-cell' } }}>
                     <TableSortLabel
                       active={order.key === 'device'}
                       direction={order.key === 'device' ? order.direction : 'asc'}
@@ -400,7 +480,7 @@ const AdminLoginLogs: React.FC = () => {
                       {t('admin_login_logs_device') || 'دستگاه'}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                  <TableCell sx={{ display: { xs: 'table-cell', sm: 'table-cell' } }}>
                     <TableSortLabel
                       active={order.key === 'browser'}
                       direction={order.key === 'browser' ? order.direction : 'asc'}
@@ -418,7 +498,7 @@ const AdminLoginLogs: React.FC = () => {
                       {tl('admin_login_logs_status', 'Status')}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
+                  <TableCell>
                     <TableSortLabel
                       active={order.key === 'last_used_at'}
                       direction={order.key === 'last_used_at' ? order.direction : 'asc'}
@@ -427,7 +507,7 @@ const AdminLoginLogs: React.FC = () => {
                       {t('admin_login_logs_last_activity') || 'آخرین فعالیت'}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
+                  <TableCell>
                     <TableSortLabel
                       active={order.key === 'created_at'}
                       direction={order.key === 'created_at' ? order.direction : 'asc'}
@@ -487,17 +567,17 @@ const AdminLoginLogs: React.FC = () => {
                             {log.email}
                           </Typography>
                         </TableCell>
-                        <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                        <TableCell sx={{ display: { xs: 'table-cell', md: 'table-cell' } }}>
                           <Typography variant="body2" sx={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {log.ip_address || '—'}
                           </Typography>
                         </TableCell>
-                        <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                        <TableCell sx={{ display: { xs: 'table-cell', sm: 'table-cell' } }}>
                           <Typography variant="body2">
                             {getDeviceInfo(log.user_agent)}
                           </Typography>
                         </TableCell>
-                        <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                        <TableCell sx={{ display: { xs: 'table-cell', sm: 'table-cell' } }}>
                           <Typography variant="body2">
                             {getBrowserInfo(log.user_agent)}
                           </Typography>
@@ -505,12 +585,12 @@ const AdminLoginLogs: React.FC = () => {
                         <TableCell>
                             <Chip label={tl(`admin_login_logs_status_${status}`, status)} color={getStatusColor(status)} size="small" />
                         </TableCell>
-                        <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
+                        <TableCell sx={{ display: { xs: 'table-cell', lg: 'table-cell' } }}>
                           <Typography variant="body2">
                             {log.last_used_at ? toDisplayDate(log.last_used_at, settings?.dateFormat) : '—'}
                           </Typography>
                         </TableCell>
-                        <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
+                        <TableCell sx={{ display: { xs: 'table-cell', lg: 'table-cell' } }}>
                           <Typography variant="body2">
                             {log.created_at ? formatDateTime(log.created_at, settings?.dateFormat) : '—'}
                           </Typography>
@@ -536,6 +616,7 @@ const AdminLoginLogs: React.FC = () => {
               </TableBody>
             </Table>
           </TableContainer>
+          )}
           <TablePagination
             rowsPerPageOptions={[10, 20, 50, 100]}
             component="div"
@@ -547,7 +628,14 @@ const AdminLoginLogs: React.FC = () => {
             labelRowsPerPage={t('rows_per_page') || 'ردیف در هر صفحه'}
             labelDisplayedRows={(paginationInfo) => {
               const { from, to, count } = paginationInfo;
-              return `${from}–${to} ${t('of') || 'of'} ${count !== -1 ? count : `${to}+`}`;
+              return isMobile
+                ? `${from}-${to} / ${count !== -1 ? count : `${to}+`}`
+                : `${from}–${to} ${t('of') || 'of'} ${count !== -1 ? count : `${to}+`}`;
+            }}
+            sx={{
+              '& .MuiTablePagination-toolbar': { flexWrap: 'wrap', px: { xs: 1, sm: 2 } },
+              '& .MuiTablePagination-selectLabel': { display: isMobile ? 'none' : 'block' },
+              '& .MuiTablePagination-displayedRows': { fontSize: { xs: '0.75rem', sm: '0.875rem' } },
             }}
           />
         </Paper>

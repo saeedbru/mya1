@@ -20,6 +20,9 @@ import {
   TableSortLabel,
   Chip,
   Tooltip,
+  Divider,
+  useTheme,
+  useMediaQuery,
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
@@ -36,6 +39,8 @@ import { formatDateTime } from '../../../utils/date';
 
 const AdminSmsPage: React.FC = () => {
   const navigate = useNavigate();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const { t } = useTranslation();
 
   const [to, setTo] = useState('');
@@ -331,13 +336,58 @@ const AdminSmsPage: React.FC = () => {
             </Typography>
             {logsError && <Alert severity="error" sx={{ mb: 2 }}>{logsError}</Alert>}
             {logsLoading ? <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}><CircularProgress size={26} /></Box> : (
+              isMobile ? (
+                sortedLogs.length === 0 ? (
+                  <Box sx={{ py: 4, textAlign: 'center' }}>
+                    <Typography variant="body2" color="text.secondary">{t('sms_logs_empty') || 'هنوز پیامکی ثبت نشده است'}</Typography>
+                  </Box>
+                ) : (
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                    {sortedLogs.map(log => (
+                      <Paper key={log.id} variant="outlined" sx={{ p: 1.5 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 1 }}>
+                          <Tooltip title={log.error ? (copiedLogId === log.id ? (t('copied') || 'کپی شد') : (t('sms_copy_error_hint') || 'برای کپی خطا کلیک کنید')) : ''}>
+                            <Chip
+                              size="small"
+                              color={log.status === 'success' ? 'success' : log.status === 'failed' ? 'error' : 'warning'}
+                              label={t(`sms_status_${log.status}`) || log.status}
+                              onClick={log.error ? async () => {
+                                try {
+                                  await navigator.clipboard.writeText(log.error || '');
+                                  setCopiedLogId(log.id);
+                                  window.setTimeout(() => setCopiedLogId(current => current === log.id ? null : current), 1800);
+                                } catch {
+                                  setLogsError(t('sms_copy_error_failed') || 'کپی خطا انجام نشد؛ دسترسی کلیپ‌بورد مرورگر را بررسی کنید.');
+                                }
+                              } : undefined}
+                              sx={log.error ? { cursor: 'copy' } : undefined}
+                            />
+                          </Tooltip>
+                          <Typography variant="caption" color="text.secondary" sx={{ mr: 'auto' }}>{formatDateTime(log.created_at)}</Typography>
+                        </Box>
+                        <Divider sx={{ mb: 1.5 }} />
+                        <Box sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1.5, rowGap: 0.75, alignItems: 'center' }}>
+                          <Typography variant="caption" color="text.secondary">{t('sms_recipient') || 'گیرنده'}</Typography>
+                          <PhoneDisplay phone={log.recipient} variant="body2" />
+
+                          <Typography variant="caption" color="text.secondary">{t('sms_from_number') || 'فرستنده'}</Typography>
+                          <PhoneDisplay phone={log.from_number || undefined} variant="body2" />
+
+                          <Typography variant="caption" color="text.secondary">{t('sms_message') || 'پیام'}</Typography>
+                          <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{log.message}</Typography>
+                        </Box>
+                      </Paper>
+                    ))}
+                  </Box>
+                )
+              ) : (
               <TableContainer sx={{ overflowX: 'auto' }}>
                 <Table size="small" sx={{ minWidth: 700 }}>
                   <TableHead><TableRow>
                     <TableCell><TableSortLabel active={orderBy === 'recipient'} direction={orderBy === 'recipient' ? orderDirection : 'asc'} onClick={() => handleRequestSort('recipient')}>{t('sms_recipient') || 'گیرنده'}</TableSortLabel></TableCell>
-                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}><TableSortLabel active={orderBy === 'from_number'} direction={orderBy === 'from_number' ? orderDirection : 'asc'} onClick={() => handleRequestSort('from_number')}>{t('sms_from_number') || 'فرستنده'}</TableSortLabel></TableCell>
-                    <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}><TableSortLabel active={orderBy === 'message'} direction={orderBy === 'message' ? orderDirection : 'asc'} onClick={() => handleRequestSort('message')}>{t('sms_message') || 'پیام'}</TableSortLabel></TableCell>
-                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}><TableSortLabel active={orderBy === 'created_at'} direction={orderBy === 'created_at' ? orderDirection : 'asc'} onClick={() => handleRequestSort('created_at')}>{t('sms_sent_at') || 'زمان ارسال'}</TableSortLabel></TableCell>
+                    <TableCell><TableSortLabel active={orderBy === 'from_number'} direction={orderBy === 'from_number' ? orderDirection : 'asc'} onClick={() => handleRequestSort('from_number')}>{t('sms_from_number') || 'فرستنده'}</TableSortLabel></TableCell>
+                    <TableCell><TableSortLabel active={orderBy === 'message'} direction={orderBy === 'message' ? orderDirection : 'asc'} onClick={() => handleRequestSort('message')}>{t('sms_message') || 'پیام'}</TableSortLabel></TableCell>
+                    <TableCell><TableSortLabel active={orderBy === 'created_at'} direction={orderBy === 'created_at' ? orderDirection : 'asc'} onClick={() => handleRequestSort('created_at')}>{t('sms_sent_at') || 'زمان ارسال'}</TableSortLabel></TableCell>
                     <TableCell><TableSortLabel active={orderBy === 'status'} direction={orderBy === 'status' ? orderDirection : 'asc'} onClick={() => handleRequestSort('status')}>{t('status') || 'وضعیت'}</TableSortLabel></TableCell>
                   </TableRow></TableHead>
                   <TableBody>
@@ -371,6 +421,7 @@ const AdminSmsPage: React.FC = () => {
                   </TableBody>
                 </Table>
               </TableContainer>
+              )
             )}
           </Paper>
       </Box>

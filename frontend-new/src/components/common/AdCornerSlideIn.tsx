@@ -4,6 +4,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import { useTranslation } from 'react-i18next';
 import { apiFetch } from '@/utils/api';
+import { resolveAdLink } from '@/utils/adLink';
 import { useUserStore } from '@/features/users/store/user.store';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
@@ -127,7 +128,7 @@ const AdCornerSlideIn: React.FC = () => {
 
   if (!visible || !ad) return null;
 
-  const link = ad.link_url || ad.link;
+  const link = resolveAdLink(ad);
   const imageSrc = resolveImageSrc(ad);
   const rawTitle = (ad.title || '').trim();
   const title = rawTitle && !/\.(png|jpe?g|webp|gif|svg|avif)$/i.test(rawTitle) ? rawTitle : t('ad_sponsored_content');
@@ -177,10 +178,11 @@ const AdCornerSlideIn: React.FC = () => {
             component="img"
             src={imageSrc}
             alt={title}
-            sx={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 1, flexShrink: 0, bgcolor: 'action.hover' }}
+            onClick={() => { if (link) void handleClick(); }}
+            sx={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 1, flexShrink: 0, bgcolor: 'action.hover', cursor: link ? 'pointer' : 'default' }}
           />
         )}
-        <Box sx={{ minWidth: 0, flex: 1 }}>
+        <Box sx={{ minWidth: 0, flex: 1, cursor: link ? 'pointer' : 'default' }} onClick={() => { if (link) void handleClick(); }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.25, pr: 3 }}>
             <Chip label={t('ad_sponsored_label')} size="small" color="warning" variant="outlined" sx={{ height: 20 }} />
           </Box>

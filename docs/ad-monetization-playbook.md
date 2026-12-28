@@ -16,7 +16,7 @@
 - ثبت نمایش/کلیک P1/P2: `POST /ads/:id/views` ، `POST /ads/:id/clicks` (سازگار با قبل) + بدنه اختیاری `{ "placement": "..." }`.
 - ثبت رویداد عمومی: `POST /ads/:id/events` با بدنه `{ "type": "view|click|dismiss|hide", "placement": "..." }` (برای P2 dismiss/hide و همچنین view/click).
 - گزارش ادمین: `GET /admin/ads/report?from=&to=` (per-ad + byPlacement + daily: views/clicks/CTR/dismiss/hide) + UI فیلتر بازه زمانی/placement، جدول per-ad و per-placement، نمودار روند روزانه/CTR، و Export CSV در AdsManager.
-- مدیریت کمپین P1/P2: پنل ادمین (`/admin/ads` → `AdsManager`) برای تصویر/لینک/بازه/وضعیت/ترتیب + targeting + **گزارش عملکرد**.
+- مدیریت کمپین P1/P2: پنل ادمین (`/admin/ads` → `AdsManager`) برای تصویر/لینک/بازه (تاریخ شروع و پایان اجباری)/وضعیت/ترتیب + targeting + **گزارش عملکرد**.
 - منبع P3 (Featured): منابع for_sale موجود در مارکت‌پلیس با فیلد `is_featured`.
 - مدیریت P3 توسط ادمین: دکمه ستاره روی کارت/ردیف منبع در مارکت‌پلیس (فقط ادمین) یا API `PATCH /api/v1/marketplace/listings/:id/featured` با بدنه `{ "isFeatured": true|false }`.
 - منبع truth هدف‌گیری کاربر: `GET /api/v1/ads/targeting-context` (auth) — ترکیب (union) سیگنال‌های پروژه (domain از `projects.project_domain`، role از عضویت تیم/owner) + **پروفایل ساخت‌یافته کاربر** در `user_targeting_profiles`.

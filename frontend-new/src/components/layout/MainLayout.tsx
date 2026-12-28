@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { AppBar as MuiAppBar, Toolbar, Box, Badge, IconButton, Tooltip, Avatar, Menu, MenuItem, Divider, Typography } from '@mui/material';
+import { AppBar as MuiAppBar, Toolbar, Box, Badge, IconButton, Tooltip, Avatar, Menu, MenuItem, Divider, Typography, Fab } from '@mui/material';
 import ManageSearchRoundedIcon from '@mui/icons-material/ManageSearchRounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
@@ -9,6 +9,7 @@ import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
 import MenuOpenRoundedIcon from '@mui/icons-material/MenuOpenRounded';
 import LoginRoundedIcon from '@mui/icons-material/LoginRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
+import CameraAltRoundedIcon from '@mui/icons-material/CameraAltRounded';
 
 import AccountCircleRoundedIcon from '@mui/icons-material/AccountCircleRounded';
 
@@ -79,6 +80,48 @@ const MainLayout: React.FC = () => {
   useEffect(() => {
     fetchUnreadCounts();
   }, [fetchUnreadCounts, location.pathname]);
+
+  useEffect(() => {
+    const path = location.pathname;
+    let titleKey: string;
+
+    if (path === '/') {
+      titleKey = 'home_title';
+    } else if (path === '/home' || path === '/feed') {
+      titleKey = 'posts_title';
+    } else if (path === '/profile') {
+      titleKey = 'profile_title';
+    } else if (path === '/settings') {
+      titleKey = 'settings_title';
+    } else if (path.startsWith('/projects') || path === '/projects/create' || path === '/projects/:id' || path === '/projects/:id/edit') {
+      titleKey = 'projects_title';
+    } else if (path.startsWith('/resources') || path === '/resources/create' || path.startsWith('/resources/:id')) {
+      titleKey = 'resources_title';
+    } else if (path === '/activities' || path.startsWith('/activities/')) {
+      titleKey = 'activities_title';
+    } else if (path === '/inbox' || path.startsWith('/messages')) {
+      titleKey = 'inbox_title';
+    } else if (path === '/search') {
+      titleKey = 'search_title';
+    } else if (path.startsWith('/documentation') || path === '/help' || path === '/privacy' || path === '/cookies') {
+      titleKey = 'documentation_title';
+    } else if (path === '/api') {
+      titleKey = 'api_reference_title';
+    } else if (path === '/ai') {
+      titleKey = 'ai_page_title';
+    } else if (path === '/admin/users' || path === '/admin/login-logs' || path === '/admin/audit-logs' || path === '/admin/guest-sessions' || path === '/admin/sms' || path === '/admin/email') {
+      titleKey = 'dashboard_title';
+    } else if (path === '/unauthorized') {
+      titleKey = 'unauthorized_title';
+    } else {
+      titleKey = 'dashboard_title';
+    }
+
+    // Use t function if available, otherwise use the key itself
+    const translate = typeof t === 'function' ? t(titleKey) : titleKey;
+    const translatedTitle = translate || titleKey.replace('_', ' ');
+    document.title = `${translatedTitle} | A1 Platform`;
+  }, [location.pathname]);
 
   useEffect(() => {
     if (isGuest || !user) return;
@@ -334,10 +377,32 @@ const MainLayout: React.FC = () => {
             open={mobileSidebarOpen}
             onClose={() => setMobileSidebarOpen(false)}
             collapsed={sidebarCollapsed}
-            onUploadMedia={() => setShowImageUpload(true)}
           />
         </Box>
       </Box>
+
+      {!isGuest && (
+        <Tooltip title={t('upload_media') || 'آپلود رسانه'} placement="top" arrow>
+          <Fab
+            color="primary"
+            aria-label={t('upload_media') || 'آپلود رسانه'}
+            onClick={() => setShowImageUpload(true)}
+            sx={{
+              position: 'fixed',
+              bottom: { xs: 16, sm: 24 },
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: (theme) => theme.zIndex.fab,
+              width: 64,
+              height: 64,
+              boxShadow: 3,
+            }}
+          >
+            <CameraAltRoundedIcon fontSize="large" />
+          </Fab>
+        </Tooltip>
+      )}
+
       <QuickSearch open={showQuickSearch} onClose={() => setShowQuickSearch(false)} />
     </Box>
   );

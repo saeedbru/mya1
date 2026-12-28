@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTheme, useMediaQuery } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import adminService, { GuestSession, GuestSessionsResponse } from '../services/admin.service';
@@ -61,6 +62,8 @@ const AdminGuestSessions: React.FC = () => {
     return val === key ? fallback : val;
   };
   const navigate = useNavigate();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const { settings } = useUserStore();
   const [sessions, setSessions] = useState<GuestSession[]>([]);
   const [loading, setLoading] = useState(true);
@@ -74,14 +77,12 @@ const AdminGuestSessions: React.FC = () => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [order, setOrder] = useState<Order>({ key: 'first_visit', direction: 'desc' });
-  const [, setSortLoading] = useState(false);
   const [selectedSession, setSelectedSession] = useState<GuestSession | null>(null);
 
   const statusOptions = [
     { value: '', label: t('all_statuses') || 'همه وضعیت‌ها' },
     { value: 'active', label: t('admin_guest_sessions_status_active') || 'فعال' },
     { value: 'expired', label: t('admin_guest_sessions_status_expired') || 'منقضی شده' },
-    { value: 'converted', label: t('admin_guest_sessions_status_converted') || 'تبدیل شده' },
   ];
 
   const getDeviceInfo = (userAgent?: string) => {
@@ -132,6 +133,8 @@ const AdminGuestSessions: React.FC = () => {
         status: statusFilter || undefined,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
+        sortBy: order.key,
+        sortOrder: order.direction,
       });
       setSessions(response.data);
       setTotalCount(response.pagination.total);
@@ -145,7 +148,7 @@ const AdminGuestSessions: React.FC = () => {
   useEffect(() => {
     loadSessions();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadSessions defined above, reads all filter state
-  }, [page, rowsPerPage]);
+  }, [page, rowsPerPage, order]);
 
   useEffect(() => {
     const timeout = setTimeout(() => {
@@ -159,8 +162,7 @@ const AdminGuestSessions: React.FC = () => {
   const handleRequestSort = (property: string) => {
     const isAsc = order.key === property && order.direction === 'asc';
     setOrder({ key: property, direction: isAsc ? 'desc' : 'asc' });
-    setSortLoading(true);
-    setTimeout(() => setSortLoading(false), 300);
+    setPage(0);
   };
 
   const handleChangePage = (_: unknown, newPage: number) => {
@@ -282,8 +284,95 @@ const AdminGuestSessions: React.FC = () => {
         </Paper>
 
         <Paper>
+          {isMobile ? (
+            <>
+              {loading ? (
+                <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: 4 }}>
+                  <CircularProgress size={32} />
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                    {t('loading') || 'بارگذاری...'}
+                  </Typography>
+                </Box>
+              ) : sessions.length === 0 ? (
+                <Box sx={{ py: 5, textAlign: 'center' }}>
+                  <Typography variant="body2" color="text.secondary">
+                    {t('admin_guest_sessions_no_sessions') || 'هیچ نشست مهمان یافت نشد'}
+                  </Typography>
+                </Box>
+              ) : (
+                <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                  {sessions.map((session) => (
+                    <Paper key={session.id} variant="outlined" sx={{ p: 1.5 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
+                        <Avatar sx={{ width: 32, height: 32, bgcolor: 'secondary.main' }}>
+                          <GlobeIcon fontSize="small" />
+                        </Avatar>
+                        <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+                          <Typography variant="body2" fontWeight={600} sx={{ wordBreak: 'break-all' }}>
+                            {session.session_id?.length > 20 ? `${session.session_id.substring(0, 20)}...` : session.session_id || '—'}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                            {session.device_fingerprint ? (session.device_fingerprint.length > 16 ? `${session.device_fingerprint.substring(0, 16)}...` : session.device_fingerprint) : '—'}
+                          </Typography>
+                        </Box>
+                        <Chip label={tl(`admin_guest_sessions_status_${session.status}`, session.status)} color={getStatusColor(session.status)} size="small" />
+                      </Box>
+                      <Divider sx={{ mb: 1.5 }} />
+                      <Box sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1.5, rowGap: 0.75, alignItems: 'center' }}>
+                        <Typography variant="caption" color="text.secondary">{t('admin_guest_sessions_ip') || 'آدرس IP'}</Typography>
+                        <Typography variant="body2">{session.ip_address || '—'}</Typography>
+
+                        <Typography variant="caption" color="text.secondary">{t('admin_guest_sessions_country') || 'کشور'}</Typography>
+                        <Typography variant="body2">{session.country_code ? [session.city, session.country_code].filter(Boolean).join(', ') : '—'}</Typography>
+
+                        <Typography variant="caption" color="text.secondary">{t('admin_guest_sessions_device') || 'دستگاه'}</Typography>
+                        <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                          {getDeviceIcon(session.user_agent)}
+                          {getDeviceInfo(session.user_agent)}
+                        </Typography>
+
+                        <Typography variant="caption" color="text.secondary">{t('admin_guest_sessions_browser') || 'مرورگر'}</Typography>
+                        <Typography variant="body2">{getBrowserInfo(session.user_agent)}</Typography>
+
+                        <Typography variant="caption" color="text.secondary">{t('admin_guest_sessions_page_views') || 'مشاهده صفحات'}</Typography>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+                          <Typography variant="body2" fontWeight={500}>{session.page_views}</Typography>
+                          {session.is_bounce && (
+                            <Chip label={t('admin_guest_sessions_bounce') || 'پرش'} size="small" color="warning" variant="outlined" />
+                          )}
+                        </Box>
+
+                        <Typography variant="caption" color="text.secondary">{t('admin_guest_sessions_first_visit') || 'اولین بازدید'}</Typography>
+                        <Typography variant="body2">{session.first_visit ? formatDateTime(session.first_visit, settings?.dateFormat) : '—'}</Typography>
+
+                        <Typography variant="caption" color="text.secondary">{t('admin_guest_sessions_last_activity') || 'آخرین فعالیت'}</Typography>
+                        <Typography variant="body2">{session.last_activity ? formatDateTime(session.last_activity, settings?.dateFormat) : '—'}</Typography>
+
+                        <Typography variant="caption" color="text.secondary">{t('admin_guest_sessions_landing_page') || 'صفحه ورود'}</Typography>
+                        <Typography variant="body2" sx={{ wordBreak: 'break-word' }}>{session.landing_page || '/'}</Typography>
+                      </Box>
+                      <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 0.5, mt: 1 }}>
+                        <Tooltip title={t('view_details') || 'مشاهده جزئیات'}>
+                          <IconButton size="small" color="primary" aria-label="View Details" onClick={() => handleViewDetails(session)}>
+                            <VisibilityRoundedIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                        {session.status === 'active' && (
+                          <Tooltip title={t('view_session') || 'مشاهده نشست'}>
+                            <IconButton size="small" color="secondary" aria-label="View Session" onClick={() => handleViewSession(session)}>
+                              <GlobeIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        )}
+                      </Box>
+                    </Paper>
+                  ))}
+                </Box>
+              )}
+            </>
+          ) : (
           <TableContainer sx={{ overflowX: 'auto' }}>
-            <Table size="small" sx={{ minWidth: { xs: 620, md: 980 } }}>
+            <Table size="small" sx={{ minWidth: 980 }}>
               <TableHead>
                 <TableRow>
                   <TableCell>
@@ -295,7 +384,7 @@ const AdminGuestSessions: React.FC = () => {
                       {t('admin_guest_sessions_session_id') || 'شناسه نشست'}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                  <TableCell>
                     <TableSortLabel
                       active={order.key === 'ip_address'}
                       direction={order.key === 'ip_address' ? order.direction : 'asc'}
@@ -304,7 +393,7 @@ const AdminGuestSessions: React.FC = () => {
                       {t('admin_guest_sessions_ip') || 'آدرس IP'}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                  <TableCell>
                     <TableSortLabel
                       active={order.key === 'country_code'}
                       direction={order.key === 'country_code' ? order.direction : 'asc'}
@@ -313,7 +402,7 @@ const AdminGuestSessions: React.FC = () => {
                       {t('admin_guest_sessions_country') || 'کشور'}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                  <TableCell>
                     <TableSortLabel
                       active={order.key === 'device'}
                       direction={order.key === 'device' ? order.direction : 'asc'}
@@ -322,7 +411,7 @@ const AdminGuestSessions: React.FC = () => {
                       {t('admin_guest_sessions_device') || 'دستگاه'}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                  <TableCell>
                     <TableSortLabel
                       active={order.key === 'browser'}
                       direction={order.key === 'browser' ? order.direction : 'asc'}
@@ -349,7 +438,7 @@ const AdminGuestSessions: React.FC = () => {
                       {tl('admin_guest_sessions_status', 'Status')}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
+                  <TableCell>
                     <TableSortLabel
                       active={order.key === 'first_visit'}
                       direction={order.key === 'first_visit' ? order.direction : 'asc'}
@@ -358,7 +447,7 @@ const AdminGuestSessions: React.FC = () => {
                       {t('admin_guest_sessions_first_visit') || 'اولین بازدید'}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
+                  <TableCell>
                     <TableSortLabel
                       active={order.key === 'last_activity'}
                       direction={order.key === 'last_activity' ? order.direction : 'asc'}
@@ -367,7 +456,7 @@ const AdminGuestSessions: React.FC = () => {
                       {t('admin_guest_sessions_last_activity') || 'آخرین فعالیت'}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
+                  <TableCell>
                     <TableSortLabel
                       active={order.key === 'landing_page'}
                       direction={order.key === 'landing_page' ? order.direction : 'asc'}
@@ -414,32 +503,32 @@ const AdminGuestSessions: React.FC = () => {
                             </Avatar>
                             <Box sx={{ minWidth: 0 }}>
                               <Typography variant="body2" fontWeight={500} sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {session.session_id.substring(0, 20)}...
+                                {session.session_id?.length > 20 ? `${session.session_id.substring(0, 20)}...` : session.session_id || '—'}
                               </Typography>
                               <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                                {session.device_fingerprint?.substring(0, 16)}...
+                                {session.device_fingerprint ? (session.device_fingerprint.length > 16 ? `${session.device_fingerprint.substring(0, 16)}...` : session.device_fingerprint) : '—'}
                               </Typography>
                             </Box>
                           </Box>
                         </TableCell>
-                        <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                        <TableCell>
                           <Typography variant="body2" sx={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {session.ip_address || '—'}
                           </Typography>
                         </TableCell>
-                        <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                        <TableCell>
                           <Typography variant="body2">
                             {session.country_code ? (
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                 <span>{session.country_code}</span>
-                                {session.city && <span color="text.secondary">({session.city})</span>}
+                                {session.city && <Typography component="span" variant="body2" color="text.secondary">({session.city})</Typography>}
                               </Box>
                             ) : (
                               '—'
                             )}
                           </Typography>
                         </TableCell>
-                        <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                        <TableCell>
                           <Typography variant="body2">
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                               {getDeviceIcon(session.user_agent)}
@@ -447,7 +536,7 @@ const AdminGuestSessions: React.FC = () => {
                             </Box>
                           </Typography>
                         </TableCell>
-                        <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                        <TableCell>
                           <Typography variant="body2">
                             {getBrowserInfo(session.user_agent)}
                           </Typography>
@@ -463,17 +552,17 @@ const AdminGuestSessions: React.FC = () => {
                         <TableCell>
                           <Chip label={tl(`admin_guest_sessions_status_${session.status}`, session.status)} color={getStatusColor(session.status)} size="small" />
                         </TableCell>
-                        <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
+                        <TableCell>
                           <Typography variant="body2">
                             {session.first_visit ? formatDateTime(session.first_visit, settings?.dateFormat) : '—'}
                           </Typography>
                         </TableCell>
-                        <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
+                        <TableCell>
                           <Typography variant="body2">
                             {session.last_activity ? formatDateTime(session.last_activity, settings?.dateFormat) : '—'}
                           </Typography>
                         </TableCell>
-                        <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>
+                        <TableCell>
                           <Typography variant="body2" sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {session.landing_page || '/'}
                           </Typography>
@@ -499,6 +588,7 @@ const AdminGuestSessions: React.FC = () => {
               </TableBody>
             </Table>
           </TableContainer>
+          )}
           <TablePagination
             rowsPerPageOptions={[10, 20, 50, 100]}
             component="div"
@@ -510,7 +600,14 @@ const AdminGuestSessions: React.FC = () => {
             labelRowsPerPage={t('rows_per_page') || 'ردیف در هر صفحه'}
             labelDisplayedRows={(paginationInfo) => {
               const { from, to, count } = paginationInfo;
-              return `${from}–${to} ${t('of') || 'of'} ${count !== -1 ? count : `${to}+`}`;
+              return isMobile
+                ? `${from}-${to} / ${count !== -1 ? count : `${to}+`}`
+                : `${from}–${to} ${t('of') || 'of'} ${count !== -1 ? count : `${to}+`}`;
+            }}
+            sx={{
+              '& .MuiTablePagination-toolbar': { flexWrap: 'wrap', px: { xs: 1, sm: 2 } },
+              '& .MuiTablePagination-selectLabel': { display: isMobile ? 'none' : 'block' },
+              '& .MuiTablePagination-displayedRows': { fontSize: { xs: '0.75rem', sm: '0.875rem' } },
             }}
           />
         </Paper>

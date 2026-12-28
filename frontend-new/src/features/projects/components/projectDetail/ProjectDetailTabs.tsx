@@ -1,4 +1,4 @@
-﻿import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
   alpha,
@@ -27,7 +27,6 @@ import {
   TableRow,
   TableSortLabel,
   Tabs,
-  TextField,
   Typography,
   useMediaQuery,
   useTheme,
@@ -63,7 +62,6 @@ import ScheduleEditor from '../ScheduleEditor';
 import ContentAccessTab from '../../../shared/components/ContentAccessTab';
 import MapAddressPicker from '../../../../components/common/MapAddressPicker';
 import { toDisplayDate } from '../../../../utils/date';
-import UserAvatar from '../../../../components/common/UserAvatar';
 import ExpandableText from '../../../../components/common/ExpandableText';
 import { formatNumber } from '../../../../utils/number';
 import { getUserDisplayName } from '../../../../utils/userDisplayName';
@@ -84,7 +82,6 @@ import { getTeamMemberMasking } from '../../../shared/utils/teamMember';
 import {
   detailEditActionsSx,
   detailEditCancelButtonSx,
-  detailEditFieldSx,
   detailEditHeadingSx,
   detailEditSaveButtonSx,
   detailEditSectionSx,
@@ -740,7 +737,7 @@ const ProjectDetailTabs: React.FC<ProjectDetailTabsProps> = ({
   const isXs = useMediaQuery(theme.breakpoints.down('sm'));
   const [chatTarget, setChatTarget] = useState<{ userId: string; name?: string; avatar?: string } | null>(null);
 
-  const getMemberDisplayName = (member: ProjectTeamMember): string => {
+  const getMemberDisplayName = useCallback((member: ProjectTeamMember): string => {
     if (!member) return '';
     if (member.user) {
       return getUserDisplayName(member.user, member.name || member.userId || '');
@@ -754,7 +751,7 @@ const ProjectDetailTabs: React.FC<ProjectDetailTabsProps> = ({
     }
     if (member.name) return member.name;
     return member.userId || '';
-  };
+  }, [userLookup]);
 
   const getMemberAvatarUser = (member: ProjectTeamMember) => {
     const lookup = member.userId ? userLookup.get(String(member.userId)) : undefined;
@@ -801,7 +798,7 @@ const ProjectDetailTabs: React.FC<ProjectDetailTabsProps> = ({
       if (av > bv) return teamOrderDirection === 'asc' ? 1 : -1;
       return 0;
     });
-  }, [teamMembers, teamOrderBy, teamOrderDirection]);
+  }, [teamMembers, teamOrderBy, teamOrderDirection, getMemberDisplayName]);
   const showTeamActionsCol = canEditProject || sortedTeamMembers.some((m) => m.userId && String(m.userId) !== String(currentUserId || ''));
 
   const canEditOwnTeamDetails = (member: ProjectTeamMember) =>
@@ -886,7 +883,7 @@ const ProjectDetailTabs: React.FC<ProjectDetailTabsProps> = ({
     });
   }, [projectInputResources, inputResourcesOrderBy, inputResourcesOrderDirection]);
 
-  const getCoordinatorDisplayName = (activity: Activity | Record<string, unknown>): string => {
+  const getCoordinatorDisplayName = useCallback((activity: Activity | Record<string, unknown>): string => {
     if (!activity) return '';
     if (activity.coordinator_id) {
       const user = userLookup.get(String(activity.coordinator_id));
@@ -900,7 +897,7 @@ const ProjectDetailTabs: React.FC<ProjectDetailTabsProps> = ({
       if (match) return getUserDisplayName(match, str);
     }
     return '';
-  };
+  }, [userLookup, allUsers]);
 
   const [activitiesOrderBy, setActivitiesOrderBy] = useState<string>('name');
   const [activitiesOrderDirection, setActivitiesOrderDirection] = useState<'asc' | 'desc'>('asc');
@@ -927,7 +924,7 @@ const ProjectDetailTabs: React.FC<ProjectDetailTabsProps> = ({
       if (av > bv) return activitiesOrderDirection === 'asc' ? 1 : -1;
       return 0;
     });
-  }, [activities, activitiesOrderBy, activitiesOrderDirection]);
+  }, [activities, activitiesOrderBy, activitiesOrderDirection, getCoordinatorDisplayName]);
 
   const getImplementationMilestoneId = (): string => {
     const milestones = Array.isArray(currentProject?.schedule?.milestones)
